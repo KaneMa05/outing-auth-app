@@ -1,4 +1,4 @@
-import {mountPreassignments} from './interview-preassignments.js?v=20261026-assignments';
+import {mountPreassignments} from './interview-preassignments.js?v=20261127-release-ready';
 import {mountStudentReview} from './interview-review-ui.js?v=20261125-optional-feedback';
 import {mountAssignmentOverview} from './interview-assignment-overview.js?v=20261125-optional-feedback';
 

@@ -38,3 +38,6 @@
 .ia-percentage-guide .ia-within-band{color:#236b5c}
 .ia-student .ia-round-status{margin:0 0 6px}
 .ia-student .ia-round-status .ip-btn{min-height:44px;padding:8px;border:0;background:transparent;color:#607184}
+
+.ia-menu-settings .ia-toolbar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}.ia-menu-settings label{display:grid;gap:6px;font-size:13px;min-width:0}.ia-menu-settings>.ip-btn{margin:4px 6px 0 0}.ia-menu-settings .ip-help{line-height:1.7}
+@media(max-width:480px){.ia-menu-settings .ia-toolbar{grid-template-columns:1fr}}

@@ -11,32 +11,40 @@ export async function mountPreassignments(host,{request=defaultRequest,admin=fal
  let diagnosisTimer;
  function scheduleDiagnosis(remaining=55){
   clearTimeout(diagnosisTimer);
-  if(admin||destroyed||detail?.diagnosis?.status!=='running'||remaining<=0)return;
+  const queued=activeDiagnosis?.queued===true||activeDiagnosis?.status==='queued'||detail?.diagnosis?.queued===true||detail?.diagnosis?.status==='queued';
+  const pending=activeDiagnosis||diagnosisBlocked||['queued','running'].includes(detail?.diagnosis?.status);
+  if(admin||destroyed||!pending||!queued&&remaining<=0)return;
   const unitId=selected,ticket=version;
   diagnosisTimer=setTimeout(async()=>{
    if(destroyed||ticket!==version||unitId!==selected)return;
    if(busy||document.hidden){scheduleDiagnosis(remaining-1);return;}
    try{const result=await request('diagnosis_status',{unitId});
     if(destroyed||ticket!==version||unitId!==selected)return;
-    detail.diagnosis=result.diagnosis;
-    const panel=host.querySelector('[data-diagnosis]');if(panel)panel.innerHTML=diagnosisHtml(result.diagnosis,dirty);
-    if(result.diagnosis?.status==='completed')tell('답변 진단 결과를 저장했습니다.');
+    applyDiagnosis(result);
+    if(result.diagnosis?.status==='completed'&&!activeDiagnosis)tell('답변 진단 결과를 저장했습니다.');
     else if(result.diagnosis?.status==='failed')tell('진단을 완료하지 못했습니다. 답변은 저장되어 있습니다.',true);
     scheduleDiagnosis(remaining-1);
    }catch{if(!destroyed&&ticket===version)tell('진단 상태를 확인하지 못했습니다. 결과 확인 버튼으로 다시 확인해주세요.',true);}
   },5000);
  }
  if(!document.querySelector('link[data-pa-style]')){const link=document.createElement('link');link.rel='stylesheet';link.href=new URL('./interview-preassignments.css?v=20261023-pa8',import.meta.url);link.dataset.paStyle='';document.head.append(link);}
- host.classList.add('pa-root');let data,selected='',student='',detail,dirty=false,busy=false,destroyed=false,version=0,page=0,filter={search:'',status:''},historyPage=0,lastMutation=null,guidanceMode=false,guidelines=[],guidance=null;
+ host.classList.add('pa-root');let data,selected='',student='',detail,dirty=false,busy=false,destroyed=false,version=0,page=0,filter={search:'',status:''},historyPage=0,lastMutation=null,guidanceMode=false,guidelines=[],guidance=null,activeDiagnosis=null,diagnosisBlocked=false;
  const tell=(s,error=false)=>{const n=host.querySelector('[data-pa-message]');if(n){n.textContent=s;n.dataset.error=String(error);}};
  const canLeave=()=>!busy&&(!dirty||confirm('저장하지 않은 사전과제 내용이 있습니다. 이동할까요?'));
  const before=e=>{if(dirty||busy){e.preventDefault();e.returnValue='';}};
  const unit=()=>data.catalog.find(u=>u.id===selected);
  const status=u=>data.units?.find(s=>s.id===u.id)||{};
- function shell(body){clearTimeout(diagnosisTimer);host.innerHTML=`<p class="pa-message" data-pa-message role="status" aria-live="polite"></p><fieldset data-pa-controls>${body}</fieldset>`;}
+ function shell(body){clearTimeout(diagnosisTimer);host.innerHTML=`<p class="pa-message" data-pa-message role="status" aria-live="polite"></p><fieldset data-pa-controls ${busy?'disabled':''}>${body}</fieldset>`;}
  function lock(value){busy=value;const form=host.querySelector('[data-pa-controls]');if(form)form.disabled=value;}
  function fieldsHtml(u,values={}){return `<div class="pa-fields"><label>내 답변<textarea data-field="f1" maxlength="4000" rows="10" placeholder="질문에 대한 나의 생각과 경험을 작성해주세요.">${esc(values.f1||'')}</textarea></label><small class="pa-muted">최대 4,000자 · 임시저장 후 이어서 작성할 수 있습니다.</small></div>`;}
- function readFields(){return Object.fromEntries([...host.querySelectorAll('[data-field]')].map(n=>[n.dataset.field,n.value]));}
+ function readFields(){return Object.fromEntries([...host.querySelectorAll('[data-field]')].map(n=>{n.value=n.value.replace(/\u0000/g,'');return [n.dataset.field,n.value];}));}
+ function applyDiagnosis(result){
+  if(Object.hasOwn(result,'diagnosis'))detail.diagnosis=result.diagnosis;
+  activeDiagnosis=result.activeDiagnosis??(['queued','running'].includes(detail.diagnosis?.status)?{...detail.diagnosis,unitId:selected}:null);
+  diagnosisBlocked=result.busy===true;
+  const panel=host.querySelector('[data-diagnosis]');if(panel)panel.innerHTML=diagnosisHtml(detail.diagnosis,dirty);
+  const trigger=host.querySelector('[data-pa="diagnose"]');if(trigger)trigger.disabled=!!activeDiagnosis||diagnosisBlocked;
+ }
  function record(s){return `<article class="pa-card"><h3>${s.round}차 제출 ${badge(s.status)}</h3><p class="pa-muted">${date(s.submitted_at)}${s.late?' · 지각 제출':''} · 접수 번호 ${esc(s.id)}</p>${(s.definition?.fields||unit().fields).filter(f=>s.fields[f.id]).map(f=>`<h4>${esc(f.label)}</h4><p class="pa-body">${esc(s.fields[f.id])}</p>`).join('')}</article>`;}
  async function overview(){
   const ticket=++version;const next=await request(admin?'admin_list':'bootstrap',admin?{...filter,page}:{});if(destroyed||ticket!==version)return;
@@ -72,7 +80,7 @@ export async function mountPreassignments(host,{request=defaultRequest,admin=fal
  async function open(id){
   const showSummary=selected!==id||!host.querySelector('[data-summary]')?.hidden;
   const ticket=++version;const next=await request(admin?'admin_detail':'detail',{unitId:id,...(admin?{targetStudentId:student}:{})});if(destroyed||ticket!==version)return;
-  selected=id;detail=next;dirty=false;historyPage=0;
+  selected=id;detail=next;dirty=false;historyPage=0;activeDiagnosis=next.activeDiagnosis??null;diagnosisBlocked=false;
   const u=unit(),s=detail.latest;
   shell(`${!admin?`<div class="pa-summary-top">${button('요약서 보기','summary',`aria-expanded="false" aria-controls="pa-summary-${id}"`,true)}</div><section class="pa-card pa-handout" id="pa-summary-${id}" data-summary hidden aria-label="${esc(u.title)} 요약서"></section>`:''}<div class="pa-toolbar">${button(admin?'학생 목록':'과제 목록','back')}${button('최신 내용 불러오기','reload')} ${admin?`<label>조회할 과제<select data-unit-select>${data.catalog.map(x=>`<option value="${x.id}" ${x.id===id?'selected':''}>${x.group} · ${esc(x.title)} · ${labels[detail.units.find(r=>r.id===x.id)?.status]||'미작성'}</option>`).join('')}</select></label>`:''}</div>
    <section class="pa-card pa-intro"><small>${esc(u.group)}${admin?' · '+esc(detail.student?.name):''}</small><h2>${esc(u.title)}</h2><p>${admin?`${badge(s?.status||(detail.draft?'draft':'empty'))}${s?` · ${s.round}차 제출 · ${date(s.submitted_at)}`:' · 아직 제출하지 않았습니다.'}`:answerBadge(!!detail.draft||!!s)}</p></section>
@@ -83,6 +91,7 @@ export async function mountPreassignments(host,{request=defaultRequest,admin=fal
    ${s?`<details><summary>이전에 제출한 답변</summary>${record(s)}</details>`:''}`}
 
    ${admin?`<section class="pa-card"><h3>제출 이력</h3>${button('이력 불러오기','history')}<div data-history></div></section>`:s?`<details class="pa-card"><summary>이전 제출 이력</summary>${button('이력 불러오기','history')}<div data-history></div></details>`:''}`);
+  if(!admin)applyDiagnosis(next);
   scheduleDiagnosis();
   if(!admin&&showSummary)await toggleSummary();
  }
@@ -109,7 +118,10 @@ export async function mountPreassignments(host,{request=defaultRequest,admin=fal
   tell('임시저장했습니다.');
  }
  function diagnosisHtml(d,edited=false){
+  if(activeDiagnosis&&(activeDiagnosis.unitId!==selected||activeDiagnosis.id!==d?.id))return '<h3>기존 답변 진단 진행 중</h3><p>'+esc(data.catalog.find(u=>u.id===activeDiagnosis.unitId)?.title||'다른 문항')+'의 진단이 대기 중이거나 진행 중입니다. 완료 후 새 진단을 요청할 수 있습니다. 현재 답변 작성과 저장은 계속할 수 있습니다.</p>'+button('진단 상태 확인','diagnosisRefresh');
+  if(diagnosisBlocked&&!activeDiagnosis)return '<h3>진단 요청 대기</h3><p>현재 처리 중인 진단이 많습니다. 잠시 후 요청할 수 있습니다. 답변은 저장되어 있습니다.</p>'+button('진단 상태 확인','diagnosisRefresh');
   if(!d)return '<h3>내 답변 진단</h3><p>강의 기반 기준별로 충분·보완·미확인과 답변 근거, 보완 질문을 확인할 수 있습니다.</p>';
+  if(d.queued===true||d.status==='queued')return '<h3>답변 진단 대기 중</h3><p>진단 요청이 대기열에 저장되었습니다. 처리기가 연결되면 순서대로 진단합니다. 다른 화면으로 이동해도 요청과 답변은 유지됩니다.</p>'+button('진단 결과 확인','diagnosisRefresh');
   if(d.status==='running')return '<h3>답변 진단 중</h3><p>진단 요청이 접수되었습니다. 완료되면 결과가 자동으로 표시됩니다. 다른 화면으로 이동해도 저장된 답변은 유지됩니다.</p>'+button('진단 결과 확인','diagnosisRefresh');
   if(d.status==='failed')return '<h3>진단을 완료하지 못했습니다</h3><p>답변은 저장되어 있습니다. 잠시 후 내 답변 진단하기를 다시 눌러주세요.</p>';
   const r=d.report;if(!r)return '';
@@ -118,13 +130,17 @@ export async function mountPreassignments(host,{request=defaultRequest,admin=fal
  async function diagnose(){
   const values=readFields();if(!values.f1?.trim()){tell('내 답변을 작성해주세요.',true);return;}
   if(dirty||!detail.draft){await mutation('save',{unitId:selected,revision:detail.draft?.revision||0,fields:values});dirty=false;await open(selected);}
+  if(activeDiagnosis||diagnosisBlocked){tell('기존 진단 완료 후 새 진단을 요청할 수 있습니다. 답변 작성과 저장은 계속할 수 있습니다.');return;}
   lock(true);host.querySelector('[data-diagnosis]').innerHTML='<h3>답변 진단 중</h3><p>문항별 기준으로 답변을 확인하고 있습니다. 잠시 기다려주세요.</p>';
   try{
    const result=await request('diagnose',{unitId:selected,revision:detail.draft.revision});if(destroyed)return;
-   detail.diagnosis=result.diagnosis;host.querySelector('[data-diagnosis]').innerHTML=diagnosisHtml(result.diagnosis);
+   applyDiagnosis(result);
    scheduleDiagnosis();
-   tell(result.diagnosis?.status==='completed'?'답변 진단 결과를 저장했습니다.':result.diagnosis?.status==='running'?'진단이 진행 중입니다. 완료되면 결과가 자동으로 표시됩니다.':'진단을 완료하지 못했습니다. 답변은 저장되어 있습니다.');
-  }catch(e){if(!destroyed)host.querySelector('[data-diagnosis]').innerHTML=diagnosisHtml(detail.diagnosis)+'<p>진단 요청을 확인하지 못했습니다. '+button('진단 결과 확인','diagnosisRefresh')+'</p>';throw e;}
+   tell(result.busy?'기존 진단이 진행 중이거나 요청이 많습니다. 상태를 확인하고 있습니다. 답변은 저장되어 있습니다.':result.diagnosis?.status==='completed'?'답변 진단 결과를 저장했습니다.':result.diagnosis?.queued||result.diagnosis?.status==='queued'?'진단 요청이 대기열에 저장되었습니다. 처리기가 연결되면 자동으로 시작합니다.':result.diagnosis?.status==='running'?'진단이 진행 중입니다. 완료되면 결과가 자동으로 표시됩니다.':'진단을 완료하지 못했습니다. 답변은 저장되어 있습니다.');
+  }catch(e){
+   if(!destroyed&&(e.code||e.message)==='diagnosis_busy'){applyDiagnosis({busy:true});scheduleDiagnosis();tell('기존 진단이 진행 중이거나 요청이 많습니다. 답변은 저장되어 있습니다.');return;}
+   if(!destroyed)host.querySelector('[data-diagnosis]').innerHTML=diagnosisHtml(detail.diagnosis)+'<p>진단 요청을 확인하지 못했습니다. '+button('진단 결과 확인','diagnosisRefresh')+'</p>';throw e;
+  }
  }
  async function run(fn){if(busy||destroyed)return;lock(true);try{await fn();}catch(e){if(!destroyed){if(!data){shell('<section class="pa-card"><h2>핵심 25제 작성하기</h2><p>과제를 불러오지 못했습니다. 잠시 후 다시 시도해주세요.</p>'+button('다시 시도','reload')+'</section>');}else tell(errors[e.code||e.message]||'처리하지 못했습니다. 입력 내용은 유지됩니다. 연결을 확인한 뒤 다시 시도해주세요.',true);}}finally{if(!destroyed)lock(false);}}
  async function click(e){
@@ -142,7 +158,7 @@ export async function mountPreassignments(host,{request=defaultRequest,admin=fal
    else if(a==='summary'){await toggleSummary();}
    else if(a==='summaryClose'){await toggleSummary();host.querySelector('[data-pa=summary]').focus();}
    else if(a==='diagnose'){await diagnose();}
-   else if(a==='diagnosisRefresh'){const r=await request('diagnosis_status',{unitId:selected});if(!destroyed){detail.diagnosis=r.diagnosis;host.querySelector('[data-diagnosis]').innerHTML=diagnosisHtml(r.diagnosis,dirty);}}
+   else if(a==='diagnosisRefresh'){const r=await request('diagnosis_status',{unitId:selected});if(!destroyed){applyDiagnosis(r);scheduleDiagnosis();}}
    else if(a==='guidelines'){await guidanceOverview();}
    else if(a==='guidanceOpen'){await openGuidance(n.dataset.unit);}
    else if(a==='guidanceSave'){await request('admin_guidance_save',{unitId:selected,revision:guidance.revision,instructions:host.querySelector('[data-guidance]').value});dirty=false;await openGuidance(selected);tell('진단 지침을 저장했습니다.');}

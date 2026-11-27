@@ -1,0 +1,72 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),crypto=require('node:crypto');
+const {fixture,send,rawReport}=require('./core25-pc-worker.test.cjs');
+const {createHandler:authHandler}=require('../api/interview-auth');
+const migration='supabase/migrations/20261127080305_interview_expected_request_states.sql';
+(async()=>{
+ const x=await fixture();
+ try{
+  for(const name of ['20261020063234_interview_ai_pipeline.sql','20261026105057_interview_draft_questions_queue.sql','20261026111931_fix_draft_question_owner_reference.sql','20261111024340_interview_draft_questions_limit_40.sql','20261112091145_interview_durable_pc_queues.sql'])await x.db.exec(fs.readFileSync('supabase/migrations/'+name,'utf8'));
+  // Optional read-only production schema snapshot; all rows and calls stay synthetic.
+  if(process.env.INTERVIEW_PRODUCTION_FUNCTIONS_SNAPSHOT){
+   await x.db.exec("create schema if not exists storage;create table if not exists storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[])");
+   for(const file of ['20261030140517_interview_mock_test_access.sql','20261031052127_fix_mock_access_portal_accounts.sql','20261109053559_interview_aptitude_exams.sql','20261109054842_interview_apple_login.sql','20261110074450_interview_access_products.sql','20261112152643_interview_aptitude_results_on_submission.sql','20261113073836_interview_application_product_changes.sql','20261113075252_interview_application_review_products.sql','20261125050455_interview_only_product.sql','20261125054036_interview_member_termination.sql'])await x.db.exec(fs.readFileSync('supabase/migrations/'+file,'utf8').replace(/\r\n/g,'\n'));
+   const snapshot=JSON.parse(fs.readFileSync(process.env.INTERVIEW_PRODUCTION_FUNCTIONS_SNAPSHOT,'utf8'));
+   assert.equal(snapshot.functions.length,4);
+   for(const routine of snapshot.functions)await x.db.exec(routine.definition);
+  }
+  const security=async()=>(await x.db.query("select proname,prosecdef,proacl::text,proconfig from pg_proc where proname in ('ip_pa_diagnosis_service','ip_pa_pc_service','ip_draft_question_service','ip_portal_service') order by proname")).rows;
+  const before=await security();await x.db.exec(fs.readFileSync(migration,'utf8'));assert.deepEqual(await security(),before);
+  const text='한글\n공백 유지 😀\u0000 마지막 · 문자 그대로 \\u0000';
+  let r=await send(x.student,{action:'save',unitId:'core-01',revision:0,fields:{f1:text},requestId:crypto.randomUUID()});
+  assert.equal(r.statusCode,200);assert.equal((await x.call('detail',x.a,{unitId:'core-01'})).draft.fields.f1,text.replace(/\u0000/g,''));
+  r=await send(x.student,JSON.stringify({action:'submit',unitIds:['core-01'],revisions:{'core-01':1},fields:{f1:text},requestId:crypto.randomUUID()}));
+  assert.equal(r.statusCode,200);assert.equal((await x.call('detail',x.a,{unitId:'core-01'})).draft.fields.f1,text.replace(/\u0000/g,''));
+  const revision=(await x.call('detail',x.a,{unitId:'core-01'})).draft.revision;
+  const command={action:'diagnose',unitId:'core-01',revision};
+  const admitted=await send(x.student,command);assert.equal(admitted.statusCode,200,JSON.stringify(admitted.data));
+  const first=admitted.data.diagnosis;assert(first.queued);
+  assert.equal((await send(x.student,command)).data.diagnosis.id,first.id);
+  await x.call('save',x.a,{unitId:'core-02',revision:0,fields:{f1:'동료와 역할을 나누고 일정에 맞춰 자료를 정리했습니다.'},requestId:crypto.randomUUID()});
+  r=await send(x.student,{action:'diagnose',unitId:'core-02',revision:1});
+  assert.equal(r.statusCode,200);assert.equal(r.data.busy,true);assert.equal(r.data.activeDiagnosis.id,first.id);assert.equal(r.data.activeDiagnosis.unitId,'core-01');
+  assert(!JSON.stringify(r.data).includes('snapshot'));assert(!JSON.stringify(r.data).includes(x.a.id));
+  assert.equal((await x.db.query('select count(*)::int n from ip_pa_diagnoses')).rows[0].n,1);
+  assert.equal((await send(x.student,{action:'diagnosis_status',unitId:'core-02'})).data.activeDiagnosis.id,first.id);
+  assert.equal((await send(x.student,{action:'detail',unitId:'core-02'})).data.activeDiagnosis.id,first.id,'opening another unit includes the active task');
+  const get=async(actor)=>(await x.db.query("select ip_pa_diagnosis_service('get',$1::jsonb,'{\"unitId\":\"core-02\"}') r",[JSON.stringify(actor)])).rows[0].r;
+  assert.equal((await get(x.b)).activeDiagnosis,null);
+  await assert.rejects(x.pcInvoke('enqueue',x.a,{unitId:'core-02',revision:1,engineVersion:require('../lib/core25-worker-config.cjs').ENGINE_VERSION}),/diagnosis_busy/,'legacy callers still fail closed');
+  const job=(await x.request('poll',{capacity:3})).jobs[0];await x.request('complete',{id:job.id,lease:job.lease,report:rawReport(job.snapshot)});
+  assert.equal((await send(x.student,{action:'diagnosis_status',unitId:'core-02'})).data.activeDiagnosis,null);
+  assert((await send(x.student,{action:'diagnose',unitId:'core-02',revision:1})).data.diagnosis.queued);
+  const questions=async(action,actor,body={})=>(await x.db.query('select ip_draft_question_service($1,$2::jsonb,$3::jsonb) r',[action,JSON.stringify(actor),JSON.stringify(body)])).rows[0].r;
+  const experience={title:'협업',content:'자료를 정리하고 동료와 진행 상황을 함께 확인했습니다.'};
+  const q=await questions('request',x.a,{experience,statusResponse:true});
+  assert.equal((await questions('request',x.a,{experience,statusResponse:true})).id,q.id);
+  const waiting=await questions('request',x.a,{experience:{...experience,title:'변경한 경험'},statusResponse:true});
+  assert.equal(waiting.busy,true);assert.deepEqual(waiting.activeJob,{id:q.id,state:'queued'});assert(!('experience'in waiting));
+  await assert.rejects(questions('status',x.b,{id:q.id}),/not_found/);
+  assert.equal((await x.db.query('select count(*)::int n from ip_draft_question_jobs')).rows[0].n,1);
+  const portal=async(action,body)=>(await x.db.query("select ip_portal_service($1,'{\"type\":\"server\"}',$2::jsonb) r",[action,JSON.stringify(body)])).rows[0].r;
+  await portal('oauth_start',{stateHash:'state',browserHash:'browser',intent:'login'});
+  assert.deepEqual(await portal('oauth_consume',{stateHash:'state',browserHash:'wrong',statusResponse:true}),{ok:false,error:'oauth_state_invalid'});
+  assert.equal((await portal('oauth_consume',{stateHash:'state',browserHash:'browser',statusResponse:true})).ok,true,'a mismatched browser cannot consume the original login');
+  assert.deepEqual(await portal('oauth_consume',{stateHash:'state',browserHash:'browser',statusResponse:true}),{ok:false,error:'oauth_state_invalid'});
+  await assert.rejects(portal('oauth_consume',{stateHash:'state',browserHash:'browser'}),/oauth_state_invalid/);
+  await portal('oauth_start',{stateHash:'expired',browserHash:'browser',intent:'login'});await x.db.exec("update ip_oauth_states set expires_at=now()-interval '1 second' where state_hash='expired'");
+  assert.equal((await portal('oauth_consume',{stateHash:'expired',browserHash:'browser',statusResponse:true})).ok,false);
+  let exchanges=0;
+  const auth=authHandler({getConfig:()=>({enabled:true,origin:'https://app.test',clientId:'test'}),invoke:async(action,body)=>{assert.equal(action,'oauth_consume');assert.equal(body.statusResponse,true);return {ok:false,error:'oauth_state_invalid'};},exchange:async()=>{exchanges++;}});
+  const out={headers:{},setHeader(k,v){this.headers[k]=v;},end(){}};
+  await auth({method:'GET',url:'/api/interview-auth?action=callback&state='+'a'.repeat(43)+'&code=unused',headers:{host:'app.test',cookie:'ip_oauth_browser='+'b'.repeat(43)}},out);
+  assert.equal(exchanges,0);assert.match(out.headers.Location,/auth_error=oauth_state_invalid/);assert(out.headers['Set-Cookie'].includes('Max-Age=0'));
+  const apple=require('../lib/interview-apple-auth'),ac={enabled:true,encryptionKey:'a'.repeat(64),clientId:'com.example.test'},origin='https://app.test';
+  const appleAuth=require('../api/interview-apple').createHandler({getConfig:()=>({enabled:true,origin}),getAppleConfig:()=>ac,invoke:async(action,body)=>{assert.equal(action,'oauth_consume');assert.equal(body.statusResponse,true);return {ok:false,error:'oauth_state_invalid'};},exchange:async()=>{exchanges++;},login:async()=>{throw Error('must not create a login');}});
+  const sealed=apple.seal({state:'a'.repeat(43),code:'unused',expires:Date.now()+120000},ac,'callback:'+origin);
+  await appleAuth({method:'GET',url:'/api/interview-apple?action=complete',headers:{host:'app.test',cookie:'ip_apple_browser='+'b'.repeat(43)+'; ip_apple_result='+sealed}},out);
+  assert.equal(exchanges,0);assert.match(out.headers.Location,/auth_error=oauth_state_invalid/);assert(out.headers['Set-Cookie'].every(c=>c.includes('Max-Age=0')));
+  await x.db.exec('set role anon');await assert.rejects(questions('request',x.a,{experience,statusResponse:true}),/permission denied/);await x.db.exec('reset role');
+  console.log('PASS expected states: NUL-safe save/submit, Unicode preservation, diagnosis dedup/busy/resume, cross-unit status, question ownership, OAuth expiry/browser/replay, no exchange on rejection, legacy compatibility and unchanged privileges.');
+ }finally{await x.db.close();}
+})().catch(e=>{console.error(e);process.exitCode=1;});

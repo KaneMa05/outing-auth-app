@@ -1,5 +1,5 @@
 import {mountInterviewAI} from './interview-ai-ui.js?v=20261111-ai-retry';
-import {mountLife} from './interview-life-ui.js?v=20261024-school-status';
+import {mountLife} from './interview-life-ui.js?v=20261127-release-ready';
 import {mountWriting} from './interview-writing-ui.js?v=20261126-review-complete';
 import {mountDiagnosis} from './interview-diagnosis-ui.js?v=20261024-school-status';
 import {mountAptitude} from './client/interview-aptitude.mjs?v=20261116-aptitude-percentile';
@@ -51,7 +51,7 @@ export async function mountWorkspace(host,{request,aiRequest,account={},initialP
     next=mountMyResources(box.querySelector('[data-my-resources]'),{request});
    }else if(page==='core'){
     host.querySelector('.ip-workspace-hero').style.display='none';
-    const {mountPreassignments}=await import('./interview-preassignments.js?v=20261126-core-diagnosis-only');
+    const {mountPreassignments}=await import('./interview-preassignments.js?v=20261127-release-ready');
     if(destroyed||ticket!==generation)return;
     next=await mountPreassignments(host.querySelector('[data-writing-host]'),{request:aiRequest?(action,payload={})=>aiRequest('/api/interview-preassignments',{...payload,action}):undefined});
    }else if(page==='aptitude'){

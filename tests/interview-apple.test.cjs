@@ -82,6 +82,7 @@ test('Apple form POST, browser binding, replay, provider linking, enrollment and
   const {db, invoke} = await createDb();
   try {
     await db.exec(fs.readFileSync(migration, 'utf8'));
+    await db.exec(fs.readFileSync('supabase/migrations/20261127081811_interview_persistent_sessions.sql', 'utf8'));
     const rpc = (action, body) => invoke(action, {type: 'server'}, body);
     const login = async body => (await db.query('select ip_apple_login($1::jsonb) result', [JSON.stringify(body)])).rows[0].result;
     let exchanges = 0;
@@ -114,6 +115,8 @@ test('Apple form POST, browser binding, replay, provider linking, enrollment and
     Object.assign(jar, callbackResult);
     const browserBefore = {...jar};
     const completed = await call('GET', '?action=complete', undefined, jar); assert.equal(completed.status, 303);
+    assert(completed.headers['Set-Cookie'][0].includes('Max-Age=34560000'));
+    assert(completed.headers['Set-Cookie'][0].includes('HttpOnly; SameSite=Lax'));
     const session = await rpc('session', {sessionHash: webAuth.hash(jar[webAuth.COOKIE])});
     assert.equal(session.authenticated, true); assert.equal(session.account.ownerId, null); assert.equal(session.available, false);
     assert((await call('GET', '?action=complete', undefined, browserBefore)).headers.Location.includes('oauth_state_invalid'));

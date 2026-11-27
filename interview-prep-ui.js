@@ -3,9 +3,9 @@ import {interviewTracks} from './client/interview-tracks.js?v=20261102-source-tr
 import {interviewProducts,interviewProductLabel,interviewPurchaseProductName} from './client/interview-products.js?v=20261125-product-labels';
 import {topicQuestions,elementQuestions,getTopicQuestions} from './interview-prep-prompts.js';
 import {indexQuestionAudioCatalog,resolveQuestionAudio} from './client/interview-question-audio.js?v=20261102-category-audio';
-import {mountLife} from './interview-life-ui.js?v=20261024-school-status';
+import {mountLife} from './interview-life-ui.js?v=20261127-release-ready';
 import {mountCLIStatus} from './interview-cli-status.js?v=20261120-practice-asr';
-import {mountAptitude} from './client/interview-aptitude.mjs?v=20261120-aptitude-correction-guard';
+import {mountAptitude} from './client/interview-aptitude.mjs?v=20261127-aptitude-menu';
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const states={draft:'작성 중',submitted:'작성 완료',needs_revision:'보완 필요',approved:'강사 확인',no_experience:'소재 찾기',empty:'미작성'};
 const kinds={experience:'경험형',value:'가치관형',situation:'인성 상황형'};
@@ -348,7 +348,7 @@ export async function mountAdmin(host,{request,canWrite=true,initialSection,onSe
     if(inlineEditor){inlineEditor.hidden=true;host.append(inlineEditor);}
     box.textContent='불러오는 중…';
     if(tab==='preassignments'){
-      const {mountAssignmentManagement}=await import('./interview-assignment-management.js?v=20261125-optional-feedback');
+      const {mountAssignmentManagement}=await import('./interview-assignment-management.js?v=20261127-release-ready');
       if(destroyed||version!==loadVersion)return;
       const next=mountAssignmentManagement(box,{request,templates,canWrite});
       await next.ready;

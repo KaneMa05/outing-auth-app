@@ -1,6 +1,6 @@
-import {mountWorkspace} from './interview-workspace.js?v=20261126-review-complete';
+import {mountWorkspace} from './interview-workspace.js?v=20261127-release-ready';
 import {mountMyResources} from './client/interview-my-resources.mjs?v=20261109-db-copy';
-import {mountAptitude} from './client/interview-aptitude.mjs?v=20261116-aptitude-percentile';
+import {mountAptitude} from './client/interview-aptitude.mjs?v=20261127-aptitude-menu';
 import {createPracticeGateway} from './client/interview-native-practice.mjs?v=20261125-recording-captions';
 import {mountNativePracticeLauncher} from './client/interview-native-practice-launcher.mjs?v=20261119-native-beta';
 import {enrollmentEnded,enrollmentNotice,watchEnrollment} from './client/interview-enrollment-access.js?v=20261125-termination';
@@ -26,18 +26,52 @@ export async function mountInterviewApp(host,{request,aiRequest,aptitudeRequest,
  let practiceGateway;
  const aptitudeOnly=account.accessProduct==='aptitude_only';
  const interviewOnly=account.accessProduct==='interview_only';
- const availableTabs=tabs.filter(([id])=>!interviewOnly||id!=='aptitude');
- let destroyed=false,busy=false,child=null,feedbackDialog=null,generation=0,route=readRoute(),enrollmentAccess=account.enrollmentAccess||{};
+ let menuSettings=null,menuClockOffset=0,menuPending=false,menuBoundary=null,menuPoll=null,menuFooter=null,menuFooterKey='';
+ const menuVisible=()=>{
+  if(interviewOnly||!menuSettings?.startsOn||!menuSettings?.endsOn)return false;
+  const now=Date.now()+menuClockOffset,start=Date.parse(menuSettings.startsOn+'T00:00:00+09:00'),end=Date.parse(menuSettings.endsOn+'T00:00:00+09:00')+86400000;
+  return Number.isFinite(start)&&Number.isFinite(end)&&now>=start&&now<end;
+ };
+ const availableTabs=()=>tabs.filter(([id])=>id!=='aptitude'||menuVisible());
+ const footerTabs=()=>availableTabs().filter(([id])=>id!=='mock'||mockAllowed||aptitudeOnly);
+ const footerButtons=()=>footerTabs().map(([id,label])=>`<button type="button" data-app-tab="${id}" ${route.tab===id?'aria-current="page"':''} ${id==='mock'&&!mockSeen?'aria-label="모의면접, 새 기능"':''}><span class="ip-app-icon ip-app-icon-${icons[id]}" aria-hidden="true">${id==='mock'&&!mockSeen?'<span class="ip-app-new-dot"></span>':''}</span><span>${label}</span></button>`).join('');
+ const mockSeenKey='outing-interview-mock-seen:'+(account.id||'guest');
+ let mockSeen=false;
+ try{mockSeen=localStorage.getItem(mockSeenKey)==='1';}catch{}
+ let destroyed=false,busy=false,child=null,feedbackDialog=null,generation=0,route,enrollmentAccess=account.enrollmentAccess||{};
  let mockAllowed=false;
  const hasMockAccess=access=>access?.allowed===true||access?.betaAllowed===true;
- try{mockAllowed=hasMockAccess(await request('mock_status'));}catch{}
+ function syncFooter(){
+  if(destroyed||!route)return;
+  const footer=host.querySelector('.ip-app-footer');if(!footer)return;
+  const key=JSON.stringify([route.tab,mockSeen,footerTabs().map(([id])=>id)]);
+  if(footer===menuFooter&&key===menuFooterKey)return;
+  menuFooter=footer;menuFooterKey=key;footer.innerHTML=footerButtons();
+  if(footer.style)footer.style.gridTemplateColumns=`repeat(${footerTabs().length},minmax(0,1fr))`;
+ }
+ function scheduleMenuBoundary(){
+  if(menuBoundary!==null)window.clearTimeout?.(menuBoundary);
+  menuBoundary=null;if(destroyed||!window.setTimeout||!menuSettings)return;
+  const now=Date.now()+menuClockOffset;
+  const boundary=[Date.parse(menuSettings.startsOn+'T00:00:00+09:00'),Date.parse(menuSettings.endsOn+'T00:00:00+09:00')+86400000].filter(t=>Number.isFinite(t)&&t>now).sort((a,b)=>a-b)[0];
+  if(boundary!==undefined)menuBoundary=window.setTimeout(()=>{syncFooter();scheduleMenuBoundary();},Math.min(boundary-now,2147483647));
+ }
+ async function refreshMenu(){
+  if(destroyed||interviewOnly||menuPending||document.hidden||typeof aptitudeRequest!=='function')return;
+  menuPending=true;
+  try{const next=await aptitudeRequest('menu_status');if(destroyed)return;menuSettings=next;menuClockOffset=Number.isFinite(Date.parse(next.serverNow))?Date.parse(next.serverNow)-Date.now():0;}
+  catch{if(!destroyed)menuSettings=null;}
+  finally{menuPending=false;if(!destroyed){syncFooter();scheduleMenuBoundary();}}
+ }
+ await Promise.all([refreshMenu(),(async()=>{try{mockAllowed=hasMockAccess(await request('mock_status'));}catch{}})()]);
+ route=readRoute();
  if(route.tab==='mock'&&!mockAllowed&&!aptitudeOnly)route={...route,tab:'home',mockMode:''};
  host.className='ip-root ip-portal ip-app-shell'+(mockTestApp?' ip-test-app-shell':'');
  const canLeave=()=>!busy&&(!child?.canLeave||child.canLeave())&&(!feedbackDialog?.canLeave||feedbackDialog.canLeave());
  function readRoute(){
   const p=new URLSearchParams(location.hash.split('?')[1]||'');
   if(p.get('tab')==='preassignments')return {tab:'writing',page:'core',area:'life:basic',mockMode:''};
-  const tab=availableTabs.some(([id])=>id===p.get('tab'))?p.get('tab'):'home';
+  const tab=availableTabs().some(([id])=>id===p.get('tab'))?p.get('tab'):'home';
   return {tab,notice:tab==='home'&&p.get('notice')==='preassignments'?'preassignments':'',page:Object.hasOwn(pages,p.get('page'))?p.get('page'):'introduction',area:p.get('area')||'life:basic',mockMode:Object.hasOwn(mockModes,p.get('mockMode'))&&(mockTestApp||['job','personality'].includes(p.get('mockMode')))?p.get('mockMode'):'',...(p.get('legacyRecords')==='1'?{legacyRecords:'1'}:{})};
  }
  function url(){return '#interview-prep?'+new URLSearchParams(route);}
@@ -45,6 +79,7 @@ export async function mountInterviewApp(host,{request,aiRequest,aptitudeRequest,
  function setUrl(replace=false){history[replace?'replaceState':'pushState'](null,'',url());remember();}
  async function go(next,{historyChange=false}={}){
   if(destroyed||!canLeave()){if(historyChange)setUrl(true);return;}
+  if(next.tab==='aptitude'&&!menuVisible())return;
   if(next.tab==='mock'&&!mockAllowed&&!aptitudeOnly)return;
   if(!mockTestApp&&next.mockMode&&!['job','personality'].includes(next.mockMode))return;
   route={...route,...next};if(next.legacyRecords!=='1')delete route.legacyRecords;if(!historyChange)setUrl();else remember();await render();
@@ -68,10 +103,12 @@ export async function mountInterviewApp(host,{request,aiRequest,aptitudeRequest,
  }
  async function render(){
   busy=true;const ticket=++generation;child?.destroy();child=null;
+  if(route.tab==='mock'&&!mockSeen){mockSeen=true;try{localStorage.setItem(mockSeenKey,'1');}catch{}}
   const recordingPractice=!mockTestApp&&(route.legacyRecords==='1'||!nativePractice&&!androidPractice)&&!aptitudeOnly&&route.tab==='mock'&&['job','personality'].includes(route.mockMode);
   host.classList.toggle('ip-app-practice',recordingPractice);
   const keepMockShell=route.tab==='mock'&&host.querySelector('[data-app-content]')?.classList.contains('ip-app-mock');
-  if(!keepMockShell)host.innerHTML=`<header class="ip-app-header"><div><small>론박스터디 · ${aptitudeOnly?'인적성 단과':interviewOnly?'면접 단과':'면접반'}</small>${route.tab==='mock'&&!mockTestApp?'<span class="ip-app-beta-label">베타</span>':''}<h1>${route.tab==='db'?'나의 DB 정리하기':tabs.find(([id])=>id===route.tab)[1]}</h1></div>${aptitudeOnly&&onLogout?'<button type="button" class="ip-btn" data-app-logout>로그아웃</button>':'<span class="ip-app-mark" aria-hidden="true">R</span>'}</header><main data-app-content><p role="status">자료를 불러오는 중…</p></main><nav class="ip-app-footer" style="grid-template-columns:repeat(${(mockAllowed||aptitudeOnly?6:5)-(interviewOnly?1:0)},minmax(0,1fr))" aria-label="면접반 하단 메뉴">${availableTabs.filter(([id])=>id!=='mock'||mockAllowed||aptitudeOnly).map(([id,label])=>`<button type="button" data-app-tab="${id}" ${route.tab===id?'aria-current="page"':''}><span class="ip-app-icon ip-app-icon-${icons[id]}" aria-hidden="true"></span><span>${label}</span></button>`).join('')}</nav>`;
+  if(!keepMockShell)host.innerHTML=`<header class="ip-app-header"><div><small>론박스터디 · ${aptitudeOnly?'인적성 단과':interviewOnly?'면접 단과':'면접반'}</small>${route.tab==='mock'&&!mockTestApp?'<span class="ip-app-beta-label">베타</span>':''}<h1>${route.tab==='db'?'나의 DB 정리하기':tabs.find(([id])=>id===route.tab)[1]}</h1></div>${aptitudeOnly&&onLogout?'<button type="button" class="ip-btn" data-app-logout>로그아웃</button>':'<span class="ip-app-mark" aria-hidden="true">R</span>'}</header><main data-app-content><p role="status">자료를 불러오는 중…</p></main><nav class="ip-app-footer" style="grid-template-columns:repeat(${footerTabs().length},minmax(0,1fr))" aria-label="면접반 하단 메뉴">${footerButtons()}</nav>`;
+  syncFooter();
   const box=host.querySelector('[data-app-content]');
   box.classList.toggle('ip-app-mock',route.tab==='mock');
   if(recordingPractice){
@@ -80,13 +117,13 @@ export async function mountInterviewApp(host,{request,aiRequest,aptitudeRequest,
   }
   try{
    if(enrollmentEnded(enrollmentAccess)&&(enrollmentAccess.terminationScope==='app'||route.tab!=='aptitude'||interviewOnly)){
-    box.innerHTML=enrollmentNotice(enrollmentAccess,{aptitude:!interviewOnly&&enrollmentAccess.appEnabled===true,exit:!!onExit,logout:!!onLogout});
+    box.innerHTML=enrollmentNotice(enrollmentAccess,{aptitude:menuVisible()&&enrollmentAccess.appEnabled===true,exit:!!onExit,logout:!!onLogout});
    }else if(aptitudeOnly&&route.tab==='home'){
     const data=await request('home');
     if(destroyed||ticket!==generation)return;
-    box.innerHTML=`${homeNotices(data)}<section class="ip-panel"><span class="ip-badge">인적성 단과</span><h2>나의 적성 모의고사</h2><p class="ip-help">타이머로 풀이 시간을 확인하고, 답안을 입력한 뒤 성적을 조회하세요.</p>${link('적성 모의고사 이용하기','aptitude')}</section>`;
+    box.innerHTML=`${homeNotices(data)}<section class="ip-panel"><span class="ip-badge">인적성 단과</span><h2>나의 적성 모의고사</h2><p class="ip-help">타이머로 풀이 시간을 확인하고, 답안을 입력한 뒤 성적을 조회하세요.</p>${menuVisible()?link('적성 모의고사 이용하기','aptitude'):'<p role="status">지금은 적성 모의고사 이용 기간이 아닙니다.</p>'}</section>`;
    }else if(aptitudeOnly&&route.tab!=='aptitude'){
-    box.innerHTML='<section class="ip-panel ip-package-required" aria-labelledby="ip-package-required-title"><span class="ip-badge">면접 과정 전용</span><h2 id="ip-package-required-title" tabindex="-1">면접 패키지 또는 면접 단과로 등록 후 이용할 수 있습니다</h2><button type="button" class="ip-btn ip-primary" data-app-tab="aptitude">적성 모의고사로 이동</button></section>';
+    box.innerHTML='<section class="ip-panel ip-package-required" aria-labelledby="ip-package-required-title"><span class="ip-badge">면접 과정 전용</span><h2 id="ip-package-required-title" tabindex="-1">면접 패키지 또는 면접 단과로 등록 후 이용할 수 있습니다</h2>'+(menuVisible()?'<button type="button" class="ip-btn ip-primary" data-app-tab="aptitude">적성 모의고사로 이동</button>':'')+'</section>';
     box.querySelector('#ip-package-required-title')?.focus?.({preventScroll:true});
    }else if(route.tab==='home'&&route.notice==='preassignments'){
     box.innerHTML=assignmentArticle();
@@ -242,7 +279,7 @@ export async function mountInterviewApp(host,{request,aiRequest,aptitudeRequest,
  async function click(e){
   const enrollment=e.target.closest('[data-enrollment-aptitude],[data-enrollment-refresh],[data-enrollment-exit],[data-enrollment-logout]');
   if(enrollment&&!destroyed&&['data-enrollment-aptitude','data-enrollment-refresh','data-enrollment-exit','data-enrollment-logout'].some(name=>enrollment.hasAttribute(name))){
-   if(enrollment.hasAttribute('data-enrollment-aptitude')){route={...route,tab:'aptitude',notice:'',mockMode:''};setUrl(true);await render();}
+   if(enrollment.hasAttribute('data-enrollment-aptitude')){await go({tab:'aptitude',notice:'',mockMode:''});}
    else if(enrollment.hasAttribute('data-enrollment-refresh')){await enrollmentWatcher.check();if(!destroyed)await render();}
    else await (enrollment.hasAttribute('data-enrollment-exit')?onExit:onLogout)?.();
    return;
@@ -268,12 +305,13 @@ export async function mountInterviewApp(host,{request,aiRequest,aptitudeRequest,
  const rememberClick=()=>saveResume();
  // Keep the active answer focused until saving handles the pointer tap.
  const preserveWritingFocus=e=>{
-  const button=e.target.closest('[data-writing-save]'),field=document.activeElement;
-  if(e.button===0&&button&&!button.disabled&&field?.matches('[data-writing-text]')&&host.contains(field))e.preventDefault();
+  const button=e.target.closest('[data-writing-save],[data-pa="save"],[data-pa="submit"],[data-pa="diagnose"]'),field=document.activeElement;
+  if(e.button===0&&button&&!button.disabled&&field?.matches('[data-writing-text],[data-field]')&&host.contains(field))e.preventDefault();
  };
  host.addEventListener('pointerdown',preserveWritingFocus);
  host.addEventListener('click',click);host.addEventListener('input',rememberClick);window.addEventListener('hashchange',pop);window.addEventListener('popstate',pop);window.visualViewport?.addEventListener('resize',keyboard);
  setUrl(true);await render();
+ if(!interviewOnly&&typeof aptitudeRequest==='function'){window.addEventListener('focus',refreshMenu);document.addEventListener?.('visibilitychange',refreshMenu);menuPoll=window.setInterval?.(refreshMenu,60000);}
  const enrollmentWatcher=watchEnrollment(request,async access=>{if(destroyed)return;if(access.accessProduct&&access.accessProduct!==account.accessProduct){location.reload();return;}enrollmentAccess=access;if(enrollmentEnded(access)){mockAllowed=false;route={...route,tab:'home',notice:'',mockMode:''};setUrl(true);}else{try{mockAllowed=hasMockAccess(await request('mock_status'));}catch{mockAllowed=false;}}await render();},enrollmentAccess);
- return {canLeave,destroy(){destroyed=true;++generation;enrollmentWatcher.destroy();saveResume();practiceGateway?.destroy();child?.destroy();feedbackDialog?.destroy();host.removeEventListener('pointerdown',preserveWritingFocus);host.removeEventListener('click',click);host.removeEventListener('input',rememberClick);window.removeEventListener('hashchange',pop);window.removeEventListener('popstate',pop);window.visualViewport?.removeEventListener('resize',keyboard);host.replaceChildren();}};
+ return {canLeave,destroy(){destroyed=true;++generation;enrollmentWatcher.destroy();if(menuBoundary!==null)window.clearTimeout?.(menuBoundary);if(menuPoll!==null)window.clearInterval?.(menuPoll);window.removeEventListener('focus',refreshMenu);document.removeEventListener?.('visibilitychange',refreshMenu);saveResume();practiceGateway?.destroy();child?.destroy();feedbackDialog?.destroy();host.removeEventListener('pointerdown',preserveWritingFocus);host.removeEventListener('click',click);host.removeEventListener('input',rememberClick);window.removeEventListener('hashchange',pop);window.removeEventListener('popstate',pop);window.visualViewport?.removeEventListener('resize',keyboard);host.replaceChildren();}};
 }

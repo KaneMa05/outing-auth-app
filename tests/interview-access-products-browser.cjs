@@ -16,7 +16,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'C:/Users/W11/.cache/cod
     return res.end(JSON.stringify({ok:true,application:state.application}));
    }
    if(body.action==='logout'){state={ok:true,enabled:true,authenticated:false};return res.end('{"ok":true}');}
-   if(url.pathname==='/api/interview-aptitude')return res.end(JSON.stringify({ok:true,rounds:[],studentId:'unit-qa'}));
+   if(url.pathname==='/api/interview-aptitude')return res.end(JSON.stringify(body.action==='menu_status'?{ok:true,startsOn:'2000-01-01',endsOn:'2099-12-31'}:{ok:true,rounds:[],studentId:'unit-qa'}));
    if(body.action==='mock_status')return res.end(JSON.stringify({ok:true,allowed:false,betaAllowed:['interview_package','interview_only'].includes(state.member?.access_product)}));
    if(body.action==='home')return res.end(JSON.stringify({ok:true,member:state.member,notices:[{title:'인적성 수강 안내',body:'적성 모의고사 답안을 입력해주세요.'}]}));
    if(body.action==='practice_bootstrap')return res.end(JSON.stringify({ok:true,accountId:state.account.ownerId,mode:body.mode,track:'공채',fields:[],questions:require('../lib/interview-test-question-scope.json').questions.filter(q=>q.category===body.mode).map(q=>({...q,tracks:['공채'],fieldIds:[],regions:[]}))}));

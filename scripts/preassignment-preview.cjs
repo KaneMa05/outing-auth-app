@@ -3,10 +3,10 @@
 const fs=require('node:fs'),path=require('node:path'),http=require('node:http');
 const {setup}=require('../tests/interview-preassignments.test.cjs');
 const {createHandler}=require('../api/interview-preassignments');
-async function start({diagnosisProvider=null}={}){
+async function start({diagnosisProvider=null,pcMode=false}={}){
  const {db,call,invoke,admin,a}=await setup();let origin,failNext=false;
  await call('admin_settings',admin,{revision:(await call('admin_list',admin)).settings.revision,enabled:true,dueAt:'2099-11-09T00:00:00+09:00',revisionDueAt:'2099-11-10T00:00:00+09:00',allowLate:true});
- const handler=createHandler({diagnosisProvider,authenticateWeb:async req=>req.body.studentId==='ip-a'?{id:'ip-a'}:null,previewAllowed:()=>false,
+ const handler=createHandler({diagnosisProvider,pcMode,pcInvoke:async(action,actor,body)=>(await db.query('select ip_pa_pc_service($1,$2::jsonb,$3::jsonb) r',[action,JSON.stringify(actor),JSON.stringify(body)])).rows[0].r,authenticateWeb:async req=>req.body.studentId==='ip-a'?{id:'ip-a'}:null,previewAllowed:()=>false,
   authenticateAdmin:async req=>{if(!req.headers.cookie?.includes('qa_admin=1'))throw Error('unauthorized');return {id:'qa'};},
   invoke:async(action,actor,body)=>{if(failNext&&['save','admin_guidance_save'].includes(action)){failNext=false;throw Error('temporary_failure');}return call(action,actor,body);}
  });

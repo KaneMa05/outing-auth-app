@@ -74,7 +74,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'C:/Users/W11/.cache/cod
   await page.evaluate(async()=>{
    view.destroy();const {mountInterviewApp}=await import('/interview-app-ui.js');window.scope='interview';window.studentCalls=[];
    window.studentRequest=async action=>{studentCalls.push(action);if(action==='status')return {terminationScope:scope,appEnabled:scope!=='app',enabled:scope==='active',endedAt:scope==='active'?null:'2026-11-25T01:00:00Z'};if(action==='mock_status')return {allowed:false};if(action==='bootstrap')return {topics:[],notes:[],member:{}};if(action==='writing_list')return {writings:[]};if(action==='life_get')return {profile:{content:{}}};throw Error(action);};
-   view=await mountInterviewApp(document.querySelector('#host'),{request:studentRequest,aptitudeRequest:async()=>({rounds:[]}),account:{id:'qa-student',accessProduct:'interview_package',enrollmentAccess:await studentRequest('status')},onLogout:async()=>{window.didLogout=true;}});
+   view=await mountInterviewApp(document.querySelector('#host'),{request:studentRequest,aptitudeRequest:async action=>action==='menu_status'?{startsOn:'2000-01-01',endsOn:'2099-12-31'}:{rounds:[]},account:{id:'qa-student',accessProduct:'interview_package',enrollmentAccess:await studentRequest('status')},onLogout:async()=>{window.didLogout=true;}});
   });
   await page.getByRole('heading',{name:'면접반 이용이 종료되었습니다.',exact:true}).waitFor();
   assert.equal(await page.evaluate(()=>studentCalls.includes('bootstrap')),false);
@@ -88,6 +88,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'C:/Users/W11/.cache/cod
   await page.getByRole('heading',{name:'면접반 이용이 종료되었습니다.',exact:true}).waitFor();assert.equal(await page.evaluate(()=>studentCalls.includes('bootstrap')),false);
   await page.setViewportSize({width:1280,height:900});await page.screenshot({path:path.join(output,'student-workspace-ended.png'),fullPage:true});await page.evaluate(()=>view.destroy());
   let portalScope='app';const portalCalls=[];
+  await page.route('**/api/interview-aptitude',route=>route.fulfill({json:{ok:true,startsOn:'2000-01-01',endsOn:'2099-12-31',rounds:[]}}));
   await page.route('**/api/interview-auth?action=session',route=>route.fulfill({json:{ok:true,enabled:true,authenticated:true,account:{ownerId:'portal-student',name:'종료 수강생'},member:{enabled:true,access_product:'interview_package'},available:portalScope!=='app',access:{terminationScope:portalScope,appEnabled:portalScope!=='app',enabled:false,accessProduct:'interview_package',endedAt:'2026-11-25T01:00:00Z'}}}));
   await page.route('**/api/interview-prep',async route=>{const action=route.request().postDataJSON().action;portalCalls.push(action);await route.fulfill({json:action==='mock_status'?{ok:true,allowed:false}:{ok:true,terminationScope:portalScope,appEnabled:portalScope!=='app',enabled:false,accessProduct:'interview_package',endedAt:'2026-11-25T01:00:00Z'}});});
   await page.goto('http://127.0.0.1:'+server.address().port+'/interview?app=1');await page.getByRole('heading',{name:'이용이 종료되었습니다.',exact:true}).waitFor();assert.equal(await page.locator('[data-application-form]').count(),0);

@@ -39,6 +39,11 @@ function createHandler({getConfig=webAuth.config,invoke=webAuth.invoke,exchange=
     const base={ok:true,enabled:cfg.enabled,kakaoEnabled:cfg.enabled&&!!cfg.clientId,appleEnabled:cfg.enabled&&appleAuth.config().enabled};
     if(!cfg.enabled)return res.status(200).json({...base,authenticated:false});
     const data=await invoke('session',{sessionHash:webAuth.sessionHash(req)});
+    // Upgrade existing seven-day cookies only after server-side validation.
+    // Never rotate the token here: parallel requests must keep the same session.
+    if(data.ok===true&&data.authenticated===true&&webAuth.sessionHash(req)){
+     res.setHeader('Set-Cookie',webAuth.sessionCookie(readCookie(req,webAuth.COOKIE),cfg));
+    }
     return res.status(200).json({...data,...base});
    }
    if(!cfg.enabled)fail('portal_not_configured',503);
@@ -46,13 +51,14 @@ function createHandler({getConfig=webAuth.config,invoke=webAuth.invoke,exchange=
     if(!cfg.clientId)fail('kakao_not_configured',503);
     const state=url.searchParams.get('state')||'',browser=readCookie(req,webAuth.STATE_COOKIE)||'';
     if(!/^[A-Za-z0-9_-]{43}$/.test(state)||!/^[A-Za-z0-9_-]{43}$/.test(browser))fail('oauth_state_invalid');
-    const transaction=await invoke('oauth_consume',{stateHash:webAuth.hash(state),browserHash:webAuth.hash(browser)});
+    const transaction=await invoke('oauth_consume',{stateHash:webAuth.hash(state),browserHash:webAuth.hash(browser),statusResponse:true});
+    if(transaction?.ok!==true||!['login','link'].includes(transaction.intent))fail('oauth_state_invalid');
     if(transaction.intent==='link'&&transaction.sessionHash!==webAuth.sessionHash(req))fail('oauth_state_invalid');
     if(url.searchParams.has('error'))fail('kakao_cancelled');
     const code=url.searchParams.get('code');if(!code||code.length>2048)fail('kakao_login_failed');
     const subject=await exchange(code,cfg),token=random();
     await invoke('oauth_login',{appId:cfg.clientId,subject,intent:transaction.intent,sessionHash:transaction.sessionHash,newHash:webAuth.hash(token)});
-    res.setHeader('Set-Cookie',[webAuth.cookie(webAuth.COOKIE,token,604800,cfg),clearState()]);
+    res.setHeader('Set-Cookie',[webAuth.sessionCookie(token,cfg),clearState()]);
     return redirect();
    }
    if(req.method!=='POST'){res.setHeader('Allow','GET, POST');fail('method_not_allowed',405);}
@@ -79,7 +85,7 @@ function createHandler({getConfig=webAuth.config,invoke=webAuth.invoke,exchange=
     const token=random();
     await invoke('legacy_login',{studentId:id,passwordHash:crypto.createHash('sha256').update(body.password).digest('hex'),
       legacyPasswordHash:Buffer.from(body.password,'utf8').toString('base64'),intent:body.intent,sessionHash,newHash:webAuth.hash(token)});
-    res.setHeader('Set-Cookie',webAuth.cookie(webAuth.COOKIE,token,604800,cfg));
+    res.setHeader('Set-Cookie',webAuth.sessionCookie(token,cfg));
     return res.status(200).json({ok:true});
    }
    if(body.action==='apply'){

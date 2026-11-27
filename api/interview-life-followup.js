@@ -42,7 +42,7 @@ function createHandler(deps){return async(req,res)=>{try{
  let student=await d.authenticateWeb(req);
  if(!student){if(!d.previewAllowed(b.studentId))fail('forbidden',403);student=await d.authenticateDevice({studentId:b.studentId,deviceToken:b.deviceToken});if(!student)fail('unauthorized',401);if(!d.previewAllowed(student.id))fail('forbidden',403);}
  const actor={type:'student',id:student.id};
- if(['draft_questions','draft_status'].includes(b.action)){if(!d.draftEnabled?.())fail('automation_disabled');return res.status(200).json(await d.draftInvoke(b.action==='draft_questions'?'request':'status',actor,b.action==='draft_questions'?{experience:b.experience}:{id:b.id}));}
+ if(['draft_questions','draft_status'].includes(b.action)){if(!d.draftEnabled?.())fail('automation_disabled');return res.status(200).json(await d.draftInvoke(b.action==='draft_questions'?'request':'status',actor,b.action==='draft_questions'?{experience:b.experience,statusResponse:true}:{id:b.id}));}
  if(!d.enabled()){if(b.action==='availability')return res.status(200).json({ok:true,enabled:false,sessions:[]});fail('automation_disabled');}
  const body={...b};delete body.action;delete body.studentId;delete body.deviceToken;
  if(['generate_questions','summarize'].includes(b.action)){

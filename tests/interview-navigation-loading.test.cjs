@@ -22,7 +22,7 @@ function load(file,extra={}){
 test('aptitude-only accounts start at home and only protected tabs show the course notice',async()=>{
  const calls=[],mounted=[],host=element();let canLeave=true,loggedOut=false;
  const c=load('interview-app-ui.js',{mountAptitude:async()=>{mounted.push('aptitude');return {canLeave:()=>canLeave,destroy(){}};},mountWorkspace:()=>{throw Error('Package editor must not mount');}});
- const view=await c.mountInterviewApp(host,{account:{id:'unit',accessProduct:'aptitude_only'},onLogout:async()=>{loggedOut=true;},request:async action=>{calls.push(action);return {allowed:false};}});
+ const view=await c.mountInterviewApp(host,{account:{id:'unit',accessProduct:'aptitude_only'},aptitudeRequest:async()=>({startsOn:'2000-01-01',endsOn:'2099-12-31'}),onLogout:async()=>{loggedOut=true;},request:async action=>{calls.push(action);return {allowed:false};}});
  assert.deepEqual(mounted,[]);assert.deepEqual(calls,['mock_status','home']);assert.match(host.innerHTML,/data-app-logout/);assert.match(host.innerHTML,/data-app-tab="mock"/);
  const click=tab=>host.listeners.get('click')({target:{closest:()=>({dataset:{appTab:tab},hasAttribute:()=>false})}});
  await click('aptitude');assert.deepEqual(mounted,['aptitude']);

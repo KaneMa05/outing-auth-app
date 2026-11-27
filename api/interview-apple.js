@@ -50,14 +50,15 @@ function createHandler({getConfig = webAuth.config, getAppleConfig = apple.confi
       if (action === 'complete' && req.method === 'GET') {
         const result = apple.unseal(readCookie(req, RESULT), ac, 'callback:' + cfg.origin), browser = readCookie(req, BROWSER);
         if (!validState(result.state) || !validState(browser) || !Number.isFinite(result.expires) || result.expires <= now()) fail('oauth_state_invalid');
-        const transaction = await invoke('oauth_consume', {stateHash: apple.nonce(result.state), browserHash: webAuth.hash(browser)});
+        const transaction = await invoke('oauth_consume', {stateHash: apple.nonce(result.state), browserHash: webAuth.hash(browser), statusResponse: true});
+        if (transaction?.ok !== true || !['login', 'link'].includes(transaction.intent)) fail('oauth_state_invalid');
         if (transaction.intent === 'link' && transaction.sessionHash !== webAuth.sessionHash(req)) fail('oauth_state_invalid');
         if (result.cancelled) fail('apple_cancelled');
         const identity = await exchange(result.code, {...ac, redirectUri: cfg.origin + PATH + '?action=callback'}, apple.nonce(result.state));
         const token = random();
         await login({appId: 'apple:' + ac.clientId, subject: identity.subject, intent: transaction.intent,
           sessionHash: transaction.sessionHash, newHash: webAuth.hash(token), encryptedRefreshToken: identity.encryptedRefreshToken});
-        res.setHeader('Set-Cookie', [webAuth.cookie(webAuth.COOKIE, token, 604800, cfg), ...clear()]);
+        res.setHeader('Set-Cookie', [webAuth.sessionCookie(token, cfg), ...clear()]);
         return redirect();
       }
       if (req.method !== 'POST' || action) { res.setHeader('Allow', 'POST'); fail('method_not_allowed', 405); }

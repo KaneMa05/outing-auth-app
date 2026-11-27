@@ -13,7 +13,7 @@ const messages={
  unauthorized:'로그인이 만료되었습니다. 다시 로그인한 뒤 시도해주세요.',
  forbidden:'이 요청을 처리할 수 없습니다. 현재 면접반 주소에서 다시 시도해주세요.',
  account_already_linked:'이미 다른 계정에 연결되어 있습니다. 기존 로그인 방식으로 다시 로그인하거나 관리자에게 연결 상태를 문의해주세요.',
- oauth_state_invalid:'로그인 요청이 만료되었거나 브라우저가 바뀌었습니다. 이 화면에서 로그인을 다시 시작해주세요.',
+ oauth_state_invalid:'로그인 요청이 만료되었거나 이미 사용되었습니다. 로그인을 시작했던 브라우저의 이 화면에서 다시 로그인해주세요.',
  kakao_cancelled:'카카오 로그인을 취소했습니다.',kakao_login_failed:'카카오 로그인을 완료하지 못했습니다. 다시 시도해주세요.',
  apple_cancelled:'Apple 로그인을 취소했습니다.',apple_login_failed:'Apple 로그인을 완료하지 못했습니다. 이 화면에서 다시 시도해주세요.',
  apple_not_configured:'Apple 로그인 연결을 준비 중입니다.',
@@ -52,10 +52,13 @@ function render(){
   const useApp=appMode||state.member?.access_product==='aptitude_only'||enrollmentEnded(state.access);
   box.innerHTML='<p role="status">면접 준비 화면을 불러오는 중…</p>';
   const current=++version;
-  return import(useApp?'./interview-app-ui.js?v=20261126-review-complete':'./interview-workspace.js?v=20261126-review-complete').then(async module=>{
+  return import(useApp?'./interview-app-ui.js?v=20261127-release-ready':'./interview-workspace.js?v=20261127-release-ready').then(async module=>{
    if(current!==version)return;
    const view=await (useApp?module.mountInterviewApp:module.mountWorkspace)(box,{account:{id:state.account.ownerId,name:state.account.name,accessProduct:state.member?.access_product,enrollmentAccess:state.access,canLinkApple:state.appleEnabled&&!state.account.appleLinked,canLinkKakao:state.kakaoEnabled&&!state.account.kakaoLinked},onLogout:async()=>{await api('logout');++version;controller?.destroy();controller=null;await refresh();},onExit:appMode?async()=>{try{localStorage.removeItem('outing-interview-web-app');sessionStorage.removeItem('interview-app-return');}catch{}location.assign('/index.html?entry=student#home');}:undefined,request:async(action,payload={})=>{
     const r=await fetch('/api/interview-prep',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({...payload,action})});
+    const d=await r.json();if(!r.ok||!d.ok)throw Object.assign(Error(d.error),{code:d.error});return d;
+   },aptitudeRequest:async(action,payload={})=>{
+    const r=await fetch('/api/interview-aptitude',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({...payload,action})});
     const d=await r.json();if(!r.ok||!d.ok)throw Object.assign(Error(d.error),{code:d.error});return d;
    },aiRequest:async(url,body)=>{
     const r=await fetch(url,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
@@ -121,7 +124,7 @@ host.addEventListener('submit',e=>{
 });
 refresh().then(()=>{
  const url=new URL(location.href),code=url.searchParams.get('auth_error');
- if(code){tell(messages[code]||messages.interview_unavailable,true);history.replaceState(null,'','/interview');}
+ if(code){tell(messages[code]||messages.interview_unavailable,true);url.searchParams.delete('auth_error');history.replaceState(null,'',url.pathname+url.search+url.hash);}
 }).catch(()=>{
  disposeLogin?.();disposeLogin=mountInterviewLogin(host,{retry:true});
 }).finally(()=>window.__appStartup?.finish());

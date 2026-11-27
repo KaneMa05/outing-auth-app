@@ -112,3 +112,5 @@ body.ip-portal-app #interview-portal{padding:0;max-width:none}
 .ip-app-practice-loading-content .ip-app-beta-label{display:table;padding:3px 8px;margin:0 0 7px;border-radius:5px;background:#e4f1ee;color:#087d72;font-size:11px!important;font-weight:700;line-height:1.35;letter-spacing:.02em}
 .ip-app-practice-loading-content h2{margin:0!important;font-size:27px!important;line-height:1.35;letter-spacing:-.04em;font-weight:750}
 .ip-app-practice-loading-content p{margin-top:24px;color:#65778a;font-size:14px}
+
+.ip-app-footer .ip-app-new-dot{position:absolute;top:-1px;right:-3px;width:6px;height:6px;border-radius:50%;background:#ef4444;box-shadow:0 0 0 2px #fff;pointer-events:none}

@@ -9,6 +9,7 @@ const hash=webAuth.hash,server={type:'server'},admin={type:'admin',id:'qa'};
   await db.exec("insert into ip_members(student_id,track,exam_number) values('ip-a','공채','old-number'); insert into ip_notes(student_id,topic_id,fields) values('ip-a','self','{\"situation\":\"기존 작성 내용\"}'); insert into ip_history(student_id,entity,entity_id,actor_id,snapshot) values('ip-a','note','ip-a:self','ip-a','{\"preserved\":true}')");
  }});
  try{
+  await db.exec(require('node:fs').readFileSync('supabase/migrations/20261127081811_interview_persistent_sessions.sql','utf8'));
   await db.query("update students set password_hash=$1 where id in ('ip-a','ip-b')",[hash('ExistingPassword!')]);
   await invoke('admin_enabled',admin,{enabled:true});
   const rpc=(action,body)=>invoke(action,server,body);
@@ -32,7 +33,7 @@ const hash=webAuth.hash,server={type:'server'},admin={type:'admin',id:'qa'};
    return url.searchParams.get('state');
   };
   const callback=(jar,state,code)=>request('GET',undefined,jar,'?action=callback&state='+encodeURIComponent(state)+'&code='+encodeURIComponent(code));
-  const login=async(jar,code)=>{const state=await start(jar);const r=await callback(jar,state,code);assert.equal(r.headers.Location,'/interview');return r;};
+  const login=async(jar,code)=>{const state=await start(jar);const r=await callback(jar,state,code);assert.equal(r.headers.Location,'/interview');assert(r.headers['Set-Cookie'][0].includes('Max-Age=34560000'));return r;};
   assert.equal((await session({})).data.authenticated,false);
   assert.equal((await post({action:'legacy_login',studentId:'ip-a',password:'ExistingPassword!',intent:'login'},{},{origin:'https://evil.test'})).status,403);
   assert.equal((await post({action:'legacy_login',studentId:'ip-c',password:'claim-null-password',intent:'login'},{})).status,401);

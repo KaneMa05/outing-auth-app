@@ -59,7 +59,8 @@
     "deploy:prod": "vercel --prod",
     "test:study-cafe-bots": "node tests/study-cafe-bot-admin.test.js && node tests/study-cafe-bot-admin-ui.test.js && node tests/study-cafe-bot-admin-db.test.js",
     "test:preassignments": "node tests/interview-preassignments.test.cjs && node tests/interview-preassignments-api.test.cjs && node tests/interview-preassignment-guidance.test.cjs && node tests/interview-preassignment-diagnosis.test.cjs",
-    "test:release-db": "node tests/interview-release-migrations.test.cjs"
+    "test:release-db": "node tests/interview-release-migrations.test.cjs",
+    "test:interview-aptitude-menu": "node --test tests/interview-aptitude-menu.test.cjs && node tests/interview-aptitude-menu-browser.cjs"
   },
   "dependencies": {
     "@vercel/functions": "3.10.2",

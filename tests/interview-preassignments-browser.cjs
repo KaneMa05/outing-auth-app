@@ -9,7 +9,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'C:/Users/W11/.cache/cod
   const shot=async name=>{fs.mkdirSync('.tmp/preassignments',{recursive:true});await page.screenshot({path:'.tmp/preassignments/'+name+'.png',fullPage:true});};
   await page.goto(server.origin+'/#interview-prep?tab=preassignments');await page.waitForFunction(()=>window.ready);
   await page.getByRole('heading',{name:'핵심 25제 작성하기',exact:true}).last().waitFor();await page.locator('[data-unit="core-25"]').waitFor();assert.equal(await page.locator('[data-unit^="core-"]').count(),25);assert.equal(await page.locator('[data-unit="other"]').count(),0);
-  assert.equal(await page.locator('.ip-app-footer button').count(),5);assert.equal(await page.locator('[data-app-tab=preassignments],[data-workspace-page=preassignments]').count(),0);assert.equal(await page.getByRole('button',{name:/핵심 30제/}).count(),0);assert.doesNotMatch(await page.locator('.pa-root').innerText(),/교사 확인|보완 요청|확인 대기/);await shot('student-desktop');
+  assert.equal(await page.locator('.ip-app-footer button').count(),4);assert.equal(await page.locator('[data-app-tab=preassignments],[data-workspace-page=preassignments]').count(),0);assert.equal(await page.getByRole('button',{name:/핵심 30제/}).count(),0);assert.doesNotMatch(await page.locator('.pa-root').innerText(),/교사 확인|보완 요청|확인 대기/);await shot('student-desktop');
   for(let i=1;i<=25;i++){
    const id='core-'+String(i).padStart(2,'0');await page.locator(`[data-unit="${id}"]`).click();await page.locator('[data-summary]:not([hidden])').waitFor();
    assert.equal(await page.locator('[data-pa-controls] button').first().innerText(),'요약서 접기');

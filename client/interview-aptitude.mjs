@@ -18,9 +18,9 @@ const date=v=>v?new Date(v).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'}):'제
 const localDate=v=>v?new Date(Date.parse(v)+9*3600000).toISOString().slice(0,16):'';
 const button=(label,action,extra='',primary=false)=>`<button type="button" class="ip-btn ${primary?'ip-primary':''}" data-ia-action="${action}" ${extra}>${label}</button>`;
 export async function mountAptitude(host,{admin=false,canWrite=false,accountId='',request=createAptitudeRequest()}={}){
- if(!document.querySelector('link[data-aptitude-style]')){const link=document.createElement('link');link.rel='stylesheet';link.href='/interview-aptitude.css?v=20261116-aptitude-percentile';link.dataset.aptitudeStyle='';document.head.append(link);}
+ if(!document.querySelector('link[data-aptitude-style]')){const link=document.createElement('link');link.rel='stylesheet';link.href='/interview-aptitude.css?v=20261127-aptitude-menu';link.dataset.aptitudeStyle='';document.head.append(link);}
  host.classList.add('ia-root');if(!admin)host.classList.add('ia-student');let dead=false,busy=false,dirty=false,generation=0,kind='half',adminDraft=null,data=null,rounds=[],section=null,page=0,answers=[],owner=accountId,revision=0,pendingKey=null,uncertain=false,backupConflict=false;
- let studentMenu='timer',timer=null,timerOwner=null,timerInterval=null,savedAnswerKey=null;
+ let studentMenu='timer',timer=null,timerOwner=null,timerInterval=null,savedAnswerKey=null,menuSettings=null;
  const originalRequest=request;
  request=async(action,payload={})=>{const value=await originalRequest(action,{...payload,...(!admin&&owner?{accountId:owner}:{})});if(!admin&&owner&&value.studentId&&value.studentId!==owner)throw Object.assign(Error('forbidden'),{code:'forbidden'});return value;};
  const key=()=>`interview-aptitude:${encodeURIComponent(owner)}:${data?.round.id}`;
@@ -61,11 +61,16 @@ export async function mountAptitude(host,{admin=false,canWrite=false,accountId='
  }
  function studentEmpty(){shell('적성 모의고사');host.querySelector('[data-ia-body]').innerHTML=studentNav()+typeBar()+`<div class="ia-panel ia-empty">선택 가능한 회차가 없습니다.</div>${button('새로고침','reload-list')}`;tickTimer();}
  function typeBar(){return `<div class="ia-toolbar${!admin?' ia-student-toolbar':''}"><nav class="ia-types" aria-label="시험 유형">${Object.entries(labels).map(([id,label])=>button(label,'kind',`data-kind="${id}" aria-pressed="${kind===id}"`,admin&&kind===id)).join('')}</nav>${!admin?`<select data-round-select aria-label="회차 선택">${rounds.filter(r=>r.kind===kind).map(r=>`<option value="${r.id}" ${data?.round.id===r.id?'selected':''}>${r.roundNo}회</option>`).join('')||'<option value="">선택 가능한 회차 없음</option>'}</select>`:canWrite?button('회차 추가','new','',true):''}</div>`;}
+ function menuSettingsPanel(){
+  if(!menuSettings)return `<section class="ia-panel"><h3>하단 메뉴 노출 기간</h3><p role="alert">노출 기간을 불러오지 못했습니다.</p>${button('다시 불러오기','list')}</section>`;
+  return `<section class="ia-panel ia-menu-settings"><h3>하단 메뉴 노출 기간</h3><p class="ip-help">수강생 앱의 ‘적성 모의고사’ 하단 메뉴는 시작일 00:00부터 종료일 23:59:59까지 표시됩니다. 한국시간 기준이며, 기간을 설정하지 않으면 숨겨집니다.</p><div class="ia-toolbar"><label>노출 시작일<input type="date" name="menuStartsOn" min="2000-01-01" max="9999-12-31" value="${esc(menuSettings.startsOn||'')}"></label><label>노출 종료일<input type="date" name="menuEndsOn" min="2000-01-01" max="9999-12-31" value="${esc(menuSettings.endsOn||'')}"></label></div><p class="ip-help">회차별 응시 기간과 성적 공개 설정은 각 회차에서 관리합니다.</p>${canWrite?button('노출 기간 저장','menu-save','data-ia-write',true)+button('기간 해제 · 메뉴 숨기기','menu-clear','data-ia-write'):''}</section>`;
+ }
  function listView(){data=null;dirty=false;if(!admin){if(studentMenu==='timer')drawTimer();else studentEmpty();return;}shell('적성 모의고사 관리');
   const filtered=rounds.filter(r=>r.kind===kind);
-  host.querySelector('[data-ia-body]').innerHTML=typeBar()+(!filtered.length?'<div class="ia-empty">등록된 회차가 없습니다.</div>':admin?`<div class="ia-panel ia-table"><table><thead><tr><th>회차</th><th>응시 상태</th><th>응시 시작</th><th>마감</th><th>결과</th><th>관리</th></tr></thead><tbody>${filtered.map(r=>`<tr><td>${esc(r.title)}</td><td>${states[r.state]}</td><td>${r.opensAt?date(r.opensAt):'—'}</td><td>${r.closesAt?date(r.closesAt):'—'}</td><td>${r.resultsReleased?'공개':'대기'}</td><td>${button('관리','open',`data-id="${r.id}"`)}</td></tr>`).join('')}</tbody></table></div>`:'');
+  host.querySelector('[data-ia-body]').innerHTML=menuSettingsPanel()+typeBar()+(!filtered.length?'<div class="ia-empty">등록된 회차가 없습니다.</div>':admin?`<div class="ia-panel ia-table"><table><thead><tr><th>회차</th><th>응시 상태</th><th>응시 시작</th><th>마감</th><th>결과</th><th>관리</th></tr></thead><tbody>${filtered.map(r=>`<tr><td>${esc(r.title)}</td><td>${states[r.state]}</td><td>${r.opensAt?date(r.opensAt):'—'}</td><td>${r.closesAt?date(r.closesAt):'—'}</td><td>${r.resultsReleased?'공개':'대기'}</td><td>${button('관리','open',`data-id="${r.id}"`)}</td></tr>`).join('')}</tbody></table></div>`:'');
  }
  async function loadList(){const ticket=++generation;setBusy(true);try{const result=await request(admin?'admin_list':'list');if(dead||ticket!==generation)return;rounds=admin?result.rounds:[...result.rounds].sort((a,b)=>a.roundNo-b.roundNo);if(result.studentId)owner=result.studentId;
+  if(admin){try{menuSettings=await request('admin_menu_get');}catch{menuSettings=null;}if(dead||ticket!==generation)return;}
   const first=rounds.find(r=>r.kind===kind);if(!admin&&studentMenu==='timer')drawTimer();else if(!admin&&first)await loadDetail(first.id);else listView();
  }catch(e){if(!dead){if(!admin&&studentMenu==='timer')drawTimer();else shell('적성 모의고사');fail(e);}}finally{if(!dead&&ticket===generation)setBusy(false);}}
  async function loadDetail(id){const ticket=++generation;let resolvedUncertain=false;setBusy(true);try{const value=await request(admin?'admin_get':'get',{id});if(dead||ticket!==generation)return;data=value;adminDraft=null;kind=value.round.kind;section=null;page=0;dirty=false;backupConflict=false;uncertain=false;
@@ -134,6 +139,15 @@ export async function mountAptitude(host,{admin=false,canWrite=false,accountId='
    chooseTimer(nextKind,nextSection);return;
   }
   if(!admin&&action==='reload-list')return loadList();
+  if(admin&&['menu-save','menu-clear'].includes(action)){
+   if(!canWrite||!menuSettings)return;
+   const startsOn=action==='menu-clear'?null:host.querySelector('[name="menuStartsOn"]').value||null;
+   const endsOn=action==='menu-clear'?null:host.querySelector('[name="menuEndsOn"]').value||null;
+   if(action==='menu-save'&&(!startsOn||!endsOn||endsOn<startsOn)){message('노출 시작일과 종료일을 확인해주세요. 종료일은 시작일보다 빠를 수 없습니다.',true);return;}
+   setBusy(true);try{menuSettings=await request('admin_menu_save',{startsOn,endsOn,revision:menuSettings.revision});if(dead)return;dirty=false;listView();message(startsOn?'하단 메뉴 노출 기간을 저장했습니다.':'노출 기간을 해제했습니다. 하단 메뉴가 숨겨집니다.');}
+   catch(e){if(!dead){if(e.code==='revision_conflict'){try{const latest=await request('admin_menu_get');if(!dead)menuSettings=latest;}catch{}}if(!dead)fail(e);}}
+   finally{if(!dead)setBusy(false);}return;
+  }
   if(['list','kind','open','new','reload','report'].includes(action)&&!canLeave())return;
   if(action==='list')return loadList();if(action==='kind'){kind=el.dataset.kind;const first=rounds.find(r=>r.kind===kind);if(!admin&&first)return loadDetail(first.id);listView();return;}
   if(action==='open'||action==='reload')return loadDetail(el.dataset.id||data.round.id);
