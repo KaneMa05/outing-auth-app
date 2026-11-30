@@ -1,0 +1,110 @@
+면접 질문 문장·숫자 범위 음성·기존 예시답변 복구 운영 반영
+웹 운영 반영: 2026-11-30 / 앱 빌드 검증 정리: 2026-12-01 (Asia/Seoul)
+
+승인과 반영 범위
+- 사용자가 검토 후 적용·커밋·푸시·배포를 최종 승인했다.
+- 추가 확인 범위는 웹 운영 배포와 앱 빌드 검증까지다. 스토어 업데이트는 제외한다.
+- 기존에 등록된 예시답변만 복구했다. 새 답변을 작성하거나 생성하지 않았다.
+- 운영 DB 스키마·등록 예시답변·학생 기록을 변경하지 않았다.
+
+반영 내용
+- 웹의 관리자·학생 질문 목록·면접 진행·결과·기존 기록에 같은 음성 연결 문장을 표시한다.
+- 원래 문항 ID와 기출 원문을 유지하며, 음성 목록에 없는 질문은 원문으로 표시한다.
+- 5~6점 두 문항, 1~10점, 2~3번, 30-50년의 실제 MP3 5개를 다시 생성했다.
+- 기존 MP3는 보존했고 대상 외 음성 목록 5,123개는 동일하다.
+- 웹에서 완료한 본인 면접의 결과·기록에 녹음·자막과 함께 기존 예시답변을 표시한다.
+- 서버는 본인·완료·업로드·모드·문항·현재 수강 직렬을 검사한 뒤 기존 SQL 읽기 함수를 호출한다.
+- 예시답변 조회로 재생 중 녹음이나 미저장 자막 편집을 교체하지 않는다.
+
+커밋과 배포
+- 소스 커밋: c07cc806ccde8a0fb656e66517bb570769170d76.
+- 최신 main c1c6c5e에서 일반 fast-forward 푸시했다. 강제 푸시하지 않았다.
+- main 자동 배포 비활성 설정을 유지했다.
+- iOS 검증 보강 커밋 0f8dff2f39856a591b8bb4ef6e7e324a036e6003도 main에 일반 푸시했다.
+  변경은 scripts/ios와 회귀 테스트뿐이며 운영 웹 런타임은 c07cc80와 동일하다.
+  추가 웹 빌드는 만들지 않았다.
+- 후보 1회 빌드 후 파일·API·브라우저 검증을 통과한 같은 후보를 운영으로 전환했다.
+- 최종 배포: dpl_6Es1x4qHyueSTB5jNWKGyq2HVap3 / READY.
+- 후보: https://outing-auth-egilxj42y-ronpark.vercel.app.
+- 운영: https://app.ronparkpass.com / https://outing-auth-app.vercel.app.
+- 운영 전환: 2026-11-30 23:30:20 KST.
+- 이전 운영 배포 dpl_F1qpNbyXpmtPDbCzPCTKVYZX5wPV는 되돌림 대상으로 보존했다.
+- 업로드 파일 5,733개, 비공개 개발 파일 0개.
+- 파일 목록·내용 SHA-256: 215ae877a7cf65d1a74d1089644bab47b07978ab6eebecace83e230e8f651636.
+
+웹 검증
+- 후보와 운영 두 도메인에서 공개 자산 28개 각각의 SHA-256이 준비본과 일치한다.
+- 공개 config.js 보존, 익명 로그인 세션 정상, 미인증 예시답변 조회 HTTP 401을 확인했다.
+- 두 운영 도메인이 같은 최종 배포를 가리키며 주요 페이지 8개가 HTTP 200이다.
+- 실제 후보 JS·CSS 23개로 학생 문장·직무/인성 면접 문장·예시답변 브라우저 검사 3종을 통과했다.
+- 브라우저 검사는 합성 학생/API 응답으로 진행했으며 실제 학생 데이터 쓰기·유료 AI 호출은 없었다.
+- 전송 대기 재시도·조회 실패·미등록 답변·이전 기록·계정/모드 격리·자막 초안/플레이어 보존을 확인했다.
+- API·기존 SQL·서비스워커·캐시·모듈 회귀 검사와 격리 웹 빌드가 통과했다.
+- 운영 전환 후 23:30:20~23:31:40 KST 구간에 런타임 ERROR/FATAL·HTTP 5xx가 각각 0건이다.
+  조회 누락·추가 페이지·잘림은 없었다. 이 구간 이후의 지속 모니터링을 뜻하지 않는다.
+- 새 음성 5개의 WAV 형식·해시 및 전체 5,128개 MP3 연결·해시 검사를 통과했다.
+- 같은 오프라인 Whisper large-v3 CPU 설정으로 원음과 교정음을 대조했고 새 음성의 숫자 범위 5개를 모두 인식했다.
+  사람의 전체 청취 검증을 뜻하지 않는다.
+
+Android 실제 빌드 검증
+- Gradle 8.11.1 / Android Gradle Plugin 8.9.1 / JDK 17 / SDK 36.
+- :app:assembleDebug 및 :interview:testDebugUnitTest 성공, 56개 작업 실행.
+- 예시답변 6개와 기존 정책 9개, 총 단위 테스트 15개 통과. 실패·오류·생략 0개.
+- 복사된 Android src/main 파일이 현재 소스와 일치함을 확인했다.
+- 디버그 APK SHA-256: f0db53aabe6b5a0c88497a5f7bf051b7b447839cae0f7d919d5e64b7ae376a6f.
+- 테스트 전용 디버그 키만 사용했고 설치·릴리스 서명·스토어 업로드를 하지 않았다.
+- 한글 경로의 Gradle 테스트 실행기 문제는 작업 전용 ASCII 연결 경로로 해결했다.
+  전역 SDK·설정 및 사용 중인 앱은 변경하지 않았다.
+
+iOS 실제 빌드 검증
+- 전용 브랜치: codex/ios-native-build-question-fixes-20261130.
+- 최초 격리 스냅샷: 3bd47400023ba03cfc33a4155d8aaf9b27ee09c2.
+- 원본 c07cc80의 파일 46개를 Git blob 해시로 전수 대조했다.
+- 격리 스냅샷의 Vercel 자동 배포는 false다. 웹 중복 배포를 하지 않는다.
+- 최초 macOS CI: https://github.com/KaneMa05/outing-auth-app/actions/runs/46439181051.
+  실제 시뮬레이터 컴파일과 서명 없는 기기 아카이브는 성공했으나,
+  macOS Bash 3.2의 빈 배열 확장 오류로 XCTest 명령이 실행되지 않은 검증 결함을 발견했다.
+  CI 성공 표시만으로 테스트 통과를 확정하지 않고 원문 로그에서 누락을 확인했다.
+- 빈 테스트 선택은 안전한 위치 인자로 처리하고 빌드 명령의 종료 상태를 직접 전달하도록 수정했다.
+  실제 XCTest 결과 묶음·테스트 개수·실패 0건·신규 예시답변 테스트 7개의 통과를 필수 검사한다.
+- 실제 셸과 합성 Apple 명령으로 성공·실패·0건·결과 누락·필수 테스트 누락 등을 확인한
+  회귀 검사 7개가 통과했다. 이 검사는 실제 XCTest 실행을 뜻하지 않는다.
+- 보강 CI 스냅샷: 7350e8f32d82f5745638c4c6c3b21d4af15e2ec0.
+- 원본 0f8dff2의 파일 47개와 해시가 일치하고 native/ios 앱 소스는 c07cc80와 동일하다.
+- 보강 CI: https://github.com/KaneMa05/outing-auth-app/actions/runs/46442312560.
+  이 작업은 소스 실행 전 macOS ARM 호스트 용량 부족으로 종료됐다. 실행된 단계는 0개다.
+  GitHub annotation: The job was not acquired by Runner of type hosted even after multiple attempts.
+  macOS arm64 runner capacity constraints 안내도 함께 기록됐다. 앱 소스 오류로 판정하지 않았다.
+- 동일한 Xcode 26.3을 제공하는 표준 macos-15-intel 실행기로 격리 검증을 전환했다.
+  저장소 main의 워크플로와 앱 소스는 변경하지 않고 전용 빌드 스냅샷의 실행기 선택만 바꿨다.
+  Intel과 M1은 같은 표준 macOS 요금 범주이며 large/xlarge 실행기로 올리지 않았다.
+  근거: https://docs.github.com/en/billing/reference/actions-runner-pricing
+- 최종 격리 스냅샷: 8aeb6aa017e12506e7fcc6ba08b72a8db939d81d.
+  원본 0f8dff2의 47개 파일 중 46개 해시는 동일하고 유일한 차이는 워크플로 실행기 선택이다.
+  이 환경 차이와 양쪽 파일 해시를 격리 스냅샷 manifest에 기록했다.
+- 최종 CI: https://github.com/KaneMa05/outing-auth-app/actions/runs/46445479321.
+- 최종 Intel CI에서 실제 x86_64 Simulator TEST BUILD 성공을 확인했다.
+- 정책 XCTest 28개가 모두 통과했다(실패 0개). 신규 NativePracticeExamplesTests 7개도 모두 통과했다.
+- 전체 CI는 2026-12-01 00:19 KST에 failure로 종료됐다. UI 테스트 실행기가 앱 화면 테스트를 시작하기 전에
+  Timed out waiting for AX loaded notification 오류로 초기화에 실패했다.
+  이는 화면 테스트 환경의 실패이며 앱 테스트 assertion 실패는 보고되지 않았다.
+- 엄격한 명령 실패 전달이 실제로 작동해 실패를 숨기지 않았고 이후 아카이브 단계는 실행하지 않았다.
+- 동일한 앱 소스의 arm64 Simulator 컴파일과 서명 없는 기기 Release 아카이브는 최초 CI에서 성공했다.
+  Intel Simulator 컴파일과 실제 정책 테스트 28개 결과를 함께 앱 빌드 검증 증빙으로 보존한다.
+- iPhone 화면 자동화 검증은 완료하지 못했다. 설치형 앱의 스토어 제출·출시는 진행하지 않았다.
+  현재 웹 배포본과 기존 설치 앱을 변경하는 추가 조치는 하지 않았다.
+
+설치형 앱 적용 경계
+- 웹 운영 배포는 설치된 Android/iOS 네이티브 화면 코드를 교체하지 않는다.
+- 설치된 앱의 네이티브 질문 문장·예시답변 화면 반영은 이후 별도 앱 업데이트가 필요하다.
+- 새 공용 오디오는 새 목록을 받은 앱에도 적용된다. Android는 연습 화면 재진입,
+  기존 iOS 앱은 완전 종료 후 다시 실행해야 기존 목록 캐시가 갱신된다.
+- 이번에는 서명 앱 제출·스토어 출시는 진행하지 않았다.
+
+비공개 로컬 증빙
+- .tmp/release-question-fixes-20261130/ (업로드 목록·해시·후보/운영 검증·브라우저 검사)
+- .tmp/android-build-verification-20261130/verification-summary.json
+- .tmp/ios-review-source-20261130/
+- .tmp/ios-review-run-46445479321/verification-summary.json
+- .tmp/ios-review-run-46445479321/job-log.txt
+- artifacts/interview-question-audio/range-audio-20261130/
