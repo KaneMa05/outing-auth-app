@@ -172,7 +172,7 @@
     },
     {
       "path": "scripts/ios/build-cloud.sh",
-      "sha256": "98aaa8cb88638acd1513a0486693f83b60fa972cd0ab7fb1151c1423ba353376"
+      "sha256": "18fafea78b87e528a654469152692a43173304d88a5ad4e761555025fdb46aba"
     },
     {
       "path": "scripts/ios/capture-store.sh",
@@ -185,11 +185,15 @@
     {
       "path": "scripts/ios/select-simulator.py",
       "sha256": "f732275af2961aa9018e9dc00e65dc9fc9391438faa1c62aac073980feb77f24"
+    },
+    {
+      "path": "scripts/ios/verify-test-results.py",
+      "sha256": "8d1f2feb7f3b185578a36b23507fb90ad9f044169454ad39a420f9050b993339"
     }
   ],
-  "sourceCount": 46,
+  "sourceCount": 47,
   "deploymentEnabled": false,
   "remotePushPerformed": false,
   "cloudBuildPerformed": false,
-  "sourceCommit": "c07cc806ccde8a0fb656e66517bb570769170d76"
+  "sourceCommit": "0f8dff2f39856a591b8bb4ef6e7e324a036e6003"
 }

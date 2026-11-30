@@ -1,0 +1,64 @@
+"""Reject missing XCTest execution before an iOS verification can succeed."""
+import argparse
+import json
+from pathlib import Path
+
+
+def test_cases(value, parents=()):
+    if isinstance(value, dict):
+        names = parents + (str(value.get('name', '')),)
+        if value.get('nodeType') == 'Test Case':
+            yield value, names
+        for child in value.values():
+            if isinstance(child, (dict, list)):
+                yield from test_cases(child, names)
+    elif isinstance(value, list):
+        for child in value:
+            yield from test_cases(child, parents)
+
+
+def verify(summary, tests, selection='all'):
+    def count(key, default=None):
+        value = summary.get(key, default)
+        if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+            raise ValueError('Missing or invalid XCTest count: ' + key)
+        return value
+
+    total, passed, failed = count('totalTestCount'), count('passedTests'), count('failedTests')
+    if total == 0 or passed == 0 or failed != 0:
+        raise ValueError(f'XCTest did not pass: total={total}, passed={passed}, failed={failed}')
+    cases = list(test_cases(tests))
+    if not cases:
+        raise ValueError('XCTest result tree has no executed test cases')
+    example_tests = set()
+    for case, parents in cases:
+        identity = str(case.get('nodeIdentifier') or case.get('name', ''))
+        if 'NativePracticeExamplesTests' in '/'.join(parents + (identity,)):
+            if case.get('result') != 'Passed':
+                raise ValueError('Required example regression did not pass: ' + identity)
+            example_tests.add(identity)
+    if selection == 'all' and len(example_tests) < 7:
+        raise ValueError(f'Expected seven passing NativePracticeExamplesTests; found {len(example_tests)}')
+    return {'total': total, 'passed': passed, 'failed': failed, 'skipped': count('skippedTests', 0),
+            'testCaseCount': len(cases), 'exampleTestsPassed': sorted(example_tests), 'selection': selection}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('summary', type=Path)
+    parser.add_argument('tests', type=Path)
+    parser.add_argument('--selection', choices=('all', 'caption-editor'), default='all')
+    parser.add_argument('--output', type=Path)
+    args = parser.parse_args()
+    try:
+        report = verify(json.loads(args.summary.read_text(encoding='utf-8')), json.loads(args.tests.read_text(encoding='utf-8')), args.selection)
+    except (OSError, ValueError, TypeError, AttributeError) as error:
+        raise SystemExit('Invalid XCTest results: ' + str(error))
+    encoded = json.dumps(report, indent=2) + '\n'
+    if args.output:
+        args.output.write_text(encoded, encoding='utf-8')
+    print(encoded, end='')
+
+
+if __name__ == '__main__':
+    main()
