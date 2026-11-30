@@ -12,10 +12,12 @@ def warm_device(udid, screenshot, timeout=180):
         raise ValueError('Invalid simulator identifier')
     deadline = time.monotonic() + timeout
 
-    def run(command, check=True):
+    def run(command, check=True, time_limit=None):
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             raise TimeoutError('Simulator graphical startup exceeded its time budget')
+        if time_limit is not None:
+            remaining = min(remaining, time_limit)
         result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                 text=True, timeout=remaining, check=False)
         print(result.stdout, end='', flush=True)
@@ -30,10 +32,17 @@ def warm_device(udid, screenshot, timeout=180):
     # boot may report an already booted device; bootstatus below is the authoritative gate.
     run(['xcrun', 'simctl', 'boot', udid], check=False)
     run(['xcrun', 'simctl', 'bootstatus', udid, '-b'])
-    run(['xcrun', 'simctl', 'io', udid, 'screenshot', str(screenshot)])
-    if not screenshot.is_file() or screenshot.stat().st_size == 0:
-        raise RuntimeError('Simulator did not produce its readiness screenshot')
-    print('Simulator graphical startup completed; actual XCTest must still prove AX/UI readiness.', flush=True)
+    # simctl can write a complete image and then stall on first capture. This diagnostic
+    # must not replace or prevent the mandatory XCTest execution and its strict result gate.
+    try:
+        run(['xcrun', 'simctl', 'io', udid, 'screenshot', str(screenshot)], time_limit=20)
+    except (OSError, RuntimeError, TimeoutError, subprocess.TimeoutExpired) as error:
+        print('Diagnostic simulator screenshot was not completed: ' + str(error), flush=True)
+    if screenshot.is_file() and screenshot.stat().st_size:
+        print('Diagnostic simulator image retained: ' + str(screenshot), flush=True)
+    else:
+        print('Diagnostic simulator image was not produced; actual XCTest remains required.', flush=True)
+    print('Simulator boot completed; actual XCTest must still prove AX/UI readiness.', flush=True)
 
 
 if __name__ == '__main__':

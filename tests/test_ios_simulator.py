@@ -1,6 +1,7 @@
 import importlib.util
 import pathlib
 import subprocess
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -56,6 +57,48 @@ class SimulatorSelectionTests(unittest.TestCase):
         self.assertEqual(calls[0][0][:3], ['open', '-a', '/Applications/Xcode_26.3.app/Contents/Developer/Applications/Simulator.app'])
         self.assertTrue(all(0 < kwargs['timeout'] <= 3 for _, kwargs in calls))
         self.assertFalse(any('screenshot' in command for command, _ in calls))
+
+    def test_diagnostic_capture_timeout_does_not_block_actual_xctest_after_boot(self):
+        for image_written in (False, True):
+            with self.subTest(image_written=image_written), tempfile.TemporaryDirectory() as folder:
+                screenshot = pathlib.Path(folder) / 'diagnostic.png'
+                calls = []
+                image = b'\x89PNG\r\n\x1a\nsynthetic-retained-diagnostic'
+                def run(command, **kwargs):
+                    calls.append((command, kwargs))
+                    if 'screenshot' in command:
+                        if image_written:
+                            screenshot.write_bytes(image)
+                        raise subprocess.TimeoutExpired(command, kwargs['timeout'])
+                    return subprocess.CompletedProcess(command, 0, stdout='')
+                with patch.object(warmer.subprocess, 'run', side_effect=run), patch('builtins.print') as output:
+                    warmer.warm_device('11111111-1111-4111-8111-111111111111', screenshot)
+                self.assertTrue(any('bootstatus' in command for command, _ in calls))
+                capture = [(command, kwargs) for command, kwargs in calls if 'screenshot' in command]
+                self.assertEqual(len(capture), 1)
+                self.assertLessEqual(capture[0][1]['timeout'], 20)
+                self.assertTrue(any('Diagnostic simulator screenshot was not completed' in str(call) for call in output.call_args_list))
+                if image_written:
+                    self.assertEqual(screenshot.read_bytes(), image)
+
+    def test_boot_nonzero_and_exhausted_boot_budget_are_still_fatal(self):
+        def failed_boot(command, **kwargs):
+            return subprocess.CompletedProcess(command, 1 if 'bootstatus' in command else 0, stdout='')
+        with patch.object(warmer.subprocess, 'run', side_effect=failed_boot), patch('builtins.print'):
+            with self.assertRaises(RuntimeError):
+                warmer.warm_device('11111111-1111-4111-8111-111111111111', pathlib.Path('not-created.png'))
+        with patch.object(warmer.time, 'monotonic', side_effect=[0, 0, 4]), patch.object(warmer.subprocess, 'run', return_value=subprocess.CompletedProcess([], 0, stdout='')), patch('builtins.print'):
+            with self.assertRaises(TimeoutError):
+                warmer.warm_device('11111111-1111-4111-8111-111111111111', pathlib.Path('not-created.png'), timeout=3)
+
+    def test_diagnostic_capture_nonzero_or_missing_image_warns_without_blocking_xctest(self):
+        for exit_code in (0, 1):
+            with self.subTest(exit_code=exit_code), tempfile.TemporaryDirectory() as folder:
+                def run(command, **kwargs):
+                    return subprocess.CompletedProcess(command, exit_code if 'screenshot' in command else 0, stdout='')
+                with patch.object(warmer.subprocess, 'run', side_effect=run), patch('builtins.print') as output:
+                    warmer.warm_device('11111111-1111-4111-8111-111111111111', pathlib.Path(folder) / 'missing.png')
+                self.assertTrue(any('Diagnostic simulator image was not produced' in str(call) for call in output.call_args_list))
 
 
 if __name__ == '__main__':
