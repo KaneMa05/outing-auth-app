@@ -1,9 +1,9 @@
 {
-  "sourceCommit": "a523860cda1bc64ecfc6b36613176bdb79c2797e",
+  "sourceCommit": "fdfc2d3f4fec701e06d8cc4050809c92ddd37d2b",
   "version": "1.1.2",
   "buildNumber": 9,
   "signingBranch": "codex/ios-signed-review-20261109-github",
-  "previousSnapshot": "d3a0308455487fd4d33e4bbe0571947e5f90a440",
+  "previousSnapshot": "336c338eeea0c3a163ae9c574eac0ee593617392",
   "appStoreVersionId": "9856c510-96e5-416c-9e75-bf40b4bd5dc7",
   "nativeProductionSourceUnchangedExceptVersionSince": "c07cc806ccde8a0fb656e66517bb570769170d76",
   "debugOnlyFixtureAdded": true,
@@ -304,9 +304,9 @@
     },
     {
       "path": "scripts/ios/prepare-simulator.py",
-      "sha256": "0e53ab2fe8c12a4cc7381b08429d1c368387a20421d37592e537664674f2234a",
-      "sourceCheckoutSha256": "0e53ab2fe8c12a4cc7381b08429d1c368387a20421d37592e537664674f2234a",
-      "sourceGitBlob": "310678fa11cafa196309cc723fecc06984e448e7"
+      "sha256": "056d285a06921047083c5227a57a5fddb6f1eb7c525648a3c08efde77884a888",
+      "sourceCheckoutSha256": "056d285a06921047083c5227a57a5fddb6f1eb7c525648a3c08efde77884a888",
+      "sourceGitBlob": "6f949a8646e92c2a8d2ca788b4fb4a63c3f4b6ac"
     },
     {
       "path": "scripts/ios/select-simulator.py",
@@ -332,12 +332,17 @@
     },
     {
       "path": "scripts/ios/verify-store-source.cjs",
-      "sha256": "b4b3901555cc2295ecc90eae9ee8dbec42ad7a2889c2fb395cf92dd432a2798e"
+      "sha256": "e6c30b975dc6091e8e7778caabee4586412446e82bdd00b960614f8dc4f0df84"
     },
     {
       "path": "vercel.json",
       "sha256": "d8209115a448d5e218f94369a0a9703c7213cf26d71c967565b341d104100ea7"
     }
   ],
-  "removedObsoleteNativeFiles": []
+  "removedObsoleteNativeFiles": [],
+  "retry": {
+    "previousRun": 46535162851,
+    "previousSnapshot": "336c338eeea0c3a163ae9c574eac0ee593617392",
+    "reason": "Successful installed simulator boot was followed by a stalled diagnostic screenshot; only diagnostic capture is now optional/bounded, all 32 actual test results remain mandatory"
+  }
 }
