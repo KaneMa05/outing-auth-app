@@ -15,7 +15,7 @@ const write=(file,value)=>{fs.mkdirSync(path.dirname(file),{recursive:true});fs.
 function fixture(scenario='success',selection='all'){
  fs.mkdirSync(base,{recursive:true});const dir=fs.mkdtempSync(path.join(base,'flow-')),bin=path.join(dir,'bin');
  fs.mkdirSync(path.join(dir,'native/ios/App'),{recursive:true});fs.mkdirSync(path.join(dir,'temp'));
- for(const name of ['build-cloud.sh','select-simulator.py','verify-test-results.py'])write(path.join(dir,'scripts/ios',name),fs.readFileSync(path.join(root,'scripts/ios',name),'utf8').replace(/\r\n/g,'\n'));
+ for(const name of ['build-cloud.sh','select-simulator.py','prepare-simulator.py','verify-test-results.py'])write(path.join(dir,'scripts/ios',name),fs.readFileSync(path.join(root,'scripts/ios',name),'utf8').replace(/\r\n/g,'\n'));
  write(path.join(bin,'uname'),'#!/usr/bin/env bash\nprintf "Darwin\\n"\n');
  write(path.join(bin,'python3'),'#!/usr/bin/env bash\nexec "$FLOW_PYTHON" "$@"\n');
  write(path.join(bin,'xcodegen'),'#!/usr/bin/env bash\nprintf "xcodegen\\n" >> "$FLOW_CALLS"\nmkdir -p RonparkStudy.xcodeproj\n');
@@ -59,10 +59,19 @@ mkdir -p "$(dirname "$destination")"; printf 'synthetic archive' > "$destination
  const suite=selection==='caption-editor'?'NativeCaptionEditorTests':'NativePracticeExamplesTests';
  const names=scenario==='missing-example-test'?selectedNames.slice(0,-1):selectedNames;
  const nodes=names.map((name,index)=>({name:name+'()',nodeIdentifier:suite+'/'+name+'()',nodeType:'Test Case',result:scenario==='failed-summary'&&index===0?'Failed':'Passed'}));
- const total=scenario==='zero-summary'?0:selectedNames.length,failed=scenario==='failed-summary'?1:0;
+ let tree={testNodes:[{name:'All tests',children:[{name:suite,nodeType:'Test Suite',result:scenario==='failed-summary'?'Failed':'Passed',children:nodes}]}]};
+ let testCount=selectedNames.length;
+ if(selection==='release-focused'){
+  const policy=[...nodes,...Array.from({length:21},(_,i)=>({name:'testPolicy'+i,nodeIdentifier:'Policy/testPolicy'+i,nodeType:'Test Case',result:'Passed'}))];
+  const uiNames=['NativePracticeNavigationTests/testBothModesPushNativePreparationAndReturnToList','NativeCaptionEditorTests/testEditingKeepsDraftWhenCancelIsDismissedAndSavesCorrection','NativePracticeExamplesScreenTests/testJobResultsAndHistoryKeepRegisteredExampleAlongsideRecordingAndCaption','NativePracticeExamplesScreenTests/testPersonalityResultsAndHistoryKeepRegisteredExampleAlongsideRecordingAndCaption'];
+  if(scenario==='missing-release-ui')uiNames.pop();
+  const ui=uiNames.map(name=>({name:name.split('/').at(-1)+'()',nodeIdentifier:name+'()',nodeType:'Test Case',result:'Passed'}));
+  tree={testNodes:[{name:'InterviewPolicyTests',children:policy},{name:'InterviewUITests',children:ui}]};testCount=32;
+ }
+ const total=scenario==='zero-summary'?0:testCount,failed=scenario==='failed-summary'?1:0;
  const summary={result:failed?'Failed':'Passed',totalTestCount:total,passedTests:Math.max(0,total-failed),failedTests:failed,skippedTests:0};
- write(path.join(dir,'summary.json'),JSON.stringify(summary));write(path.join(dir,'tests.json'),JSON.stringify({testNodes:[{name:'All tests',children:[{name:suite,nodeType:'Test Suite',result:failed?'Failed':'Passed',children:nodes}]}]}));
- const env={...process.env,PYTHONUTF8:'1',FLOW_BIN:posix(bin),FLOW_SCRIPT:posix(path.join(dir,'scripts/ios/build-cloud.sh')),FLOW_PYTHON:posix(python),FLOW_CALLS:posix(path.join(dir,'calls.log')),FLOW_SCENARIO:scenario,FLOW_SUMMARY:posix(path.join(dir,'summary.json')),FLOW_RESULTS:posix(path.join(dir,'tests.json')),RUNNER_TEMP:posix(path.join(dir,'temp')),RONPARK_IOS_TEST_SELECTION:selection,RONPARK_SKIP_UNSIGNED_ARCHIVE:'0',GITHUB_SHA:'synthetic-ci-regression'};
+ write(path.join(dir,'summary.json'),JSON.stringify(summary));write(path.join(dir,'tests.json'),JSON.stringify(tree));
+ const env={...process.env,PYTHONUTF8:'1',FLOW_BIN:posix(bin),FLOW_SCRIPT:posix(path.join(dir,'scripts/ios/build-cloud.sh')),FLOW_PYTHON:posix(python),FLOW_CALLS:posix(path.join(dir,'calls.log')),FLOW_SCENARIO:scenario,FLOW_SUMMARY:posix(path.join(dir,'summary.json')),FLOW_RESULTS:posix(path.join(dir,'tests.json')),RUNNER_TEMP:posix(path.join(dir,'temp')),RONPARK_IOS_TEST_SELECTION:selection,RONPARK_IOS_SIMULATOR_OS:'',RONPARK_IOS_SIMULATOR_NAME:'',RONPARK_IOS_SIMULATOR_PREWARM:'0',RONPARK_SKIP_UNSIGNED_ARCHIVE:'0',GITHUB_SHA:'synthetic-ci-regression'};
  delete env.MSYS2_ARG_CONV_EXCL;
  const result=cp.spawnSync(bash,['--noprofile','--norc','-c','export PATH="$FLOW_BIN:$PATH"; exec bash "$FLOW_SCRIPT"'],{cwd:dir,env,encoding:'utf8',timeout:60000,maxBuffer:3e6,windowsHide:true});
  const output=(result.stdout||'')+(result.stderr||''),calls=fs.existsSync(path.join(dir,'calls.log'))?fs.readFileSync(path.join(dir,'calls.log'),'utf8'):'';
@@ -82,4 +91,12 @@ for(const scenario of ['zero-summary','failed-summary','missing-result','missing
 });
 test('caption-editor selection forwards its only-testing argument and still requires real test evidence',{skip},()=>{
  const run=fixture('success','caption-editor');assert.equal(run.result.status,0,run.output);assert(run.calls.includes(' <-only-testing:InterviewUITests/NativeCaptionEditorTests>'));assert.equal(run.status?.success,true);
+});
+test('release-focused selection requires 28 policy tests and navigation, caption and both example screens',{skip},()=>{
+ const run=fixture('success','release-focused');assert.equal(run.result.status,0,run.output);
+ for(const selection of ['InterviewPolicyTests','InterviewUITests/NativePracticeNavigationTests','InterviewUITests/NativeCaptionEditorTests','InterviewUITests/NativePracticeExamplesScreenTests'])assert(run.calls.includes(' <-only-testing:'+selection+'>'),run.calls);
+ const verified=JSON.parse(fs.readFileSync(path.join(run.dir,'artifacts/ios-cloud/test-verification.json'),'utf8'));assert.equal(verified.passed,32);assert.equal(verified.policyTestsPassed,28);
+});
+test('missing actual release UI execution blocks archive even when the summary reports success',{skip},()=>{
+ const run=fixture('missing-release-ui','release-focused');assert.notEqual(run.result.status,0,run.output);assert(!run.calls.includes(' <archive>'));assert.equal(run.status?.success,false);
 });

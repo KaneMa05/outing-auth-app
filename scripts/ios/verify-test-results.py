@@ -30,24 +30,42 @@ def verify(summary, tests, selection='all'):
     cases = list(test_cases(tests))
     if not cases:
         raise ValueError('XCTest result tree has no executed test cases')
-    example_tests = set()
+    example_tests, policy_tests, passed_identities = set(), set(), set()
     for case, parents in cases:
         identity = str(case.get('nodeIdentifier') or case.get('name', ''))
-        if 'NativePracticeExamplesTests' in '/'.join(parents + (identity,)):
+        full_identity = '/'.join(parents + (identity,))
+        if case.get('result') == 'Passed':
+            passed_identities.add(full_identity)
+            if 'InterviewPolicyTests' in full_identity:
+                policy_tests.add(identity)
+        if 'NativePracticeExamplesTests' in full_identity:
             if case.get('result') != 'Passed':
                 raise ValueError('Required example regression did not pass: ' + identity)
             example_tests.add(identity)
-    if selection == 'all' and len(example_tests) < 7:
+    if selection in ('all', 'release-focused') and len(example_tests) < 7:
         raise ValueError(f'Expected seven passing NativePracticeExamplesTests; found {len(example_tests)}')
+    if selection == 'release-focused':
+        required_ui = (
+            'NativePracticeNavigationTests/testBothModesPushNativePreparationAndReturnToList',
+            'NativeCaptionEditorTests/testEditingKeepsDraftWhenCancelIsDismissedAndSavesCorrection',
+            'NativePracticeExamplesScreenTests/testJobResultsAndHistoryKeepRegisteredExampleAlongsideRecordingAndCaption',
+            'NativePracticeExamplesScreenTests/testPersonalityResultsAndHistoryKeepRegisteredExampleAlongsideRecordingAndCaption',
+        )
+        if len(policy_tests) < 28:
+            raise ValueError(f'Expected 28 passing policy tests; found {len(policy_tests)}')
+        for required in required_ui:
+            if not any(required in identity for identity in passed_identities):
+                raise ValueError('Required release UI regression did not pass: ' + required)
     return {'total': total, 'passed': passed, 'failed': failed, 'skipped': count('skippedTests', 0),
-            'testCaseCount': len(cases), 'exampleTestsPassed': sorted(example_tests), 'selection': selection}
+            'testCaseCount': len(cases), 'exampleTestsPassed': sorted(example_tests),
+            'policyTestsPassed': len(policy_tests), 'selection': selection}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('summary', type=Path)
     parser.add_argument('tests', type=Path)
-    parser.add_argument('--selection', choices=('all', 'caption-editor'), default='all')
+    parser.add_argument('--selection', choices=('all', 'caption-editor', 'release-focused'), default='all')
     parser.add_argument('--output', type=Path)
     args = parser.parse_args()
     try:

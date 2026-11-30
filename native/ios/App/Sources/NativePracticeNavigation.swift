@@ -13,6 +13,10 @@ struct NativePracticeNavigation: UIViewControllerRepresentable {
         navigation.delegate = context.coordinator; navigation.interactivePopGestureRecognizer?.isEnabled = false
         context.coordinator.navigation = navigation
         #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("--native-practice-examples-fixture") {
+            navigation.setViewControllers([UIHostingController(rootView: PracticeExamplesScreenFixture())], animated: false)
+            return navigation
+        }
         if ProcessInfo.processInfo.arguments.contains("--native-caption-editor-fixture") {
             navigation.setViewControllers([UIHostingController(rootView: PracticeCaptionEditorFixture())], animated: false)
             return navigation

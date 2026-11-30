@@ -31,3 +31,19 @@ test('snapshot refuses unrelated directories and extra files in Swift source',()
  fs.mkdirSync(path.join(source,'native/ios/App/Sources'),{recursive:true});fs.writeFileSync(path.join(source,'native/ios/App/Sources/private.p12'),'synthetic-not-a-secret');
  assert.throws(()=>sourceFiles(source),/Unexpected file/);
 });
+
+test('synthetic examples screen and launch hooks are excluded from release compilation',()=>{
+ const model=fs.readFileSync('native/ios/InterviewNative/Sources/InterviewNative/InterviewPracticeModel.swift','utf8');
+ const navigation=fs.readFileSync('native/ios/App/Sources/NativePracticeNavigation.swift','utf8');
+ const debugOnly=(source,needle)=>{
+  const stack=[];
+  for(const line of source.split(/\r?\n/)){
+   const directive=line.match(/^\s*#(if|else|elseif|endif)\b(.*)/);
+   if(directive){const [,kind,condition]=directive;if(kind==='if')stack.push(condition.trim()==='DEBUG');else if(kind==='endif')stack.pop();else stack[stack.length-1]=false;}
+   if(line.includes(needle))assert(stack.includes(true),'Fixture escaped DEBUG guard: '+needle);
+  }
+ };
+ for(const needle of ['--native-practice-examples-fixture','loadExamplesScreenFixture','PracticeExamplesScreenFixture','native-examples-ui','q-examples-ui'])debugOnly(model,needle);
+ debugOnly(navigation,'PracticeExamplesScreenFixture');debugOnly(navigation,'--native-practice-examples-fixture');
+ assert(!model.slice(model.indexOf('@MainActor public struct PracticeExamplesScreenFixture')).includes('syncRecords:'));
+});

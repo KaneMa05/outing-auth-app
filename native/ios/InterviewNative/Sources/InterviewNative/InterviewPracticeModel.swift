@@ -281,6 +281,12 @@ import CryptoKit
         do { store = try PracticeStore() } catch { notice = "기록 저장 공간을 준비하지 못했습니다. 다시 실행해주세요." }
     }
     func load() async {
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("--native-practice-examples-fixture") {
+            await loadExamplesScreenFixture()
+            return
+        }
+        #endif
         if ProcessInfo.processInfo.arguments.contains("--practice-result-ui-fixture"), !isPortalPractice {
             mode = "job"; notice = ""
             var preview = PracticeRecord(id: UUID().uuidString, mode: "job", track: "공채")
@@ -1018,3 +1024,52 @@ import CryptoKit
         startTask?.cancel(); startTask = nil; preflight.stop(); starting = false
     }
 }
+
+#if DEBUG
+/// Uses the real beta result/history views with isolated synthetic recordings and read responses.
+/// It never opens the student website, records a microphone, uploads data or requests analysis.
+@MainActor public struct PracticeExamplesScreenFixture: View {
+    public init() {}
+    public var body: some View {
+        let mode = ProcessInfo.processInfo.arguments.contains("--examples-personality") ? "personality" : "job"
+        InterviewPracticeView(mode: mode, loadSession: {
+            ["ok": true, "accountId": "native-examples-ui", "mode": mode, "track": "공채", "fields": [],
+             "questions": [["id": "q-examples-ui", "prompt": "협업 경험", "category": mode, "tracks": ["공채"]]]]
+        }, loadExamples: { run, questions in
+            guard questions.count == 1, questions[0]["questionPrompt"] as? String == "협업 경험" else { throw InterviewError.invalidResponse }
+            return ["ok": true, "accountId": "native-examples-ui", "runId": run.lowercased(), "mode": mode, "state": "ready",
+                    "references": [["number": 1, "questionId": "q-examples-ui", "status": "ready",
+                                    "referenceAnswer": "관리자에 등록된 예시답변입니다. 상황을 확인하고 동료와 협력했습니다."]]]
+        }, loadCaptions: { run in
+            ["runId": run, "captions": [["number": 1, "status": "completed", "text": "녹음에서 확인한 나의 협업 답변입니다."]]]
+        })
+    }
+}
+
+private extension PracticeModel {
+    func loadExamplesScreenFixture() async {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("native-examples-ui-" + UUID().uuidString)
+        makeAccountStore = { _ in try PracticeStore(root: root) }
+        questionTitleLoader = { _, originals in
+            originals["q-examples-ui"] == "협업 경험" ? ["q-examples-ui": "동료와 협력하여 문제를 해결한 경험을 말씀해주세요."] : [:]
+        }
+        do {
+            try await refreshPortal()
+            guard let store else { throw InterviewError.invalidResponse }
+            var saved = PracticeRecord(id: "11111111-1111-4111-8111-111111111111", mode: mode, track: track)
+            saved.accountID = portalAccount; saved.completed = true; saved.finished = true; saved.questionCount = 1
+            var turn = PracticeTurn(id: 1, question: "협업 경험", audio: "1.wav", questionID: "q-examples-ui")
+            turn.analysisQuestionPrompt = "협업 경험"; turn.duration = 2; saved.turns = [turn]
+            try store.save(saved)
+            let format = AVAudioFormat(standardFormatWithSampleRate: 16000, channels: 1)!
+            let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 32000)!
+            buffer.frameLength = 32000
+            buffer.floatChannelData![0].initialize(repeating: 0, count: 32000)
+            let audio = try AVAudioFile(forWriting: store.audio(saved.id, "1.wav"), settings: format.settings)
+            try audio.write(from: buffer)
+            record = saved; sessionLoading = false; notice = ""; screen = .result
+            refreshPracticeExamples()
+        } catch { sessionLoading = false; notice = "가상 결과 화면을 준비하지 못했습니다." }
+    }
+}
+#endif
