@@ -4,7 +4,7 @@
   "files": [
     {
       "path": ".github/workflows/ios-native-build.yml",
-      "sha256": "61018006e3665a4389d771d1804df46018a25227fad42530d40bb91b47777abd"
+      "sha256": "b502c7fb1fb9041a08e8314f2b992e335cdd32d5d064801fa5b29c1eb66f5067"
     },
     {
       "path": "AGENTS.md",
@@ -195,5 +195,18 @@
   "deploymentEnabled": false,
   "remotePushPerformed": false,
   "cloudBuildPerformed": false,
-  "sourceCommit": "0f8dff2f39856a591b8bb4ef6e7e324a036e6003"
+  "sourceCommit": "0f8dff2f39856a591b8bb4ef6e7e324a036e6003",
+  "sourceOverrides": [
+    {
+      "path": ".github/workflows/ios-native-build.yml",
+      "reason": "GitHub hosted ARM runner capacity failure before any job step; use the standard Intel pool for the same unsigned verification",
+      "runsOn": {
+        "source": "macos-15",
+        "snapshot": "macos-15-intel"
+      },
+      "sourceSha256": "61018006e3665a4389d771d1804df46018a25227fad42530d40bb91b47777abd",
+      "snapshotSha256": "b502c7fb1fb9041a08e8314f2b992e335cdd32d5d064801fa5b29c1eb66f5067"
+    }
+  ],
+  "sourceMatchedFiles": 46
 }
