@@ -8,6 +8,19 @@ output="$root/artifacts/ios-cloud"
 build_dir=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/ronpark-ios.XXXXXX")
 mkdir -p "$output"
 
+run_logged() {
+  local log_file=$1
+  shift
+  local command_status
+  if "$@" > "$log_file" 2>&1; then
+    cat "$log_file"
+  else
+    command_status=$?
+    cat "$log_file"
+    return "$command_status"
+  fi
+}
+
 collect_evidence() {
   code=$?
   trap - EXIT
@@ -31,35 +44,42 @@ PY
 trap collect_evidence EXIT
 
 cd "$app_dir"
-xcodegen generate --spec project.yml 2>&1 | tee "$output/project-generation.log"
+run_logged "$output/project-generation.log" xcodegen generate --spec project.yml
 project="$app_dir/RonparkStudy.xcodeproj"
 common=(-project "$project" -scheme RonparkStudy -clonedSourcePackagesDirPath "$build_dir/packages")
-xcodebuild "${common[@]}" -resolvePackageDependencies 2>&1 | tee "$output/package-resolution.log"
+run_logged "$output/package-resolution.log" xcodebuild "${common[@]}" -resolvePackageDependencies
 
 # No Apple account, certificate, OpenAI key, or production login is supplied to this job.
 xcrun simctl list devices available --json > "$output/simulators.json"
 simulator=$(python3 "$root/scripts/ios/select-simulator.py" < "$output/simulators.json")
 # Compile before waiting for simulator startup so source errors fail early.
-xcodebuild "${common[@]}" build-for-testing -configuration Debug \
+run_logged "$output/simulator-build.log" xcodebuild "${common[@]}" build-for-testing -configuration Debug \
   -destination "platform=iOS Simulator,id=$simulator" -destination-timeout 120 \
   -parallel-testing-enabled NO -maximum-concurrent-test-simulator-destinations 1 \
   -derivedDataPath "$build_dir/derived" \
-  CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO 2>&1 | tee "$output/simulator-build.log"
+  CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO
 
 xcrun simctl boot "$simulator" || true
 xcrun simctl bootstatus "$simulator" -b
-test_selection=()
+# Empty positional parameters remain safe under macOS Bash 3.2 with nounset.
+set --
 case "${RONPARK_IOS_TEST_SELECTION:-all}" in
   all) ;;
-  caption-editor) test_selection=(-only-testing:InterviewUITests/NativeCaptionEditorTests) ;;
+  caption-editor) set -- -only-testing:InterviewUITests/NativeCaptionEditorTests ;;
   *) printf '%s\n' 'Unknown native test selection.' >&2; exit 1 ;;
 esac
-xcodebuild "${common[@]}" test-without-building -configuration Debug \
+run_logged "$output/simulator-tests.log" xcodebuild "${common[@]}" test-without-building -configuration Debug \
   -destination "platform=iOS Simulator,id=$simulator" -destination-timeout 120 \
   -parallel-testing-enabled NO -maximum-concurrent-test-simulator-destinations 1 \
   -derivedDataPath "$build_dir/derived" -resultBundlePath "$build_dir/NativeTests.xcresult" \
-  "${test_selection[@]}" \
-  CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO 2>&1 | tee "$output/simulator-tests.log"
+  "$@" \
+  CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO
+
+[[ -d "$build_dir/NativeTests.xcresult" ]] || { printf '%s\n' 'XCTest did not create its result bundle.' >&2; exit 1; }
+xcrun xcresulttool get test-results summary --path "$build_dir/NativeTests.xcresult" > "$output/test-summary.json"
+xcrun xcresulttool get test-results tests --path "$build_dir/NativeTests.xcresult" > "$output/test-results.json"
+python3 "$root/scripts/ios/verify-test-results.py" "$output/test-summary.json" "$output/test-results.json" \
+  --selection "${RONPARK_IOS_TEST_SELECTION:-all}" --output "$output/test-verification.json"
 
 ditto -c -k --sequesterRsrc --keepParent \
   "$build_dir/derived/Build/Products/Debug-iphonesimulator/RonparkStudy.app" \
@@ -68,10 +88,10 @@ ditto -c -k --sequesterRsrc --keepParent \
 # A signed release pipeline archives once, after these simulator tests pass.
 if [[ "${RONPARK_SKIP_UNSIGNED_ARCHIVE:-0}" == "1" ]]; then exit 0; fi
 
-xcodebuild "${common[@]}" archive -configuration Release \
+run_logged "$output/device-archive.log" xcodebuild "${common[@]}" archive -configuration Release \
   -destination 'generic/platform=iOS' -archivePath "$build_dir/RonparkStudy-unsigned.xcarchive" \
   -derivedDataPath "$build_dir/device-derived" \
-  CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO 2>&1 | tee "$output/device-archive.log"
+  CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO
 ditto -c -k --sequesterRsrc --keepParent \
   "$build_dir/RonparkStudy-unsigned.xcarchive" "$output/RonparkStudy-unsigned.xcarchive.zip"
 
