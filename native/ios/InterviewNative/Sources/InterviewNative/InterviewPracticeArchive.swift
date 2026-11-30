@@ -81,6 +81,10 @@ private enum PracticeArchiveEncoder {
     private var requested = false
     private func fingerprint(_ record: PracticeRecord) throws -> String {
         var copy = record; copy.adminSyncFingerprint = nil
+        // Read-only examples are local metadata and are absent from the archive payload.
+        for index in copy.turns.indices {
+            copy.turns[index].exampleAnswer = nil; copy.turns[index].exampleChecked = nil
+        }
         let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]
         return SHA256.hash(data: Data("aac32-v1".utf8) + (try encoder.encode(copy))).map { String(format: "%02x", $0) }.joined()
     }
