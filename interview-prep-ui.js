@@ -2,7 +2,7 @@ import {taxonomyFilters,taxonomySummary,taxonomyEditor,taxonomyPayload} from './
 import {interviewTracks} from './client/interview-tracks.js?v=20261102-source-tracks';
 import {interviewProducts,interviewProductLabel,interviewPurchaseProductName} from './client/interview-products.js?v=20261125-product-labels';
 import {topicQuestions,elementQuestions,getTopicQuestions} from './interview-prep-prompts.js';
-import {indexQuestionAudioCatalog,resolveQuestionAudio} from './client/interview-question-audio.js?v=20261102-category-audio';
+import {indexQuestionAudioCatalog,resolveQuestionAudio,questionDisplayPrompt} from './client/interview-question-audio.js?v=20261130-question-wording';
 import {mountLife} from './interview-life-ui.js?v=20261127-release-ready';
 import {mountCLIStatus} from './interview-cli-status.js?v=20261120-practice-asr';
 import {mountAptitude} from './client/interview-aptitude.mjs?v=20261127-aptitude-menu';
@@ -41,7 +41,20 @@ function topicApplicable(t,track){return t.active && (!t.tracks.length || t.trac
 export async function mountStudent(host,{request,enableJob=true,notesTitle,embedded=false,initialTopic='',simpleEditor=false}) {
   host.className='ip-root'+(embedded?' ip-embedded-note':'');
   let life=null;
-  let data,topicId='',category='personality',personalityView='notes',questionSearch='',dirty=false,blocked=false,timer=null,saving=null,destroyed=false,editVersion=0,questionPage=0;
+  let data,topicId='',category='personality',personalityView='notes',questionSearch='',dirty=false,blocked=false,timer=null,saving=null,destroyed=false,editVersion=0,questionPage=0,questionLoadVersion=0;
+  const questionAudio={},questionAudioLoading={};
+  async function loadQuestionAudio(audioCategory){
+    if(questionAudio[audioCategory])return;
+    if(!questionAudioLoading[audioCategory])questionAudioLoading[audioCategory]=(async()=>{
+      const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),5000);
+      try{
+        const response=await fetch(`./assets/interview-${audioCategory}-audio/catalog.json`,{cache:'no-cache',signal:controller.signal});
+        if(!response.ok)throw Error('audio_catalog_unavailable');
+        questionAudio[audioCategory]=indexQuestionAudioCatalog(await response.json());
+      }catch{}finally{clearTimeout(timeout);questionAudioLoading[audioCategory]=null;}
+    })();
+    await questionAudioLoading[audioCategory];
+  }
   const categoryTabs=()=>enableJob&&!embedded?`<nav class="ip-tabs ip-category-tabs" aria-label="면접 상위 카테고리">${[['personality','인성'],['job','직무']].map(([id,label])=>btn(label,'category',`data-category="${id}" ${id===category?'aria-current="page"':''}`)).join('')}</nav>`:'';
   const personalityTabs=()=>embedded?'':`<nav class="ip-tabs" aria-label="인성 준비">${[['notes',notesTitle||'나의 준비 노트'],['life','인생그래프·경험 DB'],['core','핵심인성 30제']].map(([id,label])=>btn(esc(label),'personality-view',`data-view="${id}" ${id===personalityView?'aria-current="page"':''}`)).join('')}</nav>`;
   const beforeUnload=e=>{if(dirty){e.preventDefault();e.returnValue='';}};
@@ -117,12 +130,18 @@ export async function mountStudent(host,{request,enableJob=true,notesTitle,embed
   }
   async function loadQuestions(){
     if(category==='personality'&&personalityView==='notes'&&!topic())return;
-    const id=topicId,group=category,view=personalityView,page=questionPage,box=host.querySelector('[data-questions]');box.textContent='질문을 불러오는 중…';
+    const id=topicId,group=category,view=personalityView,page=questionPage,version=++questionLoadVersion,box=host.querySelector('[data-questions]');box.textContent='질문을 불러오는 중…';
+    const current=()=>!destroyed&&version===questionLoadVersion&&group===category&&view===personalityView&&id===topicId&&page===questionPage&&host.querySelector('[data-questions]')===box;
     const core=group==='personality'&&view==='core';
-    try{const result=await request(core?'core_questions':'questions',{category:group,topicId:group==='personality'&&!core?id:'',search:group==='job'||core?questionSearch:'',page});if(destroyed||group!==category||view!==personalityView||id!==topicId||page!==questionPage)return;
-      box.innerHTML=result.questions.map(q=>`<div class="ip-question">${core?`<small>${q.kind==='main'?'핵심 주제':'추가 상황형'} ${q.position}</small>`:''}<p>${esc(q.prompt)}</p>${core?q.topic_ids.filter(id=>data.topics.some(t=>t.id===id)).map(id=>btn(data.topics.find(t=>t.id===id).title+' 준비하기','core-note',`data-topic="${esc(id)}"`)).join(''):''}<button class="ip-link" data-ip="source" data-id="${esc(q.id)}">출처 ${q.source_count}건 보기</button><div data-source="${esc(q.id)}"></div></div>`).join('')||'<p class="ip-empty">공개된 관련 질문이 없습니다.</p>';
+    try{const result=await request(core?'core_questions':'questions',{category:group,topicId:group==='personality'&&!core?id:'',search:group==='job'||core?questionSearch:'',page});if(!current())return;
+      if(result.questions.length){
+        await loadQuestionAudio(group);if(!current())return;
+        if(result.questions.some(q=>resolveQuestionAudio({...q,category:q.category||group},questionAudio).state!=='matched'))await loadQuestionAudio(group==='job'?'personality':'job');
+        if(!current())return;
+      }
+      box.innerHTML=result.questions.map(q=>`<div class="ip-question">${core?`<small>${q.kind==='main'?'핵심 주제':'추가 상황형'} ${q.position}</small>`:''}<p>${esc(questionDisplayPrompt({...q,category:q.category||group},questionAudio))}</p>${core?q.topic_ids.filter(id=>data.topics.some(t=>t.id===id)).map(id=>btn(data.topics.find(t=>t.id===id).title+' 준비하기','core-note',`data-topic="${esc(id)}"`)).join(''):''}<button class="ip-link" data-ip="source" data-id="${esc(q.id)}">출처 ${q.source_count}건 보기</button><div data-source="${esc(q.id)}"></div></div>`).join('')||'<p class="ip-empty">공개된 관련 질문이 없습니다.</p>';
       host.querySelector('[data-ip=qprev]').disabled=page===0;host.querySelector('[data-ip=qnext]').disabled=result.questions.length<30;
-    }catch(e){box.textContent=message(e);}
+    }catch(e){if(current())box.textContent=message(e);}
   }
   host.oninput=e=>{if(e.target.matches('[data-note-field]')){dirty=true;editVersion++;setSave('변경 내용 저장 대기');clearTimeout(timer);if(!blocked)timer=setTimeout(()=>save(),1200);}};
   host.onchange=e=>{if(e.target.matches('[data-copy]')&&e.target.value){if(!confirm('현재 입력 내용을 선택한 항목의 소재로 바꿀까요?'))return;

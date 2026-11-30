@@ -21,3 +21,9 @@ export function resolveQuestionAudio(question,catalogs){
   if(ordered.some(category=>catalogs[category]?.has(question.id)))return {state:'stale'};
   return {state:catalogs[question.category]?'missing':'unavailable'};
 }
+
+// Keep the source text intact for recording validation and saved answers.
+export function questionDisplayPrompt(question,catalogs){
+  const {clip}=resolveQuestionAudio(question,catalogs);
+  return clip?.spokenPrompt?(clip.displayPrompt||clip.spokenPrompt):question.prompt;
+}

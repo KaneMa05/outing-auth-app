@@ -43,6 +43,26 @@ class QuestionEndingsTest(unittest.TestCase):
         ]:
             self.assertFalse(editor.validate(text), text)
 
+    def test_reviewed_numeric_ranges_have_explicit_spoken_endpoints(self):
+        overrides = editor.load_overrides()
+        for original, expected in [
+            ('공적·사적으로 받은 스트레스가 10점 만점에 5~6점인 경험을 작성하세요.',
+             '십 점 만점에 오 점에서 육 점'),
+            ('업무와 대인관계 중 스트레스를 더 받는 쪽을 선택하고 10점 만점에 5~6점인 경험, 감정과 대처 노력을 작성하세요.',
+             '십 점 만점에 오 점에서 육 점'),
+            ('당신의 친화력은 1~10점까지 몇점인지?', '일 점부터 십 점'),
+            ('그럼 우리나라가 30-50년 후에 어떨거 같냐', '삼십 년에서 오십 년'),
+            ('선임이 휴일에도 업무 시킨다면? 이미 2~3번 시켰다', '이미 두세 번'),
+        ]:
+            with self.subTest(original=original):
+                text = editor.ending(overrides[original], 'personality')
+                self.assertEqual(text, overrides[original])
+                self.assertIn(expected, text)
+                self.assertNotRegex(text, r'\d\s*[~∼～-]\s*\d')
+                self.assertTrue(editor.validate(text))
+        # A section number is not a numerical range to be expanded globally.
+        self.assertIn('2-1', editor.ending('2-1 문항에 대해 설명해 주세요.', 'job'))
+
     def test_previously_reviewed_scripts_are_all_loaded(self):
         overrides = editor.load_overrides()
         self.assertEqual(overrides['수상레저기구란'], '수상레저기구란 무엇입니까?')

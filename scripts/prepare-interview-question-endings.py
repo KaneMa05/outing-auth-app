@@ -6,7 +6,7 @@ import re
 
 ROOT = Path(__file__).resolve().parents[1]
 FOLDER = ROOT / 'artifacts/interview-question-audio'
-OVERRIDE_NAMES = ('personality', 'spoken', 'additional', 'public-track', 'wording')
+OVERRIDE_NAMES = ('personality', 'spoken', 'additional', 'public-track', 'wording', 'range')
 # These are nouns, not the abbreviated definition question "~(이)란?".
 RAN_NOUNS = ('혼란', '반란', '계란', '산란', '소란', '분란', '곤란', '논란',
              '배란', '착란', '교란', '어란', '명란', '이란', '테헤란')

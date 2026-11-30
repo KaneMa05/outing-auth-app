@@ -135,6 +135,9 @@ import CryptoKit
     var feedbackDeferred: Bool { defersFeedback(in: screen == .result ? record?.mode ?? mode : mode) }
     var analyzesAnswers: Bool { !feedbackDeferred && bridgeReady && (usesPC || consent) && !usesOnDemandFeedback }
     var cliRequest: PracticeCLI.Request?
+    var exampleRequest: ((String, [[String: Any]]) async throws -> [String: Any])?
+    @Published private(set) var examplesLoading = false
+    @Published private(set) var exampleNotice = ""
     private var cliTasks: [String: Task<Void, Never>] = [:]
     private var exampleTasks: [String: Task<Void, Never>] = [:]
     @Published var needsConsent = false
@@ -142,6 +145,10 @@ import CryptoKit
     let media = InterviewMedia()
     private let bridge = PracticeBridge()
     private var bank = PracticeQuestion.load()
+    private var questionTitlesTask: Task<Void, Never>?
+    var questionTitleLoader: (String, [String: String]) async -> [String: String] = { mode, questions in
+        await PracticeQuestionAudioCache.shared.displayPrompts(mode: mode, questions: questions)
+    }
     var sessionLoader: (() async throws -> [String: Any])?
     var portalAccount: String?
     var isPortalPractice: Bool { sessionLoader != nil }
@@ -190,6 +197,25 @@ import CryptoKit
         if !selectedField.isEmpty && !contentFields.contains(where: { $0.id == selectedField }) { selectedField = "" }
         refreshQuestions()
         catalogLoaded = true
+        refreshQuestionTitles()
+    }
+    private func refreshQuestionTitles() {
+        questionTitlesTask?.cancel()
+        guard ["job", "personality"].contains(mode) else { return }
+        let selectedMode = mode, account = portalAccount
+        let originals = bank.reduce(into: [String: String]()) { $0[$1.id] = $1.prompt }
+        let loader = questionTitleLoader
+        questionTitlesTask = Task { [weak self] in
+            let titles = await loader(selectedMode, originals)
+            guard let self, !Task.isCancelled, !self.disposed, self.mode == selectedMode, self.portalAccount == account else { return }
+            func updated(_ question: PracticeQuestion) -> PracticeQuestion {
+                guard originals[question.id] == question.prompt, let title = titles[question.id] else { return question }
+                var result = question; result.preparedDisplayPrompt = title; return result
+            }
+            self.bank = self.bank.map(updated)
+            // Keep the selected question IDs and order stable during playback and recording.
+            self.questions = self.questions.map(updated)
+        }
     }
     private var store: PracticeStore?
     let archive = PracticeArchiveSync()
@@ -201,6 +227,14 @@ import CryptoKit
             guard let self else { return }
             if self.record?.id == saved.id { self.record = saved }
             if let index = self.records.firstIndex(where: { $0.id == saved.id }) { self.records[index] = saved }
+            if self.screen == .result, self.record?.id == saved.id {
+                let pending = self.exampleTasks[saved.id + ":references"]
+                Task { [weak self] in
+                    await pending?.value
+                    guard let self, !self.disposed, self.screen == .result, self.record?.id == saved.id else { return }
+                    self.refreshPracticeExamples()
+                }
+            }
         }
         archive.schedule()
     }
@@ -224,6 +258,13 @@ import CryptoKit
     private var disposed = false
     var showsInterviewer: Bool { mode == "ai" }
     var question: String { questions.indices.contains(number - 1) ? questions[number - 1].displayPrompt : "" }
+    func questionTitle(for turn: PracticeTurn) -> String {
+        guard let id = turn.questionID else { return turn.question }
+        let original = turn.analysisQuestionPrompt ?? turn.remoteQuestionPrompt ?? turn.question
+        if let question = bank.first(where: { $0.id == id && $0.prompt == original }) { return question.displayPrompt }
+        if let recording = PracticeRecording.matching(id: id, prompt: original) { return recording.displayPrompt ?? recording.spokenPrompt }
+        return turn.question
+    }
     var modeTitle: String {
         let displayedMode = screen == .result ? record?.mode ?? mode : mode
         return displayedMode == "job" ? "직무(전공) 연습모드" : displayedMode == "personality" ? "인성 연습모드" : "실전 모의면접 (AI)"
@@ -755,8 +796,13 @@ import CryptoKit
         runCLI(saved.id, number, allowSubmission: true)
     }
     func refreshPracticeExamples() {
-        guard usesOnDemandFeedback, screen == .result, let saved = record, saved.completed,
-              let account = portalAccount, saved.accountID == account, let request = cliRequest else { return }
+        guard screen == .result, let saved = record, saved.completed, saved.finished != false,
+              let account = portalAccount, saved.accountID == account else { return }
+        if let request = exampleRequest {
+            refreshRecordedExamples(saved, account: account, request: request)
+            return
+        }
+        guard usesOnDemandFeedback, let request = cliRequest else { return }
         for turn in saved.turns where turn.exampleAnswer == nil && turn.exampleChecked != true {
             guard let questionID = turn.questionID else { continue }
             let key = saved.id + ":" + String(turn.id)
@@ -773,6 +819,69 @@ import CryptoKit
                         if let example = result["referenceAnswer"] as? String, !example.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { row.exampleAnswer = example }
                     }
                 } catch { /* A read failure never starts analysis or removes a saved example. */ }
+            }
+        }
+    }
+    private func refreshRecordedExamples(_ saved: PracticeRecord, account: String,
+        request: @escaping (String, [[String: Any]]) async throws -> [String: Any]) {
+        guard ["job", "personality"].contains(saved.mode), !saved.turns.isEmpty else { return }
+        guard saved.turns.contains(where: { $0.exampleAnswer?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty != false }) else {
+            examplesLoading = false; exampleNotice = ""; return
+        }
+        let key = saved.id + ":references"
+        guard exampleTasks[key] == nil else { return }
+        let questions: [[String: Any]] = saved.turns.compactMap { turn in
+            guard let id = turn.questionID, !id.isEmpty else { return nil }
+            return ["number": turn.id, "questionId": id,
+                    "questionPrompt": turn.analysisQuestionPrompt ?? turn.remoteQuestionPrompt ?? turn.question]
+        }
+        examplesLoading = true; exampleNotice = ""
+        exampleTasks[key] = Task { [weak self] in
+            guard let self else { return }
+            defer {
+                self.exampleTasks[key] = nil
+                if self.record?.id == saved.id { self.examplesLoading = false }
+            }
+            do {
+                let result = try await request(saved.id, questions)
+                guard !Task.isCancelled, !self.disposed, self.portalAccount == account else { return }
+                guard result["ok"] as? Bool == true, result["accountId"] as? String == account,
+                      (result["runId"] as? String)?.lowercased() == saved.id.lowercased(),
+                      result["mode"] as? String == saved.mode else { throw InterviewError.invalidResponse }
+                guard let state = result["state"] as? String, ["ready", "pending", "incomplete"].contains(state) else { throw InterviewError.invalidResponse }
+                guard state != "incomplete" else {
+                    if self.record?.id == saved.id { self.exampleNotice = "면접을 완료한 뒤 예시답변을 확인할 수 있습니다." }
+                    return
+                }
+                guard let references = result["references"] as? [[String: Any]] else { throw InterviewError.invalidResponse }
+                var needsRetry = state == "pending", hasUnavailable = false
+                for reference in references {
+                    guard let number = reference["number"] as? Int,
+                          let turn = saved.turns.first(where: { $0.id == number }),
+                          turn.exampleAnswer?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty != false,
+                          let questionID = turn.questionID, !questionID.isEmpty,
+                          reference["questionId"] as? String == questionID,
+                          let status = reference["status"] as? String,
+                          ["ready", "missing", "pending", "unavailable"].contains(status) else { continue }
+                    if status == "pending" || status == "unavailable" {
+                        needsRetry = true; hasUnavailable = hasUnavailable || status == "unavailable"
+                        continue
+                    }
+                    let answer = (reference["referenceAnswer"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard status != "ready" || answer?.isEmpty == false else { needsRetry = true; hasUnavailable = true; continue }
+                    self.updateTurn(saved.id, number) { row in
+                        guard row.exampleAnswer?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty != false else { return }
+                        row.exampleChecked = true
+                        row.exampleAnswer = status == "ready" ? answer : nil
+                    }
+                }
+                if needsRetry, self.record?.id == saved.id {
+                    self.exampleNotice = hasUnavailable ? "일부 예시답변을 불러오지 못했습니다. 다시 시도해주세요." : "나머지 기록 전송이 끝나면 예시답변을 확인할 수 있습니다."
+                }
+            } catch {
+                if !Task.isCancelled, !self.disposed, self.record?.id == saved.id {
+                    self.exampleNotice = "예시답변을 불러오지 못했습니다. 연결을 확인한 뒤 다시 시도해주세요."
+                }
             }
         }
     }
@@ -895,7 +1004,7 @@ import CryptoKit
     }
     func dispose() {
         if screen == .live || screen == .jobReview { stop() }
-        disposed = true; cancelPendingStart(); answerPlayback.stop(); media.stop(); stopTurn(); ticker?.cancel()
+        disposed = true; questionTitlesTask?.cancel(); cancelPendingStart(); answerPlayback.stop(); media.stop(); stopTurn(); ticker?.cancel()
         for task in cliTasks.values { task.cancel() }; cliTasks = [:]
         for task in exampleTasks.values { task.cancel() }; exampleTasks = [:]
         if let audioRouteObserver { NotificationCenter.default.removeObserver(audioRouteObserver) }

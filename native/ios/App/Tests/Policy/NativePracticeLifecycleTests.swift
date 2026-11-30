@@ -19,6 +19,7 @@ private final class MicrophoneCheckStub: PracticeMicrophoneChecking {
     private func fixture(_ mode: String = "job") async throws -> (PracticeModel, URL) {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("native-lifecycle-" + UUID().uuidString)
         let model = PracticeModel(); model.mode = mode
+        model.questionTitleLoader = { _, _ in [:] }
         model.makeAccountStore = { _ in try PracticeStore(root: root) }
         model.sessionLoader = { self.catalog(mode) }
         await model.load()
@@ -93,6 +94,28 @@ private final class MicrophoneCheckStub: PracticeMicrophoneChecking {
         let legacy = PracticeRecord(id: UUID().uuidString, mode: "job", track: "공채")
         model.records = [legacy]; model.showRecords(); model.showRecord(legacy)
         XCTAssertTrue(model.screen == .prep); XCTAssertTrue(model.visibleRecords.isEmpty); XCTAssertNil(model.record)
+    }
+    func testLateQuestionTitlesPreserveLiveSelectionOriginalPromptsAndStoredTurns() async throws {
+        let (model, root) = try await fixture(); defer { clean(model, root) }
+        var reply: CheckedContinuation<[String: String], Never>?
+        model.questionTitleLoader = { _, originals in
+            XCTAssertEqual(originals["q-local"], "가상 질문")
+            return await withCheckedContinuation { reply = $0 }
+        }
+        try await model.refreshPortal(); await waitUntil { reply != nil }
+        let ids = model.questions.map(\.id)
+        model.number = 1; model.screen = .live
+        reply?.resume(returning: ["q-local": "가상 질문을 설명해 주시겠습니까?"])
+        await waitUntil { model.question == "가상 질문을 설명해 주시겠습니까?" }
+        XCTAssertEqual(model.questions.map(\.id), ids); XCTAssertTrue(model.screen == .live)
+        XCTAssertEqual(model.questions[0].prompt, "가상 질문")
+        XCTAssertEqual(model.questions[0].spokenPrompt, "가상 질문")
+        var turn = PracticeTurn(id: 1, question: "가상 질문", audio: "local.wav", questionID: "q-local")
+        XCTAssertEqual(model.questionTitle(for: turn), "가상 질문을 설명해 주시겠습니까?")
+        XCTAssertEqual(turn.question, "가상 질문")
+        turn.question = "이전 질문"; turn.analysisQuestionPrompt = "변경 전 원문"
+        XCTAssertEqual(model.questionTitle(for: turn), "이전 질문")
+        model.screen = .prep
     }
     func testRecordsRejectForeignAccountModeAndUnownedRows() async throws {
         let (model, root) = try await fixture(); defer { clean(model, root) }

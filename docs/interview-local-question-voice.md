@@ -176,3 +176,30 @@ node --test tests/interview-revised-audio.test.cjs
 관리한다. 예: 다섯 가지→5가지, 알피엠→rpm, 제1조1항→제1조 제1항, 제 3자→제3자.
 원문·음성 대본·MP3·공개 상태는 변경하지 않았다. 중복 문항은 별도로 검토하며
 표기 교정 과정에서 삭제·병합하지 않는다.
+
+## 2026-11-30 숫자 범위의 실제 음성 교정
+
+인성 음성 5개의 범위 표현을 `interview-audio-range-overrides.json`에서 별도로 검토했다.
+`5~6점` 두 문항은 `십 점 만점에 오 점에서 육 점`, `1~10점`은 `일 점부터 십 점`,
+`2~3번`은 `두세 번`, `30-50년`은 `삼십 년에서 오십 년`으로 대본에 명시한다.
+문항 번호 `2-1` 등은 범위로 일괄 치환하지 않는다. 원문과 문항 ID는 보존한다.
+화면에는 같은 내용의 숫자 표기를 `displayPrompt`로 제공하며, 음성 대본과 MP3를 함께 교체한다.
+
+고정 요청·기존 파일 해시·원음/교정음 ASR·WAV·MP3 검토 자료는 로컬
+`artifacts/interview-question-audio/range-audio-20261130/`에 보관한다.
+새로운 격리 환경 `.tmp/range-voice-env`에서 기존 Qwen 0.6B 리비전과 남성 참조 음성을
+사용한다. `--no-reuse`는 보관 음성 없이 변경 문항을 직접 합성하는 옵션이다.
+이 옵션이 없으면 기존 보관 음성 재사용 동작을 유지한다.
+
+```powershell
+$env:HF_HOME=Join-Path (Get-Location) '.tmp/range-voice-cache/huggingface'
+& .tmp/range-voice-env/Scripts/python.exe scripts/voice/regenerate-interview-questions.py --bank artifacts/interview-question-audio/range-audio-20261130/bank.json --output artifacts/interview-question-audio/range-audio-20261130 --device cpu --precision float32 --no-reuse
+& .tmp/range-voice-env/Scripts/python.exe scripts/verify-interview-local-voice.py --bank range-audio-20261130/requests.json --output range-audio-20261130 --require-complete
+node scripts/package-interview-revised-audio.cjs artifacts/interview-question-audio/range-audio-20261130 .tmp/range-audio-tools/imageio_ffmpeg/binaries/ffmpeg-win-x86_64-v7.1.exe
+```
+
+ASR은 원음과 교정음을 같은 로컬 Whisper large-v3, CPU 4스레드·int8·한국어·힌트 없는
+설정으로 비교한다. 인식 결과는 발음 대조 보조 자료이며 사람의 청취 검증으로 표시하지 않는다.
+새 해시 파일명으로 교체하고 기존 MP3를 보존한다. 실행 중인 음성 전사 작업과 GPU는
+중지하거나 변경하지 않는다. 운영 배포는 최종 확인 후 진행한다.
+기존 iPhone 앱의 메모리 음성 목록은 앱을 완전히 종료한 뒤 다시 실행해야 갱신된다.

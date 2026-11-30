@@ -75,6 +75,8 @@ def main():
     parser.add_argument('--id', action='append', default=[])
     parser.add_argument('--regenerate-id', action='append', default=[],
                         help='Replace a reused recording with a newly synthesized candidate')
+    parser.add_argument('--no-reuse', action='store_true',
+                        help='Synthesize every changed script without a reviewed recording archive')
     args = parser.parse_args()
     if args.limit < 0:
         parser.error('--limit must not be negative')
@@ -100,14 +102,14 @@ def main():
                   'reference': reference, 'referenceSha256': digest(reference_path.read_bytes()),
                   'language': 'Korean', 'temperature': 0.5, 'maxNewTokens': 512,
                   'doSample': True, 'nonStreamingMode': False, 'seed': 42,
-                  'reuseReviewedRecordings': True,
+                  'reuseReviewedRecordings': not args.no_reuse,
                   'attention': args.attention,
                   'voiceSimilarityHumanVerified': False}
     config = args.output / 'voice.json'
     if config.exists() and read(config) != provenance:
         raise ValueError('Generation settings changed; use a new output directory')
     write(config, provenance)
-    reviewed = {q['id']: q for q in read(FOLDER / 'catalog.json')['clips']}
+    reviewed = {} if args.no_reuse else {q['id']: q for q in read(FOLDER / 'catalog.json')['clips']}
     pronunciations = read(ROOT / 'scripts/data/interview-audio-pronunciation-overrides.json')
     reused = 0
     pending = []

@@ -1,7 +1,7 @@
 import {mountWorkspace} from './interview-workspace.js?v=20261127-release-ready';
 import {mountMyResources} from './client/interview-my-resources.mjs?v=20261109-db-copy';
 import {mountAptitude} from './client/interview-aptitude.mjs?v=20261127-aptitude-menu';
-import {createPracticeGateway} from './client/interview-native-practice.mjs?v=20261125-recording-captions';
+import {createPracticeGateway} from './client/interview-native-practice.mjs?v=20261130-result-examples';
 import {mountNativePracticeLauncher} from './client/interview-native-practice-launcher.mjs?v=20261119-native-beta';
 import {enrollmentEnded,enrollmentNotice,watchEnrollment} from './client/interview-enrollment-access.js?v=20261125-termination';
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -184,7 +184,7 @@ export async function mountInterviewApp(host,{request,aiRequest,aptitudeRequest,
      if(!recordingPractice)box.innerHTML=mockScreen();
      if(!mockTestApp&&mockModes[route.mockMode]?.practiceMode)return;
      if(!mockTestApp&&['job','personality'].includes(route.mockMode)){
-      const {mountPractice}=await import('./client/interview-practice.mjs?v=20261125-recording-captions');
+      const {mountPractice}=await import('./client/interview-practice.mjs?v=20261130-result-examples');
       if(destroyed||ticket!==generation)return;
       const next=await mountPractice(box,{mode:route.mockMode,accountId:account.id,initialScreen:route.legacyRecords==='1'?'records':'home',onClose:()=>go({tab:'mock',mockMode:''}),request:async(url,body)=>{
        if(aiRequest)return aiRequest(url,body);
@@ -195,7 +195,7 @@ export async function mountInterviewApp(host,{request,aiRequest,aptitudeRequest,
       return;
      }
      if(mockModes[route.mockMode]?.practiceMode){
-      const {mountPracticePilot}=await import('./client/interview-practice-pilot.mjs?v=20261117-original-menu');
+      const {mountPracticePilot}=await import('./client/interview-practice-pilot.mjs?v=20261130-result-examples');
       if(destroyed||ticket!==generation)return;
       const slot=document.createElement('div');box.querySelector('[data-mock-mode="'+route.mockMode+'"]').replaceWith(slot);
       const next=await mountPracticePilot(slot,{mode:mockModes[route.mockMode].practiceMode||route.mockMode,accountId:account.id,request:async(url,body)=>{

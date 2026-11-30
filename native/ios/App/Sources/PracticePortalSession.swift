@@ -19,6 +19,9 @@ import InterviewNative
     func captions(_ runID: String) async throws -> [String: Any] {
         try await post(["action": "captions", "runId": runID.lowercased()])
     }
+    func references(_ runID: String, questions: [[String: Any]]) async throws -> [String: Any] {
+        try await post(["action": "references", "runId": runID.lowercased(), "mode": mode, "questions": questions])
+    }
     func saveCaption(_ runID: String, number: Int, revision: Int, text: String) async throws -> [String: Any] {
         try await post(["action": "caption_update", "runId": runID.lowercased(), "mode": mode, "number": number, "studentRevision": revision, "text": text])
     }

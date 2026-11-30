@@ -1,5 +1,6 @@
-import {mountPractice as mountRecordingPractice} from './interview-practice-core.mjs?v=20261125-recording-captions';
+import {mountPractice as mountRecordingPractice} from './interview-practice-core.mjs?v=20261130-result-examples';
 import {captionNotice,captionSlot} from './interview-recording-captions.mjs?v=20261125-recording-captions';
+import {referenceSlot} from './interview-practice-examples.mjs?v=20261130-result-examples';
 
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const symbols={
@@ -17,7 +18,7 @@ const formatDate=value=>new Date(value).toLocaleString('ko-KR',{timeZone:'Asia/S
 const time=value=>Math.floor(value/60)+':'+String(Math.floor(value%60)).padStart(2,'0');
 
 export function renderPractice(state){
- const {screen,mode,busy,talking,countdown,index,selected,run,field,region,count,stars,notice,fields,all,catalog,favorites,records,progress,audio,historyOnly}=state;
+ const {screen,mode,busy,talking,countdown,index,selected,run,field,region,count,stars,notice,fields,all,catalog,favorites,records,progress,audio,historyOnly,questionTitle=question=>question.prompt}=state;
  const title=mode==='job'?'직무(전공) 연습모드':'인성 연습모드';
  const pageTitle={catalog:'질문 골라 연습',records:'내 면접 기록',result:'면접 결과',review:'답변 돌아보기'}[screen];
  const active=['live','review'].includes(screen);
@@ -39,16 +40,16 @@ export function renderPractice(state){
   html+=fieldChoice('분야');
   html+=`<div class="ip-mock-practice-segments" aria-label="질문 보기">${button('전체 질문','all',{attrs:`aria-pressed="${!stars}"`})}${button('즐겨찾기','stars',{attrs:`aria-pressed="${stars}"`})}</div>`;
   const questions=all.filter(q=>!stars||favorites.has(q.id));html+=`<p class="ip-mock-practice-note">질문 ${questions.length}개${mode==='job'&&region?' · '+esc(region):''}</p>`;
-  html+=questions.map(q=>`<article class="ip-mock-practice-card"><div class="ip-mock-practice-question-row"><h4>${esc(q.prompt)}</h4>${button(icon('star'),'favorite',{attrs:`data-id="${esc(q.id)}" aria-label="${favorites.has(q.id)?'즐겨찾기 해제':'즐겨찾기 추가'}" aria-pressed="${favorites.has(q.id)}"`,className:'ip-mock-practice-star'})}</div><p class="ip-mock-practice-note" data-progress="${esc(q.id)}">${esc(progress(q.id))}</p>${button('이 질문 연습하기','one',{attrs:`data-id="${esc(q.id)}"`,disabled:busy})}</article>`).join('')||`<p class="ip-mock-practice-note">${stars?'즐겨찾기한 질문이 없습니다. 질문 옆의 별을 눌러 저장해보세요.':'선택한 조건에 맞는 질문이 없습니다.'}</p>`;
+  html+=questions.map(q=>`<article class="ip-mock-practice-card"><div class="ip-mock-practice-question-row"><h4>${esc(questionTitle(q))}</h4>${button(icon('star'),'favorite',{attrs:`data-id="${esc(q.id)}" aria-label="${favorites.has(q.id)?'즐겨찾기 해제':'즐겨찾기 추가'}" aria-pressed="${favorites.has(q.id)}"`,className:'ip-mock-practice-star'})}</div><p class="ip-mock-practice-note" data-progress="${esc(q.id)}">${esc(progress(q.id))}</p>${button('이 질문 연습하기','one',{attrs:`data-id="${esc(q.id)}"`,disabled:busy})}</article>`).join('')||`<p class="ip-mock-practice-note">${stars?'즐겨찾기한 질문이 없습니다. 질문 옆의 별을 눌러 저장해보세요.':'선택한 조건에 맞는 질문이 없습니다.'}</p>`;
  }
  if(screen==='live'){
   const preparing=countdown!==null;
   html+=`<div class="ip-mock-practice-turn"><strong>질문 ${index+1} / ${selected.length}</strong>${button('다시 듣기','replay',{disabled:preparing||talking||busy,className:'ip-mock-practice-text-button'})}</div><p class="ip-mock-practice-clock"><span data-practice-elapsed>0:00</span> / ${time(Math.max(600,selected.length*120))}</p>`;
   html+=`<div class="ip-mock-practice-voice ${talking?'is-speaking':''}" aria-label="${preparing?'면접 준비':talking?'면접관 질문 음성':'내 답변 음성'}"><div class="ip-mock-practice-voice-icon">${icon(talking?'speaker':'mic')}</div><div class="ip-mock-practice-voice-status">${icon(talking?'speaker':'mic')}<span class="ip-mock-practice-wave" data-practice-wave>${[0,1,2,3,4].map(n=>`<i style="--bar:${n}"></i>`).join('')}</span><small>${preparing?'준비':talking?'질문':'답변'}</small></div><progress data-level max="1" value="0" hidden></progress></div>`;
-  html+=`<p class="ip-mock-practice-turn-status" data-live-status>${preparing?'면접 준비 중':talking?'질문을 듣는 중':'이제 답변해 주세요'}</p><p class="ip-mock-practice-prompt ${preparing?'is-countdown':''}">${preparing?countdown:esc(selected[index]?.prompt)}</p>`;
+  html+=`<p class="ip-mock-practice-turn-status" data-live-status>${preparing?'면접 준비 중':talking?'질문을 듣는 중':'이제 답변해 주세요'}</p><p class="ip-mock-practice-prompt ${preparing?'is-countdown':''}">${preparing?countdown:esc(questionTitle(selected[index]))}</p>`;
   html+=button(preparing?'면접 준비 중':talking?'질문 듣는 중':'답변 완료 →','answer',{primary:true,disabled:preparing||talking||busy})+button('면접 종료','end',{disabled:busy});
  }
- const turnCard=(turn,showCaption=false)=>`<article class="ip-mock-practice-card"><h4>${turn.number}. ${esc(turn.question)}</h4><p class="ip-mock-practice-note">내 답변 · ${Math.round(turn.duration)}초</p><audio controls preload="metadata" src="${esc(audio(turn.blob))}"></audio>${showCaption?captionSlot(turn.number):''}</article>`;
+ const turnCard=(turn,showCaption=false)=>`<article class="ip-mock-practice-card"><h4>${turn.number}. ${esc(questionTitle({id:turn.questionId,prompt:turn.question,category:mode}))}</h4><p class="ip-mock-practice-note">내 답변 · ${Math.round(turn.duration)}초</p><audio controls preload="metadata" src="${esc(audio(turn.blob))}"></audio>${showCaption?captionSlot(turn.number):''}${showCaption&&run.completed===true&&run.finished===true?referenceSlot(turn.number):''}</article>`;
  if(screen==='review'){
   html+=turnCard(run.turns.at(-1))+button(index+1===selected.length?'결과 보기':'다음 질문 →','next',{primary:true,disabled:busy})+button('면접 종료','end',{disabled:busy});
  }

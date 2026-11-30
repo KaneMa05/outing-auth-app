@@ -1,5 +1,6 @@
-import {indexQuestionAudioCatalog,resolveQuestionAudio} from './interview-question-audio.js';
+import {indexQuestionAudioCatalog,resolveQuestionAudio,questionDisplayPrompt} from './interview-question-audio.js?v=20261130-question-wording';
 import {createRecordingCaptions,captionSlot,captionNotice} from './interview-recording-captions.mjs?v=20261125-recording-captions';
+import {createPracticeExamples,referenceSlot} from './interview-practice-examples.mjs?v=20261130-result-examples';
 import {createInputActivity} from './interview-input-activity.mjs?v=20261119-mic-entry';
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const hash=async blob=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',await blob.arrayBuffer()))].map(v=>v.toString(16).padStart(2,'0')).join('');
@@ -10,12 +11,14 @@ export function progressLabel(value){return value.count?`답변 완료 · ${valu
 function openStore(){return new Promise((resolve,reject)=>{const r=indexedDB.open('ronpark-practice-pilot-v1',1);r.onupgradeneeded=()=>r.result.createObjectStore('runs',{keyPath:'runId'});r.onerror=()=>reject(r.error);r.onsuccess=()=>{const db=r.result;resolve({run(method,value){return new Promise((yes,no)=>{const tx=db.transaction('runs',method==='get'||method==='getAll'?'readonly':'readwrite'),request=tx.objectStore('runs')[method](value);let result;request.onsuccess=()=>result=request.result;tx.oncomplete=()=>yes(result);tx.onerror=()=>no(tx.error);tx.onabort=()=>no(tx.error);});},close:()=>db.close()});};});}
 export async function mountPractice(host,{mode,accountId,request,renderView,initialScreen='home',onClose}){
  const recordingCaptions=createRecordingCaptions({host,request});
+ const practiceExamples=createPracticeExamples({host,request,accountId,mode});
  const historyOnly=initialScreen==='records';
  let destroyed=false,busy=false,screen=historyOnly?'records':'home',catalog,store,records=[],field='',region='',count=3,stars=false,notice='',run=null,selected=[],index=0,stream,recorder,parts=[],questionAudio,questionTicket=0,answerStarted=0,timer,analyzer,audioContext,talking=false,playURLs=[],syncing=false,syncAgain=false,startGeneration=0,countdown=null,sessionStarted=0,historyResult=false;
  const scope='practice-pilot:'+encodeURIComponent(accountId)+':'+mode;
  let favorites=new Set();try{favorites=new Set(JSON.parse(localStorage.getItem(scope+':favorites')||'[]'));count=Number(localStorage.getItem(scope+':count'))||3;}catch{}
  if(![3,5,10,15,20].includes(count))count=3;
  let audioCatalogs={};
+ const questionTitle=question=>questionDisplayPrompt(question,audioCatalogs);
  let finishQuestion;
  let inputActivity;
  const inputWarning='마이크 입력이 확인되지 않습니다. 마이크 권한과 연결 상태를 확인하고, 기기 가까이에서 말씀해주세요. 말하기 전에는 자동으로 넘어가지 않습니다.';
@@ -24,16 +27,16 @@ export async function mountPractice(host,{mode,accountId,request,renderView,init
  const save=async()=>{await store.run('put',run);await reload();};
  const reload=async()=>{records=(await store.run('getAll')).filter(r=>r.accountId===accountId&&r.mode===mode).sort((a,b)=>b.recordedAt.localeCompare(a.recordedAt));};
  const meta=r=>({runId:r.runId,mode:r.mode,track:r.track,fieldId:r.fieldId,fieldLabel:r.fieldLabel,region:r.region,recordedAt:r.recordedAt,questionCount:r.questionCount,completed:r.completed,finished:r.finished,turns:r.turns.map(({number,questionId,question,answer,duration,audioBytes,audioHash,audioMime})=>({number,questionId,question,answer,duration,audioBytes,audioHash,audioMime}))});
- async function sync(){syncAgain=true;if(syncing||destroyed||!store)return;syncing=true;try{while(syncAgain&&!destroyed){syncAgain=false;for(const row of (await store.run('getAll')).filter(r=>r.accountId===accountId).sort((a,b)=>a.recordedAt.localeCompare(b.recordedAt))){
+ async function sync(){syncAgain=true;if(syncing||destroyed||!store)return;syncing=true;const syncedRuns=new Set();try{while(syncAgain&&!destroyed){syncAgain=false;for(const row of (await store.run('getAll')).filter(r=>r.accountId===accountId).sort((a,b)=>a.recordedAt.localeCompare(b.recordedAt))){
    if(destroyed)break;const payload=meta(row),fingerprint=JSON.stringify(payload);if(row.synced===fingerprint)continue;
    const plan=await request('/api/interview-practice-records',{...payload,action:'sync'});
    for(const upload of plan.uploads){if(destroyed)throw Error('closed');const turn=row.turns.find(t=>t.number===upload.number&&t.audioHash===upload.audioHash);if(!turn?.blob)throw Error('missing_audio');const url=new URL(upload.url),ext={'audio/mp4':'m4a','audio/webm':'webm','audio/ogg':'ogg'}[turn.audioMime];
     if(url.protocol!=='https:'||!url.hostname.endsWith('.supabase.co')||url.username||url.password||url.port||url.pathname!==`/storage/v1/object/upload/sign/interview-practice/${row.runId}/${turn.number}-${turn.audioHash}.${ext}`)throw Error('invalid_upload');
     const response=await fetch(url,{method:'PUT',credentials:'omit',redirect:'error',headers:{'Content-Type':turn.audioMime,'x-upsert':'true'},body:turn.blob});if(!response.ok)throw Error('upload_failed');if(destroyed)throw Error('closed');await request('/api/interview-practice-records',{action:'uploaded',runId:row.runId,number:turn.number,audioHash:turn.audioHash});
    }
-   const latest=await store.run('get',row.runId);if(latest&&JSON.stringify(meta(latest))===fingerprint){latest.synced=fingerprint;await store.run('put',latest);}
+   const latest=await store.run('get',row.runId);if(latest&&JSON.stringify(meta(latest))===fingerprint){latest.synced=fingerprint;await store.run('put',latest);syncedRuns.add(row.runId);}
   }await reload();}}
-  catch{syncAgain=false;}finally{syncing=false;if(!destroyed&&screen==='records')render();if(!destroyed&&screen==='result')void recordingCaptions.refresh();if(destroyed)store?.close();}
+  catch{syncAgain=false;}finally{syncing=false;if(!destroyed&&screen==='records')render();if(!destroyed&&screen==='result'){void recordingCaptions.refresh();if(syncedRuns.has(run?.runId))practiceExamples.afterSync();}if(destroyed)store?.close();}
  }
  function stopQuestion(){questionTicket++;finishQuestion?.();finishQuestion=null;if(questionAudio){questionAudio.pause();questionAudio=null;}globalThis.speechSynthesis?.cancel();}
  function stopHardware(){clearInterval(timer);stream?.getTracks().forEach(t=>t.stop());stream=null;if(audioContext){void audioContext.close();audioContext=null;}analyzer=null;}
@@ -41,21 +44,24 @@ export async function mountPractice(host,{mode,accountId,request,renderView,init
  function render(){if(destroyed)return;releasePlayers();const all=list(),fields=catalog?.fields||[];
   if(renderView){host.innerHTML=renderView({screen,mode,busy,talking,countdown,index,selected,run,field,region,count,stars,notice,fields,all,catalog,favorites,historyResult,historyOnly,
    records:records.map(r=>({...r,pending:r.synced!==JSON.stringify(meta(r))})),progress:id=>progressLabel(questionProgress(records,id)),
-   audio:blob=>{const url=URL.createObjectURL(blob);playURLs.push(url);return url;}});
-   host.querySelectorAll('audio').forEach(a=>a.onplay=()=>host.querySelectorAll('audio').forEach(other=>{if(a!==other)other.pause();}));recordingCaptions.show(screen==='result'?run:null);return;}
+   questionTitle,audio:blob=>{const url=URL.createObjectURL(blob);playURLs.push(url);return url;}});
+   host.querySelectorAll('audio').forEach(a=>a.onplay=()=>host.querySelectorAll('audio').forEach(other=>{if(a!==other)other.pause();}));recordingCaptions.show(screen==='result'?run:null);practiceExamples.show(screen==='result'?run:null);return;}
   let html=`<div class="ip-toolbar">${button(screen==='home'?'모의면접 메뉴로':'‹ 뒤로','back')}</div><h2>${screen==='catalog'?'질문 골라 연습':screen==='result'?'면접 결과':screen==='records'?'내 면접 기록':mode==='job'?'직무 질문별 연습':'인성 질문별 연습'}</h2>`;
   if(screen==='home')html+=`<section class="ip-panel"><h3>빠른 연습</h3><p>무작위 최대 3문항</p>${button(busy?'준비 중…':'바로 연습하기','quick',`${busy||!all.length?'disabled':''}`)}</section><section class="ip-panel">${button('질문 골라 연습','catalog')}${button('연습 설정','settings')}${button('내 면접 기록','records')}</section>`;
   const filters=`<label>분야<select data-pilot-field><option value="">전체 분야</option>${fields.map(f=>`<option value="${esc(f.id)}" ${field===f.id?'selected':''}>${esc(f.label)}</option>`).join('')}</select></label>`;
   if(screen==='settings')html+=`<section class="ip-panel">${filters}${mode==='job'?`<label>기출 지역<select data-pilot-region><option value="">전체 지역</option>${[...new Set(catalog.questions.flatMap(q=>q.regions||[]))].sort().map(r=>`<option ${r===region?'selected':''}>${esc(r)}</option>`).join('')}</select></label>`:''}<label>문항 수<select data-pilot-count>${[3,5,10,15,20].map(n=>`<option ${n===count?'selected':''} value="${n}">${n}문항</option>`).join('')}</select></label>${button('이 설정으로 연습하기','configured',busy||!all.length?'disabled':'')}</section>`;
-  if(screen==='catalog')html+=`${filters}<div class="ip-toolbar">${button('전체 질문','all',`aria-pressed="${!stars}"`)}${button('즐겨찾기','stars',`aria-pressed="${stars}"`)}</div>${all.filter(q=>!stars||favorites.has(q.id)).map(q=>`<article class="ip-panel"><div class="ip-row"><h3>${esc(q.prompt)}</h3>${button(favorites.has(q.id)?'★':'☆','favorite',`data-id="${esc(q.id)}" aria-label="${favorites.has(q.id)?'즐겨찾기 해제':'즐겨찾기 추가'}"`)}</div><p data-progress="${esc(q.id)}">${esc(progressLabel(questionProgress(records,q.id)))}</p>${button('이 질문 연습하기','one',`data-id="${esc(q.id)}" ${busy?'disabled':''}`)}</article>`).join('')||'<p>해당 질문이 없습니다.</p>'}`;
-  if(screen==='live')html+=`<p>질문 ${index+1} / ${selected.length}</p><h3>${esc(selected[index].prompt)}</h3><p data-live-status>${talking?'질문을 듣는 중':'이제 답변해 주세요'}</p><progress data-level max="1" value="0"></progress><div class="ip-toolbar">${button('질문 다시 듣기','replay',talking||recorder?.state==='recording'?'disabled':'')}${button('답변 완료 →','answer',talking||busy?'disabled':'')}${button('면접 종료','end')}</div>`;
-  if(screen==='result')html+=`${run.turns.length?captionNotice():''}${run.turns.map(t=>{const url=URL.createObjectURL(t.blob);playURLs.push(url);return `<article class="ip-panel"><h3>${t.number}. ${esc(t.question)}</h3><p>${Math.round(t.duration)}초</p><audio controls preload="none" src="${url}"></audio>${captionSlot(t.number)}</article>`;}).join('')}${button('같은 질문으로 다시 연습','repeat')}${button('연습 홈으로','home')}${button('내 면접 기록','records')}`;
+  if(screen==='catalog')html+=`${filters}<div class="ip-toolbar">${button('전체 질문','all',`aria-pressed="${!stars}"`)}${button('즐겨찾기','stars',`aria-pressed="${stars}"`)}</div>${all.filter(q=>!stars||favorites.has(q.id)).map(q=>`<article class="ip-panel"><div class="ip-row"><h3>${esc(questionTitle(q))}</h3>${button(favorites.has(q.id)?'★':'☆','favorite',`data-id="${esc(q.id)}" aria-label="${favorites.has(q.id)?'즐겨찾기 해제':'즐겨찾기 추가'}"`)}</div><p data-progress="${esc(q.id)}">${esc(progressLabel(questionProgress(records,q.id)))}</p>${button('이 질문 연습하기','one',`data-id="${esc(q.id)}" ${busy?'disabled':''}`)}</article>`).join('')||'<p>해당 질문이 없습니다.</p>'}`;
+  if(screen==='live')html+=`<p>질문 ${index+1} / ${selected.length}</p><h3>${esc(questionTitle(selected[index]))}</h3><p data-live-status>${talking?'질문을 듣는 중':'이제 답변해 주세요'}</p><progress data-level max="1" value="0"></progress><div class="ip-toolbar">${button('질문 다시 듣기','replay',talking||recorder?.state==='recording'?'disabled':'')}${button('답변 완료 →','answer',talking||busy?'disabled':'')}${button('면접 종료','end')}</div>`;
+  if(screen==='result')html+=`${run.turns.length?captionNotice():''}${run.turns.map(t=>{const url=URL.createObjectURL(t.blob);playURLs.push(url);return `<article class="ip-panel"><h3>${t.number}. ${esc(questionTitle({id:t.questionId,prompt:t.question,category:mode}))}</h3><p>${Math.round(t.duration)}초</p><audio controls preload="none" src="${url}"></audio>${captionSlot(t.number)}${run.completed===true&&run.finished===true?referenceSlot(t.number):''}</article>`;}).join('')}${button('같은 질문으로 다시 연습','repeat')}${button('연습 홈으로','home')}${button('내 면접 기록','records')}`;
   if(screen==='records')html+=records.map(r=>`<article class="ip-panel"><h3>${esc(stamp(r.recordedAt))}</h3><p>답변 ${r.turns.length}/${r.questionCount}개 · ${r.completed?'완료':'중단'}${r.synced===JSON.stringify(meta(r))?'':' · 전송 대기'}</p>${button('기록 보기','record',`data-id="${r.runId}"`)}${button('기기 기록 삭제','delete',`data-id="${r.runId}"`)}</article>`).join('')||'<p>저장된 연습 기록이 없습니다.</p>';
   if(notice)html+=`<p role="status">${esc(notice)}</p>`;host.innerHTML=html;
-  host.querySelectorAll('audio').forEach(a=>a.onplay=()=>host.querySelectorAll('audio').forEach(other=>{if(a!==other)other.pause();}));recordingCaptions.show(screen==='result'?run:null);
+  host.querySelectorAll('audio').forEach(a=>a.onplay=()=>host.querySelectorAll('audio').forEach(other=>{if(a!==other)other.pause();}));recordingCaptions.show(screen==='result'?run:null);practiceExamples.show(screen==='result'?run:null);
  }
  async function load(){const data=await request('/api/interview-prep',{action:'practice_bootstrap',mode,...(renderView?{}:{pilot:true})});if(data.accountId!==accountId||data.mode!==mode)throw Error('account_changed');catalog=data;}
- async function loadAudio(){for(const category of ['job','personality'])try{const r=await fetch(`/assets/interview-${category}-audio/catalog.json`);if(r.ok)audioCatalogs[category]=indexQuestionAudioCatalog(await r.json());}catch{}}
+ async function loadAudio(){await Promise.all(['job','personality'].map(async category=>{
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),5000);
+  try{const r=await fetch(`/assets/interview-${category}-audio/catalog.json`,{cache:'no-cache',signal:controller.signal});if(r.ok)audioCatalogs[category]=indexQuestionAudioCatalog(await r.json());}catch{}finally{clearTimeout(timer);}
+ }));}
  async function start(ids){if(busy||!ids.length||destroyed)return;const ticket=++startGeneration;busy=true;notice='';render();let acquired;
   try{const Context=globalThis.AudioContext||globalThis.webkitAudioContext;if(Context){audioContext=new Context();void audioContext.resume();}await load();if(destroyed||ticket!==startGeneration)return;const available=list();selected=ids.map(id=>available.find(q=>q.id===id));if(selected.some(q=>!q)||new Set(ids).size!==ids.length)throw Error('question_changed');
    const mime=['audio/mp4','audio/webm;codecs=opus','audio/ogg;codecs=opus'].find(t=>globalThis.MediaRecorder?.isTypeSupported(t));if(!mime)throw Error('recording_unsupported');
@@ -111,11 +117,11 @@ export async function mountPractice(host,{mode,accountId,request,renderView,init
   if(action==='record'){run=records.find(r=>r.runId===b.dataset.id);historyResult=true;screen='result';render();}
   if(action==='delete'){const row=records.find(r=>r.runId===b.dataset.id);if(row.synced!==JSON.stringify(meta(row))){notice='전송 완료 후 기기 기록을 삭제할 수 있습니다.';render();return;}if(confirm('기기에 저장된 이 연습 기록을 삭제할까요?')){await store.run('delete',row.runId);await reload();render();}}
  }
- function change(e){if(e.target.matches('[data-pilot-field],[data-practice-field]'))field=e.target.value;if(e.target.matches('[data-pilot-region],[data-practice-region]'))region=e.target.value;if(e.target.matches('[data-pilot-count],[data-practice-count]')){count=Number(e.target.value);localStorage.setItem(scope+':count',String(count));}render();}
+ function change(e){if(!e.target.matches('[data-pilot-field],[data-practice-field],[data-pilot-region],[data-practice-region],[data-pilot-count],[data-practice-count]'))return;if(e.target.matches('[data-pilot-field],[data-practice-field]'))field=e.target.value;if(e.target.matches('[data-pilot-region],[data-practice-region]'))region=e.target.value;if(e.target.matches('[data-pilot-count],[data-practice-count]')){count=Number(e.target.value);localStorage.setItem(scope+':count',String(count));}render();}
  function visibility(){if(document.hidden&&['live','review'].includes(screen)&&!busy)void end(false);else if(!document.hidden)void sync();}
  function unload(e){if(['live','review'].includes(screen)||busy){e.preventDefault();e.returnValue='';}}
  host.addEventListener('click',click);host.addEventListener('change',change);document.addEventListener('visibilitychange',visibility);window.addEventListener('beforeunload',unload);
  if(renderView)busy=true;
- try{store=await openStore();await reload();if(!historyOnly){await load();await loadAudio();}busy=false;render();void sync();}catch{busy=false;if(renderView){notice='이용 권한이나 기기 저장 공간을 확인한 뒤 다시 열어주세요.';render();}else host.innerHTML='<p role="status">이용 권한이나 기기 저장 공간을 확인한 뒤 다시 열어주세요.</p>';}
- return {canLeave:()=>!['live','review'].includes(screen)&&!busy&&recordingCaptions.allowLeave(),destroy(){destroyed=true;recordingCaptions.destroy();startGeneration++;stopQuestion();if(['recording','paused'].includes(recorder?.state))recorder.stop();stopHardware();releasePlayers();host.removeEventListener('click',click);host.removeEventListener('change',change);document.removeEventListener('visibilitychange',visibility);window.removeEventListener('beforeunload',unload);if(!syncing)store?.close();}};
+ try{store=await openStore();await reload();if(!historyOnly)await load();await loadAudio();busy=false;render();void sync();}catch{busy=false;if(renderView){notice='이용 권한이나 기기 저장 공간을 확인한 뒤 다시 열어주세요.';render();}else host.innerHTML='<p role="status">이용 권한이나 기기 저장 공간을 확인한 뒤 다시 열어주세요.</p>';}
+ return {canLeave:()=>!['live','review'].includes(screen)&&!busy&&recordingCaptions.allowLeave(),destroy(){destroyed=true;recordingCaptions.destroy();practiceExamples.destroy();startGeneration++;stopQuestion();if(['recording','paused'].includes(recorder?.state))recorder.stop();stopHardware();releasePlayers();host.removeEventListener('click',click);host.removeEventListener('change',change);document.removeEventListener('visibilitychange',visibility);window.removeEventListener('beforeunload',unload);if(!syncing)store?.close();}};
 }

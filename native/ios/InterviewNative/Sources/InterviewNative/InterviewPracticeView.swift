@@ -21,6 +21,7 @@ import AVKit
     public init(mode: String = "job", loadSession: (() async throws -> [String: Any])? = nil,
                 requestAnalysis: ((String, [String: Any]) async throws -> [String: Any])? = nil,
                 syncRecords: (([String: Any], [Int: URL]) async throws -> Void)? = nil,
+                loadExamples: ((String, [[String: Any]]) async throws -> [String: Any])? = nil,
                 loadCaptions: ((String) async throws -> [String: Any])? = nil,
                 saveCaptions: ((String, Int, Int, String) async throws -> [String: Any])? = nil,
                 onClose: (() -> Void)? = nil, onWebRecords: (() -> Void)? = nil) {
@@ -29,6 +30,7 @@ import AVKit
         _recordingCaptions = StateObject(wrappedValue: PracticeRecordingCaptions(request: loadCaptions, save: saveCaptions))
         let model = PracticeModel(); model.sessionLoader = loadSession; model.cliRequest = requestAnalysis
         model.archive.transport = syncRecords
+        model.exampleRequest = loadExamples
         if loadSession != nil { model.mode = ["job", "personality", "ai"].contains(mode) ? mode : "job"; model.screen = .prep; model.sessionLoading = true }
         _model = StateObject(wrappedValue: model)
     }
@@ -480,7 +482,7 @@ import AVKit
                 if record.video != nil { action("면접 영상 보기", id: "practice.video-play") { model.playVideo() } }
                 ForEach(record.turns) { turn in
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("\(turn.id). " + turn.question).font(.headline)
+                        Text("\(turn.id). " + model.questionTitle(for: turn)).font(.headline)
                         Text("\(Int(turn.duration))초").font(.caption).foregroundStyle(.secondary)
                         PracticeRecordedAnswerPlayer(model: model, turn: turn, tint: teal)
                         if model.feedbackDeferred {
@@ -497,14 +499,6 @@ import AVKit
                             } else if !turn.analysisPending && !model.usesOnDemandFeedback {
                                 Text("인식된 답변 없음").font(.caption).foregroundStyle(.secondary)
                             }
-                            if record.completed, let example = model.exampleAnswer(for: turn) {
-                                DisclosureGroup("예시답변") {
-                                    VStack(alignment: .leading, spacing: 8) {
-                                        Text(example).font(.subheadline)
-                                        Text("학습 참고용 · 공식 정답이 아닙니다.").font(.caption).foregroundStyle(.secondary)
-                                    }.padding(.top, 6)
-                                }.accessibilityIdentifier("practice.example.\(turn.id)")
-                            }
                             if model.usesOnDemandFeedback, turn.analysis != nil {
                                 DisclosureGroup("피드백 보기") { analysisContent(turn: turn, record: record) }
                                     .accessibilityIdentifier("practice.feedback-view.\(turn.id)")
@@ -515,7 +509,24 @@ import AVKit
                                 analysisContent(turn: turn, record: record)
                             }
                         }
+                        if record.completed, record.finished != false, let example = model.exampleAnswer(for: turn) {
+                            DisclosureGroup("예시답변") {
+                                VStack(alignment: .leading, spacing: 8) {
+                                    Text(example).font(.subheadline).textSelection(.enabled)
+                                    Text("학습 참고용 · 공식 정답이 아닙니다.").font(.caption).foregroundStyle(.secondary)
+                                }.padding(.top, 6)
+                            }.accessibilityIdentifier("practice.example.\(turn.id)")
+                        } else if record.completed, record.finished != false, turn.exampleChecked == true {
+                            Text("등록된 예시답변이 없습니다.").font(.caption).foregroundStyle(.secondary)
+                        }
                     }.padding().background(.white, in: RoundedRectangle(cornerRadius: 18))
+                }
+                if record.completed, record.finished != false {
+                    if model.examplesLoading { Text("예시답변을 불러오는 중…").font(.caption).foregroundStyle(.secondary) }
+                    if !model.exampleNotice.isEmpty {
+                        Text(model.exampleNotice).font(.caption).foregroundStyle(.secondary)
+                        action("예시답변 다시 불러오기", id: "practice.examples-retry") { model.refreshPracticeExamples() }
+                    }
                 }
             }
             action("재생 중지") { model.stopPlayback() }

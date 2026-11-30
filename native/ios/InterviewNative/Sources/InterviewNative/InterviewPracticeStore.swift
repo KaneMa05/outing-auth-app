@@ -33,8 +33,9 @@ struct PracticeQuestion: Decodable {
     let tracks: [String]
     var fieldIDs: [String]? = nil
     var regions: [String]? = nil
+    var preparedDisplayPrompt: String? = nil
     var recording: PracticeRecording? { PracticeRecording.matching(id: id, prompt: prompt) }
-    var displayPrompt: String { recording?.displayPrompt ?? recording?.spokenPrompt ?? spokenPrompt }
+    var displayPrompt: String { preparedDisplayPrompt ?? recording?.displayPrompt ?? recording?.spokenPrompt ?? spokenPrompt }
     static let examples: [String: String] = {
         guard let folder = Bundle.main.url(forResource: "InterviewPracticeAudio", withExtension: nil),
               let data = try? Data(contentsOf: folder.appendingPathComponent("examples.json")),

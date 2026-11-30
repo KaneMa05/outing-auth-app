@@ -51,3 +51,16 @@ test('native caption edits require the active session mode and cannot invoke adm
  await assert.rejects(h.target.__ronparkPracticeRequest(id,{action:'admin_review',mode:'job'}),/forbidden/);
  assert.equal(h.calls.length,1);h.view.destroy();
 });
+
+test('native examples use archive reads and bind the returned account, run and mode',async()=>{
+ const response={ok:true,accountId:'student-a',runId:'owned',mode:'job',state:'ready',references:[]};
+ const h=harness(async()=>response),id=h.view.open('job');
+ await h.target.__ronparkPracticeRequest(id,{action:'references',runId:'owned',mode:'job'});
+ assert.equal(h.calls[0][0],'/api/interview-practice-records');
+ await assert.rejects(h.target.__ronparkPracticeRequest(id,{action:'references',runId:'owned',mode:'personality'}),/mode_changed/);
+ h.view.destroy();
+ for(const change of [{accountId:'other'},{runId:'other'},{mode:'personality'}]){
+  const foreign=harness(async()=>({...response,...change})),session=foreign.view.open('job');
+  await assert.rejects(foreign.target.__ronparkPracticeRequest(session,{action:'references',runId:'owned',mode:'job'}),/account_changed/);foreign.view.destroy();
+ }
+});
