@@ -30,8 +30,8 @@
   네이티브 코드는 이 준비본에서 변경하지 않았으며 새 앱 바이너리 배포는 포함하지 않는다.
 
 DB 적용 범위 — 최종 확인 후에만 실행
-1. 20261127080305_interview_expected_request_states.sql.
-2. 20261127081811_interview_persistent_sessions.sql.
+1. 20261130051042_interview_expected_request_states.sql.
+2. 20261130051058_interview_persistent_sessions.sql.
 - 현재 운영 이력·함수 정의를 적용 직전에 다시 확인하고 미적용 2건만 적용한다.
 - 두 파일은 자체 트랜잭션과 lock_timeout 1초, statement_timeout 15초를 사용한다.
 - 기존 답안·권한·RLS·작업 소유권·쿼터·리스 계약을 보존한다.

@@ -2,7 +2,7 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),crypto=require('node:crypto');
 const {fixture,send,rawReport}=require('./core25-pc-worker.test.cjs');
 const {createHandler:authHandler}=require('../api/interview-auth');
-const migration='supabase/migrations/20261127080305_interview_expected_request_states.sql';
+const migration='supabase/migrations/20261130051042_interview_expected_request_states.sql';
 (async()=>{
  const x=await fixture();
  try{

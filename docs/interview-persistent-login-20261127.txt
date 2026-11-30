@@ -14,7 +14,7 @@
 - 서버 오류나 미인증 응답에서는 쿠키를 새로 발급하거나 삭제하지 않는다.
 
 적용 순서 (현재 로컬 준비, 운영 적용·푸시·배포는 사용자 최종 확인 후)
-1. supabase/migrations/20261127081811_interview_persistent_sessions.sql 적용.
+1. supabase/migrations/20261130051058_interview_persistent_sessions.sql 적용.
    - 공식 supabase migration new로 생성한 파일.
    - 기본 만료값 변경과 유효 세션 전환만 수행하며 함수·권한·RLS를 변경하지 않는다.
    - lock_timeout 1초 / statement_timeout 15초로 이용 중인 요청을 오래 막지 않는다.

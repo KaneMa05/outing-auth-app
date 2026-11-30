@@ -10,7 +10,7 @@ const webAuth=require('../lib/interview-web-auth');
  let context,server,origin,unavailable=false;
  const root=process.cwd(),profile=path.join(root,'.tmp','interview-session-'+require('node:crypto').randomUUID());
  try{
-  await db.exec(fs.readFileSync('supabase/migrations/20261127081811_interview_persistent_sessions.sql','utf8'));
+  await db.exec(fs.readFileSync('supabase/migrations/20261130051058_interview_persistent_sessions.sql','utf8'));
   await db.query("update students set password_hash=$1 where id='ip-a'",[webAuth.hash('local-fixture-password')]);
   const handler=createHandler({getConfig:()=>({enabled:true,origin,clientId:'local-fixture-kakao'}),invoke:(action,body)=>invoke(action,{type:'server'},body)});
   server=http.createServer(async(req,res)=>{

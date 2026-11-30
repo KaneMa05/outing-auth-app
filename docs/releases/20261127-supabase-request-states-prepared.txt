@@ -27,7 +27,7 @@ Supabase 오류 처리 개선 — 로컬 수정·검증 완료
   작성 중인 화면 강제 이동·새로고침과 API 캐싱은 추가하지 않았다.
 
 DB 적용 파일 (아직 운영 미적용)
-- supabase/migrations/20261127080305_interview_expected_request_states.sql
+- supabase/migrations/20261130051042_interview_expected_request_states.sql
 - 변경 함수: ip_pa_diagnosis_service, ip_pa_pc_service,
   ip_draft_question_service, ip_portal_service.
 - 개선된 서버가 전달하는 statusResponse=true에 한해 예상 대기·OAuth 거절을

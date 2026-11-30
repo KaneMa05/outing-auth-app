@@ -3,7 +3,7 @@ const {test}=require('node:test'),assert=require('node:assert/strict'),fs=requir
 const {createDb}=require('./helpers/interview-db.cjs');
 const {createHandler}=require('../api/interview-auth');
 const webAuth=require('../lib/interview-web-auth');
-const migration=fs.readFileSync('supabase/migrations/20261127081811_interview_persistent_sessions.sql','utf8');
+const migration=fs.readFileSync('supabase/migrations/20261130051058_interview_persistent_sessions.sql','utf8');
 const cfg={enabled:true,origin:'https://app.test',clientId:'test-kakao'};
 const server={type:'server'};
 

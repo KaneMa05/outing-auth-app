@@ -9,7 +9,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'C:/Users/W11/.cache/cod
 (async()=>{
  const server=await start({pcMode:true});let browser,page;const errors=[],requests=[];
  try{
-  for(const name of ['20261024111313_interview_core25_pc_worker.sql','20261020063234_interview_ai_pipeline.sql','20261026105057_interview_draft_questions_queue.sql','20261026111931_fix_draft_question_owner_reference.sql','20261111024340_interview_draft_questions_limit_40.sql','20261112091145_interview_durable_pc_queues.sql','20261127080305_interview_expected_request_states.sql'])await server.db.exec(fs.readFileSync('supabase/migrations/'+name,'utf8'));
+  for(const name of ['20261024111313_interview_core25_pc_worker.sql','20261020063234_interview_ai_pipeline.sql','20261026105057_interview_draft_questions_queue.sql','20261026111931_fix_draft_question_owner_reference.sql','20261111024340_interview_draft_questions_limit_40.sql','20261112091145_interview_durable_pc_queues.sql','20261130051042_interview_expected_request_states.sql'])await server.db.exec(fs.readFileSync('supabase/migrations/'+name,'utf8'));
   browser=await chromium.launch({headless:true,executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe'});
   page=await browser.newPage({viewport:{width:390,height:844}});page.setDefaultTimeout(12000);
   page.on('pageerror',e=>errors.push(e.message));page.on('request',r=>{if(r.url().endsWith('/api/interview-preassignments')&&r.method()==='POST')requests.push(r.postDataJSON());});

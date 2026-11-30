@@ -1,0 +1,38 @@
+면접 로그인·요청 상태·새 기능 표시 통합 반영
+2026-11-30 (Asia/Seoul)
+
+승인 범위
+- 사용자의 '적용부터 하고 커밋 푸시 배포' 최종 승인으로 진행한다.
+- 검증한 준비본 923b5f8f의 런타임 코드를 그대로 사용한다.
+- 현재 운영 기능과 일반 수강생 화면을 보존한다.
+
+운영 DB 적용 완료
+- 20261130051042_interview_expected_request_states.
+- 20261130051058_interview_persistent_sessions.
+- 적용 전 SQL SHA-256을 검증한 준비 파일과 대조했다.
+- 실제 생성된 운영 버전에 맞춰 로컬 마이그레이션 파일명과 테스트 참조를 정리했다.
+- 함수 4개의 SECURITY INVOKER·search_path·실행 권한이 적용 전후 동일하다.
+- 세션 테이블 RLS·권한과 적성 메뉴 기간 설정은 동일하다.
+- 유효한 세션 211건의 만료값이 infinity로 전환됐고 기본값도 infinity다.
+- 적용 전 만료 세션은 0건이었다. 삭제되거나 만료된 세션은 복구하지 않았다.
+- 이미 적용된 큐·반려 재승인·적성 기간 SQL은 재실행하지 않았다.
+
+배포 전 검증
+- 11월 30일 30개 검사 명령 모두 통과.
+- 운영 DB 함수와 공개 자산 6개의 적용 전 기준 일치를 확인했다.
+- 검증한 패키지: 런타임 5,727개 파일, 비공개 개발 파일 0개.
+- 아카이브 SHA-256:
+  7d81dffbeb4a0d4f8bd2c8ef63e803f069b2843555cf6299c7218e62ce6b4143.
+- 기존 운영 배포: dpl_66boL6xGzpBVxuXGumJ7thqJvAN3.
+- 기존 Git 자동 배포 비활성 설정을 유지하고 후보 1회 빌드 후 동일 후보를 전환한다.
+
+진행 상태
+- 운영 DB 적용·확인 완료.
+- 이 기록 시점의 웹 후보 생성·운영 전환은 아직 진행 전이다.
+- 완료 후 배포 ID, 두 도메인 검증과 오류 로그 확인 결과를 추가한다.
+
+비공개 로컬 증빙
+- .tmp/deployment-production-20261130/db-before.json
+- .tmp/deployment-production-20261130/db-after.json
+- .tmp/deployment-production-20261130/migration-mapping.json
+- .tmp/deployment-review-20261130/summary.json

@@ -82,7 +82,7 @@ test('Apple form POST, browser binding, replay, provider linking, enrollment and
   const {db, invoke} = await createDb();
   try {
     await db.exec(fs.readFileSync(migration, 'utf8'));
-    await db.exec(fs.readFileSync('supabase/migrations/20261127081811_interview_persistent_sessions.sql', 'utf8'));
+    await db.exec(fs.readFileSync('supabase/migrations/20261130051058_interview_persistent_sessions.sql', 'utf8'));
     const rpc = (action, body) => invoke(action, {type: 'server'}, body);
     const login = async body => (await db.query('select ip_apple_login($1::jsonb) result', [JSON.stringify(body)])).rows[0].result;
     let exchanges = 0;
