@@ -26,13 +26,46 @@
 - 기존 운영 배포: dpl_66boL6xGzpBVxuXGumJ7thqJvAN3.
 - 기존 Git 자동 배포 비활성 설정을 유지하고 후보 1회 빌드 후 동일 후보를 전환한다.
 
-진행 상태
-- 운영 DB 적용·확인 완료.
-- 이 기록 시점의 웹 후보 생성·운영 전환은 아직 진행 전이다.
-- 완료 후 배포 ID, 두 도메인 검증과 오류 로그 확인 결과를 추가한다.
+커밋·푸시
+- 준비 코드 커밋: 923b5f8fe48d6f5d1df19cb27e5ed27fe9ed6600.
+- 실제 DB 번호 정합성 커밋: cd1014f23ddcf6cf5da6439326c36a9ffd615382.
+- 검증한 준비 브랜치에서 main으로 일반 fast-forward 푸시했다.
+- 원본의 미커밋 작업 폴더는 보존했다.
+
+운영 배포 완료
+- 후보 및 최종 배포 ID: dpl_F1qpNbyXpmtPDbCzPCTKVYZX5wPV / READY.
+- 후보 URL: https://outing-auth-8ca2zzyzn-ronpark.vercel.app.
+- 운영: https://app.ronparkpass.com / https://outing-auth-app.vercel.app.
+- 운영 전환: 2026-11-30 14:20:20 KST.
+- 후보 빌드 1회 후 같은 배포를 promote했다. 추가 빌드 없음.
+- 업로드 검사 파일 수 5,738개, 비공개 개발 파일 0개.
+- 두 도메인이 같은 최종 배포를 가리키는 것을 API로 확인했다.
+- 기존 배포 dpl_66boL6xGzpBVxuXGumJ7thqJvAN3을 되돌림 대상으로 보존했다.
+
+후보·운영 검증
+- 후보와 두 운영 도메인에서 각각 공개 파일 28개의 해시 일치 확인.
+- 공개 config.js 유지, 익명 session API 정상, 운영 로그인 enabled=true 확인.
+- menu_status/admin_menu_get/admin_menu_save의 미인증 요청 차단 확인.
+- 후보와 두 운영 도메인의 실제 자산을 사용해 브라우저 검사 통과.
+- 세 상품의 390/1280px 화면, 기존 베타 접근·메뉴·새 표시·계정별 저장,
+  의견 보내기, 인적성 홈·공지·메뉴 숨김 및 관리자 빈 기간을 확인했다.
+- 이 브라우저 검사는 API를 가상 응답으로 가로채 실제 학생 저장 요청 0건이다.
+- 주요 페이지 8개 HTTP 200 확인.
+- 운영 전환 후 14:20:20~14:21:35 KST에서 ERROR/FATAL 및 HTTP 5xx 0건.
+  로그 추가 페이지와 제외 구간 없음. 이 확인 구간 이후의 지속 모니터링을 뜻하지 않는다.
+- DB 적용 후 보안 Advisor WARN/ERROR 0건, 기존 RLS 정책 없음 INFO 148건 유지.
+
+최종 상태
+- 승인된 DB 적용·커밋·main 푸시·후보 검증·운영 전환 완료.
+- 네이티브 앱 바이너리 제출이나 별도 PC 워커 재설치는 수행하지 않았다.
 
 비공개 로컬 증빙
 - .tmp/deployment-production-20261130/db-before.json
 - .tmp/deployment-production-20261130/db-after.json
 - .tmp/deployment-production-20261130/migration-mapping.json
 - .tmp/deployment-review-20261130/summary.json
+- .tmp/deployment-production-20261130/state.json
+- .tmp/deployment-production-20261130/final.json
+- .tmp/deployment-production-20261130/verified-*.json
+- .tmp/deployment-production-20261130/browser-*.json
+- .tmp/deployment-production-20261130/log-check.json
