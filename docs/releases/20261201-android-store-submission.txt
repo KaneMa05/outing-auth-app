@@ -1,0 +1,84 @@
+직무·인성 질문 문장 및 기존 예시답변 복구 — Android 스토어 제출 기록
+2026-12-01 (Asia/Seoul)
+
+승인과 범위
+- 사용자의 '앱배포도' 승인에 따라 기존 Android 앱의 스토어 업데이트를 진행했다.
+- 질문의 화면별 문장을 통일하고 완료한 면접 결과·기록의 기존 등록 예시답변 표시를 복구했다.
+  새 예시답변을 작성하거나 자동 채점을 추가하지 않았다.
+- 숫자 범위 질문 음성 MP3 5개는 앞선 웹 운영 반영본의 공개 목록을 사용한다.
+- 기존 수강생·교사·관리자 화면, 앱 권한, 서명 키와 학생 자료 저장 방식을 유지한다.
+- 이번 Android 제출을 위해 웹 운영 재배포나 DB 마이그레이션을 실행하지 않았다.
+
+제출 대상과 실제 확인
+- package: com.ronpark.study.
+- 이전 공개 버전: 1.1.0 / versionCode 2. Play Console의 현재 공개 상태를 확인했다.
+- 새 제출 버전: 1.1.2 / versionCode 3.
+- 프로덕션 트랙: 4697596579236315928 / release 3.
+- 기존의 다른 미제출 변경사항이 없는 상태를 확인하고 AAB를 업로드했다.
+- Play Console에서 새 App Bundle 3 (1.1.2), min SDK 24, target SDK 36을 인식했다.
+- 최종 검토를 저장한 후 게시 개요의 프로덕션 변경사항 1개만 심사 전송했다.
+- 제출 세부정보에서 제출 ID 3, 소스 Play Console, 제출 시각 2026-12-01 10:44 KST,
+  프로덕션 1.1.2의 '전체 출시 시작' 변경 1개 및 상태 '검토 중'을 확인했다.
+- 제출 세부정보:
+  https://play.google.com/console/u/0/developers/6439650002174269497/app/4975418759641582366/publishing/submission-activity/3/details
+
+Google 빠른 검사와 출시 상태
+- 게시 개요에는 '검토 중인 변경사항'과 '일반적으로 발견되는 문제에 대한 빠른 검사 실행 중'이 함께 표시됐다.
+- 화면 안내는 빠른 검사가 성공하면 변경사항이 검토를 위해 전송된다고 설명한다.
+  제출 ID와 '검토 중' 표시는 확인했지만 빠른 검사 완료를 의미하지는 않는다.
+- 빠른 검사 완료 후 진행률·남은 시간 표시가 사라지고 '변경사항을 검토 중입니다' 안내로 전환됐다.
+  '앱을 검토하는 과정에서 추가 문제가 발견될 수도 있습니다'라는 정상 검토 안내도 확인했다.
+- 최종 게시 개요 확인 시각: 2026-12-01 11:01:20 KST.
+- 최종 화면 증거: .tmp/store-release-question-fixes-20261201/android-play-final.jpg.
+- 출시율은 100%, 기존 대상 국가 1개를 유지했다. 국가를 추가하지 않았다.
+- 관리형 게시가 사용 중지된 기존 설정을 유지했다.
+- 전체 출시 100%는 Google 승인 후 적용할 예정 범위다. 현재 새 버전의 공개 출시 완료를 뜻하지 않는다.
+- Google 승인·공개 출시는 아직 완료되지 않았으며 현재는 심사 중이다.
+
+Play 최종 검토 내용
+- 지원 기기 비교표의 '더 이상 지원되지 않는 기기'와 '새롭게 지원되는 기기'는 모든 폼 팩터에서 각각 0이다.
+- 기존/새 총 지원 기기 수: 전화 12,639, 태블릿 6,917, TV 7, 차량 30, Chromebook 77, Android XR 2.
+  이는 Play 비교표 기준이며 실물 기기 동작 검사를 대체하지 않는다.
+- 경고는 가독화 파일과 네이티브 디버그 기호 미제출 2개다. 검토 화면에서 저장과 제출을 진행할 수 있었다.
+- 한국어 출시 노트:
+  직무·인성 면접 질문이 화면마다 다르게 표시되던 문제를 수정했습니다.
+  숫자 범위가 포함된 질문 음성을 바로잡고, 완료한 면접의 결과와 기록에서 등록된 예시답변을 다시 확인할 수 있도록 복구했습니다.
+
+서명 파일과 빌드 검증
+- Android 생산 입력: a523860cda1bc64ecfc6b36613176bdb79c2797e.
+- 이후 fdfc2d3 변경은 iOS 진단용 캡처 처리 보강이며 이 Android 생산 입력을 변경하지 않았다.
+- 생산 src/main 33개 파일의 해시가 원본과 일치하고 기존 TWA 입력도 동일함을 검증했다.
+- 실제 Release APK/AAB 빌드와 9개 suite의 단위 검사 51개 통과. 실패·오류·생략 0개.
+- 기존 허용 업로드 인증서로 서명했고 새 키를 만들거나 교체하지 않았다.
+- 생산 네이티브 Activity와 예시답변 경로 포함, 테스트 정책·비공개 자료 제외를 검증했다.
+- 64비트 네이티브 ELF LOAD의 16KB 정렬과 APK 정렬을 검증했다.
+- 이전 제출본과 권한·필수 하드웨어·min/target SDK·아키텍처·앱 이름이 일치함을 확인했다.
+- AAB: artifacts/native-practice-store-20261201/ronpark-study-1.1.2-3.aab
+  SHA256 226cde63f138b34dcaea6702e3a4018841efbbdb8f6c0f8ddae0fa9834da6d2d
+- APK: artifacts/native-practice-store-20261201/ronpark-study-1.1.2-3-upload-signed.apk
+  SHA256 cecd41826509f4961838561025a7513a19a1745cbd52461db789182fa14369d0
+- APK는 업로드 키 서명 검증용이다. 기존 Play 설치본에 직접 덮어쓰는 업데이트 파일로 배포하지 않는다.
+- 빌드 시점의 artifact-manifest/android-verification 기록에는 uploadedToPlay=false가 남아 있다.
+  이후 실제 업로드·제출 상태의 근거는 아래 Play Console 증거와 android-play-live-status.json이다.
+
+연결과 검증 한계
+- 초기 Chrome/CUA 연결 문제로 제출을 진행하지 못했으나 이후 내장 브라우저 연결이 복구돼 기존 Play Console에서 제출했다.
+- 브라우저 보호나 인증 저장소를 우회하지 않았고 새 계정·API 키를 만들지 않았다.
+- 실제 학생의 녹음·자막을 생성하거나 수정하지 않았고 유료 AI 분석을 요청하지 않았다.
+- Android 실물 기기의 마이크·이어폰·백그라운드 복귀 검사는 수행하지 않았다.
+- iOS는 앞서 1.1.2 (9)의 VALID 및 심사 제출 WAITING_FOR_REVIEW를 확인했다.
+  2026-12-01 10:46:49 KST에 버전·제출 WAITING_FOR_REVIEW, 선택 빌드 9 VALID/expired=false,
+  AFTER_APPROVAL 및 제출 대상 버전 1개 일치를 읽기 전용으로 다시 확인했다.
+
+증거
+- .tmp/store-release-question-fixes-20261201/android-play-review.txt 및 android-play-review.jpg
+- .tmp/store-release-question-fixes-20261201/android-play-pre-submit.txt
+- .tmp/store-release-question-fixes-20261201/android-play-review-requested.txt 및 android-play-review-requested.jpg
+- .tmp/store-release-question-fixes-20261201/android-play-submission-3.txt 및 android-play-submission-3.jpg
+- .tmp/store-release-question-fixes-20261201/android-play-live-status.json
+- .tmp/store-release-question-fixes-20261201/apple-status-followup-20261201.json
+- .tmp/store-release-question-fixes-20261201/android-play-final.txt 및 android-play-final.jpg
+- artifacts/native-practice-store-20261201/android-build-plan.json
+- artifacts/native-practice-store-20261201/android-verification.json
+- artifacts/native-practice-store-20261201/android-compatibility.json
+- artifacts/native-practice-store-20261201/artifact-manifest.json 및 unit-tests/
