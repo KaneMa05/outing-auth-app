@@ -269,6 +269,12 @@ struct StudentWebApp: UIViewRepresentable {
         func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
                      decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
             guard let url = navigationAction.request.url else { decisionHandler(.cancel); return }
+            #if DEBUG
+            if footerLayoutFixture && url.absoluteString == "about:blank" {
+                decisionHandler(.allow)
+                return
+            }
+            #endif
             if InterviewLaunchPolicy.allowsWebNavigation(url) { decisionHandler(.allow); return }
             // Never run the native bridge for third-party pages or unknown URL schemes.
             decisionHandler(.cancel)
