@@ -5734,6 +5734,12 @@ body.student-online-mode {
   background-attachment: fixed;
 }
 
+html.ios-installed-app body.student-lecture-mode {
+  --ios-app-footer-height: 64px;
+  --student-footer-bottom: var(--student-footer-safe-bottom);
+  --student-content-bottom: calc(var(--ios-app-footer-height) + var(--student-footer-bottom) + 14px);
+}
+
 body.student-online-mode.student-home-route {
   --student-page-bg: #0b2746;
   background-color: #0b2746;
@@ -7392,6 +7398,34 @@ body:not([data-app-mode="teacher"]):has(input:focus, textarea:focus) .student-fo
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+html.ios-installed-app body.student-lecture-mode .study-cafe-footer-menu {
+  --student-lecture-footer-padding: 5px;
+  --student-lecture-footer-left: max(7px, env(safe-area-inset-left, 0px));
+  --student-lecture-footer-right: max(7px, env(safe-area-inset-right, 0px));
+  --muted: #52647a;
+  min-height: var(--ios-app-footer-height);
+  padding: var(--student-lecture-footer-padding) var(--student-lecture-footer-right)
+    var(--student-lecture-footer-padding) var(--student-lecture-footer-left);
+  background: #f8fafd;
+  box-shadow: 0 3px 14px rgba(0, 12, 28, 0.22);
+}
+
+html.ios-installed-app body.student-lecture-mode .study-cafe-footer-menu::before {
+  inset-block: var(--student-lecture-footer-padding);
+  left: var(--student-lecture-footer-left);
+  width: calc((100% - var(--student-lecture-footer-left) - var(--student-lecture-footer-right) - 12px) / 4);
+}
+
+html.ios-installed-app body.student-lecture-mode .study-cafe-footer-menu :is(button, a) {
+  min-height: 48px;
+  gap: 3px;
+  font-size: clamp(10px, 2.8vw, 12px);
+}
+
+html.ios-installed-app body.student-lecture-mode .study-cafe-footer-menu :is(button, a)::after {
+  display: none;
 }
 
 .student-footer-menu button.active,
@@ -18584,6 +18618,10 @@ body:not([data-app-mode="teacher"]) .btn {
 
   body:not([data-app-mode="teacher"]) .toast,
   body:not([data-app-mode="teacher"]) .student-footer-menu {
+    width: min(720px, calc(100% - 48px));
+  }
+
+  html.ios-installed-app body.student-lecture-mode .study-cafe-footer-menu {
     width: min(720px, calc(100% - 48px));
   }
 

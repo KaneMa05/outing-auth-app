@@ -6,6 +6,10 @@
   const enabled = Boolean(window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone || document.referrer.startsWith('android-app://') || (portal && new URLSearchParams(location.search).get('app') === '1') || returning);
   if (!enabled) return;
   const root = document.documentElement;
+  if (document.currentScript?.dataset.startupPage === 'student' && navigator.standalone === true &&
+      (window.webkit?.messageHandlers?.interviewNative || /iPhone|iPad|iPod/.test(navigator.userAgent || ''))) {
+    root.classList.add('ios-installed-app');
+  }
   let interviewReturn = false;
   // Restore the selected app before the student shell or its remote data loads.
   // Session expiry belongs to the interview login screen, not the written-course app.
