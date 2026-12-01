@@ -6,7 +6,10 @@ import InterviewNative
 struct NativePracticeNavigation: UIViewControllerRepresentable {
     let onInterview: (String) -> Void
     let onAppearance: (WebPageAppearance?) -> Void
-    func makeCoordinator() -> Coordinator { Coordinator(onAppearance: onAppearance) }
+    let onFooterExtension: (Bool) -> Void
+    func makeCoordinator() -> Coordinator {
+        Coordinator(onAppearance: onAppearance, onFooterExtension: onFooterExtension)
+    }
     func makeUIViewController(context: Context) -> UINavigationController {
         let navigation = UINavigationController(); navigation.setNavigationBarHidden(true, animated: false)
         navigation.view.backgroundColor = .clear
@@ -26,8 +29,10 @@ struct NativePracticeNavigation: UIViewControllerRepresentable {
             navigation.setViewControllers([root], animated: false); return navigation
         }
         #endif
-        let root = UIHostingController(rootView: StudentWebApp(onAppearance: { context.coordinator.updateAppearance($0) }, onInterview: onInterview,
-            onPractice: { web, mode, id in context.coordinator.open(web: web, mode: mode, id: id) }))
+        let root = UIHostingController(rootView: StudentBrowserLayout(
+            onAppearance: { context.coordinator.updateAppearance($0) }, onInterview: onInterview,
+            onPractice: { web, mode, id in context.coordinator.open(web: web, mode: mode, id: id) },
+            onFooterExtension: { context.coordinator.updateFooterExtension($0) }))
         root.view.backgroundColor = .clear
         navigation.setViewControllers([root], animated: false); return navigation
     }
@@ -37,16 +42,30 @@ struct NativePracticeNavigation: UIViewControllerRepresentable {
         weak var navigation: UINavigationController?
         var session: PracticePortalSession?
         let onAppearance: (WebPageAppearance?) -> Void
+        let onFooterExtension: (Bool) -> Void
         private var webAppearance: WebPageAppearance?
-        init(onAppearance: @escaping (WebPageAppearance?) -> Void) { self.onAppearance = onAppearance }
+        private var webExtendsFooter = false
+        init(onAppearance: @escaping (WebPageAppearance?) -> Void, onFooterExtension: @escaping (Bool) -> Void) {
+            self.onAppearance = onAppearance
+            self.onFooterExtension = onFooterExtension
+        }
         func updateAppearance(_ appearance: WebPageAppearance?) {
             webAppearance = appearance
             if navigation?.viewControllers.count == 1 { onAppearance(appearance) }
         }
+        func updateFooterExtension(_ enabled: Bool) {
+            webExtendsFooter = enabled
+            if navigation?.viewControllers.count == 1 { onFooterExtension(enabled) }
+        }
         func navigationController(_ navigationController: UINavigationController, willShow viewController: UIViewController, animated: Bool) {
             navigationController.setNavigationBarHidden(true, animated: false)
-            let appearance = navigationController.viewControllers.first === viewController ? webAppearance : nil
-            DispatchQueue.main.async { [weak self] in self?.onAppearance(appearance) }
+            let isWeb = navigationController.viewControllers.first === viewController
+            let appearance = isWeb ? webAppearance : nil
+            let extend = isWeb && webExtendsFooter
+            DispatchQueue.main.async { [weak self] in
+                self?.onAppearance(appearance)
+                self?.onFooterExtension(extend)
+            }
         }
         func open(web: WKWebView, mode: String, id: String) {
             guard session == nil, navigation?.viewControllers.count == 1 else { return }
@@ -71,6 +90,23 @@ struct NativePracticeNavigation: UIViewControllerRepresentable {
             navigation?.pushViewController(UIHostingController(rootView: view), animated: true)
         }
         #endif
+    }
+}
+
+private struct StudentBrowserLayout: View {
+    let onAppearance: (WebPageAppearance?) -> Void
+    let onInterview: (String) -> Void
+    let onPractice: (WKWebView, String, String) -> Void
+    let onFooterExtension: (Bool) -> Void
+    @State private var extendsFooter = false
+
+    var body: some View {
+        StudentWebApp(onAppearance: onAppearance, onInterview: onInterview, onPractice: onPractice,
+                      onFooterExtension: { enabled in
+            extendsFooter = enabled
+            onFooterExtension(enabled)
+        })
+        .ignoresSafeArea(.container, edges: extendsFooter ? .bottom : [])
     }
 }
 

@@ -1,6 +1,7 @@
 'use strict';
 
 const { createPrivateKey, sign } = require('node:crypto');
+const { setTimeout: delay } = require('node:timers/promises');
 
 function token() {
   const { RONPARK_ASC_KEY_ID: keyId, RONPARK_ASC_ISSUER_ID: issuer,
@@ -32,7 +33,7 @@ async function readStatus() {
   ]);
   const buildNumbers = new Map((versions.included || []).map((record) => [record.id, record.attributes.version]));
   const trains = new Map((builds.included || []).map((record) => [record.id, record.attributes.version]));
-  console.log(JSON.stringify({
+  return {
     versions: versions.data.map(({ attributes, relationships }) => ({
       version: attributes.versionString,
       state: attributes.appVersionState || attributes.appStoreState,
@@ -43,7 +44,24 @@ async function readStatus() {
       build: attributes.version,
       state: attributes.processingState,
     })),
-  }));
+  };
 }
 
-readStatus().catch((error) => { console.error(error.message); process.exitCode = 1; });
+async function main() {
+  const [version, build] = process.argv.slice(2);
+  const attempts = version && build ? 12 : 1;
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    if (attempt > 0) await delay(40000);
+    const status = await readStatus();
+    console.log(JSON.stringify(status));
+    if (attempts === 1) return;
+    const candidate = status.builds.find((entry) => entry.version === version && entry.build === build);
+    if (candidate?.state === 'VALID') return;
+    if (candidate?.state === 'INVALID' || candidate?.state === 'FAILED') {
+      throw Error('App Store processing failed for ' + version + ' build ' + build);
+    }
+  }
+  throw Error('App Store has not finished processing ' + version + ' build ' + build);
+}
+
+main().catch((error) => { console.error(error.message); process.exitCode = 1; });
