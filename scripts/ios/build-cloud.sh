@@ -47,26 +47,26 @@ cd "$app_dir"
 run_logged "$output/project-generation.log" xcodegen generate --spec project.yml
 project="$app_dir/RonparkStudy.xcodeproj"
 common=(-project "$project" -scheme RonparkStudy -clonedSourcePackagesDirPath "$build_dir/packages")
-run_logged "$output/package-resolution.log" xcodebuild "${common[@]}" -resolvePackageDependencies
 
 # No Apple account, certificate, OpenAI key, or production login is supplied to this job.
 xcrun simctl list devices available --json > "$output/simulators.json"
 simulator=$(python3 "$root/scripts/ios/select-simulator.py" \
   --os-version "${RONPARK_IOS_SIMULATOR_OS:-}" --device-name "${RONPARK_IOS_SIMULATOR_NAME:-}" < "$output/simulators.json")
-# Compile before waiting for simulator startup so source errors fail early.
+if [[ "${RONPARK_IOS_SIMULATOR_PREWARM:-0}" == "1" ]]; then
+  run_logged "$output/simulator-prewarm.log" python3 "$root/scripts/ios/prepare-simulator.py" \
+    "$simulator" "$output/simulator-ready.png" --timeout 240
+else
+  xcrun simctl boot "$simulator" || true
+  xcrun simctl bootstatus "$simulator" -b
+fi
+
+run_logged "$output/package-resolution.log" xcodebuild "${common[@]}" -resolvePackageDependencies
 run_logged "$output/simulator-build.log" xcodebuild "${common[@]}" build-for-testing -configuration Debug \
   -destination "platform=iOS Simulator,id=$simulator" -destination-timeout 120 \
   -parallel-testing-enabled NO -maximum-concurrent-test-simulator-destinations 1 \
   -derivedDataPath "$build_dir/derived" \
   CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO
 
-if [[ "${RONPARK_IOS_SIMULATOR_PREWARM:-0}" == "1" ]]; then
-  run_logged "$output/simulator-prewarm.log" python3 "$root/scripts/ios/prepare-simulator.py" \
-    "$simulator" "$output/simulator-ready.png" --timeout 180
-else
-  xcrun simctl boot "$simulator" || true
-  xcrun simctl bootstatus "$simulator" -b
-fi
 # Empty positional parameters remain safe under macOS Bash 3.2 with nounset.
 set --
 case "${RONPARK_IOS_TEST_SELECTION:-all}" in

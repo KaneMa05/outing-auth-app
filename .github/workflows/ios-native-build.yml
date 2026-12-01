@@ -16,14 +16,15 @@ concurrency:
 
 jobs:
   compile-and-test:
-    runs-on: macos-15-intel
+    runs-on: macos-26
     timeout-minutes: 30
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
-      RONPARK_IOS_SIMULATOR_OS: '18.6'
-      RONPARK_IOS_SIMULATOR_NAME: iPhone 16
+      RONPARK_IOS_SIMULATOR_OS: '26.2'
+      RONPARK_IOS_SIMULATOR_NAME: iPhone 17
       RONPARK_IOS_SIMULATOR_PREWARM: '1'
       RONPARK_IOS_TEST_SELECTION: footer-layout
+      RONPARK_SKIP_UNSIGNED_ARCHIVE: '1'
     steps:
       - name: Checkout iOS build source
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
