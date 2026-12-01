@@ -19,10 +19,10 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 30
     env:
-      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
-      RONPARK_IOS_SIMULATOR_OS: '26.2'
+      DEVELOPER_DIR: /Applications/Xcode_26.5.app/Contents/Developer
+      RONPARK_IOS_SIMULATOR_OS: '26.5'
       RONPARK_IOS_SIMULATOR_NAME: iPhone 17
-      RONPARK_IOS_SIMULATOR_PREWARM: '1'
+      RONPARK_IOS_SIMULATOR_PREWARM: '0'
       RONPARK_IOS_TEST_SELECTION: footer-layout
       RONPARK_SKIP_UNSIGNED_ARCHIVE: '1'
     steps:

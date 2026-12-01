@@ -56,8 +56,8 @@ if [[ "${RONPARK_IOS_SIMULATOR_PREWARM:-0}" == "1" ]]; then
   run_logged "$output/simulator-prewarm.log" python3 "$root/scripts/ios/prepare-simulator.py" \
     "$simulator" "$output/simulator-ready.png" --timeout 240
 else
-  xcrun simctl boot "$simulator" || true
-  xcrun simctl bootstatus "$simulator" -b
+  run_logged "$output/simulator-prewarm.log" python3 -c \
+    'import subprocess, sys; subprocess.run(["xcrun", "simctl", "bootstatus", sys.argv[1], "-b"], check=True, timeout=240)' "$simulator"
 fi
 
 run_logged "$output/package-resolution.log" xcodebuild "${common[@]}" -resolvePackageDependencies
