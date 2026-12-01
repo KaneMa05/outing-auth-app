@@ -1,0 +1,80 @@
+질문 문장·기존 예시답변 복구 앱 업데이트 — 제출 현황
+2026-12-01 (Asia/Seoul)
+
+승인과 소스
+- 사용자의 '앱배포도' 추가 승인으로 Android·iPhone 스토어 배포 범위를 진행했다.
+- 기능 소스는 c07cc80, 기존 검증 보강은 0f8dff2다.
+- 배포 준비 소스 a523860cda1bc64ecfc6b36613176bdb79c2797e를 main에 푸시했다.
+- 진단 캡처 지연 보강 fdfc2d3f4fec701e06d8cc4050809c92ddd37d2b도 main에 푸시했다.
+- 이 작업의 생산 기능은 질문 문장 통일과 기존 예시답변 표시 복구다. 새 답변은 작성하지 않았다.
+- 실제 숫자 범위 MP3 5개는 앞서 웹 운영에 반영돼 있으며 새 앱도 같은 공개 목록을 사용한다.
+- 다른 수강생·교사·관리자 화면과 서명·기존 자료 저장 방식을 유지한다.
+- 이 앱 작업으로 웹 운영을 다시 빌드하거나 DB 마이그레이션을 적용하지 않았다.
+
+iPhone 심사 제출 완료
+- 이전 공개 버전: 1.1.1 (8), READY_FOR_SALE.
+- 새 버전: 1.1.2 (9).
+- App Store version ID: 9856c510-96e5-416c-9e75-bf40b4bd5dc7.
+- Apple build ID: 93713373-0202-44c1-87ae-132a1f543dfa / processingState VALID.
+- 실제 정책 XCTest 28개와 UI 4개, 총 32개가 모두 통과했다. 실패·생략 0개.
+- 예시답변 정책 7개와 직무/인성 결과·기록 화면 2개가 포함된다.
+- 새 두 화면의 PNG를 직접 확인했다. 완성된 질문 문장·녹음 재생/탐색·자막·펼친 예시답변이 함께 정상 표시된다.
+- UI 검사 합성 자료는 DEBUG에서만 컴파일하며 실제 학생 자료·마이크 입력·유료 분석을 사용하지 않는다.
+- 최종 서명 실행: https://github.com/KaneMa05/outing-auth-app/actions/runs/46536641384.
+- 서명 snapshot: c80f94906c27b7e6f01d77ede856615b957b91d0.
+- 원본 fdfc2d3의 입력 49개와 배포 harness 4개를 해시로 검증했다.
+- 기존 허용 서명 브랜치·환경·인증서·프로파일·API 키를 재사용했고 접근 범위를 확장하지 않았다.
+- 최종 실행에서 Release 서명과 App Store Connect 업로드가 성공했다.
+- 기존 공개 빌드 8의 암호화 신고 false와 동일한 Package.swift/WebRTC 입력을 확인한 뒤 같은 신고를 재사용했다.
+- 기존 스크린샷 3개 유형·유형별 4개와 설명·심사 연락처·계정을 유지했다.
+- 기존 심사 계정의 실제 로그인·면접 접근 확인 후 해당 테스트 세션만 로그아웃했다.
+- 변경 안내·심사 메모만 현재 기능에 맞게 정리했다. 새 테스터 초대나 TestFlight 그룹 변경은 없다.
+- 심사 제출: 2026-12-01 08:55:26 KST.
+- submission ID: 2a8b2e3a-1e61-4231-94a7-bd51905ae891.
+- 제출과 앱 버전 모두 WAITING_FOR_REVIEW, 선택 빌드 9, AFTER_APPROVAL을 최종 재확인했다.
+- Apple 승인 후 자동 출시되며 현재 새 버전의 공개 출시 완료를 의미하지 않는다.
+- https://appstoreconnect.apple.com/apps/6827374000/distribution/reviewsubmissions/details/2a8b2e3a-1e61-4231-94a7-bd51905ae891
+
+iPhone 검증 과정 보완
+- 첫 서명 후보 46535162851은 실제 앱 컴파일과 Simulator 부팅을 통과했다.
+  진단용 screenshot 프로세스 종료가 지연돼 테스트 시작 전 실패했고 서명·업로드는 차단됐다.
+- 부팅 성공 조건을 유지하면서 진단 캡처만 최대 20초의 선택 자료로 분리했다.
+  필수 32개 실제 통과 조건은 완화하지 않았다.
+- 수정한 다음 실행에서 실제 검사와 서명·업로드가 모두 통과했다.
+- iOS 18.6 / iPhone 16 / 표준 macos-15-intel / Xcode 26.3을 사용했다.
+- 서명 전 동일 자료의 중복 unsigned archive는 생략하고 실제 Release 서명 아카이브를 만들었다.
+- 첫 준비 기록의 a523860은 이력을 보존한 후 실제 fdfc2d3/c80f949와 대조해 정리했다.
+  부모 단계에서 49개 Git blob과 배포 harness 4개 해시도 다시 일치 확인했다.
+
+Android 서명 후보 준비 — Play 제출 대기
+- production package: com.ronpark.study.
+- 후보: versionName 1.1.2 / versionCode 3.
+- 이 번호는 최신 로컬 증빙 1.1.0 (2) 기준이다. 현재 Play Console에서 사용 가능 여부는 미확인이다.
+- 실제 Release APK/AAB 빌드와 9개 suite의 단위 검사 51개가 모두 통과했다. 실패·오류·생략 0개.
+- 생산 src/main 33개 파일이 원본 a523860과 일치하고 기존 TWA 입력도 동일하다.
+- 기존 허용 업로드 인증서와 두 서명이 일치한다. 새 키를 만들거나 교체하지 않았다.
+- 비공개 자료·테스트 클래스 제외, 생산 Activity/예시답변 포함, 64비트 ELF LOAD 16KB 및 APK 정렬을 검증했다.
+- 이전 제출 APK와 권한·필수 하드웨어·min/target SDK·아키텍처·앱 이름이 일치한다.
+- AAB: artifacts/native-practice-store-20261201/ronpark-study-1.1.2-3.aab.
+  SHA256 226cde63f138b34dcaea6702e3a4018841efbbdb8f6c0f8ddae0fa9834da6d2d.
+- APK: artifacts/native-practice-store-20261201/ronpark-study-1.1.2-3-upload-signed.apk.
+  SHA256 cecd41826509f4961838561025a7513a19a1745cbd52461db789182fa14369d0.
+- APK는 업로드 키 검증용이다. 기존 Play 설치본에 직접 덮어쓰는 파일로 배포하지 않는다.
+- Google Play 업로드·심사 제출·공개 출시는 아직 실행하지 않았다.
+
+Android 제출 연결 제약
+- 기존 Chrome의 Play Console 홈 탭은 발견했다.
+- 브라우저 연결은 network policy 필요 오류, CUA 기본 창 연결은 Computer Use app approval timeout이다.
+- 내장 브라우저는 unavailable이며, 공식 Windows SKY 창/화면 조회도 응답을 받지 못해 중단했다.
+- 프로젝트의 기존 공식 Android Publisher API 인증 연결은 발견하지 못했다.
+- 브라우저 보호·접근 승인·프로필 인증 저장소를 우회하거나 새 계정/API 키를 만들지 않았다.
+- 서명 파일과 검증 결과를 준비한 뒤 사용자에게 Chrome 연결·play.google.com 접근 확인을 요청했다.
+- 연결이 복구되면 현재 버전·심사·다른 미제출 변경을 읽고 code 3 사용 가능 여부를 확인한 후 제출한다.
+  번호가 이미 사용됐다면 올바른 새 번호로 재빌드·검증해야 한다.
+
+검증 한계와 증빙
+- iPhone/Android 실물 기기 마이크·이어폰·백그라운드 복귀 검사는 수행하지 않았다.
+- .tmp/store-release-question-fixes-20261201/ (Apple 심사 제출 상태, 실제 검증 gate, Android 생성·서명·검증 도구)
+- .tmp/ios-store-release-20261130/evidence/46536641384/verification-summary.json
+- .tmp/store-release-question-fixes-20261201/ios-visual-review.json
+- artifacts/native-practice-store-20261201/ (서명 후보, 51개 검사, 호환성, 해시 목록)
