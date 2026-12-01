@@ -13,7 +13,7 @@ test("both mobile interview entry points bypass the cached pre-announcement load
     assert.ok(fs.readFileSync(file, "utf8").includes("interview-app-ui.js?v=20261130-result-examples"));
   }
   for(const [module,version] of [['interview-native-practice.mjs','20261130-result-examples'],['interview-native-practice-launcher.mjs','20261119-native-beta']])assert.ok(fs.readFileSync('interview-app-ui.js','utf8').includes(module+'?v='+version));
-  for(const page of [index,portal])assert.ok(page.includes('interview-app.css?v=20261127-release-ready'));
+  for(const page of [index,portal])assert.ok(page.includes('interview-app.css?v=20261201-ios-footer-edge'));
   for(const [file,module,version] of [['interview-app-ui.js','./client/interview-practice.mjs','20261130-result-examples'],['client/interview-practice.mjs','./interview-practice-core.mjs','20261130-result-examples'],['client/interview-practice-core.mjs','./interview-input-activity.mjs','20261119-mic-entry'],['client/interview-practice-core.mjs','./interview-question-audio.js','20261130-question-wording'],['client/interview-practice-pilot.mjs','./interview-practice-core.mjs','20261130-result-examples'],['client/interview-practice-core.mjs','./interview-practice-examples.mjs','20261130-result-examples']])
     assert.ok(fs.readFileSync(file,'utf8').includes(module+'?v='+version),'Refresh practice permission and input fixes: '+file);
   assert.ok(!fs.readFileSync("sw.js", "utf8").includes("outing-auth-app-v550-ios-lecture-edges"));

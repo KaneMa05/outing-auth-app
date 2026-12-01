@@ -57,6 +57,72 @@ test('only the installed iOS lecture screen restores dark full-screen edges and 
   if(expected){context.window.__studentViewport.update('offline');assert.equal(metas.viewport.value,'width=device-width, initial-scale=1');assert.equal(metas['theme-color'].value,'#f3f7fb');assert.equal(classes.has('student-lecture-ios-standalone'),false);}
  }
 });
+test('native iOS extends only lecture tabs and uses the latest safe-area reply',async()=>{
+ const classes=new Set(),style=new Map(),messages=[],listeners=new Map();
+ const initial='width=device-width, initial-scale=1';
+ const viewport={value:initial,getAttribute(){return this.value;},setAttribute(_,value){this.value=value;}};
+ let interview=false;
+ const context=vm.createContext({
+  navigator:{standalone:true,userAgent:'iPhone'},URLSearchParams,location:{search:''},
+  sessionStorage:{getItem(){}},localStorage:{getItem(){}},
+  window:{webkit:{messageHandlers:{interviewNative:{},studentFooterLayout:{postMessage(extend){
+   const reply=deferred();messages.push({extend,reply});return reply.promise;
+  }}}},matchMedia:()=>({matches:false}),setTimeout(){},addEventListener:(event,fn)=>listeners.set(event,fn)},
+  document:{currentScript:{dataset:{startupPage:'student'}},referrer:'',body:{classList:{contains:()=>interview}},
+   documentElement:{classList:{add:value=>classes.add(value),toggle:(value,enabled)=>enabled?classes.add(value):classes.delete(value)},
+    style:{setProperty:(key,value)=>style.set(key,value),removeProperty:key=>style.delete(key)}},
+   querySelector:()=>viewport,addEventListener(){}}
+ });
+ vm.runInContext(read('app-startup.js'),context);
+ const update=category=>context.window.__studentViewport.update(category);
+ const extended=()=>classes.has('student-lecture-ios-native-docked');
+ update('online_managed');assert.equal(messages.length,0);
+ update('lecture');update('lecture');assert.deepEqual(messages.map(m=>m.extend),[true]);
+ messages[0].reply.resolve(34);await settle();
+ assert(extended());assert.equal(style.get('--ios-native-footer-inset'),'34px');
+ assert.equal(viewport.value,initial+', viewport-fit=cover');
+ listeners.get('resize')();listeners.get('resize')();
+ messages[2].reply.resolve(21);await settle();messages[1].reply.resolve(34);await settle();
+ assert.equal(style.get('--ios-native-footer-inset'),'21px');
+ interview=true;update('lecture');assert.equal(messages[3].extend,false);
+ messages[3].reply.resolve(0);await settle();assert(!extended());assert.equal(viewport.value,initial);
+ interview=false;update('lecture');update('offline');
+ messages[5].reply.resolve(0);messages[4].reply.resolve(34);await settle();
+ assert(!extended());assert.equal(style.size,0);
+});
+test('interview reserves the native edge only while a tab bar is mounted',async()=>{
+ const classes=new Set(),style=new Map(),calls=[];
+ const initial='width=device-width, initial-scale=1';
+ const viewport={value:initial,getAttribute(){return this.value;},setAttribute(_,value){this.value=value;}};
+ let footer=null,ready,observed;
+ const host={querySelector(selector){
+  assert.equal(selector,'.ip-app-shell:not(.ip-app-practice) > .ip-app-footer');
+  return footer;
+ }};
+ const context=vm.createContext({
+  navigator:{standalone:true,userAgent:'iPhone'},URLSearchParams,location:{search:'?app=1'},
+  sessionStorage:{getItem(){}},
+  MutationObserver:class {constructor(update){observed=update;}observe(target){assert.equal(target,host);}},
+  window:{webkit:{messageHandlers:{interviewNative:{},studentFooterLayout:{async postMessage(extend){
+   calls.push(extend);return extend?34:0;
+  }}}},matchMedia:()=>({matches:false}),setTimeout(){},addEventListener(){}},
+  document:{currentScript:{dataset:{startupPage:'interview'}},referrer:'',
+   documentElement:{classList:{add:value=>classes.add(value),toggle:(value,enabled)=>enabled?classes.add(value):classes.delete(value)},
+    style:{setProperty:(key,value)=>style.set(key,value),removeProperty:key=>style.delete(key)}},
+   querySelector:selector=>selector==='meta[name="viewport"]'?viewport:null,
+   getElementById:id=>id==='interview-portal'?host:null,
+   addEventListener:(event,listener)=>{if(event==='DOMContentLoaded')ready=listener;}}
+ });
+ vm.runInContext(read('app-startup.js'),context);
+ ready();assert.deepEqual(calls,[]);assert.equal(viewport.value,initial);
+ footer={};observed();observed();await settle();
+ assert.deepEqual(calls,[true]);assert(classes.has('interview-ios-footer-docked'));
+ assert.equal(style.get('--ios-native-footer-inset'),'34px');
+ assert.equal(viewport.value,initial+', viewport-fit=cover');
+ footer=null;observed();await settle();
+ assert.deepEqual(calls,[true,false]);assert(!classes.has('interview-ios-footer-docked'));
+ assert.equal(viewport.value,initial);assert.equal(style.size,0);
+});
 function portalHarness(){
  const session=deferred(),home=deferred(),calls=[];
  const box={innerHTML:''},host={innerHTML:'',querySelector:()=>box,addEventListener(){}},actions={innerHTML:''};

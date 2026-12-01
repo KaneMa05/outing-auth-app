@@ -103,6 +103,25 @@ body.ip-portal-app #interview-portal{padding:0;max-width:none}
 .ip-test-app-shell .ip-app-footer{padding-bottom:8px}
 .ip-test-app-shell{padding-bottom:104px!important}
 
+html.interview-ios-footer-docked .ip-app-shell {
+  --ip-app-safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--ios-native-footer-inset, 0px));
+}
+
+html.interview-ios-footer-docked .ip-test-app-shell:not(.ip-app-practice) {
+  padding-bottom: calc(104px + var(--ip-app-safe-bottom)) !important;
+}
+
+html.interview-ios-footer-docked .ip-app-shell .ip-app-footer {
+  min-height: calc(64px + var(--ip-app-safe-bottom));
+  padding: 5px max(12px, env(safe-area-inset-right, 0px), calc((100% - 720px) / 2))
+    calc(6px + var(--ip-app-safe-bottom)) max(12px, env(safe-area-inset-left, 0px), calc((100% - 720px) / 2));
+}
+
+html.interview-ios-footer-docked .ip-app-footer button[aria-current] {
+  background: transparent;
+  font-weight: 900;
+}
+
 /* Keep the practice frame stable before its lazy stylesheet and data arrive. */
 .ip-app-shell.ip-app-practice{padding:0!important;max-width:720px!important;background:#f6f8fa;overflow-anchor:none}
 .ip-app-practice>.ip-app-header,.ip-app-practice>.ip-app-footer{display:none}

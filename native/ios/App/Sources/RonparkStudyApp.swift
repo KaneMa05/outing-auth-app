@@ -30,6 +30,7 @@ struct WebPageAppearance {
 private struct StudentApp: View {
     @State private var launch: InterviewLaunch?
     @State private var pageAppearance: WebPageAppearance?
+    @State private var extendsStudentFooter = false
     var body: some View {
         #if DEBUG
         if ProcessInfo.processInfo.arguments.contains("--interview-native-preview") {
@@ -43,7 +44,9 @@ private struct StudentApp: View {
     private var studentContent: some View {
         ZStack(alignment: .bottomTrailing) {
             NativePracticeNavigation(onInterview: { code in launch = InterviewLaunch(code: code, preview: false) },
-                                     onAppearance: { pageAppearance = $0 })
+                                     onAppearance: { pageAppearance = $0 },
+                                     onFooterExtension: { extendsStudentFooter = $0 })
+                .ignoresSafeArea(.container, edges: extendsStudentFooter ? .bottom : [])
             #if DEBUG
             if !ProcessInfo.processInfo.arguments.contains("--store-screenshots") {
             if ProcessInfo.processInfo.arguments.contains("--enable-internal-demo") {
@@ -53,7 +56,7 @@ private struct StudentApp: View {
             }
             #endif
         }
-        // Color only the native safe areas; keep the web view's existing bounds.
+        // The page owns the bottom edge while its footer extends into it.
         .background {
             if let pageAppearance { Color(uiColor: pageAppearance.color).ignoresSafeArea() }
         }
@@ -77,14 +80,19 @@ struct StudentWebApp: UIViewRepresentable {
     let onAppearance: (WebPageAppearance?) -> Void
     let onInterview: (String) -> Void
     let onPractice: (WKWebView, String, String) -> Void
+    let onFooterExtension: (Bool) -> Void
     static let host = InterviewLaunchPolicy.host
-    func makeCoordinator() -> Coordinator { Coordinator(onAppearance: onAppearance, onInterview: onInterview, onPractice: onPractice) }
+    func makeCoordinator() -> Coordinator {
+        Coordinator(onAppearance: onAppearance, onInterview: onInterview,
+                    onPractice: onPractice, onFooterExtension: onFooterExtension)
+    }
     func makeUIView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .default()
         config.allowsInlineMediaPlayback = true
         config.userContentController.add(context.coordinator, name: "interviewNative")
         config.userContentController.add(context.coordinator, name: "interviewPractice")
+        config.userContentController.addScriptMessageHandler(context.coordinator, contentWorld: .page, name: "studentFooterLayout")
         // The installed WKWebView is standalone too. Set this before the existing
         // web app evaluates its install gate; never apply it to third-party pages.
         let installedApp = WKUserScript(source: """
@@ -149,15 +157,24 @@ struct StudentWebApp: UIViewRepresentable {
         coordinator.stopObservingAppearance()
         uiView.configuration.userContentController.removeScriptMessageHandler(forName: "interviewNative")
         uiView.configuration.userContentController.removeScriptMessageHandler(forName: "interviewPractice")
+        uiView.configuration.userContentController.removeScriptMessageHandler(forName: "studentFooterLayout", contentWorld: .page)
         uiView.stopLoading(); uiView.navigationDelegate = nil; uiView.uiDelegate = nil
     }
-    final class Coordinator: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate {
+    final class Coordinator: NSObject, WKScriptMessageHandler, WKScriptMessageHandlerWithReply, WKNavigationDelegate, WKUIDelegate {
         let onAppearance: (WebPageAppearance?) -> Void
         private var themeObservation: NSKeyValueObservation?
         private var urlObservation: NSKeyValueObservation?
         let onInterview: (String) -> Void
         let onPractice: (WKWebView, String, String) -> Void
-        init(onAppearance: @escaping (WebPageAppearance?) -> Void, onInterview: @escaping (String) -> Void, onPractice: @escaping (WKWebView, String, String) -> Void) { self.onAppearance = onAppearance; self.onInterview = onInterview; self.onPractice = onPractice }
+        let onFooterExtension: (Bool) -> Void
+        private var extendsFooter = false
+        init(onAppearance: @escaping (WebPageAppearance?) -> Void, onInterview: @escaping (String) -> Void,
+             onPractice: @escaping (WKWebView, String, String) -> Void, onFooterExtension: @escaping (Bool) -> Void) {
+            self.onAppearance = onAppearance
+            self.onInterview = onInterview
+            self.onPractice = onPractice
+            self.onFooterExtension = onFooterExtension
+        }
         func observeAppearance(of webView: WKWebView) {
             themeObservation = webView.observe(\.themeColor, options: [.initial, .new]) { [weak self] view, _ in
                 self?.updateAppearance(of: view)
@@ -198,6 +215,33 @@ struct StudentWebApp: UIViewRepresentable {
                                                 isMainFrame: message.frameInfo.isMainFrame, payload: data),
                   let code = data["code"] else { return }
             onInterview(code)
+        }
+        func userContentController(_ userContentController: WKUserContentController,
+                                   didReceive message: WKScriptMessage,
+                                   replyHandler: @escaping @MainActor @Sendable (Any?, String?) -> Void) {
+            let origin = message.frameInfo.securityOrigin
+            guard message.name == "studentFooterLayout", message.frameInfo.isMainFrame,
+                  origin.protocol == "https", [StudentWebApp.host, "app.ronparkpass.com"].contains(origin.host),
+                  origin.port == 0 || origin.port == 443,
+                  let view = message.webView, let window = view.window,
+                  let url = view.url, url.scheme == origin.protocol, url.host == origin.host,
+                  url.port == nil || url.port == 443,
+                  ["", "/", "/index", "/index.html", "/interview", "/interview.html"].contains(url.path),
+                  let extend = message.body as? Bool else {
+                replyHandler(nil, "Student layout unavailable")
+                return
+            }
+            setFooterExtension(extend, in: view)
+            replyHandler(extend ? Double(window.safeAreaInsets.bottom) : 0, nil)
+        }
+        private func setFooterExtension(_ extend: Bool, in view: WKWebView) {
+            guard extend != extendsFooter else { return }
+            extendsFooter = extend
+            view.scrollView.contentInsetAdjustmentBehavior = extend ? .never : .automatic
+            onFooterExtension(extend)
+        }
+        func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+            setFooterExtension(false, in: webView)
         }
         func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
                      decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {

@@ -5740,6 +5740,10 @@ html.ios-installed-app body.student-lecture-mode {
   --student-content-bottom: calc(var(--ios-app-footer-height) + var(--student-footer-bottom) + 14px);
 }
 
+html.student-lecture-ios-native-docked body.student-lecture-mode {
+  --student-footer-safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--ios-native-footer-inset, 0px));
+}
+
 body.student-online-mode.student-home-route {
   --student-page-bg: #0b2746;
   background-color: #0b2746;
@@ -7426,6 +7430,27 @@ html.ios-installed-app body.student-lecture-mode .study-cafe-footer-menu :is(but
 
 html.ios-installed-app body.student-lecture-mode .study-cafe-footer-menu :is(button, a)::after {
   display: none;
+}
+
+html.ios-installed-app:is(.student-lecture-ios-standalone, .student-lecture-ios-native-docked) body.student-lecture-mode .study-cafe-footer-menu {
+  bottom: 0;
+  width: 100%;
+  min-height: calc(var(--ios-app-footer-height) + var(--student-footer-safe-bottom));
+  padding-inline: max(10px, env(safe-area-inset-left, 0px), calc((100% - 720px) / 2))
+    max(10px, env(safe-area-inset-right, 0px), calc((100% - 720px) / 2));
+  padding-bottom: calc(var(--student-lecture-footer-padding) + var(--student-footer-safe-bottom));
+  border-color: #dbe4ed transparent transparent;
+  border-radius: 16px 16px 0 0;
+  background: #fff;
+  box-shadow: 0 -3px 12px rgba(0, 12, 28, 0.12);
+}
+
+html.ios-installed-app:is(.student-lecture-ios-standalone, .student-lecture-ios-native-docked) body.student-lecture-mode .study-cafe-footer-menu::before {
+  display: none;
+}
+
+html.ios-installed-app:is(.student-lecture-ios-standalone, .student-lecture-ios-native-docked) body.student-lecture-mode .study-cafe-footer-menu :is(button, a).active {
+  font-weight: 900;
 }
 
 .student-footer-menu button.active,
