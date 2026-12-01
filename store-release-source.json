@@ -3,19 +3,19 @@
   "version": "1.1.3",
   "buildNumber": 10,
   "signingBranch": "codex/ios-signed-review-20261109-github",
-  "previousSnapshot": "8b85dcc284b024e441330796094f67d739e9ed09",
+  "previousSnapshot": "03456820207ffe1842b757365dd1661bb6680ce6",
   "regression": {
     "selection": "release-focused",
     "requiredPolicyPassed": 28,
     "requiredExamplesPolicyPassed": 7,
     "requiredUIPassed": 4,
     "requiredTotalPassed": 32,
-    "runtime": "26.5",
-    "device": "iPhone 17",
-    "runner": "macos-26",
-    "xcode": "26.5",
+    "runtime": "18.6",
+    "device": "iPhone 16",
+    "runner": "macos-15-intel",
+    "xcode": "26.3",
     "skipDuplicateUnsignedArchive": true,
-    "headlessStartupBudgetSeconds": 240
+    "graphicalStartupBudgetSeconds": 180
   },
   "signingMaterial": "Existing environment/certificate/profile only; no credential or policy changes",
   "uploadOnly": true,
@@ -197,7 +197,7 @@
     },
     {
       "path": "scripts/ios/build-cloud.sh",
-      "sha256": "25f334a529658c32fa6b6ba2e604d9fb86b27383dfaf65f3a8e77c7a415b5577"
+      "sha256": "533e62e9c239e0ddbada5355fa89d7b19e18e35271e7c3ff3096cf9e52dbb954"
     },
     {
       "path": "scripts/ios/capture-store.sh",
@@ -223,7 +223,7 @@
   "releaseHarness": [
     {
       "path": ".github/workflows/ios-app-review-signed.yml",
-      "sha256": "eaa8b11946327bb22963a1ba692dc94ee29750f10dfaaa6210f837ae370998fc"
+      "sha256": "cd70efbba941447eb24088ecb9eb8e25c9d874062187201ae3c0dcb17499cd45"
     },
     {
       "path": "scripts/ios/build-signed-review.sh",
@@ -249,5 +249,9 @@
     "version": "1.1.2",
     "buildNumber": 9,
     "appStoreVersionId": "9856c510-96e5-416c-9e75-bf40b4bd5dc7"
+  },
+  "retry": {
+    "previousRun": 46586229003,
+    "reason": "iOS 26.5 CoreSimulator data migration exceeded the boot budget. Use the 1.1.2 signing runner and identical release test selection."
   }
 }
