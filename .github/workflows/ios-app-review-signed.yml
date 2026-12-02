@@ -29,13 +29,13 @@ jobs:
           RONPARK_ASC_PRIVATE_KEY_B64: ${{ secrets.RONPARK_ASC_PRIVATE_KEY_B64 }}
         run: node scripts/ios/read-store-release-status.cjs
   archive-and-upload:
-    if: github.ref == 'refs/heads/codex/ios-signed-review-20261109-github' && startsWith(github.event.head_commit.message, 'Upload validated iOS 1.1.3 build 10')
+    if: github.ref == 'refs/heads/codex/ios-signed-review-20261109-github' && startsWith(github.event.head_commit.message, 'Upload focused interview TestFlight 1.1.3 build 11')
     runs-on: macos-15-intel
     timeout-minutes: 30
     environment: ronpark-app-review-signing-20261109
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
-      RONPARK_BUILD_NUMBER: '10'
+      RONPARK_BUILD_NUMBER: '11'
       RONPARK_VERSION: '1.1.3'
       RONPARK_TEAM_ID: 3A8HPYVQ7M
       RONPARK_PROFILE_NAME: RONPARK Study GitHub App Store 20261109
@@ -48,16 +48,22 @@ jobs:
           persist-credentials: false
       - name: Verify exact reviewed source
         run: node scripts/ios/verify-store-source.cjs
+      - name: Confirm candidate number before signing
+        env:
+          RONPARK_ASC_KEY_ID: 7MQQAK26JR
+          RONPARK_ASC_ISSUER_ID: 556220a5-e0bb-4510-8e52-213416fbec2b
+          RONPARK_ASC_PRIVATE_KEY_B64: ${{ secrets.RONPARK_ASC_PRIVATE_KEY_B64 }}
+        run: node scripts/ios/assign-internal-testflight.cjs preflight 1.1.3 11
       - name: Install pinned XcodeGen
         run: bash scripts/ios/install-tools.sh
       - name: Run native regression before signing
         env:
           RONPARK_SKIP_UNSIGNED_ARCHIVE: '1'
-          RONPARK_IOS_TEST_SELECTION: 'release-focused'
+          RONPARK_IOS_TEST_SELECTION: 'testflight-focused'
           RONPARK_IOS_SIMULATOR_OS: '18.6'
           RONPARK_IOS_SIMULATOR_NAME: 'iPhone 16'
           RONPARK_IOS_SIMULATOR_PREWARM: '1'
-        run: bash scripts/ios/build-cloud.sh
+        run: bash scripts/ios/build-testflight-regression.sh
       - name: Keep synthetic native test evidence
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
@@ -100,9 +106,10 @@ jobs:
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
-      - name: Verify App Store processing for build 10
+      - name: Verify processing and existing internal TestFlight access for build 11
         env:
+          RONPARK_TESTFLIGHT_APPROVED: 'true'
           RONPARK_ASC_KEY_ID: 7MQQAK26JR
           RONPARK_ASC_ISSUER_ID: 556220a5-e0bb-4510-8e52-213416fbec2b
           RONPARK_ASC_PRIVATE_KEY_B64: ${{ secrets.RONPARK_ASC_PRIVATE_KEY_B64 }}
-        run: node scripts/ios/read-store-release-status.cjs 1.1.3 10
+        run: node scripts/ios/assign-internal-testflight.cjs assign 1.1.3 11

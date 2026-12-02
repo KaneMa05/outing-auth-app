@@ -220,3 +220,17 @@ body.ip-portal:not(.ip-login-page){background:#f2f5f7}
  .ip-workspace .ip-ai-answer{padding:16px}
 }
 @media(prefers-reduced-motion:reduce){.ip-workspace *{transition:none!important;scroll-behavior:auto!important}}
+
+/* AI interview allowance and entry confirmation only. */
+.ip-mock-ai-copy { display:flex;flex-direction:column;gap:8px;align-items:flex-start; }
+.ip-mock-ai-copy small { font-size:13px;font-weight:500;color:#0b7d74; }
+.ip-mock-button:disabled { opacity:.55;cursor:default; }
+.ip-live-confirm { margin:auto;width:min(380px,calc(100vw - 40px));box-sizing:border-box;border:0;border-radius:24px;padding:26px;color:#183340;box-shadow:0 20px 80px #122e3e30; }
+.ip-live-confirm::backdrop { background:#152c3d66;backdrop-filter:blur(4px); }
+.ip-live-confirm h2 { font-size:21px;line-height:1.45;margin:14px 0 12px; }
+.ip-live-confirm p { font-size:14px;line-height:1.7;color:#657680; }
+.ip-live-confirm .ip-live-confirm-quota { color:#0b7d74;font-weight:700;background:#edf8f5;border-radius:12px;padding:12px 14px; }
+.ip-live-confirm-actions { display:flex;gap:10px;margin-top:22px; }
+.ip-live-confirm-actions button { flex:1;min-height:46px; }
+
+.ip-app-link>.ip-mock-ai-copy { font-size:inherit;color:inherit; }

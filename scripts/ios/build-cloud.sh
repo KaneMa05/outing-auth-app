@@ -47,6 +47,12 @@ cd "$app_dir"
 run_logged "$output/project-generation.log" xcodegen generate --spec project.yml
 project="$app_dir/RonparkStudy.xcodeproj"
 common=(-project "$project" -scheme RonparkStudy -clonedSourcePackagesDirPath "$build_dir/packages")
+configuration=Debug
+build_flags=(CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO)
+if [[ "${RONPARK_IOS_TEST_SELECTION:-all}" == "testflight-focused" ]]; then
+  configuration=Release
+  build_flags+=(ENABLE_TESTABILITY=YES 'SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) INTERVIEW_TEST_APP')
+fi
 run_logged "$output/package-resolution.log" xcodebuild "${common[@]}" -resolvePackageDependencies
 
 # No Apple account, certificate, OpenAI key, or production login is supplied to this job.
@@ -54,11 +60,11 @@ xcrun simctl list devices available --json > "$output/simulators.json"
 simulator=$(python3 "$root/scripts/ios/select-simulator.py" \
   --os-version "${RONPARK_IOS_SIMULATOR_OS:-}" --device-name "${RONPARK_IOS_SIMULATOR_NAME:-}" < "$output/simulators.json")
 # Compile before waiting for simulator startup so source errors fail early.
-run_logged "$output/simulator-build.log" xcodebuild "${common[@]}" build-for-testing -configuration Debug \
+run_logged "$output/simulator-build.log" xcodebuild "${common[@]}" build-for-testing -configuration "$configuration" \
   -destination "platform=iOS Simulator,id=$simulator" -destination-timeout 120 \
   -parallel-testing-enabled NO -maximum-concurrent-test-simulator-destinations 1 \
   -derivedDataPath "$build_dir/derived" \
-  CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO
+  "${build_flags[@]}"
 
 if [[ "${RONPARK_IOS_SIMULATOR_PREWARM:-0}" == "1" ]]; then
   run_logged "$output/simulator-prewarm.log" python3 "$root/scripts/ios/prepare-simulator.py" \
@@ -71,6 +77,11 @@ fi
 set --
 case "${RONPARK_IOS_TEST_SELECTION:-all}" in
   all) ;;
+  testflight-focused) set -- -only-testing:InterviewUITests/InterviewTestFlightStartupUITests \
+    -only-testing:InterviewUITests/InterviewEnvironmentUITests \
+    -only-testing:InterviewUITests/InterviewFocusedLiveUITests \
+    -only-testing:InterviewUITests/InterviewQuotaMenuUITests \
+    -only-testing:InterviewUITests/InterviewFinalFeedbackUITests ;;
   caption-editor) set -- -only-testing:InterviewUITests/NativeCaptionEditorTests ;;
   release-focused) set -- -only-testing:InterviewPolicyTests \
     -only-testing:InterviewUITests/NativePracticeNavigationTests \
@@ -78,12 +89,12 @@ case "${RONPARK_IOS_TEST_SELECTION:-all}" in
     -only-testing:InterviewUITests/NativePracticeExamplesScreenTests ;;
   *) printf '%s\n' 'Unknown native test selection.' >&2; exit 1 ;;
 esac
-run_logged "$output/simulator-tests.log" xcodebuild "${common[@]}" test-without-building -configuration Debug \
+run_logged "$output/simulator-tests.log" xcodebuild "${common[@]}" test-without-building -configuration "$configuration" \
   -destination "platform=iOS Simulator,id=$simulator" -destination-timeout 120 \
   -parallel-testing-enabled NO -maximum-concurrent-test-simulator-destinations 1 \
   -derivedDataPath "$build_dir/derived" -resultBundlePath "$build_dir/NativeTests.xcresult" \
   "$@" \
-  CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO
+  "${build_flags[@]}"
 
 [[ -d "$build_dir/NativeTests.xcresult" ]] || { printf '%s\n' 'XCTest did not create its result bundle.' >&2; exit 1; }
 xcrun xcresulttool get test-results summary --path "$build_dir/NativeTests.xcresult" > "$output/test-summary.json"
@@ -92,7 +103,7 @@ python3 "$root/scripts/ios/verify-test-results.py" "$output/test-summary.json" "
   --selection "${RONPARK_IOS_TEST_SELECTION:-all}" --output "$output/test-verification.json"
 
 ditto -c -k --sequesterRsrc --keepParent \
-  "$build_dir/derived/Build/Products/Debug-iphonesimulator/RonparkStudy.app" \
+  "$build_dir/derived/Build/Products/$configuration-iphonesimulator/RonparkStudy.app" \
   "$output/RonparkStudy-simulator.app.zip"
 
 # A signed release pipeline archives once, after these simulator tests pass.

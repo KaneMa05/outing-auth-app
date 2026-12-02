@@ -128,9 +128,9 @@ import CryptoKit
         let selected = screen == .result ? record?.mode ?? mode : mode
         return usesPC && isPortalPractice && ["job", "personality"].contains(selected)
     }
-    // The first student beta focuses on recording and self-review.
+    // Portal practice generates feedback only through the explicit result action.
     func defersFeedback(in practiceMode: String) -> Bool {
-        isPortalPractice && ["job", "personality"].contains(practiceMode)
+        practiceMode == "job" || (isPortalPractice && practiceMode == "personality" && (!usesPC || exampleRequest != nil))
     }
     var feedbackDeferred: Bool { defersFeedback(in: screen == .result ? record?.mode ?? mode : mode) }
     var analyzesAnswers: Bool { !feedbackDeferred && bridgeReady && (usesPC || consent) && !usesOnDemandFeedback }
@@ -225,7 +225,7 @@ import CryptoKit
         archive.onStatus = { [weak self] in self?.archiveNotice = $0 }
         archive.onSynced = { [weak self] saved in
             guard let self else { return }
-            if self.record?.id == saved.id { self.record = saved }
+            if self.record?.id == saved.id { self.record = saved; self.refreshPracticeExamples() }
             if let index = self.records.firstIndex(where: { $0.id == saved.id }) { self.records[index] = saved }
             if self.screen == .result, self.record?.id == saved.id {
                 let pending = self.exampleTasks[saved.id + ":references"]
@@ -310,6 +310,17 @@ import CryptoKit
                 var mixed = PracticeTurn(id: 5, question: "일부 항목 확인용 가상 질문", audio: "preview.wav")
                 mixed.analysis = ["assessment": String(data: data, encoding: .utf8)!, "summary": "두 전사에서 판정이 일치하는 항목만 반영했습니다."]
                 preview.turns.insert(mixed, at: 0)
+            }
+            if ProcessInfo.processInfo.arguments.contains("--practice-v05-fixture") {
+                let held = ProcessInfo.processInfo.arguments.contains("--practice-v05-held-fixture")
+                let scope = ProcessInfo.processInfo.arguments.contains("--practice-v05-scope-fixture")
+                let rows: [[String: Any]] = [
+                    ["index": 0, "label": "정의", "claim": "간출암과 노출암의 정의를 구별한다.", "status": held ? "uncertain" : "X", "quote": held ? "" : "노출암은 고조에 잠깁니다.", "reason": held ? "내용 판정 불확실: 정의의 의미를 확인해야 합니다." : "철회하지 않은 핵심 모순이 남아 있습니다."],
+                    ["index": 1, "label": "기준 수면", "claim": "두 높이 기준면을 구별한다.", "status": "O", "quote": "간출암은 기본수준면, 노출암은 평균해면입니다.", "reason": "기준 수면을 정확히 구별했습니다."]]
+                var turn = PracticeTurn(id: 1, question: "간출암과 노출암의 정의 및 기준 수면", audio: "preview.wav")
+                turn.analysis = ["assessment": String(data: try! JSONSerialization.data(withJSONObject: scope ? [] : rows), encoding: .utf8)!, "assessmentBasis": "rubric_v05", "assessmentOverall": held || scope ? "uncertain" : "X", "summary": held ? "판정을 보류했습니다. 각 항목의 보류 사유를 확인해 주세요." : scope ? "" : "최종 답변에 남은 핵심 모순으로 전체 미충족입니다. 다른 항목의 개별 판정은 유지합니다."]
+                if scope { turn.analysisNotice = "문항의 적용 조건·평가 범위를 확정해야 하므로 판정을 보류했습니다. 문항 안내와 기준을 확인해야 합니다." }
+                preview.turns = [turn]
             }
             record = preview; screen = .result
             return
@@ -448,6 +459,7 @@ import CryptoKit
         do {
             var record = PracticeRecord(id: UUID().uuidString, mode: mode, track: track)
             record.accountID = portalAccount
+            record.recordFirst = usesOnDemandFeedback && !ProcessInfo.processInfo.arguments.contains("--interview-pc-practice")
             record.questionCount = questions.count; record.finished = false
             if configurableQuestions {
                 record.fieldID = selectedField.isEmpty ? nil : selectedField
@@ -789,17 +801,29 @@ import CryptoKit
     }
     func canRequestFeedback(for turn: PracticeTurn) -> Bool {
         !feedbackDeferred && usesOnDemandFeedback && record?.accountID == portalAccount && turn.analysis == nil &&
-        !turn.analysisPending && turn.analysisRequestID == nil
+        !turn.analysisPending && ((record?.recordFirst != true && turn.analysisRequestID == nil) || (turn.analysisWorkflow == "record_first" && turn.analysisState == "recorded"))
     }
     func requestFeedback(_ number: Int) {
         guard screen == .result, let saved = record, let turn = saved.turns.first(where: { $0.id == number }),
               canRequestFeedback(for: turn) else { return }
         // Persist identity before starting any request; repeated taps and resumes reuse it.
         updateTurn(saved.id, number) { row in
-            row.analysisRequestID = UUID().uuidString.lowercased()
+            if row.analysisRequestID == nil { row.analysisRequestID = UUID().uuidString.lowercased() }
+            if row.analysisWorkflow == "record_first" { row.analysisPhase = "feedback" }
             row.analysisState = "submitting"; row.analysisPending = true; row.analysisError = false; row.analysisNotice = nil
         }
-        runCLI(saved.id, number, allowSubmission: true)
+        runCLI(saved.id, number, allowSubmission: true, explicitFeedbackRequest: true)
+    }
+    func prepareRecordingRecords() {
+        guard usesOnDemandFeedback, screen == .result, let saved = record, saved.recordFirst == true,
+              saved.finished == true, saved.accountID == portalAccount, cliRequest != nil,
+              !saved.turns.contains(where: { $0.analysisPending || ($0.analysisRequestID.map { cliTasks[$0] != nil } ?? false) }),
+              let turn = saved.turns.first(where: { $0.analysisRequestID == nil && $0.analysis == nil }) else { return }
+        updateTurn(saved.id, turn.id) { row in
+            row.analysisRequestID = UUID().uuidString.lowercased(); row.analysisWorkflow = "record_first"; row.analysisPhase = "recording"
+            row.analysisState = "submitting"; row.analysisPending = true; row.analysisNotice = nil
+        }
+        runCLI(saved.id, turn.id, allowSubmission: true)
     }
     func refreshPracticeExamples() {
         guard screen == .result, let saved = record, saved.completed, saved.finished != false,
@@ -808,7 +832,7 @@ import CryptoKit
             refreshRecordedExamples(saved, account: account, request: request)
             return
         }
-        guard usesOnDemandFeedback, let request = cliRequest else { return }
+        guard usesOnDemandFeedback, saved.recordFirst != true, let request = cliRequest else { return }
         for turn in saved.turns where turn.exampleAnswer == nil && turn.exampleChecked != true {
             guard let questionID = turn.questionID else { continue }
             let key = saved.id + ":" + String(turn.id)
@@ -816,7 +840,7 @@ import CryptoKit
             exampleTasks[key] = Task { [weak self] in
                 guard let self else { return }; defer { self.exampleTasks[key] = nil }
                 do {
-                    let result = try await request("reference", ["accountId": account, "mode": saved.mode, "questionId": questionID,
+                    let result = try await request("reference", ["accountId": account, "runId": saved.id, "number": turn.id, "mode": saved.mode, "questionId": questionID,
                         "questionPrompt": turn.analysisQuestionPrompt ?? turn.remoteQuestionPrompt ?? turn.question])
                     guard !Task.isCancelled, !self.disposed, self.portalAccount == account,
                           result["ok"] as? Bool == true, result["accountId"] as? String == account else { return }
@@ -891,22 +915,24 @@ import CryptoKit
             }
         }
     }
-    private func runCLI(_ run: String, _ number: Int, allowSubmission: Bool, includeCompletedReference: Bool = false) {
+    private func runCLI(_ run: String, _ number: Int, allowSubmission: Bool, includeCompletedReference: Bool = false, explicitFeedbackRequest: Bool = false) {
         guard let request = cliRequest, let account = portalAccount, let store,
               let saved = try? store.load(run), saved.accountID == account,
               let turn = saved.turns.first(where: { $0.id == number }), let id = turn.analysisRequestID,
-              (!["completed", "unknown", "failed", "cancelled"].contains(turn.analysisState ?? "") || (includeCompletedReference && turn.analysisState == "completed" && turn.exampleAnswer == nil)), cliTasks[id] == nil else { return }
+              (!["completed", "record_unavailable", "unknown", "failed", "cancelled"].contains(turn.analysisState ?? "") || (includeCompletedReference && turn.analysisState == "completed" && turn.exampleAnswer == nil)), cliTasks[id] == nil else { return }
         cliTasks[id] = Task { [weak self] in
-            guard let self else { return }; defer { self.cliTasks[id] = nil }
+            guard let self else { return }; defer { self.cliTasks[id] = nil; self.prepareRecordingRecords() }
             let referenceOnly = turn.analysisState == "completed"
-            var submit = allowSubmission && !referenceOnly && !self.defersFeedback(in: saved.mode)
+            var submit = allowSubmission && !referenceOnly && (saved.recordFirst == true || !self.usesOnDemandFeedback || explicitFeedbackRequest)
             do {
                 while !Task.isCancelled && !self.disposed {
                     let result = try await PracticeCLI(request: request).advance(id: id, account: account, mode: saved.mode,
-                        questionID: turn.questionID ?? "", question: turn.analysisQuestionPrompt ?? turn.remoteQuestionPrompt ?? turn.question, audio: try store.audio(run, turn.audio), allowSubmission: submit)
+                        questionID: turn.questionID ?? "", question: turn.analysisQuestionPrompt ?? turn.remoteQuestionPrompt ?? turn.question, audio: try store.audio(run, turn.audio), allowSubmission: submit, recordFirst: saved.recordFirst == true, requestFeedback: explicitFeedbackRequest)
                     guard !Task.isCancelled, !self.disposed, self.portalAccount == account else { return }
                     self.updateTurn(run, number) { row in
                         row.analysisState = result.state; row.analysisPending = result.pending; row.analysisError = ["failed", "unknown", "cancelled"].contains(result.state)
+                        row.analysisWorkflow = result.workflow; row.analysisPhase = result.phase
+                        row.analysisStage = result.stage; row.analysisTranscriptMatched = result.transcriptMatched
                         row.analysisNotice = result.notice; row.analysis = result.feedback
                         if let example = result.exampleAnswer { row.exampleAnswer = example }
                         if !result.transcript.isEmpty { row.answer = result.transcript }
@@ -931,7 +957,7 @@ import CryptoKit
             for turn in record.turns where turn.analysisRequestID != nil { runCLI(record.id, turn.id, allowSubmission: allowSubmission, includeCompletedReference: currentOnly) }
         }
     }
-    func foreground() { refreshCLIResults(); refreshPracticeExamples(); syncPracticeRecords() }
+    func foreground() { prepareRecordingRecords(); refreshCLIResults(); refreshPracticeExamples(); syncPracticeRecords() }
     func stop(completed: Bool = false, capture: Bool = true) {
         guard screen == .live || screen == .jobReview else { return }
         if capture { captureAnswer() } else { stopTurn() }
@@ -944,6 +970,7 @@ import CryptoKit
         }
         screen = .result; answering = false
         if notice.isEmpty { notice = record?.turns.isEmpty == false ? "음성은 이 기기에 저장되었습니다." : "저장된 답변 음성이 없습니다." }
+        prepareRecordingRecords()
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
     private func stopTurn() {

@@ -1,3 +1,4 @@
+#if DEBUG || INTERVIEW_TEST_APP
 import AVFoundation
 import WebRTC
 
@@ -21,3 +22,4 @@ enum InterviewSpeakerAudio {
         RTCAudioSessionConfiguration.setWebRTC(previous)
     }
 }
+#endif

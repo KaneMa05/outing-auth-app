@@ -1,0 +1,15 @@
+#if DEBUG || INTERVIEW_TEST_APP
+import Foundation
+// UI-only example. No recorded student voice and no external inference.
+enum InterviewFeedbackFixture {
+    static func record() -> InterviewJSON {
+        let turns: [InterviewJSON] = [
+            ["question":"동료와 의견이 달랐던 경험을 말씀해주세요.","answer":"서로의 근거를 확인한 뒤 역할을 나누었습니다.","kind":"initial","complete":true],
+            ["question":"현장 안전을 확보하는 순서를 설명해주세요.","answer":"현장 위험을 확인하고 안전을 확보한 뒤 보고하겠습니다.","kind":"initial","complete":true]
+        ]
+        let analysis: InterviewJSON = ["summary":"판단의 이유와 행동 순서를 설명했습니다.","strengths":[["turnId":"1","quote":"서로의 근거를 확인","feedback":"상대의 판단 근거를 먼저 확인한 행동이 드러납니다."]],"improvements":[],"nextPractice":[]]
+        let job: InterviewJSON = ["turnIds":["2"],"notice":"등록된 기준에 근거한 직무 문장 검토입니다.","assessment":[["label":"안전 확보","status":"O","quote":"현장 위험을 확인하고 안전을 확보","reason":"위험 확인과 안전 확보 순서를 함께 설명했습니다."]]]
+        return ["run":["id":"demo-result","turns":turns],"analysisEnabled":true,"processing":["state":"completed","report":["analysis":analysis,"jobFeedback":[job]]]]
+    }
+}
+#endif

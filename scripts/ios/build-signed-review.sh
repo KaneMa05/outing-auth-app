@@ -65,6 +65,7 @@ archive="$task/RonparkStudy.xcarchive"
 xcodebuild -project "$root/native/ios/App/RonparkStudy.xcodeproj" -scheme RonparkStudy \
   -configuration Release -destination 'generic/platform=iOS' -archivePath "$archive" \
   -derivedDataPath "$task/DerivedData" CURRENT_PROJECT_VERSION="$RONPARK_BUILD_NUMBER" MARKETING_VERSION="$RONPARK_VERSION" \
+  'SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) INTERVIEW_TEST_APP' \
   DEVELOPMENT_TEAM="$RONPARK_TEAM_ID" CODE_SIGN_STYLE=Manual \
   CODE_SIGN_IDENTITY='Apple Distribution' PROVISIONING_PROFILE_SPECIFIER="$RONPARK_PROFILE_NAME" archive
 
