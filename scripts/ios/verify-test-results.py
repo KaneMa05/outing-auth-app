@@ -56,6 +56,19 @@ def verify(summary, tests, selection='all'):
         for required in required_ui:
             if not any(required in identity for identity in passed_identities):
                 raise ValueError('Required release UI regression did not pass: ' + required)
+    if selection == 'testflight-focused':
+        required_ui = (
+            'InterviewTestFlightStartupUITests/testReleaseStartsInterviewTestAppWithoutLaunchArguments',
+            'InterviewEnvironmentUITests/testEnvironmentChecksBlockStartUntilCompleted',
+            'InterviewFocusedLiveUITests/testVoiceOnlyInterviewKeepsCameraLargeAndHidesQuestionCaptionsAndTime',
+            'InterviewQuotaMenuUITests/testMenuShowsAllowanceAndRequiresConfirmationWithoutChargingOnClose',
+            'InterviewFinalFeedbackUITests/testFeedbackGroupsQuestionTranscriptAndJobEvidence',
+        )
+        if total != 5 or passed != 5 or count('skippedTests', 0) != 0:
+            raise ValueError('TestFlight requires five executed Release UI tests, none skipped')
+        for required in required_ui:
+            if not any(required in identity for identity in passed_identities):
+                raise ValueError('Required TestFlight Release UI regression did not pass: ' + required)
     return {'total': total, 'passed': passed, 'failed': failed, 'skipped': count('skippedTests', 0),
             'testCaseCount': len(cases), 'exampleTestsPassed': sorted(example_tests),
             'policyTestsPassed': len(policy_tests), 'selection': selection}
@@ -65,7 +78,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('summary', type=Path)
     parser.add_argument('tests', type=Path)
-    parser.add_argument('--selection', choices=('all', 'caption-editor', 'release-focused'), default='all')
+    parser.add_argument('--selection', choices=('all', 'caption-editor', 'release-focused', 'testflight-focused'), default='all')
     parser.add_argument('--output', type=Path)
     args = parser.parse_args()
     try:

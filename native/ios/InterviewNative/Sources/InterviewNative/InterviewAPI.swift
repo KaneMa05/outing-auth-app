@@ -64,7 +64,7 @@ final class InterviewAPI: NSObject, URLSessionTaskDelegate {
         var req = URLRequest(url: URL(string: Self.origin + "/api/interview-native")!)
         req.httpMethod = "POST"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        #if DEBUG
+        #if DEBUG || INTERVIEW_TEST_APP
         if !ProcessInfo.processInfo.arguments.contains("--ordinary-app-verification") {
             req.setValue("1", forHTTPHeaderField: "X-Interview-Test-App")
         }

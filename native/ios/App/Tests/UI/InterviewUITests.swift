@@ -164,3 +164,13 @@ final class InterviewFinalFeedbackUITests: XCTestCase {
         let attachment = XCTAttachment(screenshot: app.screenshot());attachment.name="최종 면접 피드백";attachment.lifetime = .keepAlways;add(attachment)
     }
 }
+
+#if INTERVIEW_TEST_APP
+final class InterviewTestFlightStartupUITests: XCTestCase {
+    func testReleaseStartsInterviewTestAppWithoutLaunchArguments() {
+        let app = XCUIApplication(); app.launchArguments = []; app.launch()
+        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "interview.testflight.root").firstMatch.waitForExistence(timeout: 15))
+        app.terminate()
+    }
+}
+#endif

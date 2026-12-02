@@ -12,11 +12,11 @@ import SwiftUI
     private let teal = Color(red: 0.03, green: 0.49, blue: 0.45)
     private let ink = Color(red: 0.08, green: 0.17, blue: 0.26)
     public init(launchCode: String, embedded: Bool = false) { self.embedded = embedded; _model = StateObject(wrappedValue: InterviewModel(code: launchCode, demo: false)) }
-    #if DEBUG
+    #if DEBUG || INTERVIEW_TEST_APP
     public init(preview: Bool, embedded: Bool = false) { self.embedded = embedded; _model = StateObject(wrappedValue: InterviewModel(code: "", demo: preview)) }
     #endif
 
-    #if DEBUG
+    #if DEBUG || INTERVIEW_TEST_APP
     static func retentionDate(_ value: String?) -> String {
         guard let value else { return "확인 중" }
         let parser = ISO8601DateFormatter()
@@ -116,7 +116,7 @@ import SwiftUI
     private var preparationInfo: some View {
         VStack(alignment: .leading, spacing: 18) {
             if model.demo { Text("무료 화면 테스트 · AI 음성과 실제 답변 인식은 사용하지 않습니다.").font(.subheadline) }
-            #if DEBUG
+            #if DEBUG || INTERVIEW_TEST_APP
             Text(model.focused12 || model.demo ? "인성과 직무 질문을 음성으로 진행합니다." : model.mixed15 ? "인성 2개 · 직무 3개 · 최소 15분, 최대 20분" : "메인 질문 2개 · 질문마다 꼬리질문 2개 · 총 6문답 · 최대 10분").font(.subheadline)
             if model.mixed15 { Text("기본 문항을 일찍 마치면 보충 질문을 이어갑니다. 15분 이후에는 진행 중인 답변을 마치고 종료합니다.").font(.caption).foregroundStyle(.secondary) }
             #else
@@ -178,7 +178,7 @@ import SwiftUI
                         }
                         Text(turn["question"] as? String ?? "").font(.headline)
                         Text("본인 녹음").font(.subheadline.weight(.medium))
-                        #if DEBUG
+                        #if DEBUG || INTERVIEW_TEST_APP
                         if let segment = RecordingSegment(startBytes: turn["audioStartBytes"], endBytes: turn["audioEndBytes"]), model.record?["recordings"] != nil {
                             LiveRecordedAnswerPlayer(model: model, tint: teal, index: index, segment: segment)
                         } else { Text("이 답변의 녹음 파일을 확인할 수 없습니다.").font(.caption).foregroundStyle(.secondary) }
@@ -238,7 +238,7 @@ import SwiftUI
         let feedback = report?["analysis"] as? InterviewJSON
         Text("면접 종합 피드백").font(.headline)
         if let feedback {
-            #if DEBUG
+            #if DEBUG || INTERVIEW_TEST_APP
             Text(feedback["summary"] as? String ?? "").font(.subheadline)
             ForEach(["strengths", "nextPractice"], id: \.self) { key in
                 if let row = (feedback[key] as? [InterviewJSON])?.first {
@@ -331,7 +331,7 @@ private struct InterviewVoiceIndicator: View {
     }
 }
 
-#if DEBUG
+#if DEBUG || INTERVIEW_TEST_APP
 private struct LiveRecordedAnswerPlayer: View {
     let model: InterviewModel
     let tint: Color

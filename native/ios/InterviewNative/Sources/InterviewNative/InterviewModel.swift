@@ -10,7 +10,7 @@ import AVFoundation
     @Published var question = ""
     @Published var transcript = ""
     @Published var spoken = ""
-    #if DEBUG
+    #if DEBUG || INTERVIEW_TEST_APP
     @Published var notice = "면접 준비 화면을 불러오고 있습니다."
     #else
     @Published var notice = "앱 연결을 확인하고 있습니다."
@@ -40,7 +40,7 @@ import AVFoundation
             questionCategory = progress["category"] as? String ?? ""
         }
     }
-    #if DEBUG
+    #if DEBUG || INTERVIEW_TEST_APP
     @Published var verificationAudioOutput = ""
     @Published var unlimited = false
     @Published var dailyLimit: Int?
@@ -60,7 +60,7 @@ import AVFoundation
     let media = InterviewMedia()
     let environmentCheck = InterviewEnvironmentCheck()
     let api = InterviewAPI()
-    #if DEBUG
+    #if DEBUG || INTERVIEW_TEST_APP
     let interviewerID: String = {
         let approved = ["interviewer-woman", "interviewer-man-1"]
         let chosen = ProcessInfo.processInfo.environment["INTERVIEW_VERIFICATION_AVATAR"] ?? ""
@@ -73,7 +73,7 @@ import AVFoundation
     private var runID = "", code: String
     private var loaded = false, disposed = false
     private var requestGeneration = 0
-    #if DEBUG
+    #if DEBUG || INTERVIEW_TEST_APP
     let answerPlayback = RemoteAnswerPlayback()
     #endif
     private var playback: AVPlayer?
@@ -82,7 +82,7 @@ import AVFoundation
     var active: Bool { [.connecting, .live, .closing].contains(screen) }
     init(code: String, demo: Bool) {
         self.code = code
-        #if DEBUG
+        #if DEBUG || INTERVIEW_TEST_APP
         self.demo = demo
         #else
         self.demo = false
@@ -91,10 +91,10 @@ import AVFoundation
     func load() async {
         guard !loaded else { return }; loaded = true
         if demo {
-            #if DEBUG
+            #if DEBUG || INTERVIEW_TEST_APP
             unlimited = false; remainingTotal = 10
             #endif
-            #if DEBUG
+            #if DEBUG || INTERVIEW_TEST_APP
             if ProcessInfo.processInfo.arguments.contains("--interview-feedback-layout-fixture") { screen = .result; record = InterviewFeedbackFixture.record(); return }
             #endif
             if ProcessInfo.processInfo.arguments.contains("--interview-live-layout-fixture") {
@@ -104,7 +104,7 @@ import AVFoundation
         }
         do {
             try await api.exchange(code); code = ""; guard !disposed else { return }; screen = .prep; await checkReady()
-            #if DEBUG
+            #if DEBUG || INTERVIEW_TEST_APP
             // A read-only developer launch can leave the saved result visible after XCTest exits.
             if ProcessInfo.processInfo.environment["INTERVIEW_LIVE_VERIFICATION_CODE"] != nil,
                let savedID = ProcessInfo.processInfo.environment["INTERVIEW_VERIFICATION_RESULT"], UUID(uuidString: savedID) != nil {
@@ -126,7 +126,7 @@ import AVFoundation
             usedTotal = result["usedTotal"] as? Int ?? 0
             if ready && (totalLimit != 10 || remainingTotal == nil) { ready = false; notice = "이용 가능한 횟수를 확인하지 못했습니다. 연결을 다시 확인해주세요."; return }
             if !ready, result["reason"] as? String == "attempt_limit" { notice = "모의면접 총 10회를 모두 사용했습니다."; return }
-            #if DEBUG
+            #if DEBUG || INTERVIEW_TEST_APP
             notice = ready ? "마이크와 카메라를 확인한 뒤 면접을 시작해주세요." : "지금은 면접을 시작할 수 없습니다. 이용 권한을 확인하거나 잠시 후 다시 시도해주세요."
             #else
             notice = ready ? "준비되면 면접을 시작해주세요." : "면접 연결을 준비 중입니다. 수강 등록과 서버 설정을 확인해주세요."
@@ -138,7 +138,7 @@ import AVFoundation
         environmentCheck.end()
         media.stopMic(); stopPlayback()
         screen = .connecting; notice = "마이크와 AI 면접관을 연결하고 있습니다."
-        #if DEBUG
+        #if DEBUG || INTERVIEW_TEST_APP
         if demo && ProcessInfo.processInfo.arguments.contains("--interview-start-failure-fixture") {
             handleCallEnd(id: "", failed: true, error: InterviewError.server("queue_full")); return
         }
@@ -156,14 +156,14 @@ import AVFoundation
         UIApplication.shared.isIdleTimerDisabled = true
         if demo { demoTurns = []; question = samples[0]; runID = "demo"; startedAt = Date(); screen = .live; notice = "가상 질문입니다. 답변 완료를 누르면 다음 질문으로 이동합니다."; return }
         let session = InterviewCall(api: api); call = session
-        #if DEBUG
+        #if DEBUG || INTERVIEW_TEST_APP
         session.interviewer = interviewerID
         #endif
         session.canBegin = { [weak self] in self?.media.cameraReady == true }
         session.onReady = { [weak self] id, question in
             guard let self, !self.disposed else { return }
             self.runID = id; self.question = question; self.startedAt = Date(); self.screen = .live
-            #if DEBUG
+            #if DEBUG || INTERVIEW_TEST_APP
             self.refreshVerificationAudioOutput()
             #endif
             self.notice = "AI 면접관의 질문을 듣고 답해주세요."
@@ -174,7 +174,7 @@ import AVFoundation
             if type == "interview.quota" { self.remainingTotal = event["remainingTotal"] as? Int; self.usedTotal = event["usedTotal"] as? Int ?? self.usedTotal }
             if type == "interview.voice" { self.interviewerSpeaking = event["speaking"] as? Bool == true }
             if type == "interview.closing" { self.screen = .closing; self.interviewerSpeaking = true }
-            #if DEBUG
+            #if DEBUG || INTERVIEW_TEST_APP
             self.refreshVerificationAudioOutput()
             #endif
             if type == "interview.question" { self.applyLiveMetadata(event) }
@@ -194,7 +194,7 @@ import AVFoundation
         let hadStarted = !id.isEmpty && runID == id
         call = nil; media.stop(); UIApplication.shared.isIdleTimerDisabled = false
         if disposed { api.clear(); return }
-        #if DEBUG
+        #if DEBUG || INTERVIEW_TEST_APP
         if !hadStarted {
             if errorCode == "daily_limit" {
                 dailyLimit = dailyLimit ?? 3; usedToday = max(usedToday ?? 0, dailyLimit ?? 3); remainingToday = 0
@@ -285,7 +285,7 @@ import AVFoundation
         } catch { if !disposed { notice = "분석 상태를 확인하지 못했습니다. 기록 다시 확인을 눌러주세요." } }
     }
     func play(_ key: String) {
-        #if DEBUG
+        #if DEBUG || INTERVIEW_TEST_APP
         answerPlayback.pause(); stopOtherPlayback()
         #else
         stopPlayback()
@@ -295,7 +295,7 @@ import AVFoundation
             playback = AVPlayer(url: url); playback?.play()
         } catch { notice = "음성을 재생하지 못했습니다." }
     }
-    #if DEBUG
+    #if DEBUG || INTERVIEW_TEST_APP
     func recordingURL(_ channel: String, for requestedID: String) async throws -> String {
         guard !disposed, screen == .result, runID == requestedID else { throw CancellationError() }
         let data = try await api.command("get", ["runId": requestedID])
@@ -308,14 +308,14 @@ import AVFoundation
     func rewindPlayback() { answerPlayback.rewind(); stopOtherPlayback() }
     #endif
     func stopPlayback() {
-        #if DEBUG
+        #if DEBUG || INTERVIEW_TEST_APP
         answerPlayback.stop()
         #endif
         if playback != nil { playback?.pause(); playback = nil; try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) } }
     func background() {
         environmentCheck.end()
         media.stop()
-        #if DEBUG
+        #if DEBUG || INTERVIEW_TEST_APP
         if screen == .result { answerPlayback.pause(); stopOtherPlayback() } else { stopPlayback() }
         #else
         stopPlayback()

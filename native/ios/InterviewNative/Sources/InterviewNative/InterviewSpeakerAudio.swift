@@ -1,4 +1,4 @@
-#if DEBUG
+#if DEBUG || INTERVIEW_TEST_APP
 import AVFoundation
 import WebRTC
 

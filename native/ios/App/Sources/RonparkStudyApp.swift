@@ -32,7 +32,9 @@ private struct StudentApp: View {
     @State private var pageAppearance: WebPageAppearance?
     @State private var extendsStudentFooter = false
     var body: some View {
-        #if DEBUG
+        #if INTERVIEW_TEST_APP
+        FocusedInterviewTestApp().accessibilityIdentifier("interview.testflight.root")
+        #elseif DEBUG
         if ProcessInfo.processInfo.arguments.contains("--interview-menu-preview") || ProcessInfo.processInfo.arguments.contains("--interview-test-app") {
             FocusedInterviewTestApp()
         } else if ProcessInfo.processInfo.arguments.contains("--interview-native-preview") {

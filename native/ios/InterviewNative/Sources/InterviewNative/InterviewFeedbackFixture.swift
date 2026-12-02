@@ -1,4 +1,4 @@
-#if DEBUG
+#if DEBUG || INTERVIEW_TEST_APP
 import Foundation
 // UI-only example. No recorded student voice and no external inference.
 enum InterviewFeedbackFixture {

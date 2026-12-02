@@ -6,7 +6,7 @@ import WebRTC
 final class InterviewCall: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelegate {
     private static let initialized: Void = { RTCInitializeSSL() }()
     let api: InterviewAPI
-    #if DEBUG
+    #if DEBUG || INTERVIEW_TEST_APP
     var interviewer: String?
     #endif
     var canBegin: (() -> Bool)?
@@ -27,7 +27,7 @@ final class InterviewCall: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDe
     private var oldCategory: AVAudioSession.Category?
     private var oldMode: AVAudioSession.Mode?
     private var oldOptions: AVAudioSession.CategoryOptions?
-    #if DEBUG
+    #if DEBUG || INTERVIEW_TEST_APP
     private var oldRTCConfiguration: RTCAudioSessionConfiguration?
     #endif
     private var finishing: InterviewCall?
@@ -43,13 +43,13 @@ final class InterviewCall: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDe
         do {
             let av = AVAudioSession.sharedInstance()
             oldCategory = av.category; oldMode = av.mode; oldOptions = av.categoryOptions
-            #if DEBUG
+            #if DEBUG || INTERVIEW_TEST_APP
             oldRTCConfiguration = InterviewSpeakerAudio.installDefaults()
             #endif
             let rtcAudio = RTCAudioSession.sharedInstance()
             rtcAudio.lockForConfiguration(); defer { rtcAudio.unlockForConfiguration() }
             try rtcAudio.setCategory(AVAudioSession.Category.playAndRecord, with: [.defaultToSpeaker, .allowBluetooth])
-            #if DEBUG
+            #if DEBUG || INTERVIEW_TEST_APP
             try rtcAudio.setMode(AVAudioSession.Mode.videoChat)
             #else
             try rtcAudio.setMode(AVAudioSession.Mode.voiceChat)
@@ -84,7 +84,7 @@ final class InterviewCall: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDe
         guard !ended, !closing, !sentOffer, let sdp = peer?.localDescription?.sdp else { return }
         sentOffer = true
         var fields: InterviewJSON = ["requestKey": UUID().uuidString, "sdp": sdp]
-        #if DEBUG
+        #if DEBUG || INTERVIEW_TEST_APP
         if let interviewer { fields["interviewer"] = interviewer }
         #endif
         Task { @MainActor [weak self] in
@@ -206,7 +206,7 @@ final class InterviewCall: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDe
         socket?.cancel(with: .normalClosure, reason: nil); socket = nil
         channel?.delegate = nil; channel?.close(); channel = nil
         peer?.close(); peer = nil; audioTrack = nil; factory = nil
-        #if DEBUG
+        #if DEBUG || INTERVIEW_TEST_APP
         if let oldRTCConfiguration { InterviewSpeakerAudio.restoreDefaults(oldRTCConfiguration) }
         oldRTCConfiguration = nil
         #endif

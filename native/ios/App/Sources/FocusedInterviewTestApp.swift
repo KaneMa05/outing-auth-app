@@ -1,4 +1,4 @@
-#if DEBUG
+#if DEBUG || INTERVIEW_TEST_APP
 import SwiftUI
 import WebKit
 import InterviewNative
@@ -7,7 +7,7 @@ import InterviewNative
 
 private struct FocusedInterviewLaunch: Identifiable { let id = UUID(); let code: String; let preview: Bool }
 
-#if DEBUG
+#if DEBUG || INTERVIEW_TEST_APP
 // Local UI fixture: deterministic record-first responses; never calls an external API.
 @MainActor private enum PracticeRecordFirstUIFixture {
     static var rows: [String: [String: Any]] = [:]
@@ -40,13 +40,13 @@ private struct MockDestination: Hashable {
 
 struct FocusedInterviewTestApp: View {
     @State private var launch: FocusedInterviewLaunch?
-    #if DEBUG
+    #if DEBUG || INTERVIEW_TEST_APP
     @State private var mockPath: [MockDestination] = []
     @State private var previewPath: [String] = []
     @State private var menuRefresh = 0
     #endif
     var body: some View {
-        #if DEBUG
+        #if DEBUG || INTERVIEW_TEST_APP
         if ProcessInfo.processInfo.arguments.contains("--interview-menu-preview") {
             NavigationStack(path: $previewPath) {
                 InterviewMenuPreview { withAnimation { previewPath = ["interview"] } }
@@ -98,7 +98,7 @@ struct FocusedInterviewTestApp: View {
         #endif
     }
     private var studentContent: some View {
-        #if DEBUG
+        #if DEBUG || INTERVIEW_TEST_APP
         NavigationStack(path: $mockPath) {
             FocusedStudentWebApp(onInterview: { code in
                 withAnimation { mockPath = [MockDestination(code: code)] }
@@ -140,7 +140,7 @@ private struct FocusedStudentWebApp: UIViewRepresentable {
         config.websiteDataStore = .default()
         config.allowsInlineMediaPlayback = true
         config.userContentController.add(context.coordinator, name: "interviewNative")
-        #if DEBUG
+        #if DEBUG || INTERVIEW_TEST_APP
         config.userContentController.add(context.coordinator, name: "interviewPractice")
         let pcPractice = ProcessInfo.processInfo.arguments.contains("--interview-pc-practice")
         let practiceFlags = pcPractice ? "window.__ronparkPracticeNative=true;window.__ronparkWindowsPractice=true;" : "window.__ronparkOpenAIPractice=true;window.__ronparkPracticeNative=true;"
@@ -189,7 +189,7 @@ private struct FocusedStudentWebApp: UIViewRepresentable {
             }
             """, injectionTime: .atDocumentEnd, forMainFrameOnly: true)
         config.userContentController.addUserScript(cameraLayout)
-        #if DEBUG
+        #if DEBUG || INTERVIEW_TEST_APP
         if ProcessInfo.processInfo.arguments.contains("--interview-api-status-diagnostic") {
             config.userContentController.addUserScript(WKUserScript(source: """
                 if (location.protocol === 'https:' && location.hostname === '\(Self.host)') {
@@ -297,7 +297,7 @@ private struct FocusedStudentWebApp: UIViewRepresentable {
         }
         #endif
         let view = WKWebView(frame: .zero, configuration: config)
-        #if DEBUG
+        #if DEBUG || INTERVIEW_TEST_APP
         if !ProcessInfo.processInfo.arguments.contains("--ordinary-app-verification") {
             let startupBackground = UIColor(red: 242.0/255, green: 245.0/255, blue: 247.0/255, alpha: 1)
             view.backgroundColor = startupBackground
@@ -307,7 +307,7 @@ private struct FocusedStudentWebApp: UIViewRepresentable {
         #endif
         view.navigationDelegate = context.coordinator; view.uiDelegate = context.coordinator
         view.allowsBackForwardNavigationGestures = true
-        #if DEBUG
+        #if DEBUG || INTERVIEW_TEST_APP
         let startPath = ProcessInfo.processInfo.arguments.contains("--store-screenshots")
             ? "/index.html#home" : "/interview?app=1"
         #else
@@ -315,7 +315,7 @@ private struct FocusedStudentWebApp: UIViewRepresentable {
         #endif
         let loadPage = {
             var components = URLComponents(string: "https://" + Self.host + startPath)!
-            #if DEBUG
+            #if DEBUG || INTERVIEW_TEST_APP
             let arguments = ProcessInfo.processInfo.arguments
             if Self.host == "ronpark-practice-beta-20261117.vercel.app",
                let index = arguments.firstIndex(of: "--staging-access-code"), index + 1 < arguments.count {
@@ -324,7 +324,7 @@ private struct FocusedStudentWebApp: UIViewRepresentable {
             #endif
             view.load(URLRequest(url: components.url!))
         }
-        #if DEBUG
+        #if DEBUG || INTERVIEW_TEST_APP
         // Refresh old module/service-worker copies once for this test-app update.
         // Keep cookies, local storage and all student recordings intact.
         let refreshKey = "interviewStartupDockCache.20261113"
@@ -352,7 +352,7 @@ private struct FocusedStudentWebApp: UIViewRepresentable {
     }
     static func dismantleUIView(_ uiView: WKWebView, coordinator: Coordinator) {
         uiView.configuration.userContentController.removeScriptMessageHandler(forName: "interviewNative")
-        #if DEBUG
+        #if DEBUG || INTERVIEW_TEST_APP
         uiView.configuration.userContentController.removeScriptMessageHandler(forName: "interviewPractice")
         uiView.configuration.userContentController.removeScriptMessageHandler(forName: "interviewFeedback")
         #endif
@@ -366,7 +366,7 @@ private struct FocusedStudentWebApp: UIViewRepresentable {
         init(onInterview: @escaping (String) -> Void, onPractice: ((WKWebView, String) -> Void)? = nil, onFeedback: (() -> Void)? = nil) { self.onInterview = onInterview; self.onPractice = onPractice; self.onFeedback = onFeedback }
         func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
             let origin = message.frameInfo.securityOrigin
-            #if DEBUG
+            #if DEBUG || INTERVIEW_TEST_APP
             if message.name == "interviewFeedback", origin.protocol == "https", origin.host == FocusedStudentWebApp.host,
                origin.port == 0 || origin.port == 443, message.frameInfo.isMainFrame,
                let data = message.body as? [String: String], data == ["action": "open"] {
@@ -453,7 +453,7 @@ private struct FocusedStudentWebApp: UIViewRepresentable {
     }
 }
 
-#if DEBUG
+#if DEBUG || INTERVIEW_TEST_APP
 /// Reads the authenticated portal through its own cookie jar; credentials never enter JavaScript payloads.
 @MainActor private final class FocusedPracticePortalSession: NSObject, Identifiable, URLSessionTaskDelegate {
     let id = UUID()
@@ -533,7 +533,7 @@ private struct FocusedStudentWebApp: UIViewRepresentable {
 #endif
 
 
-#if DEBUG
+#if DEBUG || INTERVIEW_TEST_APP
 /// Local review harness: real menu modules, synthetic account, no production API access.
 private struct InterviewMenuPreview: UIViewRepresentable {
     let open: () -> Void
