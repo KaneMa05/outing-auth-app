@@ -197,7 +197,7 @@ import AVFoundation
             if ProcessInfo.processInfo.arguments.contains("--interview-fixed-test-layout-fixture") { fixedTestAvailable = true }
             #endif
             #if DEBUG || INTERVIEW_TEST_APP
-            if ProcessInfo.processInfo.arguments.contains("--interview-video-pending-fixture") {
+            if ProcessInfo.processInfo.arguments.contains("--interview-video-pending-fixture") || ProcessInfo.processInfo.arguments.contains("--interview-records-list-fixture") {
                 let id = "a1111111-1111-4111-8111-111111111111"
                 do {
                     let base = FileManager.default.temporaryDirectory.appendingPathComponent("video-ui-" + UUID().uuidString)
@@ -205,7 +205,12 @@ import AVFoundation
                     let raw = try store.prepare(id); try Data("incomplete-camera-fixture".utf8).write(to: raw)
                     try store.setOffset(id, seconds: 0); try store.captured(id, success: true)
                     videoStore = store; refreshLocalVideos(); runID = id
-                    record = InterviewFeedbackFixture.record(); screen = .result; return
+                    record = InterviewFeedbackFixture.record()
+                    if ProcessInfo.processInfo.arguments.contains("--interview-records-list-fixture") {
+                        records = [["id": id, "created_at": "2026-12-02T11:30:00.123456+00:00", "state": "completed", "test_scenario_id": "fixed-voice-v1"],
+                            ["id": "b2222222-2222-4222-8222-222222222222", "created_at": "2026-12-01T09:05:00Z", "state": "interrupted"]]
+                        screen = .records; notice = ""
+                    } else { screen = .result }; return
                 } catch { notice = "화면 테스트 영상을 준비하지 못했습니다." }
             }
             if ProcessInfo.processInfo.arguments.contains("--interview-feedback-layout-fixture") { screen = .result; record = ProcessInfo.processInfo.arguments.contains("--interview-feedback-acronym-fixture") ? InterviewFeedbackFixture.acronymRecord() : InterviewFeedbackFixture.record(); return }
@@ -392,7 +397,7 @@ import AVFoundation
         catch { if !disposed { notice = "기록을 불러오지 못했습니다. 다시 확인해주세요." } }
     }
     func loadRecords(page: Int = 0) async {
-        media.stop(); stopPlayback(); screen = .records; self.page = page; records = []; hasMore = false
+        media.stop(); stopPlayback(); screen = .records; notice = ""; self.page = page; records = []; hasMore = false
         guard !demo else { notice = "무료 테스트 기록은 결과 화면에서만 확인할 수 있습니다."; return }
         requestGeneration += 1; let generation = requestGeneration; recordsLoading = true
         defer { if requestGeneration == generation { recordsLoading = false } }

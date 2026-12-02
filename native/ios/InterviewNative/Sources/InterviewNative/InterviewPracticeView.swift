@@ -250,27 +250,34 @@ import AVKit
         case .result:
             result
         case .records:
-            Text("내 면접 기록").font(.title.bold())
-            Text("저장된 영상은 녹화한 기기에서 재생됩니다.").font(.caption).foregroundStyle(.secondary)
-            action("연습 홈으로", id: "practice.records-home") { model.select(model.mode) }
-            if let onWebRecords { action("기존 웹 기록 보기", id: "practice.web-records") { model.stopPlayback(); onWebRecords() } }
-            if !model.archiveNotice.isEmpty {
-                Text(model.archiveNotice).font(.caption).foregroundStyle(.secondary)
+            HStack {
+                Text("내 면접 기록").font(.title2.bold())
+                Spacer()
+                Button("연습하기") { model.select(model.mode) }.font(.subheadline).frame(minHeight: 44).accessibilityIdentifier("practice.records-home")
             }
-            if model.visibleRecords.isEmpty { Text("아직 저장된 기록이 없습니다.").font(.subheadline) }
+            Text("날짜별로 녹음과 답변을 확인하세요.").font(.footnote).foregroundStyle(.secondary)
+            if let onWebRecords { Button("기존 웹 기록 보기") { model.stopPlayback(); onWebRecords() }.font(.caption).accessibilityIdentifier("practice.web-records") }
+            if !model.archiveNotice.isEmpty { Text(model.archiveNotice).font(.caption).foregroundStyle(.secondary) }
+            if model.visibleRecords.isEmpty { Text("아직 저장된 기록이 없습니다.").font(.subheadline).padding(.vertical, 20) }
             ForEach(model.visibleRecords) { record in
-                VStack(alignment: .leading, spacing: 10) {
-                    Text(record.createdAt.formatted(date: .abbreviated, time: .shortened)).font(.headline)
-                    Text(record.track + " · 질문 \(record.turns.count)개").font(.caption)
-                    if let field = record.fieldLabel { Text(field).font(.caption) }
-                    if let region = record.region { Text(region).font(.caption) }
-                    action("기록 보기", id: "practice.record-open.\(record.id)") { model.showRecord(record) }
-                    if model.hasVideo(record) {
-                        action("영상 보기", id: "practice.record-video.\(record.id)") { model.playVideo(record) }
-                    } else { Text("저장된 영상 없음").font(.caption).foregroundStyle(.secondary) }
-                    Button("기록 삭제", role: .destructive) { deleting = record }
-                }.padding().background(.white, in: RoundedRectangle(cornerRadius: 16))
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(alignment: .top) {
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(InterviewRecordDisplay.name(record.createdAt)).font(.headline)
+                            Text(([record.track] + [record.fieldLabel, record.region].compactMap { $0 }.filter { !$0.isEmpty } + ["질문 \(record.turns.count)개"]).joined(separator: " · ")).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                        }
+                        Spacer(minLength: 8)
+                        Menu { Button("기록 삭제", role: .destructive) { deleting = record } } label: { Image(systemName: "ellipsis").frame(width: 44, height: 44) }.accessibilityLabel("기록 관리")
+                    }
+                    Divider()
+                    HStack(spacing: 22) {
+                        Button { model.showRecord(record) } label: { Text("기록 보기").frame(minHeight: 44).contentShape(Rectangle()) }.accessibilityIdentifier("practice.record-open.\(record.id)")
+                        if model.hasVideo(record) { Button { model.playVideo(record) } label: { Label("영상 보기", systemImage: "play.circle").frame(minHeight: 44).contentShape(Rectangle()) }.accessibilityIdentifier("practice.record-video.\(record.id)") }
+                        Spacer(minLength: 0)
+                    }.font(.subheadline.weight(.semibold)).frame(minHeight: 44).buttonStyle(.plain)
+                }.padding(.horizontal, 16).padding(.vertical, 10).background(.white, in: RoundedRectangle(cornerRadius: 16))
             }
+
         }
     }
     private var isBetaPreparation: Bool { model.isPortalPractice && model.configurableQuestions }

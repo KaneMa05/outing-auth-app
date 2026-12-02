@@ -5,7 +5,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  const root=path.resolve(__dirname,'..');
  const server=http.createServer((req,res)=>{
   const p=new URL(req.url,'http://local').pathname;
-  if(p==='/qa'){res.setHeader('Content-Type','text/html');return res.end('<meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/interview-app.css"><link rel="stylesheet" href="/interview-prep.css"><div id="host"></div>');}
+  if(p==='/qa'){res.setHeader('Content-Type','text/html');return res.end('<meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/interview-prep.css"><link rel="stylesheet" href="/interview-portal.css"><link rel="stylesheet" href="/interview-app.css"><body class="ip-portal ip-portal-app"><div id="host"></div>');}
   const file=path.resolve(root,'.'+p);if(!file.startsWith(root+path.sep)||!fs.existsSync(file)||!fs.statSync(file).isFile()){res.statusCode=404;return res.end();}
   res.setHeader('Content-Type',p.endsWith('.css')?'text/css':/\.m?js$/.test(p)?'text/javascript':'application/octet-stream');res.end(fs.readFileSync(file));
  });await new Promise(r=>server.listen(0,'127.0.0.1',r));
@@ -18,7 +18,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
    window.calls=[];window.sent=[];window.__ronparkMockTestApp=true;window.__ronparkOpenAIPractice=true;window.__ronparkInterviewRecords=true;
    window.webkit={messageHandlers:{interviewNative:{postMessage:d=>sent.push(['ai',d])},interviewPractice:{postMessage:d=>sent.push(['practice',d])}}};
    const {mountInterviewApp}=await import('/interview-app-ui.js');
-   window.view=await mountInterviewApp(document.querySelector('#host'),{account:{id:'fixture'},request:async action=>{calls.push(action);return action==='mock_status'?{allowed:true}:action==='life_get'?{profile:{}}:{notes:[],topics:[],writings:[]};},aiRequest:async(url,body)=>{calls.push([url,body]);if(body.action==='launch')return {ok:true,code:'a'.repeat(43)};throw Error('Records must not request quota, readiness or start');}});
+   window.view=await mountInterviewApp(document.querySelector('#host'),{account:{id:'fixture'},request:async action=>{calls.push(action);return action==='mock_status'?{allowed:true}:action==='life_get'?{profile:{}}:{notes:[],topics:[],writings:[]};},aiRequest:async(url,body)=>{calls.push([url,body]);if(body.action==='quota')return {ok:true,totalLimit:10,remainingTotal:10};if(body.action==='launch')return {ok:true,code:'a'.repeat(43)};throw Error('Records must not request quota, readiness or start');}});
   });
   assert.equal(await page.getByRole('button',{name:'모의면접 기록',exact:true}).count(),0);
   assert.equal(await page.getByRole('button',{name:'모의면접 연습하기',exact:true}).count(),0);
@@ -27,9 +27,23 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
   await page.locator('[data-app-tab="mock"]').click();
   await page.getByRole('button',{name:'모의면접 기록',exact:true}).waitFor();
   assert(await page.evaluate(()=>document.querySelector('.ip-mock-menu').nextElementSibling.matches('.ip-mock-records')));
+  const geometry = await page.locator('.ip-mock-records').boundingBox();
+  assert(geometry.height<=56&&geometry.height>=44, 'Records must remain a compact, tappable row');
+  for(const width of [320,390,844]){
+   await page.setViewportSize({width,height:844});
+   const row=await page.locator('.ip-mock-records').boundingBox();
+   assert(row.height<=56&&row.height>=44);assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  }
+  await page.setViewportSize({width:390,height:844});
+  await page.evaluate(()=>Promise.allSettled(document.getAnimations().map(a=>a.finished)));
+  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+  console.log(JSON.stringify({recordsRowHeight:geometry.height}));
+  await page.screenshot({path:process.env.INTERVIEW_RECORDS_SCREENSHOT||'/private/tmp/interview-records-menu-compact.png',fullPage:true});
   await page.evaluate(()=>{calls=[];});
   await page.getByRole('button',{name:'모의면접 기록',exact:true}).click();
   await page.getByRole('heading',{name:'모의면접 기록'}).waitFor();
+  assert.equal(await page.locator('.ip-records-mode').count(),3);
+  await page.screenshot({path:'/private/tmp/interview-records-hub-clean.png',fullPage:true});
   await page.getByRole('button',{name:'실전 모의면접 기록',exact:true}).click();
   await page.getByRole('button',{name:'직무(전공) 연습 기록',exact:true}).click();
   await page.getByRole('button',{name:'인성 연습 기록',exact:true}).click();
