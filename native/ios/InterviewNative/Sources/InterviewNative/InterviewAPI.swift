@@ -31,6 +31,7 @@ enum InterviewPreparationStatus {
         case "admission_busy": return "이전 면접의 종료를 확인하고 있어요. 잠시 후 다시 확인해주세요."
         case "interview_budget_limit": return "면접 서비스를 잠시 이용할 수 없습니다. 잠시 후 다시 확인해주세요."
         case "interview_budget_unavailable", "live_not_configured": return "면접 연결을 준비하고 있어요. 잠시 후 다시 확인해주세요."
+        case "fixed_test_unavailable", "fixed_test_source_changed", "fixed_test_format_mismatch": return "고정 질문 테스트의 문항·권한·버전을 확인해주세요. 운영 면접으로 자동 전환하지 않습니다."
         case "questions_unavailable": return "선택한 직무의 면접 문항을 준비하고 있어요."
         case "not_enrolled", "forbidden": return "모의면접 수강 등록과 이용 권한을 확인해주세요."
         case "unauthorized", "session_expired": return "로그인 연결이 만료되었습니다. 돌아간 뒤 모의면접을 다시 열어주세요."
@@ -44,6 +45,7 @@ enum InterviewPreparationStatus {
 final class InterviewAPI: NSObject, URLSessionTaskDelegate {
     static let origin = "https://outing-auth-app.vercel.app"
     private(set) var token = ""
+    var fixedVoiceTest = false
     lazy var session: URLSession = {
         let config = URLSessionConfiguration.ephemeral
         config.timeoutIntervalForRequest = 60
@@ -73,7 +75,10 @@ final class InterviewAPI: NSObject, URLSessionTaskDelegate {
     }
     func command(_ action: String, _ body: InterviewJSON = [:]) async throws -> InterviewJSON {
         var fields = body; fields["action"] = action
-        if ["ready", "start"].contains(action) { fields["clientFormat"] = "focused12" }
+        if ["ready", "start"].contains(action) {
+            fields["clientFormat"] = fixedVoiceTest ? "mixed15" : "focused12"
+            if fixedVoiceTest { fields["testScenario"] = "fixed-voice-v1" }
+        }
         return try await post(["action": "command", "command": fields])
     }
     private func post(_ body: InterviewJSON) async throws -> InterviewJSON {
@@ -95,5 +100,5 @@ final class InterviewAPI: NSObject, URLSessionTaskDelegate {
         }
         return result
     }
-    func clear() { token = ""; session.invalidateAndCancel(); controlSession.invalidateAndCancel() }
+    func clear() { token = ""; fixedVoiceTest = false; session.invalidateAndCancel(); controlSession.invalidateAndCancel() }
 }

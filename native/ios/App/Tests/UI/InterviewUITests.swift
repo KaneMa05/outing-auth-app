@@ -193,3 +193,22 @@ final class InterviewTestFlightStartupUITests: XCTestCase {
     }
 }
 #endif
+
+final class InterviewFixedVoiceUITests: XCTestCase {
+    func testSelectorHiddenForOrdinaryPreviewAndExplicitlyOptedInForAuthorizedFixture() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--interview-native-preview", "--interview-legacy-fixture", "-AppleLanguages", "(ko)", "-AppleLocale", "ko_KR"]
+        app.launch()
+        XCTAssertTrue(app.buttons["interview.check.speaker.play"].waitForExistence(timeout: 15))
+        XCTAssertFalse(app.switches["interview.fixed-test.selector"].exists)
+        app.terminate(); app.launchArguments += ["--interview-fixed-test-layout-fixture"]; app.launch()
+        let toggle = app.switches["interview.fixed-test.selector"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 15)); XCTAssertTrue(toggle.isHittable)
+        XCTAssertEqual(toggle.value as? String, "0")
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        XCTAssertTrue(app.staticTexts["테스트 전용 · 직무 3개 → 인성 2개 · 최소 15분, 최대 20분 · 이용 횟수 차감 적용"].waitForExistence(timeout: 5))
+        XCTAssertEqual(toggle.value as? String, "1")
+        XCTAssertTrue(app.buttons["interview.check.speaker.play"].isHittable)
+        let attachment = XCTAttachment(screenshot: app.screenshot()); attachment.name = "고정 질문 테스트 - 명시적 선택 및 시간 안내"; attachment.lifetime = .keepAlways; add(attachment)
+    }
+}

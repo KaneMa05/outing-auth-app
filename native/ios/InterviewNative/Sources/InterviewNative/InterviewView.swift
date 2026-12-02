@@ -105,7 +105,21 @@ import SwiftUI
             .foregroundStyle(primary ? .white : teal).disabled(!enabled).opacity(enabled ? 1 : 0.5)
     }
     private var prep: some View {
+        VStack(spacing: 0) {
+            if model.fixedTestAvailable || model.fixedTestSelected {
+                VStack(alignment: .leading, spacing: 4) {
+                    Toggle("고정 질문 음성 테스트", isOn: Binding(get: { model.fixedTestSelected }, set: { model.selectFixedTest($0) }))
+                        .font(.subheadline.weight(.semibold))
+                        .disabled(model.checkingReady || model.environmentCheck.countdown != nil)
+                        .accessibilityIdentifier("interview.fixed-test.selector")
+                    if model.fixedTestSelected {
+                        Text("테스트 전용 · 직무 3개 → 인성 2개 · 최소 15분, 최대 20분 · 이용 횟수 차감 적용")
+                            .font(.caption2).foregroundStyle(.secondary)
+                    }
+                }.padding(.horizontal, 20).padding(.vertical, 8)
+            }
         InterviewEnvironmentPanel(check: model.environmentCheck, media: model.media, serverReady: model.ready, serverNotice: model.notice, checkingServer: model.checkingReady, retryServer: { Task { await model.checkReady() } }) { model.start() }
+        }
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Menu {
@@ -126,6 +140,7 @@ import SwiftUI
     private var preparationInfo: some View {
         VStack(alignment: .leading, spacing: 18) {
             if model.demo { Text("무료 화면 테스트 · AI 음성과 실제 답변 인식은 사용하지 않습니다.").font(.subheadline) }
+            if model.fixedTestSelected { Text("고정 테스트는 직무 3개 후 인성 2개, 문항별 꼬리질문 2개와 정해진 보충 질문으로 진행합니다. 실제 경과 시간으로 최소 15분·최대 20분을 적용합니다.").font(.subheadline) }
             #if DEBUG || INTERVIEW_TEST_APP
             Text(model.focused12 || model.demo ? "인성과 직무 질문을 음성으로 진행합니다." : model.mixed15 ? "인성 2개 · 직무 3개 · 최소 15분, 최대 20분" : "메인 질문 2개 · 질문마다 꼬리질문 2개 · 총 6문답 · 최대 10분").font(.subheadline)
             if model.mixed15 { Text("기본 문항을 일찍 마치면 보충 질문을 이어갑니다. 15분 이후에는 진행 중인 답변을 마치고 종료합니다.").font(.caption).foregroundStyle(.secondary) }
@@ -140,12 +155,16 @@ import SwiftUI
     private var live: some View {
         GeometryReader { geometry in
             VStack(spacing: 16) {
+                if model.fixedTestSelected {
+                    Text("고정 질문 음성 테스트" + (model.fixedTestStep.isEmpty ? "" : " · " + model.fixedTestStep) + (model.fixedTestCycle > 0 ? " · 보충 \(model.fixedTestCycle)회차" : ""))
+                        .font(.caption).foregroundStyle(teal).accessibilityIdentifier("interview.fixed-test.badge")
+                }
                 Group {
                     if model.screen == .connecting { InterviewInterviewerSkeleton() }
                     else { InterviewVoiceIndicator(speaking: model.interviewerSpeaking) }
                 }.frame(height: 44)
                 InterviewCenteredCamera(media: model.media)
-                .frame(width: min(geometry.size.width - 40, max(150, geometry.size.height - 245) * 0.75))
+                .frame(width: min(geometry.size.width - 40, max(150, geometry.size.height - (model.fixedTestSelected ? 275 : 245)) * 0.75))
                 .aspectRatio(3.0 / 4.0, contentMode: .fit)
                 .clipShape(RoundedRectangle(cornerRadius: 24))
                 .accessibilityElement(children: .contain).accessibilityLabel("내 카메라 미리보기")
@@ -185,6 +204,10 @@ import SwiftUI
         let jobs = report?["jobFeedback"] as? [InterviewJSON] ?? []
         return VStack(alignment: .leading, spacing: 18) {
             Text("면접 피드백").font(.largeTitle.bold()).accessibilityIdentifier("interview.feedback.title")
+            if run["test_scenario_id"] as? String == "fixed-voice-v1" {
+                Text("고정 질문 음성 테스트 기록 · AI 꼬리질문 생성 검증 대상 아님").font(.caption).foregroundStyle(teal)
+                    .accessibilityIdentifier("interview.fixed-test.result")
+            }
             Text("내 답변을 듣고, 다음 면접을 준비해요.").font(.subheadline).foregroundStyle(.secondary)
             if model.demo { Text("화면 확인용 예시입니다. 실제 수강생의 녹음·평가가 아닙니다.").font(.caption).foregroundStyle(.secondary) }
             if model.record == nil { ProgressView("녹음과 답변을 정리하고 있어요.") }
@@ -202,6 +225,7 @@ import SwiftUI
                             if turn["kind"] as? String == "followup" { Text("꼬리질문").font(.caption).foregroundStyle(.secondary) }
                         }
                         Text(Self.feedbackQuestion(turn)).font(.headline)
+                        if run["test_scenario_id"] as? String == "fixed-voice-v1", turn["fixedQuestionMatched"] as? Bool == false { Text("질문 음성 자막과 고정 대본의 표현이 다릅니다. 녹음과 함께 확인해주세요.").font(.caption).foregroundStyle(.secondary) }
                         Text("본인 녹음").font(.subheadline.weight(.medium))
                         #if DEBUG || INTERVIEW_TEST_APP
                         if let segment = RecordingSegment(startBytes: turn["audioStartBytes"], endBytes: turn["audioEndBytes"]), model.record?["recordings"] != nil {
@@ -304,7 +328,7 @@ import SwiftUI
             if model.recordsLoading { ProgressView() }
             else if model.records.isEmpty { Text("저장된 면접 기록이 없습니다.") }
             ForEach(model.records.indices, id: \.self) { i in
-                action((model.records[i]["created_at"] as? String ?? "") + " · 기록 보기") {
+                action((model.records[i]["test_scenario_id"] as? String == "fixed-voice-v1" ? "[고정 질문 음성 테스트] " : "") + (model.records[i]["created_at"] as? String ?? "") + " · 기록 보기") {
                     let id = model.records[i]["id"] as? String ?? ""; model.record = nil
                     Task { await model.loadRecord(id) }
                 }
