@@ -33,6 +33,7 @@ function defaults(){const auth=require('./teacher-auth-utils');return {
   invoke:(action,actor,body)=>require('./curriculum')._private.requestSupabase('POST','rpc/ip_live_openai_report_service',{p_action:action,p_actor:actor,p_body:body})}),
  authenticateDevice:require('./criminal-law-ox')._private.authenticateStudent,
  previewAllowed:require('../lib/interview-preview-access').isPreviewStudent,
+ fixedVoiceAllowed:require('../lib/interview-fixed-voice-testers.cjs').isFixedVoiceTester,
  authenticateAdmin:async req=>{const s=auth.readSessionToken(auth.readCookie(req,auth.COOKIE_NAME),auth.getConfig().secret);
   if(!s)fail('unauthorized');if(s.role!=='admin'||!auth.hasPermission(s,'interview.read'))fail('forbidden');return {id:s.username};},fetchImpl:fetch,
  invoke:(action,actor,body)=>require('./curriculum')._private.requestSupabase('POST','rpc/ip_live_service',{p_action:action,p_actor:actor,p_body:body}),
@@ -53,7 +54,7 @@ function createHandler(deps){return async(req,res)=>{try{
  postOnly(req,res);sameOrigin(req);const b=await bodyOf(req,66000);validate(b);const d=deps||defaults();let actor;
  if(b.action.startsWith('admin_'))actor={type:'admin',id:(await d.authenticateAdmin(req)).id};
  else{let student=await d.authenticateWeb(req);if(!student){if(!d.previewAllowed(b.studentId))fail('forbidden');student=await d.authenticateDevice({studentId:b.studentId,deviceToken:b.deviceToken});if(!student)fail('unauthorized');if(!d.previewAllowed(student.id))fail('forbidden');}await (d.requireMockAccess||require('../lib/interview-mock-access').requireMockAccess)(student.id);actor={type:'student',id:student.id,...require('../lib/interview-test-app.cjs').testAppFields(req)};}
- const canUseFixed=fixedVoice.availableFor(actor,d.config,d.previewAllowed||(()=>false));
+ const canUseFixed=fixedVoice.availableFor(actor,d.config,d.fixedVoiceAllowed||d.previewAllowed||(()=>false));
  let fixedStatus;
  const fixedAvailability=async()=>{
   if(!canUseFixed)return null;

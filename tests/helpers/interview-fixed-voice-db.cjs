@@ -14,7 +14,7 @@ async function fixture(){
   let sql=fs.readFileSync('supabase/migrations/'+file,'utf8').replace(/\r\n/g,'\n');
   // Only this disposable database substitutes a synthetic identity for the private account hash.
   // Production allowlist and production identities are never modified or read by these tests.
-  if(file.endsWith('_interview_fixed_voice_test.sql'))sql=sql.replace('6633846fdda16c376bd6e082562a4f658d0366c2d8c04dd0d437fb559ec6e0ab',createHash('sha256').update('interview-preview-v1:ip-a').digest('hex'));
+  if(file.endsWith('_interview_fixed_voice_test.sql')||file.endsWith('_interview_fixed_voice_add_designated_tester.sql'))sql=sql.replace('6633846fdda16c376bd6e082562a4f658d0366c2d8c04dd0d437fb559ec6e0ab',createHash('sha256').update('interview-preview-v1:ip-a').digest('hex'));
   await db.exec(sql);
  }
  for(const q of fixed.plan.questions){
