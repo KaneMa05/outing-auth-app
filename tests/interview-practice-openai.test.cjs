@@ -12,9 +12,9 @@ async function setup(t){
  await f.db.exec(fs.readFileSync('supabase/migrations/'+fs.readdirSync('supabase/migrations').find(n=>n.endsWith('_interview_practice_result_reference_answer.sql')),'utf8'));
  await f.db.exec(fs.readFileSync('supabase/migrations/20261112025510_interview_personality_test_usage.sql','utf8'));
  await f.db.exec(fs.readFileSync('supabase/migrations/20261117024501_interview_practice_missing_result_response.sql','utf8'));
- await f.db.exec(fs.readFileSync('supabase/migrations/20261126071346_interview_job_practice_budget.sql','utf8'));
- await f.db.exec(fs.readFileSync('supabase/migrations/20261126080823_interview_practice_progress.sql','utf8'));
- await f.db.exec(fs.readFileSync('supabase/migrations/20261126083514_interview_practice_record_first.sql','utf8'));
+ await f.db.exec(fs.readFileSync('supabase/migrations/20261202043747_interview_job_practice_budget.sql','utf8'));
+ await f.db.exec(fs.readFileSync('supabase/migrations/20261202043751_interview_practice_progress.sql','utf8'));
+ await f.db.exec(fs.readFileSync('supabase/migrations/20261202043756_interview_practice_record_first.sql','utf8'));
  // Reproduce production: published questions, only draft rubrics, portal-only owner.
  await f.db.exec("update ip_question_rubrics set status='draft';insert into ip_owners(id,name) values('iw_practice_test','가상 면접 전용 계정');insert into ip_members(student_id,track,exam_number,expires_on,mock_test_enabled) values('iw_practice_test','공채','portal-practice-test','2099-01-01',true);");
  await f.db.exec("insert into ip_sources(id,filename,sha256,track) values('practice-source','practice-fixture.hwpx','fixture','공채');");
@@ -455,7 +455,7 @@ test('weekly aggregate report runs without exposing answers or account identifie
 
 test('production monthly adapter covers legacy personality, record-first and v0.5, preserves reads at cap',async t=>{
  const f=await setup(t);
- for(const file of ['20261111043100_interview_live_usage_ledger.sql','20261106061004_interview_openai_live_reports.sql','20261130060125_interview_monthly_budget.sql'])await f.db.exec(fs.readFileSync('supabase/migrations/'+file,'utf8'));
+ for(const file of ['20261111043100_interview_live_usage_ledger.sql','20261106061004_interview_openai_live_reports.sql','20261202043802_interview_monthly_budget.sql'])await f.db.exec(fs.readFileSync('supabase/migrations/'+file,'utf8'));
  f.d.monthlyBudget=true;
  const monthly=(action,body)=>f.rpc('ip_interview_budget_service')(action,{type:'server'},body);
  f.d.budget=(action,body)=>require('../lib/interview-monthly-budget.cjs').practice(action,body,monthly);

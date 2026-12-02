@@ -26,12 +26,12 @@ async function fixture(t,{unlimited=false}={}){
  await db.exec(`create table ip_openai_practice_attempts(id uuid primary key,owner_id text,execution_token uuid,state text,retain_until timestamptz,report jsonb,created_at timestamptz default now());
  create table ip_job_practice_cost_events(event_key text,attempt_id uuid,owner_id text,reserved_usd numeric,charged_usd numeric,settled boolean,overrun boolean,event jsonb,created_at timestamptz);
  create schema storage;create table storage.buckets(id text primary key,file_size_limit bigint);insert into storage.buckets values('interview-live',32000000);`);
- await db.exec(sql('20261130060125_interview_monthly_budget.sql'));
+ await db.exec(sql('20261202043802_interview_monthly_budget.sql'));
  if(unlimited)await db.exec(sql('20261111062812_interview_test_live_unlimited.sql'));
- await db.exec(sql('20261202011648_interview_mixed_fifteen.sql'));
- await db.exec(sql('20261202020928_interview_focused_twelve.sql'));
- await db.exec(sql('20261202022109_interview_ten_attempts.sql'));
- await db.exec(sql('20261202023958_interview_final_feedback.sql'));
+ await db.exec(sql('20261202043808_interview_mixed_fifteen.sql'));
+ await db.exec(sql('20261202043814_interview_focused_twelve.sql'));
+ await db.exec(sql('20261202043819_interview_ten_attempts.sql'));
+ await db.exec(sql('20261202043825_interview_final_feedback.sql'));
  const rpc=(name,actor)=>async(action,body={})=>(await db.query(`select ${name}($1,$2::jsonb,$3::jsonb) result`,[action,JSON.stringify(actor),JSON.stringify(body)])).rows[0].result;
  const invoke=(action,actor,body)=>rpc('ip_live_service',actor)(action,body);
  return {db,invoke,budget:rpc('ip_interview_budget_service',SERVER)};
