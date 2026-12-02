@@ -1,6 +1,6 @@
 {
   "kind": "executed-testflight-release-ui",
-  "testedSourceCommit": "0adb56c73d885479817c33174ebc13ceea4c596b",
+  "testedSourceCommit": "fa0bc02349e588771fad10dc907aaeb326143ef3",
   "configuration": "Release",
   "compilationCondition": "INTERVIEW_TEST_APP",
   "summary": {
@@ -17,7 +17,7 @@
         },
         "expectedFailures": 0,
         "failedTests": 0,
-        "passedTests": 71,
+        "passedTests": 74,
         "skippedTests": 0,
         "testPlanConfiguration": {
           "configurationId": "1",
@@ -28,38 +28,53 @@
     "environmentDescription": "RonparkStudy · Built with macOS 27.2.1",
     "expectedFailures": 0,
     "failedTests": 0,
-    "finishTime": 1796221167.427,
-    "passedTests": 71,
+    "finishTime": 1796223458.384,
+    "passedTests": 74,
     "result": "Passed",
     "runtimeWarnings": [
       {
         "issueType": "Runtime Warning",
         "message": "           SessionCore.mm:631   This method can lead to UI unresponsiveness if called on the main thread while the audio session is active.",
-        "sourceURL": "file:///private/tmp/ronpark-interview-home-practice-status-20261202/native/ios/InterviewNative/Sources/InterviewNative/InterviewEnvironmentCheck.swift"
+        "sourceURL": "file:///private/tmp/ronpark-interview-practice-entry-crash-20261202/native/ios/InterviewNative/Sources/InterviewNative/InterviewEnvironmentCheck.swift"
       },
       {
         "issueType": "Runtime Warning",
         "message": "    AVAudioSession_iOS.mm:978   This method can lead to UI unresponsiveness if called on the main thread. Consider using the asynchronous activate/deactivate API instead for calls from the main thread.",
-        "sourceURL": "file:///private/tmp/ronpark-interview-home-practice-status-20261202/native/ios/InterviewNative/Sources/InterviewNative/InterviewEnvironmentCheck.swift"
+        "sourceURL": "file:///private/tmp/ronpark-interview-practice-entry-crash-20261202/native/ios/InterviewNative/Sources/InterviewNative/InterviewEnvironmentCheck.swift"
       },
       {
         "issueType": "Runtime Warning",
         "message": "    AVAudioSession_iOS.mm:978   This method can lead to UI unresponsiveness if called on the main thread. Consider using the asynchronous activate/deactivate API instead for calls from the main thread.",
-        "sourceURL": "file:///private/tmp/ronpark-interview-home-practice-status-20261202/native/ios/InterviewNative/Sources/InterviewNative/InterviewEnvironmentCheck.swift"
+        "sourceURL": "file:///private/tmp/ronpark-interview-practice-entry-crash-20261202/native/ios/InterviewNative/Sources/InterviewNative/InterviewEnvironmentCheck.swift"
       },
       {
         "issueType": "Runtime Warning",
         "message": "    AVAudioSession_iOS.mm:978   This method can lead to UI unresponsiveness if called on the main thread. Consider using the asynchronous activate/deactivate API instead for calls from the main thread.",
-        "sourceURL": "file:///private/tmp/ronpark-interview-home-practice-status-20261202/native/ios/InterviewNative/Sources/InterviewNative/InterviewEnvironmentCheck.swift"
+        "sourceURL": "file:///private/tmp/ronpark-interview-practice-entry-crash-20261202/native/ios/InterviewNative/Sources/InterviewNative/InterviewEnvironmentCheck.swift"
       },
       {
         "issueType": "Runtime Warning",
         "message": "    AVAudioSession_iOS.mm:978   This method can lead to UI unresponsiveness if called on the main thread. Consider using the asynchronous activate/deactivate API instead for calls from the main thread.",
-        "sourceURL": "file:///private/tmp/ronpark-interview-home-practice-status-20261202/native/ios/InterviewNative/Sources/InterviewNative/InterviewEnvironmentCheck.swift"
+        "sourceURL": "file:///private/tmp/ronpark-interview-practice-entry-crash-20261202/native/ios/InterviewNative/Sources/InterviewNative/InterviewEnvironmentCheck.swift"
+      },
+      {
+        "issueType": "Runtime Warning",
+        "message": "    AVAudioSession_iOS.mm:978   This method can lead to UI unresponsiveness if called on the main thread. Consider using the asynchronous activate/deactivate API instead for calls from the main thread.",
+        "sourceURL": "file:///private/tmp/ronpark-interview-practice-entry-crash-20261202/native/ios/InterviewNative/Sources/InterviewNative/InterviewEnvironmentCheck.swift"
+      },
+      {
+        "issueType": "Runtime Warning",
+        "message": "    AVAudioSession_iOS.mm:978   This method can lead to UI unresponsiveness if called on the main thread. Consider using the asynchronous activate/deactivate API instead for calls from the main thread.",
+        "sourceURL": "file:///private/tmp/ronpark-interview-practice-entry-crash-20261202/native/ios/InterviewNative/Sources/InterviewNative/InterviewPracticeModel.swift"
+      },
+      {
+        "issueType": "Runtime Warning",
+        "message": "    AVAudioSession_iOS.mm:978   This method can lead to UI unresponsiveness if called on the main thread. Consider using the asynchronous activate/deactivate API instead for calls from the main thread.",
+        "sourceURL": "file:///private/tmp/ronpark-interview-practice-entry-crash-20261202/native/ios/InterviewNative/Sources/InterviewNative/InterviewPracticeModel.swift"
       }
     ],
     "skippedTests": 0,
-    "startTime": 1796221020.016,
+    "startTime": 1796223262.942,
     "statistics": [],
     "testFailures": [],
     "title": "Test - RonparkStudy",
@@ -67,10 +82,10 @@
       {
         "category": "Longest Test Runs",
         "impact": "18% of duration",
-        "text": "1 longest test run with outlier durations exceeding 0.14s (three standard deviations)"
+        "text": "1 longest test run with outlier durations exceeding 0.15s (three standard deviations)"
       }
     ],
-    "totalTestCount": 71
+    "totalTestCount": 74
   },
   "tests": {
     "devices": [
@@ -92,8 +107,8 @@
               {
                 "children": [
                   {
-                    "duration": "0.034s",
-                    "durationInSeconds": 0.03447103500366211,
+                    "duration": "0.026s",
+                    "durationInSeconds": 0.025771021842956543,
                     "name": "testAnswerPauseStateResetsOnResumedSpeechAndIgnoresInvalidDuration()",
                     "nodeIdentifier": "InterviewEnvironmentPolicyTests/testAnswerPauseStateResetsOnResumedSpeechAndIgnoresInvalidDuration()",
                     "nodeIdentifierURL": "test://com.apple.xcode/RonparkStudy/InterviewPolicyTests/InterviewEnvironmentPolicyTests/testAnswerPauseStateResetsOnResumedSpeechAndIgnoresInvalidDuration",
@@ -101,8 +116,8 @@
                     "result": "Passed"
                   },
                   {
-                    "duration": "0.046s",
-                    "durationInSeconds": 0.046203017234802246,
+                    "duration": "0.042s",
+                    "durationInSeconds": 0.041824936866760254,
                     "name": "testDeniedMicrophonePermissionKeepsCameraClosed()",
                     "nodeIdentifier": "InterviewEnvironmentPolicyTests/testDeniedMicrophonePermissionKeepsCameraClosed()",
                     "nodeIdentifierURL": "test://com.apple.xcode/RonparkStudy/InterviewPolicyTests/InterviewEnvironmentPolicyTests/testDeniedMicrophonePermissionKeepsCameraClosed",
@@ -110,8 +125,8 @@
                     "result": "Passed"
                   },
                   {
-                    "duration": "0.00054s",
-                    "durationInSeconds": 0.0005429983139038086,
+                    "duration": "0.0005s",
+                    "durationInSeconds": 0.0004979372024536133,
                     "name": "testDistantFaceCannotPass()",
                     "nodeIdentifier": "InterviewEnvironmentPolicyTests/testDistantFaceCannotPass()",
                     "nodeIdentifierURL": "test://com.apple.xcode/RonparkStudy/InterviewPolicyTests/InterviewEnvironmentPolicyTests/testDistantFaceCannotPass",
@@ -119,8 +134,8 @@
                     "result": "Passed"
                   },
                   {
-                    "duration": "0.0025s",
-                    "durationInSeconds": 0.0025020837783813477,
+                    "duration": "0.0026s",
+                    "durationInSeconds": 0.0026099681854248047,
                     "name": "testEntryAutomaticallyPlaysOnceAndCameraWaitsForMicrophone()",
                     "nodeIdentifier": "InterviewEnvironmentPolicyTests/testEntryAutomaticallyPlaysOnceAndCameraWaitsForMicrophone()",
                     "nodeIdentifierURL": "test://com.apple.xcode/RonparkStudy/InterviewPolicyTests/InterviewEnvironmentPolicyTests/testEntryAutomaticallyPlaysOnceAndCameraWaitsForMicrophone",
@@ -128,8 +143,8 @@
                     "result": "Passed"
                   },
                   {
-                    "duration": "0.00044s",
-                    "durationInSeconds": 0.00043594837188720703,
+                    "duration": "0.00048s",
+                    "durationInSeconds": 0.0004820823669433594,
                     "name": "testFaceAloneMissingShouldersOrCroppedWaistCannotPass()",
                     "nodeIdentifier": "InterviewEnvironmentPolicyTests/testFaceAloneMissingShouldersOrCroppedWaistCannotPass()",
                     "nodeIdentifierURL": "test://com.apple.xcode/RonparkStudy/InterviewPolicyTests/InterviewEnvironmentPolicyTests/testFaceAloneMissingShouldersOrCroppedWaistCannotPass",
@@ -137,8 +152,8 @@
                     "result": "Passed"
                   },
                   {
-                    "duration": "0.00039s",
-                    "durationInSeconds": 0.0003870725631713867,
+                    "duration": "0.00042s",
+                    "durationInSeconds": 0.00041997432708740234,
                     "name": "testFaceRequiresTwoSecondsAndRecentFrames()",
                     "nodeIdentifier": "InterviewEnvironmentPolicyTests/testFaceRequiresTwoSecondsAndRecentFrames()",
                     "nodeIdentifierURL": "test://com.apple.xcode/RonparkStudy/InterviewPolicyTests/InterviewEnvironmentPolicyTests/testFaceRequiresTwoSecondsAndRecentFrames",
@@ -146,8 +161,8 @@
                     "result": "Passed"
                   },
                   {
-                    "duration": "0.0014s",
-                    "durationInSeconds": 0.0013900995254516602,
+                    "duration": "0.0013s",
+                    "durationInSeconds": 0.0013200044631958008,
                     "name": "testFeedbackUsesTheHeardQuestionInsteadOfSourceInstructions()",
                     "nodeIdentifier": "InterviewEnvironmentPolicyTests/testFeedbackUsesTheHeardQuestionInsteadOfSourceInstructions()",
                     "nodeIdentifierURL": "test://com.apple.xcode/RonparkStudy/InterviewPolicyTests/InterviewEnvironmentPolicyTests/testFeedbackUsesTheHeardQuestionInsteadOfSourceInstructions",
@@ -155,8 +170,8 @@
                     "result": "Passed"
                   },
                   {
-                    "duration": "0.00046s",
-                    "durationInSeconds": 0.00045800209045410156,
+                    "duration": "0.0005s",
+                    "durationInSeconds": 0.000496983528137207,
                     "name": "testFramingExplainsMissingShouldersAndHoldProgressWithoutRequiringHips()",
                     "nodeIdentifier": "InterviewEnvironmentPolicyTests/testFramingExplainsMissingShouldersAndHoldProgressWithoutRequiringHips()",
                     "nodeIdentifierURL": "test://com.apple.xcode/RonparkStudy/InterviewPolicyTests/InterviewEnvironmentPolicyTests/testFramingExplainsMissingShouldersAndHoldProgressWithoutRequiringHips",
@@ -164,8 +179,8 @@
                     "result": "Passed"
                   },
                   {
-                    "duration": "0.00041s",
-                    "durationInSeconds": 0.00040602684020996094,
+                    "duration": "0.00045s",
+                    "durationInSeconds": 0.0004489421844482422,
                     "name": "testLeavingGuideOrAdditionalFaceResetsHold()",
                     "nodeIdentifier": "InterviewEnvironmentPolicyTests/testLeavingGuideOrAdditionalFaceResetsHold()",
                     "nodeIdentifierURL": "test://com.apple.xcode/RonparkStudy/InterviewPolicyTests/InterviewEnvironmentPolicyTests/testLeavingGuideOrAdditionalFaceResetsHold",
@@ -173,8 +188,8 @@
                     "result": "Passed"
                   },
                   {
-                    "duration": "0.00044s",
-                    "durationInSeconds": 0.0004429817199707031,
+                    "duration": "0.00043s",
+                    "durationInSeconds": 0.00043201446533203125,
                     "name": "testMicrophoneRejectsCalibrationNoiseAndShortSpikes()",
                     "nodeIdentifier": "InterviewEnvironmentPolicyTests/testMicrophoneRejectsCalibrationNoiseAndShortSpikes()",
                     "nodeIdentifierURL": "test://com.apple.xcode/RonparkStudy/InterviewPolicyTests/InterviewEnvironmentPolicyTests/testMicrophoneRejectsCalibrationNoiseAndShortSpikes",
@@ -182,8 +197,8 @@
                     "result": "Passed"
                   },
                   {
-                    "duration": "0.0004s",
-                    "durationInSeconds": 0.00040400028228759766,
+                    "duration": "0.00045s",
+                    "durationInSeconds": 0.0004500150680541992,
                     "name": "testPreviewConversionAccountsForPortraitCropAndVisionOrigin()",
                     "nodeIdentifier": "InterviewEnvironmentPolicyTests/testPreviewConversionAccountsForPortraitCropAndVisionOrigin()",
                     "nodeIdentifierURL": "test://com.apple.xcode/RonparkStudy/InterviewPolicyTests/InterviewEnvironmentPolicyTests/testPreviewConversionAccountsForPortraitCropAndVisionOrigin",
@@ -191,8 +206,8 @@
                     "result": "Passed"
                   },
                   {
-                    "duration": "0.0011s",
-                    "durationInSeconds": 0.0011070966720581055,
+                    "duration": "0.0015s",
+                    "durationInSeconds": 0.001515030860900879,
                     "name": "testReadinessReasonNeverOverridesDeviceCheckWithGenericFailure()",
                     "nodeIdentifier": "InterviewEnvironmentPolicyTests/testReadinessReasonNeverOverridesDeviceCheckWithGenericFailure()",
                     "nodeIdentifierURL": "test://com.apple.xcode/RonparkStudy/InterviewPolicyTests/InterviewEnvironmentPolicyTests/testReadinessReasonNeverOverridesDeviceCheckWithGenericFailure",
@@ -200,8 +215,8 @@
                     "result": "Passed"
                   },
                   {
-                    "duration": "0.097s",
-                    "durationInSeconds": 0.09651291370391846,
+                    "duration": "0.15s",
+                    "durationInSeconds": 0.1485530138015747,
                     "name": "testSpeakerTestUsesMediaVolumeAndLoudspeakerRoute()",
                     "nodeIdentifier": "InterviewEnvironmentPolicyTests/testSpeakerTestUsesMediaVolumeAndLoudspeakerRoute()",
                     "nodeIdentifierURL": "test://com.apple.xcode/RonparkStudy/InterviewPolicyTests/InterviewEnvironmentPolicyTests/testSpeakerTestUsesMediaVolumeAndLoudspeakerRoute",
@@ -209,8 +224,8 @@
                     "result": "Passed"
                   },
                   {
-                    "duration": "0.0016s",
-                    "durationInSeconds": 0.0016210079193115234,
+                    "duration": "0.0018s",
+                    "durationInSeconds": 0.0017739534378051758,
                     "name": "testStartCannotBypassEnvironmentEvenInPreview()",
                     "nodeIdentifier": "InterviewEnvironmentPolicyTests/testStartCannotBypassEnvironmentEvenInPreview()",
                     "nodeIdentifierURL": "test://com.apple.xcode/RonparkStudy/InterviewPolicyTests/InterviewEnvironmentPolicyTests/testStartCannotBypassEnvironmentEvenInPreview",
@@ -227,7 +242,7 @@
                 "children": [
                   {
                     "duration": "0.032s",
-                    "durationInSeconds": 0.03206300735473633,
+                    "durationInSeconds": 0.032359957695007324,
                     "name": "testChosenModeNeverSilentlyFallsBackToRandomOrWrongDuration()",
                     "nodeIdentifier": "InterviewFixedVoicePolicyTests/testChosenModeNeverSilentlyFallsBackToRandomOrWrongDuration()",
                     "nodeIdentifierURL": "test://com.apple.xcode/RonparkStudy/InterviewPolicyTests/InterviewFixedVoicePolicyTests/testChosenModeNeverSilentlyFallsBackToRandomOrWrongDuration",
@@ -235,8 +250,8 @@
                     "result": "Passed"
                   },
                   {
-                    "duration": "0.00057s",
-                    "durationInSeconds": 0.0005708932876586914,
+                    "duration": "0.00069s",
+                    "durationInSeconds": 0.0006890296936035156,
                     "name": "testFeedbackAcronymsUseEnglishWithoutChangingOriginalTranscript()",
                     "nodeIdentifier": "InterviewFixedVoicePolicyTests/testFeedbackAcronymsUseEnglishWithoutChangingOriginalTranscript()",
                     "nodeIdentifierURL": "test://com.apple.xcode/RonparkStudy/InterviewPolicyTests/InterviewFixedVoicePolicyTests/testFeedbackAcronymsUseEnglishWithoutChangingOriginalTranscript",
@@ -244,8 +259,8 @@
                     "result": "Passed"
                   },
                   {
-                    "duration": "0.045s",
-                    "durationInSeconds": 0.045433998107910156,
+                    "duration": "0.056s",
+                    "durationInSeconds": 0.05645298957824707,
                     "name": "testModeRequiresCapabilityAndExplicitSelection()",
                     "nodeIdentifier": "InterviewFixedVoicePolicyTests/testModeRequiresCapabilityAndExplicitSelection()",
                     "nodeIdentifierURL": "test://com.apple.xcode/RonparkStudy/InterviewPolicyTests/InterviewFixedVoicePolicyTests/testModeRequiresCapabilityAndExplicitSelection",
@@ -253,8 +268,8 @@
                     "result": "Passed"
                   },
                   {
-                    "duration": "0.0085s",
-                    "durationInSeconds": 0.008468031883239746,
+                    "duration": "0.011s",
+                    "durationInSeconds": 0.011116981506347656,
                     "name": "testSpeakerUsesBundledPlayableVoiceWithoutRuntimeSpeechSynthesis()",
                     "nodeIdentifier": "InterviewFixedVoicePolicyTests/testSpeakerUsesBundledPlayableVoiceWithoutRuntimeSpeechSynthesis()",
                     "nodeIdentifierURL": "test://com.apple.xcode/RonparkStudy/InterviewPolicyTests/InterviewFixedVoicePolicyTests/testSpeakerUsesBundledPlayableVoiceWithoutRuntimeSpeechSynthesis",
@@ -270,8 +285,8 @@
               {
                 "children": [
                   {
-                    "duration": "0.014s",
-                    "durationInSeconds": 0.01426088809967041,
+                    "duration": "0.02s",
+                    "durationInSeconds": 0.019922971725463867,
                     "name": "testJobRecordingsRemainAvailableWithoutPracticeFeedback()",
                     "nodeIdentifier": "InterviewFocusedPracticePolicyTests/testJobRecordingsRemainAvailableWithoutPracticeFeedback()",
                     "nodeIdentifierURL": "test://com.apple.xcode/RonparkStudy/InterviewPolicyTests/InterviewFocusedPracticePolicyTests/testJobRecordingsRemainAvailableWithoutPracticeFeedback",
@@ -287,8 +302,8 @@
               {
                 "children": [
                   {
-                    "duration": "0.00044s",
-                    "durationInSeconds": 0.00043702125549316406,
+                    "duration": "0.00057s",
+                    "durationInSeconds": 0.0005689859390258789,
                     "name": "testOtherOriginsFramesAndUnexpectedCredentialsAreRejected()",
                     "nodeIdentifier": "InterviewLaunchPolicyTests/testOtherOriginsFramesAndUnexpectedCredentialsAreRejected()",
                     "nodeIdentifierURL": "test://com.apple.xcode/RonparkStudy/InterviewPolicyTests/InterviewLaunchPolicyTests/testOtherOriginsFramesAndUnexpectedCredentialsAreRejected",
@@ -296,8 +311,8 @@
                     "result": "Passed"
                   },
                   {
-                    "duration": "0.00041s",
-                    "durationInSeconds": 0.0004069805145263672,
+                    "duration": "0.00064s",
+                    "durationInSeconds": 0.0006439685821533203,
                     "name": "testOwnTopLevelHTTPSCanOpenNativeInterview()",
                     "nodeIdentifier": "InterviewLaunchPolicyTests/testOwnTopLevelHTTPSCanOpenNativeInterview()",
                     "nodeIdentifierURL": "test://com.apple.xcode/RonparkStudy/InterviewPolicyTests/InterviewLaunchPolicyTests/testOwnTopLevelHTTPSCanOpenNativeInterview",
@@ -305,8 +320,8 @@
                     "result": "Passed"
                   },
                   {
-                    "duration": "0.0005s",
-                    "durationInSeconds": 0.0004999637603759766,
+                    "duration": "0.00064s",
+                    "durationInSeconds": 0.0006439685821533203,
                     "name": "testRecordsEntryOnlyAcceptsTheKnownRouteFromOurTopLevelPage()",
                     "nodeIdentifier": "InterviewLaunchPolicyTests/testRecordsEntryOnlyAcceptsTheKnownRouteFromOurTopLevelPage()",
                     "nodeIdentifierURL": "test://com.apple.xcode/RonparkStudy/InterviewPolicyTests/InterviewLaunchPolicyTests/testRecordsEntryOnlyAcceptsTheKnownRouteFromOurTopLevelPage",
@@ -314,8 +329,8 @@
                     "result": "Passed"
                   },
                   {
-                    "duration": "0.00044s",
-                    "durationInSeconds": 0.0004439353942871094,
+                    "duration": "0.00046s",
+                    "durationInSeconds": 0.00045800209045410156,
                     "name": "testSocialLoginHostsKeepCookiesWithoutNativeBridgeAccess()",
                     "nodeIdentifier": "InterviewLaunchPolicyTests/testSocialLoginHostsKeepCookiesWithoutNativeBridgeAccess()",
                     "nodeIdentifierURL": "test://com.apple.xcode/RonparkStudy/InterviewPolicyTests/InterviewLaunchPolicyTests/testSocialLoginHostsKeepCookiesWithoutNativeBridgeAccess",
@@ -331,8 +346,8 @@
               {
                 "children": [
                   {
-                    "duration": "0.00078s",
-                    "durationInSeconds": 0.0007760524749755859,
+                    "duration": "0.00094s",
+                    "durationInSeconds": 0.0009440183639526367,
                     "name": "testClockAndRangePreserveLeadingSilenceAndRejectInvalidMarkers()",
                     "nodeIdentifier": "InterviewLocalVideoTests/testClockAndRangePreserveLeadingSilenceAndRejectInvalidMarkers()",
                     "nodeIdentifierURL": "test://com.apple.xcode/RonparkStudy/InterviewPolicyTests/InterviewLocalVideoTests/testClockAndRangePreserveLeadingSilenceAndRejectInvalidMarkers",
@@ -341,7 +356,7 @@
                   },
                   {
                     "duration": "0.0043s",
-                    "durationInSeconds": 0.004256010055541992,
+                    "durationInSeconds": 0.004294037818908691,
                     "name": "testInterruptedAppRecoversPendingVideoAndDeletionIsRunScoped()",
                     "nodeIdentifier": "InterviewLocalVideoTests/testInterruptedAppRecoversPendingVideoAndDeletionIsRunScoped()",
                     "nodeIdentifierURL": "test://com.apple.xcode/RonparkStudy/InterviewPolicyTests/InterviewLocalVideoTests/testInterruptedAppRecoversPendingVideoAndDeletionIsRunScoped",
@@ -349,8 +364,8 @@
                     "result": "Passed"
                   },
                   {
-                    "duration": "0.25s",
-                    "durationInSeconds": 0.24502599239349365,
+                    "duration": "0.26s",
+                    "durationInSeconds": 0.26131391525268555,
                     "name": "testMissingAudioKeepsVideoForRetryAndNeverMarksSilentMovieReady()",
                     "nodeIdentifier": "InterviewLocalVideoTests/testMissingAudioKeepsVideoForRetryAndNeverMarksSilentMovieReady()",
                     "nodeIdentifierURL": "test://com.apple.xcode/RonparkStudy/InterviewPolicyTests/InterviewLocalVideoTests/testMissingAudioKeepsVideoForRetryAndNeverMarksSilentMovieReady",
@@ -358,8 +373,8 @@
                     "result": "Passed"
                   },
                   {
-                    "duration": "0.0026s",
-                    "durationInSeconds": 0.002564072608947754,
+                    "duration": "0.0025s",
+                    "durationInSeconds": 0.002528071403503418,
                     "name": "testOwnerIsolationAndTraversalAndOutputURLsAreRejected()",
                     "nodeIdentifier": "InterviewLocalVideoTests/testOwnerIsolationAndTraversalAndOutputURLsAreRejected()",
                     "nodeIdentifierURL": "test://com.apple.xcode/RonparkStudy/InterviewPolicyTests/InterviewLocalVideoTests/testOwnerIsolationAndTraversalAndOutputURLsAreRejected",
@@ -368,7 +383,7 @@
                   },
                   {
                     "duration": "0.0016s",
-                    "durationInSeconds": 0.0016369819641113281,
+                    "durationInSeconds": 0.0016440153121948242,
                     "name": "testQuotaPreventsUnboundedAccumulationWithoutDeletingExistingMovies()",
                     "nodeIdentifier": "InterviewLocalVideoTests/testQuotaPreventsUnboundedAccumulationWithoutDeletingExistingMovies()",
                     "nodeIdentifierURL": "test://com.apple.xcode/RonparkStudy/InterviewPolicyTests/InterviewLocalVideoTests/testQuotaPreventsUnboundedAccumulationWithoutDeletingExistingMovies",
@@ -376,8 +391,8 @@
                     "result": "Passed"
                   },
                   {
-                    "duration": "0.089s",
-                    "durationInSeconds": 0.08888602256774902,
+                    "duration": "0.081s",
+                    "durationInSeconds": 0.08132290840148926,
                     "name": "testRealExportCreatesPlayableMovieWithOnlyInputAudioAndRemovesStagingFiles()",
                     "nodeIdentifier": "InterviewLocalVideoTests/testRealExportCreatesPlayableMovieWithOnlyInputAudioAndRemovesStagingFiles()",
                     "nodeIdentifierURL": "test://com.apple.xcode/RonparkStudy/InterviewPolicyTests/InterviewLocalVideoTests/testRealExportCreatesPlayableMovieWithOnlyInputAudioAndRemovesStagingFiles",
@@ -394,7 +409,7 @@
                 "children": [
                   {
                     "duration": "0.0027s",
-                    "durationInSeconds": 0.0026780366897583008,
+                    "durationInSeconds": 0.0026890039443969727,
                     "name": "testKoreanDateNamesHandleFractionalSecondsOffsetsAndYearRollover()",
                     "nodeIdentifier": "InterviewRecordDisplayTests/testKoreanDateNamesHandleFractionalSecondsOffsetsAndYearRollover()",
                     "nodeIdentifierURL": "test://com.apple.xcode/RonparkStudy/InterviewPolicyTests/InterviewRecordDisplayTests/testKoreanDateNamesHandleFractionalSecondsOffsetsAndYearRollover",
@@ -402,8 +417,8 @@
                     "result": "Passed"
                   },
                   {
-                    "duration": "0.0015s",
-                    "durationInSeconds": 0.001461029052734375,
+                    "duration": "0.0014s",
+                    "durationInSeconds": 0.0013899803161621094,
                     "name": "testServerAndDeviceVideoMergeWithoutDuplicateRowsOrChangingRunIdentity()",
                     "nodeIdentifier": "InterviewRecordDisplayTests/testServerAndDeviceVideoMergeWithoutDuplicateRowsOrChangingRunIdentity()",
                     "nodeIdentifierURL": "test://com.apple.xcode/RonparkStudy/InterviewPolicyTests/InterviewRecordDisplayTests/testServerAndDeviceVideoMergeWithoutDuplicateRowsOrChangingRunIdentity",
@@ -412,7 +427,7 @@
                   },
                   {
                     "duration": "0.0016s",
-                    "durationInSeconds": 0.0016480684280395508,
+                    "durationInSeconds": 0.0016440153121948242,
                     "name": "testSortingRetainsUnknownDateRecordsAndUsesLocalDateAsFallback()",
                     "nodeIdentifier": "InterviewRecordDisplayTests/testSortingRetainsUnknownDateRecordsAndUsesLocalDateAsFallback()",
                     "nodeIdentifierURL": "test://com.apple.xcode/RonparkStudy/InterviewPolicyTests/InterviewRecordDisplayTests/testSortingRetainsUnknownDateRecordsAndUsesLocalDateAsFallback",
@@ -428,8 +443,8 @@
               {
                 "children": [
                   {
-                    "duration": "0.0013s",
-                    "durationInSeconds": 0.0012949705123901367,
+                    "duration": "0.0014s",
+                    "durationInSeconds": 0.0013779401779174805,
                     "name": "testCompletionRefreshesAfterAnswerAndRecordDeletion()",
                     "nodeIdentifier": "NativePracticeAnswerStatusTests/testCompletionRefreshesAfterAnswerAndRecordDeletion()",
                     "nodeIdentifierURL": "test://com.apple.xcode/RonparkStudy/InterviewPolicyTests/NativePracticeAnswerStatusTests/testCompletionRefreshesAfterAnswerAndRecordDeletion",
@@ -437,8 +452,8 @@
                     "result": "Passed"
                   },
                   {
-                    "duration": "0.0032s",
-                    "durationInSeconds": 0.0031669139862060547,
+                    "duration": "0.0028s",
+                    "durationInSeconds": 0.0027730464935302734,
                     "name": "testSavedAudioControlsCompletionAndScopesToAccountAndMode()",
                     "nodeIdentifier": "NativePracticeAnswerStatusTests/testSavedAudioControlsCompletionAndScopesToAccountAndMode()",
                     "nodeIdentifierURL": "test://com.apple.xcode/RonparkStudy/InterviewPolicyTests/NativePracticeAnswerStatusTests/testSavedAudioControlsCompletionAndScopesToAccountAndMode",
@@ -454,8 +469,8 @@
               {
                 "children": [
                   {
-                    "duration": "0.0004s",
-                    "durationInSeconds": 0.00040209293365478516,
+                    "duration": "0.00042s",
+                    "durationInSeconds": 0.0004220008850097656,
                     "name": "testConfirmedInputThenFourSecondsSilenceCompletesOnce()",
                     "nodeIdentifier": "NativePracticeBetaTests/testConfirmedInputThenFourSecondsSilenceCompletesOnce()",
                     "nodeIdentifierURL": "test://com.apple.xcode/RonparkStudy/InterviewPolicyTests/NativePracticeBetaTests/testConfirmedInputThenFourSecondsSilenceCompletesOnce",
@@ -463,8 +478,8 @@
                     "result": "Passed"
                   },
                   {
-                    "duration": "0.00037s",
-                    "durationInSeconds": 0.00036895275115966797,
+                    "duration": "0.00036s",
+                    "durationInSeconds": 0.00035703182220458984,
                     "name": "testNativePracticeRequiresOwnTopLevelPageAndTwoModes()",
                     "nodeIdentifier": "NativePracticeBetaTests/testNativePracticeRequiresOwnTopLevelPageAndTwoModes()",
                     "nodeIdentifierURL": "test://com.apple.xcode/RonparkStudy/InterviewPolicyTests/NativePracticeBetaTests/testNativePracticeRequiresOwnTopLevelPageAndTwoModes",
@@ -473,7 +488,7 @@
                   },
                   {
                     "duration": "0.00036s",
-                    "durationInSeconds": 0.00036394596099853516,
+                    "durationInSeconds": 0.00035703182220458984,
                     "name": "testSilenceAndShortTapsNeverComplete()",
                     "nodeIdentifier": "NativePracticeBetaTests/testSilenceAndShortTapsNeverComplete()",
                     "nodeIdentifierURL": "test://com.apple.xcode/RonparkStudy/InterviewPolicyTests/NativePracticeBetaTests/testSilenceAndShortTapsNeverComplete",
@@ -490,7 +505,7 @@
                 "children": [
                   {
                     "duration": "0.049s",
-                    "durationInSeconds": 0.04880189895629883,
+                    "durationInSeconds": 0.04877197742462158,
                     "name": "testCompletedBetaResultsReadExamplesWithoutAnalysisAndPreserveOriginals()",
                     "nodeIdentifier": "NativePracticeExamplesTests/testCompletedBetaResultsReadExamplesWithoutAnalysisAndPreserveOriginals()",
                     "nodeIdentifierURL": "test://com.apple.xcode/RonparkStudy/InterviewPolicyTests/NativePracticeExamplesTests/testCompletedBetaResultsReadExamplesWithoutAnalysisAndPreserveOriginals",
@@ -499,7 +514,7 @@
                   },
                   {
                     "duration": "0.045s",
-                    "durationInSeconds": 0.04494595527648926,
+                    "durationInSeconds": 0.045158982276916504,
                     "name": "testInterruptedUnfinishedAndForeignRecordsCannotFetchExamples()",
                     "nodeIdentifier": "NativePracticeExamplesTests/testInterruptedUnfinishedAndForeignRecordsCannotFetchExamples()",
                     "nodeIdentifierURL": "test://com.apple.xcode/RonparkStudy/InterviewPolicyTests/NativePracticeExamplesTests/testInterruptedUnfinishedAndForeignRecordsCannotFetchExamples",
@@ -507,8 +522,8 @@
                     "result": "Passed"
                   },
                   {
-                    "duration": "0.024s",
-                    "durationInSeconds": 0.024003028869628906,
+                    "duration": "0.025s",
+                    "durationInSeconds": 0.02491593360900879,
                     "name": "testInvalidIdentityIsRejectedAndExistingSavedExamplesRemainOffline()",
                     "nodeIdentifier": "NativePracticeExamplesTests/testInvalidIdentityIsRejectedAndExistingSavedExamplesRemainOffline()",
                     "nodeIdentifierURL": "test://com.apple.xcode/RonparkStudy/InterviewPolicyTests/NativePracticeExamplesTests/testInvalidIdentityIsRejectedAndExistingSavedExamplesRemainOffline",
@@ -516,8 +531,8 @@
                     "result": "Passed"
                   },
                   {
-                    "duration": "0.024s",
-                    "durationInSeconds": 0.024235010147094727,
+                    "duration": "0.032s",
+                    "durationInSeconds": 0.032438039779663086,
                     "name": "testMissingExamplesDoNotStartAnalysisOrInvalidateAnUploadedRecording()",
                     "nodeIdentifier": "NativePracticeExamplesTests/testMissingExamplesDoNotStartAnalysisOrInvalidateAnUploadedRecording()",
                     "nodeIdentifierURL": "test://com.apple.xcode/RonparkStudy/InterviewPolicyTests/NativePracticeExamplesTests/testMissingExamplesDoNotStartAnalysisOrInvalidateAnUploadedRecording",
@@ -525,8 +540,8 @@
                     "result": "Passed"
                   },
                   {
-                    "duration": "0.09s",
-                    "durationInSeconds": 0.09020805358886719,
+                    "duration": "0.093s",
+                    "durationInSeconds": 0.09294390678405762,
                     "name": "testPendingAndFirstSyncFailureRetryAfterArchiveCompletes()",
                     "nodeIdentifier": "NativePracticeExamplesTests/testPendingAndFirstSyncFailureRetryAfterArchiveCompletes()",
                     "nodeIdentifierURL": "test://com.apple.xcode/RonparkStudy/InterviewPolicyTests/NativePracticeExamplesTests/testPendingAndFirstSyncFailureRetryAfterArchiveCompletes",
@@ -534,8 +549,8 @@
                     "result": "Passed"
                   },
                   {
-                    "duration": "0.024s",
-                    "durationInSeconds": 0.02446901798248291,
+                    "duration": "0.028s",
+                    "durationInSeconds": 0.02815699577331543,
                     "name": "testPendingBatchReleasesEachReadyExampleWithoutWaitingForOtherUploads()",
                     "nodeIdentifier": "NativePracticeExamplesTests/testPendingBatchReleasesEachReadyExampleWithoutWaitingForOtherUploads()",
                     "nodeIdentifierURL": "test://com.apple.xcode/RonparkStudy/InterviewPolicyTests/NativePracticeExamplesTests/testPendingBatchReleasesEachReadyExampleWithoutWaitingForOtherUploads",
@@ -543,8 +558,8 @@
                     "result": "Passed"
                   },
                   {
-                    "duration": "0.046s",
-                    "durationInSeconds": 0.0462949275970459,
+                    "duration": "0.05s",
+                    "durationInSeconds": 0.05030691623687744,
                     "name": "testUnavailableExampleStaysRetryableInsteadOfBeingRecordedAsMissing()",
                     "nodeIdentifier": "NativePracticeExamplesTests/testUnavailableExampleStaysRetryableInsteadOfBeingRecordedAsMissing()",
                     "nodeIdentifierURL": "test://com.apple.xcode/RonparkStudy/InterviewPolicyTests/NativePracticeExamplesTests/testUnavailableExampleStaysRetryableInsteadOfBeingRecordedAsMissing",
@@ -560,8 +575,8 @@
               {
                 "children": [
                   {
-                    "duration": "0.068s",
-                    "durationInSeconds": 0.0677880048751831,
+                    "duration": "0.07s",
+                    "durationInSeconds": 0.07040393352508545,
                     "name": "testBackgroundRejectsLateCatalogResponseBeforePermission()",
                     "nodeIdentifier": "NativePracticeLifecycleTests/testBackgroundRejectsLateCatalogResponseBeforePermission()",
                     "nodeIdentifierURL": "test://com.apple.xcode/RonparkStudy/InterviewPolicyTests/NativePracticeLifecycleTests/testBackgroundRejectsLateCatalogResponseBeforePermission",
@@ -569,8 +584,8 @@
                     "result": "Passed"
                   },
                   {
-                    "duration": "0.027s",
-                    "durationInSeconds": 0.027058005332946777,
+                    "duration": "0.029s",
+                    "durationInSeconds": 0.028650999069213867,
                     "name": "testBackgroundRejectsLatePreflightSuccess()",
                     "nodeIdentifier": "NativePracticeLifecycleTests/testBackgroundRejectsLatePreflightSuccess()",
                     "nodeIdentifierURL": "test://com.apple.xcode/RonparkStudy/InterviewPolicyTests/NativePracticeLifecycleTests/testBackgroundRejectsLatePreflightSuccess",
@@ -579,7 +594,7 @@
                   },
                   {
                     "duration": "0.049s",
-                    "durationInSeconds": 0.049095988273620605,
+                    "durationInSeconds": 0.048780083656311035,
                     "name": "testDeniedPermissionAndFailedPreflightKeepPreparationWithoutCreatingRun()",
                     "nodeIdentifier": "NativePracticeLifecycleTests/testDeniedPermissionAndFailedPreflightKeepPreparationWithoutCreatingRun()",
                     "nodeIdentifierURL": "test://com.apple.xcode/RonparkStudy/InterviewPolicyTests/NativePracticeLifecycleTests/testDeniedPermissionAndFailedPreflightKeepPreparationWithoutCreatingRun",
@@ -588,7 +603,7 @@
                   },
                   {
                     "duration": "0.0067s",
-                    "durationInSeconds": 0.0066519975662231445,
+                    "durationInSeconds": 0.006742954254150391,
                     "name": "testEndingBeforeFirstAnswerDoesNotInventARecording()",
                     "nodeIdentifier": "NativePracticeLifecycleTests/testEndingBeforeFirstAnswerDoesNotInventARecording()",
                     "nodeIdentifierURL": "test://com.apple.xcode/RonparkStudy/InterviewPolicyTests/NativePracticeLifecycleTests/testEndingBeforeFirstAnswerDoesNotInventARecording",
@@ -596,8 +611,8 @@
                     "result": "Passed"
                   },
                   {
-                    "duration": "0.014s",
-                    "durationInSeconds": 0.014106988906860352,
+                    "duration": "0.015s",
+                    "durationInSeconds": 0.01453399658203125,
                     "name": "testEndingDuringPromptReplayPreservesEarlierPartialRecording()",
                     "nodeIdentifier": "NativePracticeLifecycleTests/testEndingDuringPromptReplayPreservesEarlierPartialRecording()",
                     "nodeIdentifierURL": "test://com.apple.xcode/RonparkStudy/InterviewPolicyTests/NativePracticeLifecycleTests/testEndingDuringPromptReplayPreservesEarlierPartialRecording",
@@ -606,7 +621,7 @@
                   },
                   {
                     "duration": "0.048s",
-                    "durationInSeconds": 0.04799807071685791,
+                    "durationInSeconds": 0.04808700084686279,
                     "name": "testLateQuestionTitlesPreserveLiveSelectionOriginalPromptsAndStoredTurns()",
                     "nodeIdentifier": "NativePracticeLifecycleTests/testLateQuestionTitlesPreserveLiveSelectionOriginalPromptsAndStoredTurns()",
                     "nodeIdentifierURL": "test://com.apple.xcode/RonparkStudy/InterviewPolicyTests/NativePracticeLifecycleTests/testLateQuestionTitlesPreserveLiveSelectionOriginalPromptsAndStoredTurns",
@@ -614,8 +629,8 @@
                     "result": "Passed"
                   },
                   {
-                    "duration": "0.0056s",
-                    "durationInSeconds": 0.0055789947509765625,
+                    "duration": "0.0057s",
+                    "durationInSeconds": 0.005693912506103516,
                     "name": "testMissingRecordingStopsWithoutAdvancingOrMarkingCompleted()",
                     "nodeIdentifier": "NativePracticeLifecycleTests/testMissingRecordingStopsWithoutAdvancingOrMarkingCompleted()",
                     "nodeIdentifierURL": "test://com.apple.xcode/RonparkStudy/InterviewPolicyTests/NativePracticeLifecycleTests/testMissingRecordingStopsWithoutAdvancingOrMarkingCompleted",
@@ -624,7 +639,7 @@
                   },
                   {
                     "duration": "0.11s",
-                    "durationInSeconds": 0.11281204223632812,
+                    "durationInSeconds": 0.11243593692779541,
                     "name": "testOpeningRecordsCancelsPendingPermissionAndAllowsRetry()",
                     "nodeIdentifier": "NativePracticeLifecycleTests/testOpeningRecordsCancelsPendingPermissionAndAllowsRetry()",
                     "nodeIdentifierURL": "test://com.apple.xcode/RonparkStudy/InterviewPolicyTests/NativePracticeLifecycleTests/testOpeningRecordsCancelsPendingPermissionAndAllowsRetry",
@@ -632,8 +647,8 @@
                     "result": "Passed"
                   },
                   {
-                    "duration": "0.018s",
-                    "durationInSeconds": 0.017616987228393555,
+                    "duration": "0.016s",
+                    "durationInSeconds": 0.01581895351409912,
                     "name": "testReadableSavedAnswerStillReachesReviewOrCompletedResult()",
                     "nodeIdentifier": "NativePracticeLifecycleTests/testReadableSavedAnswerStillReachesReviewOrCompletedResult()",
                     "nodeIdentifierURL": "test://com.apple.xcode/RonparkStudy/InterviewPolicyTests/NativePracticeLifecycleTests/testReadableSavedAnswerStillReachesReviewOrCompletedResult",
@@ -641,8 +656,8 @@
                     "result": "Passed"
                   },
                   {
-                    "duration": "0.0028s",
-                    "durationInSeconds": 0.002808094024658203,
+                    "duration": "0.0032s",
+                    "durationInSeconds": 0.0031529664993286133,
                     "name": "testRecordsBeforeBootstrapCannotExposeUnownedLegacyData()",
                     "nodeIdentifier": "NativePracticeLifecycleTests/testRecordsBeforeBootstrapCannotExposeUnownedLegacyData()",
                     "nodeIdentifierURL": "test://com.apple.xcode/RonparkStudy/InterviewPolicyTests/NativePracticeLifecycleTests/testRecordsBeforeBootstrapCannotExposeUnownedLegacyData",
@@ -650,8 +665,8 @@
                     "result": "Passed"
                   },
                   {
-                    "duration": "0.0061s",
-                    "durationInSeconds": 0.00610196590423584,
+                    "duration": "0.0066s",
+                    "durationInSeconds": 0.006582975387573242,
                     "name": "testRecordsRejectForeignAccountModeAndUnownedRows()",
                     "nodeIdentifier": "NativePracticeLifecycleTests/testRecordsRejectForeignAccountModeAndUnownedRows()",
                     "nodeIdentifierURL": "test://com.apple.xcode/RonparkStudy/InterviewPolicyTests/NativePracticeLifecycleTests/testRecordsRejectForeignAccountModeAndUnownedRows",
@@ -659,8 +674,8 @@
                     "result": "Passed"
                   },
                   {
-                    "duration": "0.0032s",
-                    "durationInSeconds": 0.0032030344009399414,
+                    "duration": "0.0034s",
+                    "durationInSeconds": 0.003425002098083496,
                     "name": "testStorageFailurePreservesFailureMessageAndIncompleteState()",
                     "nodeIdentifier": "NativePracticeLifecycleTests/testStorageFailurePreservesFailureMessageAndIncompleteState()",
                     "nodeIdentifierURL": "test://com.apple.xcode/RonparkStudy/InterviewPolicyTests/NativePracticeLifecycleTests/testStorageFailurePreservesFailureMessageAndIncompleteState",
@@ -676,8 +691,8 @@
               {
                 "children": [
                   {
-                    "duration": "0.0055s",
-                    "durationInSeconds": 0.00545501708984375,
+                    "duration": "0.0058s",
+                    "durationInSeconds": 0.005805015563964844,
                     "name": "testConflictKeepsTheCurrentCorrection()",
                     "nodeIdentifier": "NativeRecordingCaptionTests/testConflictKeepsTheCurrentCorrection()",
                     "nodeIdentifierURL": "test://com.apple.xcode/RonparkStudy/InterviewPolicyTests/NativeRecordingCaptionTests/testConflictKeepsTheCurrentCorrection",
@@ -685,8 +700,8 @@
                     "result": "Passed"
                   },
                   {
-                    "duration": "0.00085s",
-                    "durationInSeconds": 0.0008540153503417969,
+                    "duration": "0.00095s",
+                    "durationInSeconds": 0.0009549856185913086,
                     "name": "testLateCaptionResponseCannotReplaceAnotherRecording()",
                     "nodeIdentifier": "NativeRecordingCaptionTests/testLateCaptionResponseCannotReplaceAnotherRecording()",
                     "nodeIdentifierURL": "test://com.apple.xcode/RonparkStudy/InterviewPolicyTests/NativeRecordingCaptionTests/testLateCaptionResponseCannotReplaceAnotherRecording",
@@ -694,8 +709,8 @@
                     "result": "Passed"
                   },
                   {
-                    "duration": "0.0007s",
-                    "durationInSeconds": 0.0006989240646362305,
+                    "duration": "0.00079s",
+                    "durationInSeconds": 0.0007879734039306641,
                     "name": "testSavingEmptyCorrectionPreservesOriginalAndRejectsAnOlderRefresh()",
                     "nodeIdentifier": "NativeRecordingCaptionTests/testSavingEmptyCorrectionPreservesOriginalAndRejectsAnOlderRefresh()",
                     "nodeIdentifierURL": "test://com.apple.xcode/RonparkStudy/InterviewPolicyTests/NativeRecordingCaptionTests/testSavingEmptyCorrectionPreservesOriginalAndRejectsAnOlderRefresh",
@@ -719,8 +734,73 @@
               {
                 "children": [
                   {
-                    "duration": "5초",
-                    "durationInSeconds": 5.074365019798279,
+                    "children": [
+                      {
+                        "name": "    AVAudioSession_iOS.mm:978   This method can lead to UI unresponsiveness if called on the main thread. Consider using the asynchronous activate/deactivate API instead for calls from the main thread.",
+                        "nodeType": "Runtime Warning",
+                        "sourceLocation": {
+                          "filePath": "/private/tmp/ronpark-interview-practice-entry-crash-20261202/native/ios/InterviewNative/Sources/InterviewNative/InterviewEnvironmentCheck.swift",
+                          "lineNumber": 184
+                        }
+                      }
+                    ],
+                    "duration": "10초",
+                    "durationInSeconds": 10.926545977592468,
+                    "name": "testAIEntryKeepsItsExistingTypedNavigationPath()",
+                    "nodeIdentifier": "FocusedPracticeEntryUITests/testAIEntryKeepsItsExistingTypedNavigationPath()",
+                    "nodeIdentifierURL": "test://com.apple.xcode/RonparkStudy/InterviewUITests/FocusedPracticeEntryUITests/testAIEntryKeepsItsExistingTypedNavigationPath",
+                    "nodeType": "Test Case",
+                    "result": "Passed"
+                  },
+                  {
+                    "children": [
+                      {
+                        "name": "    AVAudioSession_iOS.mm:978   This method can lead to UI unresponsiveness if called on the main thread. Consider using the asynchronous activate/deactivate API instead for calls from the main thread.",
+                        "nodeType": "Runtime Warning",
+                        "sourceLocation": {
+                          "filePath": "/private/tmp/ronpark-interview-practice-entry-crash-20261202/native/ios/InterviewNative/Sources/InterviewNative/InterviewPracticeModel.swift",
+                          "lineNumber": 1054
+                        }
+                      }
+                    ],
+                    "duration": "15초",
+                    "durationInSeconds": 15.83202600479126,
+                    "name": "testJobEntryFromActualTestFlightRoot()",
+                    "nodeIdentifier": "FocusedPracticeEntryUITests/testJobEntryFromActualTestFlightRoot()",
+                    "nodeIdentifierURL": "test://com.apple.xcode/RonparkStudy/InterviewUITests/FocusedPracticeEntryUITests/testJobEntryFromActualTestFlightRoot",
+                    "nodeType": "Test Case",
+                    "result": "Passed"
+                  },
+                  {
+                    "children": [
+                      {
+                        "name": "    AVAudioSession_iOS.mm:978   This method can lead to UI unresponsiveness if called on the main thread. Consider using the asynchronous activate/deactivate API instead for calls from the main thread.",
+                        "nodeType": "Runtime Warning",
+                        "sourceLocation": {
+                          "filePath": "/private/tmp/ronpark-interview-practice-entry-crash-20261202/native/ios/InterviewNative/Sources/InterviewNative/InterviewPracticeModel.swift",
+                          "lineNumber": 1054
+                        }
+                      }
+                    ],
+                    "duration": "15초",
+                    "durationInSeconds": 15.846393942832947,
+                    "name": "testPersonalityEntryFromActualTestFlightRoot()",
+                    "nodeIdentifier": "FocusedPracticeEntryUITests/testPersonalityEntryFromActualTestFlightRoot()",
+                    "nodeIdentifierURL": "test://com.apple.xcode/RonparkStudy/InterviewUITests/FocusedPracticeEntryUITests/testPersonalityEntryFromActualTestFlightRoot",
+                    "nodeType": "Test Case",
+                    "result": "Passed"
+                  }
+                ],
+                "name": "FocusedPracticeEntryUITests",
+                "nodeIdentifierURL": "test://com.apple.xcode/RonparkStudy/InterviewUITests/FocusedPracticeEntryUITests",
+                "nodeType": "Test Suite",
+                "result": "Passed"
+              },
+              {
+                "children": [
+                  {
+                    "duration": "4초",
+                    "durationInSeconds": 4.692016005516052,
                     "name": "testDateRowsKeepVideoActionWithItsRunAndAvoidDuplicateVideoSections()",
                     "nodeIdentifier": "InterviewDatedRecordsUITests/testDateRowsKeepVideoActionWithItsRunAndAvoidDuplicateVideoSections()",
                     "nodeIdentifierURL": "test://com.apple.xcode/RonparkStudy/InterviewUITests/InterviewDatedRecordsUITests/testDateRowsKeepVideoActionWithItsRunAndAvoidDuplicateVideoSections",
@@ -741,13 +821,13 @@
                         "name": "    AVAudioSession_iOS.mm:978   This method can lead to UI unresponsiveness if called on the main thread. Consider using the asynchronous activate/deactivate API instead for calls from the main thread.",
                         "nodeType": "Runtime Warning",
                         "sourceLocation": {
-                          "filePath": "/private/tmp/ronpark-interview-home-practice-status-20261202/native/ios/InterviewNative/Sources/InterviewNative/InterviewEnvironmentCheck.swift",
+                          "filePath": "/private/tmp/ronpark-interview-practice-entry-crash-20261202/native/ios/InterviewNative/Sources/InterviewNative/InterviewEnvironmentCheck.swift",
                           "lineNumber": 184
                         }
                       }
                     ],
                     "duration": "5초",
-                    "durationInSeconds": 5.937391996383667,
+                    "durationInSeconds": 5.949122071266174,
                     "name": "testEnvironmentChecksBlockStartUntilCompleted()",
                     "nodeIdentifier": "InterviewEnvironmentUITests/testEnvironmentChecksBlockStartUntilCompleted()",
                     "nodeIdentifierURL": "test://com.apple.xcode/RonparkStudy/InterviewUITests/InterviewEnvironmentUITests/testEnvironmentChecksBlockStartUntilCompleted",
@@ -760,13 +840,13 @@
                         "name": "    AVAudioSession_iOS.mm:978   This method can lead to UI unresponsiveness if called on the main thread. Consider using the asynchronous activate/deactivate API instead for calls from the main thread.",
                         "nodeType": "Runtime Warning",
                         "sourceLocation": {
-                          "filePath": "/private/tmp/ronpark-interview-home-practice-status-20261202/native/ios/InterviewNative/Sources/InterviewNative/InterviewEnvironmentCheck.swift",
+                          "filePath": "/private/tmp/ronpark-interview-practice-entry-crash-20261202/native/ios/InterviewNative/Sources/InterviewNative/InterviewEnvironmentCheck.swift",
                           "lineNumber": 184
                         }
                       }
                     ],
-                    "duration": "12초",
-                    "durationInSeconds": 12.753649950027466,
+                    "duration": "13초",
+                    "durationInSeconds": 13.40391492843628,
                     "name": "testMicrophoneWaitsForConfirmationBeforeCamera()",
                     "nodeIdentifier": "InterviewEnvironmentUITests/testMicrophoneWaitsForConfirmationBeforeCamera()",
                     "nodeIdentifierURL": "test://com.apple.xcode/RonparkStudy/InterviewUITests/InterviewEnvironmentUITests/testMicrophoneWaitsForConfirmationBeforeCamera",
@@ -783,7 +863,7 @@
                 "children": [
                   {
                     "duration": "11초",
-                    "durationInSeconds": 11.71604597568512,
+                    "durationInSeconds": 11.989634037017822,
                     "name": "testFeedbackGroupsQuestionTranscriptAndJobEvidence()",
                     "nodeIdentifier": "InterviewFinalFeedbackUITests/testFeedbackGroupsQuestionTranscriptAndJobEvidence()",
                     "nodeIdentifierURL": "test://com.apple.xcode/RonparkStudy/InterviewUITests/InterviewFinalFeedbackUITests/testFeedbackGroupsQuestionTranscriptAndJobEvidence",
@@ -806,7 +886,7 @@
                       }
                     ],
                     "duration": "13초",
-                    "durationInSeconds": 13.943029999732971,
+                    "durationInSeconds": 13.922005891799927,
                     "name": "testSelectorHiddenForOrdinaryPreviewAndExplicitlyOptedInForAuthorizedFixture()",
                     "nodeIdentifier": "InterviewFixedVoiceUITests/testSelectorHiddenForOrdinaryPreviewAndExplicitlyOptedInForAuthorizedFixture()",
                     "nodeIdentifierURL": "test://com.apple.xcode/RonparkStudy/InterviewUITests/InterviewFixedVoiceUITests/testSelectorHiddenForOrdinaryPreviewAndExplicitlyOptedInForAuthorizedFixture",
@@ -823,7 +903,7 @@
                 "children": [
                   {
                     "duration": "16초",
-                    "durationInSeconds": 16.433526039123535,
+                    "durationInSeconds": 16.46563994884491,
                     "name": "testVoiceOnlyInterviewKeepsCameraLargeAndHidesQuestionCaptionsAndTime()",
                     "nodeIdentifier": "InterviewFocusedLiveUITests/testVoiceOnlyInterviewKeepsCameraLargeAndHidesQuestionCaptionsAndTime()",
                     "nodeIdentifierURL": "test://com.apple.xcode/RonparkStudy/InterviewUITests/InterviewFocusedLiveUITests/testVoiceOnlyInterviewKeepsCameraLargeAndHidesQuestionCaptionsAndTime",
@@ -840,7 +920,7 @@
                 "children": [
                   {
                     "duration": "7초",
-                    "durationInSeconds": 7.803542971611023,
+                    "durationInSeconds": 7.907705903053284,
                     "name": "testPendingVideoAllowsRetryAndDeviceOnlyDeletionWithoutRemovingFeedback()",
                     "nodeIdentifier": "InterviewLocalVideoUITests/testPendingVideoAllowsRetryAndDeviceOnlyDeletionWithoutRemovingFeedback()",
                     "nodeIdentifierURL": "test://com.apple.xcode/RonparkStudy/InterviewUITests/InterviewLocalVideoUITests/testPendingVideoAllowsRetryAndDeviceOnlyDeletionWithoutRemovingFeedback",
@@ -861,13 +941,13 @@
                         "name": "    AVAudioSession_iOS.mm:978   This method can lead to UI unresponsiveness if called on the main thread. Consider using the asynchronous activate/deactivate API instead for calls from the main thread.",
                         "nodeType": "Runtime Warning",
                         "sourceLocation": {
-                          "filePath": "/private/tmp/ronpark-interview-home-practice-status-20261202/native/ios/InterviewNative/Sources/InterviewNative/InterviewEnvironmentCheck.swift",
+                          "filePath": "/private/tmp/ronpark-interview-practice-entry-crash-20261202/native/ios/InterviewNative/Sources/InterviewNative/InterviewEnvironmentCheck.swift",
                           "lineNumber": 184
                         }
                       }
                     ],
                     "duration": "9초",
-                    "durationInSeconds": 9.376954913139343,
+                    "durationInSeconds": 9.565492987632751,
                     "name": "testMenuShowsAllowanceAndRequiresConfirmationWithoutChargingOnClose()",
                     "nodeIdentifier": "InterviewQuotaMenuUITests/testMenuShowsAllowanceAndRequiresConfirmationWithoutChargingOnClose()",
                     "nodeIdentifierURL": "test://com.apple.xcode/RonparkStudy/InterviewUITests/InterviewQuotaMenuUITests/testMenuShowsAllowanceAndRequiresConfirmationWithoutChargingOnClose",
@@ -884,7 +964,7 @@
                 "children": [
                   {
                     "duration": "5초",
-                    "durationInSeconds": 5.657930016517639,
+                    "durationInSeconds": 5.90061092376709,
                     "name": "testRecordsEntrySkipsPreparationAndCapture()",
                     "nodeIdentifier": "InterviewRecordsUITests/testRecordsEntrySkipsPreparationAndCapture()",
                     "nodeIdentifierURL": "test://com.apple.xcode/RonparkStudy/InterviewUITests/InterviewRecordsUITests/testRecordsEntrySkipsPreparationAndCapture",
@@ -901,7 +981,7 @@
                 "children": [
                   {
                     "duration": "6초",
-                    "durationInSeconds": 6.186373949050903,
+                    "durationInSeconds": 6.345295071601868,
                     "name": "testReleaseStartsInterviewTestAppWithoutLaunchArguments()",
                     "nodeIdentifier": "InterviewTestFlightStartupUITests/testReleaseStartsInterviewTestAppWithoutLaunchArguments()",
                     "nodeIdentifierURL": "test://com.apple.xcode/RonparkStudy/InterviewUITests/InterviewTestFlightStartupUITests/testReleaseStartsInterviewTestAppWithoutLaunchArguments",
@@ -918,7 +998,7 @@
                 "children": [
                   {
                     "duration": "23초",
-                    "durationInSeconds": 23.38435995578766,
+                    "durationInSeconds": 23.67627191543579,
                     "name": "testJobSavedAnswersFilterWithFavoritesAndFields()",
                     "nodeIdentifier": "NativePracticeAnswerStatusUITests/testJobSavedAnswersFilterWithFavoritesAndFields()",
                     "nodeIdentifierURL": "test://com.apple.xcode/RonparkStudy/InterviewUITests/NativePracticeAnswerStatusUITests/testJobSavedAnswersFilterWithFavoritesAndFields",
@@ -927,7 +1007,7 @@
                   },
                   {
                     "duration": "23초",
-                    "durationInSeconds": 23.261162996292114,
+                    "durationInSeconds": 23.33144700527191,
                     "name": "testPersonalitySavedAnswersFilterWithFavoritesAndFields()",
                     "nodeIdentifier": "NativePracticeAnswerStatusUITests/testPersonalitySavedAnswersFilterWithFavoritesAndFields()",
                     "nodeIdentifierURL": "test://com.apple.xcode/RonparkStudy/InterviewUITests/NativePracticeAnswerStatusUITests/testPersonalitySavedAnswersFilterWithFavoritesAndFields",
@@ -960,59 +1040,59 @@
     ]
   },
   "nativeInputs": {
-    "native/ios/App/Tests/Policy/InterviewLocalVideoTests.swift": "d83eed42f0fc2e20274c3042c9b947c004093673911298bd7e819367069fa28a",
-    "native/ios/App/Tests/UI/StoreScreenshotTests.swift": "a616de028f35bbd414feecb4603d5f9bc7a69da758437a98bde47be4076e357e",
-    "native/ios/InterviewNative/Sources/InterviewNative/InterviewLaunchPolicy.swift": "dce16eabe8b5310818ba3f643c048c6638b4cc0d60f12a96f74927e4500de1e5",
-    "native/ios/App/Tests/Policy/InterviewFixedVoicePolicyTests.swift": "d50b93e6384115f2325991ff2228c896a011d7d328f44395ee46b0a10a3d3ab5",
-    "native/ios/InterviewNative/Sources/InterviewNative/InterviewMedia.swift": "b62c3c15866d22cd7097708efc08881f6953cb21f620cf4008db41fa13c85a18",
-    "native/ios/InterviewNative/Sources/InterviewNative/InterviewView.swift": "ceabfe0fead480e86ea4d2946f6623b3d841a06b0dc7457703656d975f353f78",
-    "native/ios/App/Assets.xcassets/AppIcon.appiconset/AppIcon.png": "8e8b977d57ec6e4c4808709c8ae208e923b79a67e9167b43846c284b4b1164e9",
-    "native/ios/App/Assets.xcassets/Contents.json": "10e3b5dc202f1cd9fad1f688c8fc9fe9e9669bf3f8295e67d216b10fd99b6f49",
-    "native/ios/InterviewNative/Sources/InterviewNative/InterviewPracticePolicy.swift": "9b74cf930ec641a0d7d589a703327b44125b5e6e9d4d4b1b5acea23d8b88c0d8",
-    "native/ios/App/Tests/Policy/InterviewRecordDisplayTests.swift": "724eeeed879523990efe52fc5902d4e9173a406c6dd2c10924661476fa3f32d1",
-    "native/ios/InterviewNative/Sources/InterviewNative/InterviewPracticeModel.swift": "dd7b9ef79bdad690bdbb108897ba042fca46b798c0e735452dac59305705a92c",
-    "native/ios/App/Sources/NativePracticeNavigation.swift": "167f7574a861147ff3390d17907ce8fc8fc93852784f4121111a44f6a17b6b33",
-    "native/ios/App/Tests/Policy/NativePracticeExamplesTests.swift": "d19b39c375a77b18d8241976c98ee6c1edb23925eefd680c7d596c6e43ba18ad",
-    "native/ios/App/Assets.xcassets/AppIcon.appiconset/Contents.json": "6ad2c5c3bbcf972c7f02d217d6afcac3f24a10e30510c7e2d06c582371ed9d22",
-    "native/ios/App/Sources/PracticePortalSession.swift": "795577c79b1421e064123dc47a75f79449a48c8ca8a196b3a584b70eb201781b",
-    "native/ios/InterviewNative/Sources/InterviewNative/InterviewPracticeArchive.swift": "70bbfc7eed465ac8657c01b589bdb741daf6fe08364aab8514b33289bb8809e4",
-    "native/ios/InterviewNative/Sources/InterviewNative/InterviewRecordDisplay.swift": "2aa1c418fb004b968ed12df1e7c80554e680fbb478f13c14c4274dc4bb2a9a0b",
-    "native/ios/App/Sources/PrivacyInfo.xcprivacy": "789e2ceb60818f16dd5d34e4a6011af20a6c0e41334a1eb9bf598a358e276162",
-    "native/ios/InterviewNative/Sources/InterviewNative/InterviewCall.swift": "02116ad98a43f503931632ba81e161f6834043e6c3d688345ec5e5d2367a15e3",
-    "native/ios/InterviewNative/Sources/InterviewNative/InterviewAvatarVideo.swift": "a0bd1a2f4a9d33d1fed61df730ce310321ce293026245383a3bb2be574ebf568",
-    "native/ios/App/Sources/FocusedInterviewTestApp.swift": "1862c3328b953afcf1e341fc7f3eb72230d94000d7460a1838a6296408877e70",
-    "native/ios/InterviewNative/Package.swift": "29d906fea79e7bdaae933e5a6512ee5b5e903b84b04583893f987849676614c4",
-    "native/ios/App/Sources/RonparkStudyApp.swift": "fd1bb6fb5d9108d4c2074887cd700d6ef5f0e17242d6a882574d3bc10c190739",
-    "native/ios/InterviewNative/Sources/InterviewNative/InterviewPracticeCLI.swift": "4afcb643a92cf6508a69732570cae133e8781236b6c0e924b5b819d0cf619e40",
-    "native/ios/InterviewNative/Sources/InterviewNative/InterviewPreparationAudio.swift": "def78d0580879de0f8003dc8ac2982424e8fb1e3afa054ddad3b8e54935cd720",
-    "native/ios/App/Info.plist": "12f00993b00a9fca02793601185f7ef24667f4c4970bcdc11f951f010ad2381d",
-    "native/ios/InterviewNative/Sources/InterviewNative/InterviewEnvironmentCheck.swift": "b5715846239b53a1781ba817ab006bc194fb16747cc32ce12442a4b6b1879c4d",
-    "native/ios/InterviewNative/Sources/InterviewNative/Resources/speaker-check-ko.wav": "e84de266a25e5730ba4b5843b438c7fb6e84671fa2e0c765ca5f69aa87b4cd9f",
-    "native/ios/App/Tests/Policy/InterviewFocusedPolicyTests.swift": "4740641ff95c70c2df2211ba1772c0cbe9d746c7a651a0f96272b02cff30fa9f",
-    "native/ios/InterviewNative/Sources/InterviewNative/InterviewMicMonitor.swift": "8a874e6a46cfcf00541fc34355efdcdf39f1fb56c0c89de75fde99b6b23a5ecc",
-    "native/ios/InterviewNative/Sources/InterviewNative/PracticeQuestionAudioCache.swift": "5a5a0043f423c3064db10eed60a51b47ca92df6c9a8d089f6a1e00c6f2cd0770",
-    "native/ios/InterviewNative/Sources/InterviewNative/InterviewModel.swift": "35c3403527742a91b1d12c5af90d5578553ef08c1ef9ee362dc50dce16ee9233",
-    "native/ios/InterviewNative/Sources/InterviewNative/InterviewSpeakerAudio.swift": "5ed51b7f4360fa87c6f306ec4d07218b3b4feb818b2e6abdf27a2d99149e54c4",
-    "native/ios/InterviewNative/Sources/InterviewNative/InterviewLocalVideo.swift": "af5277ec38fc20b8e6b0220dc69cd8b9bf1f3397473ece2c4ba677befe472ba9",
-    "native/ios/App/Tests/UI/NativeCaptionEditorTests.swift": "5fe91701f6a6d97962abf9f03bfc3d28e23046a847467e81fc821d4bbd6828c8",
-    "native/ios/InterviewNative/Sources/InterviewNative/InterviewFeedbackFixture.swift": "c056b5deb67977068b7569faff16d94202e87a37a11f4403a1969b62713dd297",
-    "native/ios/App/Tests/Policy/NativePracticeLifecycleTests.swift": "8dd3949daf8046e3222885f7f790f0fd43ad306a0dc6f1a2572ec40303e9dfbe",
-    "native/ios/App/Tests/UI/InterviewUITests.swift": "1c729a16ba9e36f4fb6abeed0ecac3bcc9fa92aea6373e8240b90f69862c8d8d",
-    "native/ios/InterviewNative/Sources/InterviewNative/InterviewRecordingCaptions.swift": "7d8bafa7e951be01fff38fc520fcc1a06b7167ab012b31c3ad626b69488c5c8d",
-    "native/ios/InterviewNative/Sources/InterviewNative/InterviewAPI.swift": "28097b02d04c5a1cc71096a3fadf6ea1cd8d8431e92359e220ac9590e7225605",
-    "native/ios/InterviewNative/Sources/InterviewNative/InterviewQuestionVideo.swift": "3298c8c80b3511d6341cf6680a1a9963600a00d5d2d9b0fa85941825acfeb24a",
-    "native/ios/App/Tests/UI/NativePracticeNavigationTests.swift": "d954f963e102da9912a93616139f39acc236e31ac2ba3eaf697680ef05d42d3d",
-    "native/ios/App/Tests/Policy/NativePracticeBetaTests.swift": "a990c9cd36626e337ae432c47f8fc78605e66b5466b6a94d66e48a172159eba9",
-    "native/ios/InterviewNative/Sources/InterviewNative/InterviewPracticeBridge.swift": "f3252e41eab65a41eb3188bf780c0d9deb74726a92dd13bc7782ded962037317",
-    "native/ios/App/project.yml": "16429c1967cd30c30244caa654b5fe31cfb2ad77e3038c6a6c5ebf8ca058892d",
     "native/ios/InterviewNative/Sources/InterviewNative/InterviewPracticeView.swift": "cb3ff9a969fc35363b60da48e34f0aca73595cf0b5974782e2716a5e42c51c81",
-    "native/ios/App/Tests/UI/ProductionNativePracticeTests.swift": "82b9e4388f7e2dc79bbef96400b6dc566a0d57fc902fdf5697117e9cbc949283",
+    "native/ios/App/Sources/NativePracticeNavigation.swift": "167f7574a861147ff3390d17907ce8fc8fc93852784f4121111a44f6a17b6b33",
+    "native/ios/InterviewNative/Sources/InterviewNative/InterviewRecordDisplay.swift": "2aa1c418fb004b968ed12df1e7c80554e680fbb478f13c14c4274dc4bb2a9a0b",
+    "native/ios/InterviewNative/Sources/InterviewNative/InterviewView.swift": "ceabfe0fead480e86ea4d2946f6623b3d841a06b0dc7457703656d975f353f78",
+    "native/ios/App/Sources/PrivacyInfo.xcprivacy": "789e2ceb60818f16dd5d34e4a6011af20a6c0e41334a1eb9bf598a358e276162",
+    "native/ios/InterviewNative/Sources/InterviewNative/InterviewMedia.swift": "b62c3c15866d22cd7097708efc08881f6953cb21f620cf4008db41fa13c85a18",
+    "native/ios/InterviewNative/Sources/InterviewNative/InterviewPreparationAudio.swift": "def78d0580879de0f8003dc8ac2982424e8fb1e3afa054ddad3b8e54935cd720",
+    "native/ios/App/project.yml": "16429c1967cd30c30244caa654b5fe31cfb2ad77e3038c6a6c5ebf8ca058892d",
+    "native/ios/InterviewNative/Sources/InterviewNative/InterviewAPI.swift": "28097b02d04c5a1cc71096a3fadf6ea1cd8d8431e92359e220ac9590e7225605",
+    "native/ios/App/Info.plist": "12f00993b00a9fca02793601185f7ef24667f4c4970bcdc11f951f010ad2381d",
+    "native/ios/InterviewNative/Sources/InterviewNative/PracticeQuestionAudioCache.swift": "5a5a0043f423c3064db10eed60a51b47ca92df6c9a8d089f6a1e00c6f2cd0770",
+    "native/ios/App/Tests/Policy/InterviewFixedVoicePolicyTests.swift": "d50b93e6384115f2325991ff2228c896a011d7d328f44395ee46b0a10a3d3ab5",
+    "native/ios/InterviewNative/Sources/InterviewNative/InterviewCall.swift": "02116ad98a43f503931632ba81e161f6834043e6c3d688345ec5e5d2367a15e3",
+    "native/ios/InterviewNative/Sources/InterviewNative/InterviewSpeakerAudio.swift": "5ed51b7f4360fa87c6f306ec4d07218b3b4feb818b2e6abdf27a2d99149e54c4",
+    "native/ios/App/Sources/PracticePortalSession.swift": "795577c79b1421e064123dc47a75f79449a48c8ca8a196b3a584b70eb201781b",
+    "native/ios/App/Tests/UI/NativePracticeNavigationTests.swift": "d954f963e102da9912a93616139f39acc236e31ac2ba3eaf697680ef05d42d3d",
+    "native/ios/App/Tests/Policy/NativePracticeLifecycleTests.swift": "8dd3949daf8046e3222885f7f790f0fd43ad306a0dc6f1a2572ec40303e9dfbe",
+    "native/ios/App/Tests/UI/NativeCaptionEditorTests.swift": "5fe91701f6a6d97962abf9f03bfc3d28e23046a847467e81fc821d4bbd6828c8",
     "native/ios/InterviewNative/Sources/InterviewNative/PracticeAnswerPlayback.swift": "dd6410e5ea0be18b91dc311541ac0ed0c8fe414babaee4c7514b1652b09b7044",
+    "native/ios/InterviewNative/Sources/InterviewNative/InterviewMicMonitor.swift": "8a874e6a46cfcf00541fc34355efdcdf39f1fb56c0c89de75fde99b6b23a5ecc",
+    "native/ios/App/Assets.xcassets/AppIcon.appiconset/AppIcon.png": "8e8b977d57ec6e4c4808709c8ae208e923b79a67e9167b43846c284b4b1164e9",
+    "native/ios/App/Tests/Policy/InterviewRecordDisplayTests.swift": "724eeeed879523990efe52fc5902d4e9173a406c6dd2c10924661476fa3f32d1",
+    "native/ios/InterviewNative/Sources/InterviewNative/InterviewPracticeArchive.swift": "70bbfc7eed465ac8657c01b589bdb741daf6fe08364aab8514b33289bb8809e4",
+    "native/ios/InterviewNative/Sources/InterviewNative/InterviewModel.swift": "35c3403527742a91b1d12c5af90d5578553ef08c1ef9ee362dc50dce16ee9233",
     "native/ios/App/Tests/Policy/InterviewLaunchPolicyTests.swift": "e3f783459de705a7c0611ce207f4719e22292dc4e0c61752f3948680f61c9aae",
-    "native/ios/App/Tests/Policy/NativeRecordingCaptionTests.swift": "72f53ab4ae3173e9b5b2c43c0f6764e880119a9dc1494b2e3033f41cf5322f0f",
     "native/ios/InterviewNative/Sources/InterviewNative/InterviewPracticeRecorder.swift": "43a7a985c9ec5d8ab4a70815c54178005d8bf6142fcaf37a7cb73fef25412927",
+    "native/ios/App/Tests/Policy/NativePracticeExamplesTests.swift": "d19b39c375a77b18d8241976c98ee6c1edb23925eefd680c7d596c6e43ba18ad",
+    "native/ios/App/Sources/FocusedInterviewTestApp.swift": "3244a35e94899712a2ce51be0f8eff4e0d3c1216043064cfc9163930920815a4",
+    "native/ios/InterviewNative/Sources/InterviewNative/InterviewPracticePolicy.swift": "9b74cf930ec641a0d7d589a703327b44125b5e6e9d4d4b1b5acea23d8b88c0d8",
+    "native/ios/InterviewNative/Sources/InterviewNative/InterviewPracticeCLI.swift": "4afcb643a92cf6508a69732570cae133e8781236b6c0e924b5b819d0cf619e40",
+    "native/ios/InterviewNative/Sources/InterviewNative/InterviewPracticeBridge.swift": "f3252e41eab65a41eb3188bf780c0d9deb74726a92dd13bc7782ded962037317",
+    "native/ios/App/Tests/UI/StoreScreenshotTests.swift": "a616de028f35bbd414feecb4603d5f9bc7a69da758437a98bde47be4076e357e",
+    "native/ios/App/Tests/Policy/InterviewLocalVideoTests.swift": "d83eed42f0fc2e20274c3042c9b947c004093673911298bd7e819367069fa28a",
+    "native/ios/App/Tests/Policy/NativeRecordingCaptionTests.swift": "72f53ab4ae3173e9b5b2c43c0f6764e880119a9dc1494b2e3033f41cf5322f0f",
+    "native/ios/App/Assets.xcassets/AppIcon.appiconset/Contents.json": "6ad2c5c3bbcf972c7f02d217d6afcac3f24a10e30510c7e2d06c582371ed9d22",
+    "native/ios/InterviewNative/Sources/InterviewNative/InterviewPracticeModel.swift": "dd7b9ef79bdad690bdbb108897ba042fca46b798c0e735452dac59305705a92c",
+    "native/ios/App/Tests/Policy/InterviewFocusedPolicyTests.swift": "4740641ff95c70c2df2211ba1772c0cbe9d746c7a651a0f96272b02cff30fa9f",
+    "native/ios/InterviewNative/Sources/InterviewNative/InterviewLaunchPolicy.swift": "dce16eabe8b5310818ba3f643c048c6638b4cc0d60f12a96f74927e4500de1e5",
+    "native/ios/InterviewNative/Sources/InterviewNative/InterviewAvatarVideo.swift": "a0bd1a2f4a9d33d1fed61df730ce310321ce293026245383a3bb2be574ebf568",
+    "native/ios/InterviewNative/Sources/InterviewNative/InterviewEnvironmentCheck.swift": "b5715846239b53a1781ba817ab006bc194fb16747cc32ce12442a4b6b1879c4d",
+    "native/ios/InterviewNative/Sources/InterviewNative/InterviewFeedbackFixture.swift": "c056b5deb67977068b7569faff16d94202e87a37a11f4403a1969b62713dd297",
+    "native/ios/InterviewNative/Sources/InterviewNative/Resources/speaker-check-ko.wav": "e84de266a25e5730ba4b5843b438c7fb6e84671fa2e0c765ca5f69aa87b4cd9f",
+    "native/ios/InterviewNative/Package.swift": "29d906fea79e7bdaae933e5a6512ee5b5e903b84b04583893f987849676614c4",
     "native/ios/App/Tests/UI/NativePracticeExamplesScreenTests.swift": "2e15b5b7540eca2f7cf1a14cf3802fc34e76ab66875a77bcded66a0e01272204",
-    "native/ios/InterviewNative/Sources/InterviewNative/InterviewPracticeStore.swift": "f16162edd8a1a016b90765a1f17fdf5e441abeef16adaaad22ae2ec6d1f99bbb"
+    "native/ios/App/Sources/RonparkStudyApp.swift": "fd1bb6fb5d9108d4c2074887cd700d6ef5f0e17242d6a882574d3bc10c190739",
+    "native/ios/InterviewNative/Sources/InterviewNative/InterviewRecordingCaptions.swift": "7d8bafa7e951be01fff38fc520fcc1a06b7167ab012b31c3ad626b69488c5c8d",
+    "native/ios/InterviewNative/Sources/InterviewNative/InterviewQuestionVideo.swift": "3298c8c80b3511d6341cf6680a1a9963600a00d5d2d9b0fa85941825acfeb24a",
+    "native/ios/App/Tests/UI/ProductionNativePracticeTests.swift": "82b9e4388f7e2dc79bbef96400b6dc566a0d57fc902fdf5697117e9cbc949283",
+    "native/ios/InterviewNative/Sources/InterviewNative/InterviewLocalVideo.swift": "af5277ec38fc20b8e6b0220dc69cd8b9bf1f3397473ece2c4ba677befe472ba9",
+    "native/ios/App/Tests/Policy/NativePracticeBetaTests.swift": "a990c9cd36626e337ae432c47f8fc78605e66b5466b6a94d66e48a172159eba9",
+    "native/ios/InterviewNative/Sources/InterviewNative/InterviewPracticeStore.swift": "f16162edd8a1a016b90765a1f17fdf5e441abeef16adaaad22ae2ec6d1f99bbb",
+    "native/ios/App/Tests/UI/InterviewUITests.swift": "90442ba072ca91d07190228ee227fe3c795d9a7d92932781b2d1d59444b35fe4",
+    "native/ios/App/Assets.xcassets/Contents.json": "10e3b5dc202f1cd9fad1f688c8fc9fe9e9669bf3f8295e67d216b10fd99b6f49"
   },
-  "resultBundle": "/private/tmp/interview-home-practice-status-final-release.xcresult"
+  "resultBundle": "/private/tmp/interview-practice-entry-final-release.xcresult"
 }

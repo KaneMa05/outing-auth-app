@@ -64,11 +64,12 @@ def verify(summary, tests, selection='all'):
             'InterviewQuotaMenuUITests/testMenuShowsAllowanceAndRequiresConfirmationWithoutChargingOnClose',
             'InterviewFinalFeedbackUITests/testFeedbackGroupsQuestionTranscriptAndJobEvidence',
             'InterviewFixedVoiceUITests/testSelectorHiddenForOrdinaryPreviewAndExplicitlyOptedInForAuthorizedFixture',
-            'NativePracticeAnswerStatusUITests/testJobSavedAnswersFilterWithFavoritesAndFields',
-            'NativePracticeAnswerStatusUITests/testPersonalitySavedAnswersFilterWithFavoritesAndFields',
+            'FocusedPracticeEntryUITests/testAIEntryKeepsItsExistingTypedNavigationPath',
+            'FocusedPracticeEntryUITests/testJobEntryFromActualTestFlightRoot',
+            'FocusedPracticeEntryUITests/testPersonalityEntryFromActualTestFlightRoot',
         )
-        if total < 8 or passed < 8 or count('skippedTests', 0) != 0:
-            raise ValueError('TestFlight requires eight executed Release UI tests, none skipped')
+        if total < len(required_ui) or passed < len(required_ui) or count('skippedTests', 0) != 0:
+            raise ValueError('TestFlight requires all selected executed Release UI tests, none skipped')
         for required in required_ui:
             if not any(required in identity for identity in passed_identities):
                 raise ValueError('Required TestFlight Release UI regression did not pass: ' + required)

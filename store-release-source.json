@@ -1,13 +1,13 @@
 {
   "kind": "ronpark-focused-testflight",
-  "sourceCommit": "0adb56c73d885479817c33174ebc13ceea4c596b",
+  "sourceCommit": "fa0bc02349e588771fad10dc907aaeb326143ef3",
   "version": "1.1.3",
-  "buildNumber": 18,
+  "buildNumber": 19,
   "signingBranch": "codex/ios-signed-review-20261109-github",
-  "previousSnapshot": "c49fe2e72f55420980eaa4858b5f214d3f7af6ce",
+  "previousSnapshot": "b46d3ff67be7bb85b1b1146144222cc726e40fd8",
   "compilationCondition": "INTERVIEW_TEST_APP",
   "backendDeploymentRequired": false,
-  "awaitingFinalUserApproval": false,
+  "awaitingFinalUserApproval": true,
   "backendSourceCommit": "0adb56c73d885479817c33174ebc13ceea4c596b",
   "backendDeployment": "dpl_A8ofQzdrmV13u7cSL7UveV3SG8b4",
   "newTestersInvited": false,
@@ -47,11 +47,15 @@
     },
     {
       "path": "docs/releases/20261202-interview-home-practice-status.txt",
-      "sha256": "bcd74febc9ec9eaf785c3f51f937229b586e0a04657c09fb7d6ff690d40d72f6"
+      "sha256": "179058de87dc7323afa5ac0a4db0c46493ea134f64910f3a31774f104a0e7e7a"
     },
     {
       "path": "docs/releases/20261202-interview-local-video-testflight16.txt",
       "sha256": "e96e780628a1b600c0144703a20094d24550d7e51e9843169cda5f8d3a3ac651"
+    },
+    {
+      "path": "docs/releases/20261202-interview-practice-entry-testflight19.txt",
+      "sha256": "175cfe9fc50540e0c8a6b0077d9ab1d2671da80db6bb5292d66f813bbee2e09d"
     },
     {
       "path": "docs/releases/20261202-interview-preparation-records-testflight15.txt",
@@ -67,7 +71,7 @@
     },
     {
       "path": "docs/releases/testflight-20261202/executed-release-ui.json",
-      "sha256": "784ac3ff6b4843cd2b02bd753587a28d464157397f9042aacc335a149b2573ae"
+      "sha256": "b1d10a5abfb3c451b72e6ceedc26392acb88d9d95f09dabd1c4224c4a2e8a0a9"
     },
     {
       "path": "docs/testing/speaker-check-ko.json",
@@ -131,7 +135,7 @@
     },
     {
       "path": "native/ios/App/Sources/FocusedInterviewTestApp.swift",
-      "sha256": "1862c3328b953afcf1e341fc7f3eb72230d94000d7460a1838a6296408877e70"
+      "sha256": "3244a35e94899712a2ce51be0f8eff4e0d3c1216043064cfc9163930920815a4"
     },
     {
       "path": "native/ios/App/Sources/NativePracticeNavigation.swift",
@@ -187,7 +191,7 @@
     },
     {
       "path": "native/ios/App/Tests/UI/InterviewUITests.swift",
-      "sha256": "1c729a16ba9e36f4fb6abeed0ecac3bcc9fa92aea6373e8240b90f69862c8d8d"
+      "sha256": "90442ba072ca91d07190228ee227fe3c795d9a7d92932781b2d1d59444b35fe4"
     },
     {
       "path": "native/ios/App/Tests/UI/NativeCaptionEditorTests.swift",
@@ -211,7 +215,7 @@
     },
     {
       "path": "native/ios/App/project.yml",
-      "sha256": "5a1b092c6eef6ce8c91f4bec9099994ba325931ad422b9fd9c917e5403dac606",
+      "sha256": "f9d55dbcda9a4ad3479f4895bac0473edb1f72e4bbd3baf3940b2ba049744623",
       "sourceSha256": "16429c1967cd30c30244caa654b5fe31cfb2ad77e3038c6a6c5ebf8ca058892d"
     },
     {
@@ -368,7 +372,7 @@
     },
     {
       "path": "scripts/ios/verify-test-results.py",
-      "sha256": "65f46e4c7255a2e919abea5e490fd8f74b7682499a86b97e1507641c00416e00"
+      "sha256": "28a0a57e7ccb2c0305854bc578ad82e8f3e8e7eee9f644e6ae7ec00dc6bf7796"
     },
     {
       "path": "supabase/migrations/20261202085853_interview_fixed_voice_add_designated_tester.sql",
@@ -398,7 +402,7 @@
   "releaseHarness": [
     {
       "path": ".github/workflows/ios-app-review-signed.yml",
-      "sha256": "b6fdbad6a51140e330f042ef2e676fd45107057914f339531961c8b7c6099aa6"
+      "sha256": "a38531caab76ff7474c0b03ebfc0b770576fa82dca785672825c96ef0b43b00f"
     },
     {
       "path": "scripts/ios/assign-internal-testflight.cjs",
@@ -410,7 +414,7 @@
     },
     {
       "path": "scripts/ios/verify-store-source.cjs",
-      "sha256": "f7fad816078a70fa09ade8da7b630aade395e8ddb2952bf4e49d5ae211d19e79"
+      "sha256": "dda0ac843baf7854a9b633bbc67d7860aa41246054a12e9572e3c280130065ac"
     },
     {
       "path": "vercel.json",
@@ -420,9 +424,5 @@
   "validation": "executed-local-release-evidence-and-cloud-device-archive",
   "remoteGUIRequired": false,
   "databaseMigrationApplied": "20261202085853_interview_fixed_voice_add_designated_tester",
-  "userApprovedActions": [
-    "push",
-    "production-web",
-    "existing-internal-testflight"
-  ]
+  "userApprovedActions": []
 }
