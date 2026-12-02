@@ -1,16 +1,16 @@
 {
-  "text": "안녕하세요. 소리가 잘 들리시나요? 안내가 끝나면, 아래 버튼을 눌러 주세요.",
+  "text": "스피커 테스트를 시작합니다. 안내 음성이 잘 들리면 아래 버튼을 눌러 주십시오.",
   "model": "mlx-community/Qwen3-TTS-12Hz-1.7B-VoiceDesign-4bit",
   "modelRevision": "5c390979e4b93af5f2932f90742ca99c7dd04687",
   "seed": 119,
   "temperature": 0.6,
-  "style": "A native Korean man in his thirties with a warm, calm, gentle and friendly mid-low speaking voice, welcoming one adult to a practice interview. Sound like a real person checking the audio in a quiet room, with a light reassuring smile in the voice. Natural conversational Seoul Korean, smoothly connected phrasing, relaxed articulation and soft sentence endings. Slightly varied, human intonation; the question sounds genuinely curious and kind. Speak at a comfortable normal conversational pace. Never a robotic text reader, never a formal announcer, never stiff, stern or mechanical. No exaggerated acting, breathiness, whispering, singing or excessive cheerfulness. Clean close microphone recording without background music.",
+  "style": "A professional native Korean male broadcast announcer, mid-thirties to forties. Precise standard Seoul Korean diction with fully articulated consonants and vowels. Authoritative, calm mid-low male voice with stable resonance and clean microphone presence. Read a short official audio-check announcement with correct word grouping, even moderate broadcast pacing, brief sentence pauses, and controlled downward sentence endings. Neutral and courteous, clear and polished. Natural smooth human speech, never a robotic synthesizer. No conversational upspeak, no questioning tone, no smiley or playful delivery, no breathy whisper, no drawn-out vowels, no dramatic acting, no music.",
   "aiGenerated": true,
   "independentlyGenerated": true,
   "noRealPersonReferenceUsed": true,
   "oneTimeLocalGeneration": true,
   "runtimeNetworkRequired": false,
-  "seconds": 8.8,
+  "seconds": 9.04,
   "sampleRate": 24000,
-  "sha256": "2606ee3d177d63a193e0b24063474bebb859a17ff80f0e4faf44e79777266e5b"
+  "sha256": "fc4a49593c6d0e241a8bbc6821312b71cac788f712271d1ac0ab9656487bd8f0"
 }

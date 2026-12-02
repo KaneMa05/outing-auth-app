@@ -95,7 +95,7 @@ struct InterviewEnvironmentPolicy {
     @Published private(set) var framingProgress: Double = 0
     @Published private(set) var audioOutput = ""
     @Published private(set) var microphoneStatus = "마이크 권한을 확인하고 있습니다."
-    static let speakerExample = "안녕하세요. 소리가 잘 들리시나요? 안내가 끝나면, 아래 버튼을 눌러 주세요."
+    static let speakerExample = "스피커 테스트를 시작합니다. 안내 음성이 잘 들리면 아래 버튼을 눌러 주십시오."
     static let microphoneExample = "안녕하세요. 차분하고 또렷한 목소리로 면접에 참여하겠습니다."
     @Published private(set) var countdown: Int?
     @Published private(set) var message = "소리를 듣고, 목소리와 얼굴·어깨·상반신 위치를 확인해주세요."
