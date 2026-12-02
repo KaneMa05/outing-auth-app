@@ -1,6 +1,6 @@
-모의면접 준비 화면 수정 후보 — TestFlight 1.1.3 (12)
-상태: 로컬 구현·검증 완료. 이번 수정본의 푸시·운영 DB 반영·서명·업로드는 아직 수행하지 않음.
-기존 내부 TestFlight 1.1.3(11)은 그대로 유지.
+모의면접 준비 화면 수정 — TestFlight 1.1.3 (12) 내부 배포 완료
+최종 상태: 사용자 승인 후 운영 DB 반영 및 기존 내부 그룹 TestFlight 배포 완료.
+기존 내부 테스터는 TestFlight에서 1.1.3(12)로 업데이트할 수 있음.
 
 수정 범위
 면접 준비 화면의 음성·마이크·카메라 점검과 시작 가능 상태 안내.
@@ -41,7 +41,7 @@ completed/interrupted가 확인된 연결만 장시간 진행 중 판정에서 �
 실제 활성·unknown·행이 없는 통화 및 overrun은 기존 차단 유지.
 다른 보완 migration의 12/17/22분 기준과 권한/security invoker/search_path 유지.
 새 판정의 운영 집계 조회: 예약액은 그대로, proposed_connection_block=false.
-운영 DB에는 아직 적용하지 않았음.
+위 수정안은 아래 승인 후 반영 기록대로 운영 DB에 적용됨.
 
 검증
 Release 환경 정책 검사39개 통과, 핵심 UI5개 통과 (실패0/생략0).
@@ -73,4 +73,15 @@ DB migration 적용 성공, 실제 운영 버전20261202055303으로 파일·테
 예산 blocked=true→false, usedAndReservedUsd=120/remainingUsd=80/limitUsd=200 모두 동일.
 브라우저 역할 함수 실행 권한0개. 개인 면접 횟수·이용 기록·오디오를 변경하지 않음.
 실제 migration 파일명 정렬 후109개 migration/5개 seed 및 서버 검사15개 재통과.
-TestFlight12의 최종 처리 결과는 이어서 기록한다.
+
+
+최종 TestFlight 배포 완료 — 2026-12-02 15:02 KST
+최종 source f56faaed / native 0f0ac107 / signing snapshot4247a83a.
+https://github.com/KaneMa05/outing-auth-app/actions/runs/46820512008
+archive-and-upload 성공(6분9초), verify-upload 성공(2분14초).
+Apple processingState=VALID, 기존 내부 TestFlight 그룹1개 접근 확인.
+새 테스터 초대=false / 심사 제출=false / 공개 출시=false.
+앱은1.1.3(12), DB migration은20261202055303. API JavaScript는 변경이 없어 Vercel 재배포 없음.
+별도 codex 브랜치만 푸시했으며 main은 변경하지 않음.
+원본 수정·신규 파일113개는 최초 백업 SHA256과 모두 동일함.
+실제 기기에서 업데이트 후 스피커 음량, 예시 문장 읽기, 카메라 자세 안내와 자동 시작을 확인할 것.
