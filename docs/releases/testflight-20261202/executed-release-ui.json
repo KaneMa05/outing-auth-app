@@ -1,6 +1,6 @@
 {
   "kind": "executed-testflight-release-ui",
-  "testedSourceCommit": "0f0ac107cc0b591d6aadaca7babc5fb5523d161c",
+  "testedSourceCommit": "acbfdcde33c350e5482ea46554e2a9da813d65a9",
   "configuration": "Release",
   "compilationCondition": "INTERVIEW_TEST_APP",
   "summary": {
@@ -28,12 +28,23 @@
     "environmentDescription": "RonparkStudy · Built with macOS 27.2.1",
     "expectedFailures": 0,
     "failedTests": 0,
-    "finishTime": 1796190572.175,
+    "finishTime": 1796192866.044,
     "passedTests": 5,
     "result": "Passed",
-    "runtimeWarnings": [],
+    "runtimeWarnings": [
+      {
+        "issueType": "Runtime Warning",
+        "message": "    AVAudioSession_iOS.mm:978   This method can lead to UI unresponsiveness if called on the main thread. Consider using the asynchronous activate/deactivate API instead for calls from the main thread.",
+        "sourceURL": "file:///private/tmp/ronpark-interview-main-20261202/native/ios/InterviewNative/Sources/InterviewNative/InterviewEnvironmentCheck.swift"
+      },
+      {
+        "issueType": "Runtime Warning",
+        "message": "    AVAudioSession_iOS.mm:978   This method can lead to UI unresponsiveness if called on the main thread. Consider using the asynchronous activate/deactivate API instead for calls from the main thread.",
+        "sourceURL": "file:///private/tmp/ronpark-interview-main-20261202/native/ios/InterviewNative/Sources/InterviewNative/InterviewEnvironmentCheck.swift"
+      }
+    ],
     "skippedTests": 0,
-    "startTime": 1796190536.1,
+    "startTime": 1796192820.336,
     "statistics": [],
     "testFailures": [],
     "title": "Test - RonparkStudy",
@@ -60,8 +71,18 @@
               {
                 "children": [
                   {
-                    "duration": "5초",
-                    "durationInSeconds": 5.136619925498962,
+                    "children": [
+                      {
+                        "name": "    AVAudioSession_iOS.mm:978   This method can lead to UI unresponsiveness if called on the main thread. Consider using the asynchronous activate/deactivate API instead for calls from the main thread.",
+                        "nodeType": "Runtime Warning",
+                        "sourceLocation": {
+                          "filePath": "/private/tmp/ronpark-interview-main-20261202/native/ios/InterviewNative/Sources/InterviewNative/InterviewEnvironmentCheck.swift",
+                          "lineNumber": 170
+                        }
+                      }
+                    ],
+                    "duration": "4초",
+                    "durationInSeconds": 4.986891984939575,
                     "name": "testEnvironmentChecksBlockStartUntilCompleted()",
                     "nodeIdentifier": "InterviewEnvironmentUITests/testEnvironmentChecksBlockStartUntilCompleted()",
                     "nodeIdentifierURL": "test://com.apple.xcode/RonparkStudy/InterviewUITests/InterviewEnvironmentUITests/testEnvironmentChecksBlockStartUntilCompleted",
@@ -78,7 +99,7 @@
                 "children": [
                   {
                     "duration": "6초",
-                    "durationInSeconds": 6.106352925300598,
+                    "durationInSeconds": 6.005638957023621,
                     "name": "testFeedbackGroupsQuestionTranscriptAndJobEvidence()",
                     "nodeIdentifier": "InterviewFinalFeedbackUITests/testFeedbackGroupsQuestionTranscriptAndJobEvidence()",
                     "nodeIdentifierURL": "test://com.apple.xcode/RonparkStudy/InterviewUITests/InterviewFinalFeedbackUITests/testFeedbackGroupsQuestionTranscriptAndJobEvidence",
@@ -94,8 +115,8 @@
               {
                 "children": [
                   {
-                    "duration": "6초",
-                    "durationInSeconds": 6.026381015777588,
+                    "duration": "16초",
+                    "durationInSeconds": 16.36388599872589,
                     "name": "testVoiceOnlyInterviewKeepsCameraLargeAndHidesQuestionCaptionsAndTime()",
                     "nodeIdentifier": "InterviewFocusedLiveUITests/testVoiceOnlyInterviewKeepsCameraLargeAndHidesQuestionCaptionsAndTime()",
                     "nodeIdentifierURL": "test://com.apple.xcode/RonparkStudy/InterviewUITests/InterviewFocusedLiveUITests/testVoiceOnlyInterviewKeepsCameraLargeAndHidesQuestionCaptionsAndTime",
@@ -111,8 +132,18 @@
               {
                 "children": [
                   {
+                    "children": [
+                      {
+                        "name": "    AVAudioSession_iOS.mm:978   This method can lead to UI unresponsiveness if called on the main thread. Consider using the asynchronous activate/deactivate API instead for calls from the main thread.",
+                        "nodeType": "Runtime Warning",
+                        "sourceLocation": {
+                          "filePath": "/private/tmp/ronpark-interview-main-20261202/native/ios/InterviewNative/Sources/InterviewNative/InterviewEnvironmentCheck.swift",
+                          "lineNumber": 170
+                        }
+                      }
+                    ],
                     "duration": "9초",
-                    "durationInSeconds": 9.367207050323486,
+                    "durationInSeconds": 9.206647038459778,
                     "name": "testMenuShowsAllowanceAndRequiresConfirmationWithoutChargingOnClose()",
                     "nodeIdentifier": "InterviewQuotaMenuUITests/testMenuShowsAllowanceAndRequiresConfirmationWithoutChargingOnClose()",
                     "nodeIdentifierURL": "test://com.apple.xcode/RonparkStudy/InterviewUITests/InterviewQuotaMenuUITests/testMenuShowsAllowanceAndRequiresConfirmationWithoutChargingOnClose",
@@ -129,7 +160,7 @@
                 "children": [
                   {
                     "duration": "6초",
-                    "durationInSeconds": 6.343802094459534,
+                    "durationInSeconds": 6.197299003601074,
                     "name": "testReleaseStartsInterviewTestAppWithoutLaunchArguments()",
                     "nodeIdentifier": "InterviewTestFlightStartupUITests/testReleaseStartsInterviewTestAppWithoutLaunchArguments()",
                     "nodeIdentifierURL": "test://com.apple.xcode/RonparkStudy/InterviewUITests/InterviewTestFlightStartupUITests/testReleaseStartsInterviewTestAppWithoutLaunchArguments",
@@ -170,13 +201,13 @@
     "native/ios/App/Sources/NativePracticeNavigation.swift": "a5a9f0907f428a8323fd81eac37b7afa0acc5b5172a18a61cd7f6789232326f6",
     "native/ios/App/Sources/PracticePortalSession.swift": "795577c79b1421e064123dc47a75f79449a48c8ca8a196b3a584b70eb201781b",
     "native/ios/App/Sources/RonparkStudyApp.swift": "631b7b88e64d4d51e19a10d515fa2e388565e4f4dcff8217b8d1e515a9cb27b8",
-    "native/ios/App/Tests/Policy/InterviewFocusedPolicyTests.swift": "ac661e5243dbff903ec268bd1d0accf83f6473a4d95e81ffae9598e18f8ee13b",
+    "native/ios/App/Tests/Policy/InterviewFocusedPolicyTests.swift": "9d2476089f054749911d39dc03fd11472769a336005ad9513aea5fc317458df0",
     "native/ios/App/Tests/Policy/InterviewLaunchPolicyTests.swift": "af70868f9de5ff8a4ae13ff11c7dc2e78e1fd760afdc6d4e3f35f2beccc3c471",
     "native/ios/App/Tests/Policy/NativePracticeBetaTests.swift": "83b4833a2ea7148abc0483a06e1a3e9857958b3990a015f8f56f76f81c7ffbcc",
     "native/ios/App/Tests/Policy/NativePracticeExamplesTests.swift": "d19b39c375a77b18d8241976c98ee6c1edb23925eefd680c7d596c6e43ba18ad",
     "native/ios/App/Tests/Policy/NativePracticeLifecycleTests.swift": "8dd3949daf8046e3222885f7f790f0fd43ad306a0dc6f1a2572ec40303e9dfbe",
     "native/ios/App/Tests/Policy/NativeRecordingCaptionTests.swift": "72f53ab4ae3173e9b5b2c43c0f6764e880119a9dc1494b2e3033f41cf5322f0f",
-    "native/ios/App/Tests/UI/InterviewUITests.swift": "a56405b094aee898cee542c514bf215c2aed21b395f96b81701ca830b6d3d222",
+    "native/ios/App/Tests/UI/InterviewUITests.swift": "689be70932a1ab95af115ab00b8559a3caed3c1be4301c2ca7b7f1c161107759",
     "native/ios/App/Tests/UI/NativeCaptionEditorTests.swift": "5fe91701f6a6d97962abf9f03bfc3d28e23046a847467e81fc821d4bbd6828c8",
     "native/ios/App/Tests/UI/NativePracticeExamplesScreenTests.swift": "2e15b5b7540eca2f7cf1a14cf3802fc34e76ab66875a77bcded66a0e01272204",
     "native/ios/App/Tests/UI/NativePracticeNavigationTests.swift": "c37a39d9c9b24202158bb2d6ade4364640cefb7ddaa4a5d59cb64b26ce9daddf",
@@ -187,12 +218,12 @@
     "native/ios/InterviewNative/Sources/InterviewNative/InterviewAPI.swift": "4bb602d4ddefd58edd6f2d1fb0abba03b4b4d3786983b15abb231b9530287915",
     "native/ios/InterviewNative/Sources/InterviewNative/InterviewAvatarVideo.swift": "a0bd1a2f4a9d33d1fed61df730ce310321ce293026245383a3bb2be574ebf568",
     "native/ios/InterviewNative/Sources/InterviewNative/InterviewCall.swift": "873399ac0722099072759df6acdf7b4873c32d139ebefbc16e37d0466250ab53",
-    "native/ios/InterviewNative/Sources/InterviewNative/InterviewEnvironmentCheck.swift": "68b039cd82822316472d6d60b640da85ffeabffe7c3e7ed83e4a966601d77541",
-    "native/ios/InterviewNative/Sources/InterviewNative/InterviewFeedbackFixture.swift": "0b623208fb78c9a43e46ec7df7d6c5e98747edbd6703a9f71276cf7c2c6609ad",
+    "native/ios/InterviewNative/Sources/InterviewNative/InterviewEnvironmentCheck.swift": "4e79daa7503aebc533408724e180e2d88270a733813399728dd75f47f2c212c6",
+    "native/ios/InterviewNative/Sources/InterviewNative/InterviewFeedbackFixture.swift": "a5cbe631cff8e5111d7dece85bb47e930e46a59010f5803eee89169d20b43bf3",
     "native/ios/InterviewNative/Sources/InterviewNative/InterviewLaunchPolicy.swift": "441bc1f0adb000b84cdeaa3e6237940fb3ab3fe7d5d4ea915bbb6c547526580b",
-    "native/ios/InterviewNative/Sources/InterviewNative/InterviewMedia.swift": "872d882c2147b6bce07de0bad681dbfa1f8c9b011dc173c45f48f8448a6f6b36",
+    "native/ios/InterviewNative/Sources/InterviewNative/InterviewMedia.swift": "39b375bbe2bf26ef1a3ae034f5b911f9b2b2bf095557f861ac8f5e8e7edf381c",
     "native/ios/InterviewNative/Sources/InterviewNative/InterviewMicMonitor.swift": "8a874e6a46cfcf00541fc34355efdcdf39f1fb56c0c89de75fde99b6b23a5ecc",
-    "native/ios/InterviewNative/Sources/InterviewNative/InterviewModel.swift": "be69c2ba7387be4de885d7d9195dfe4ac0445645efaad54ccd9f1d4e3dca9cc1",
+    "native/ios/InterviewNative/Sources/InterviewNative/InterviewModel.swift": "71716b8796033bd1b50c6844a4f7e057acea2f24ab4103fe1fbaa6e78f33a102",
     "native/ios/InterviewNative/Sources/InterviewNative/InterviewPracticeArchive.swift": "70bbfc7eed465ac8657c01b589bdb741daf6fe08364aab8514b33289bb8809e4",
     "native/ios/InterviewNative/Sources/InterviewNative/InterviewPracticeBridge.swift": "f3252e41eab65a41eb3188bf780c0d9deb74726a92dd13bc7782ded962037317",
     "native/ios/InterviewNative/Sources/InterviewNative/InterviewPracticeCLI.swift": "4afcb643a92cf6508a69732570cae133e8781236b6c0e924b5b819d0cf619e40",
@@ -204,7 +235,7 @@
     "native/ios/InterviewNative/Sources/InterviewNative/InterviewQuestionVideo.swift": "3298c8c80b3511d6341cf6680a1a9963600a00d5d2d9b0fa85941825acfeb24a",
     "native/ios/InterviewNative/Sources/InterviewNative/InterviewRecordingCaptions.swift": "7d8bafa7e951be01fff38fc520fcc1a06b7167ab012b31c3ad626b69488c5c8d",
     "native/ios/InterviewNative/Sources/InterviewNative/InterviewSpeakerAudio.swift": "5ed51b7f4360fa87c6f306ec4d07218b3b4feb818b2e6abdf27a2d99149e54c4",
-    "native/ios/InterviewNative/Sources/InterviewNative/InterviewView.swift": "22357be33ba07d2d91faebfe39c9f6c435aa7a8a49347dbc0748ac4a09eb5d4b",
+    "native/ios/InterviewNative/Sources/InterviewNative/InterviewView.swift": "d703211ed79ade70f4ca489cdc3e5211c10384eeb21afc6e343c18e2252cc6d0",
     "native/ios/InterviewNative/Sources/InterviewNative/PracticeAnswerPlayback.swift": "dd6410e5ea0be18b91dc311541ac0ed0c8fe414babaee4c7514b1652b09b7044",
     "native/ios/InterviewNative/Sources/InterviewNative/PracticeQuestionAudioCache.swift": "5a5a0043f423c3064db10eed60a51b47ca92df6c9a8d089f6a1e00c6f2cd0770"
   }
