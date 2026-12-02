@@ -1,6 +1,6 @@
 {
   "kind": "executed-testflight-release-ui",
-  "testedSourceCommit": "acbfdcde33c350e5482ea46554e2a9da813d65a9",
+  "testedSourceCommit": "20e20c116c2498bf3b80ad613143446559bd65b8",
   "configuration": "Release",
   "compilationCondition": "INTERVIEW_TEST_APP",
   "summary": {
@@ -28,7 +28,7 @@
     "environmentDescription": "RonparkStudy · Built with macOS 27.2.1",
     "expectedFailures": 0,
     "failedTests": 0,
-    "finishTime": 1796192866.044,
+    "finishTime": 1796193147.913,
     "passedTests": 5,
     "result": "Passed",
     "runtimeWarnings": [
@@ -44,7 +44,7 @@
       }
     ],
     "skippedTests": 0,
-    "startTime": 1796192820.336,
+    "startTime": 1796193099.562,
     "statistics": [],
     "testFailures": [],
     "title": "Test - RonparkStudy",
@@ -81,8 +81,8 @@
                         }
                       }
                     ],
-                    "duration": "4초",
-                    "durationInSeconds": 4.986891984939575,
+                    "duration": "5초",
+                    "durationInSeconds": 5.150266051292419,
                     "name": "testEnvironmentChecksBlockStartUntilCompleted()",
                     "nodeIdentifier": "InterviewEnvironmentUITests/testEnvironmentChecksBlockStartUntilCompleted()",
                     "nodeIdentifierURL": "test://com.apple.xcode/RonparkStudy/InterviewUITests/InterviewEnvironmentUITests/testEnvironmentChecksBlockStartUntilCompleted",
@@ -98,8 +98,8 @@
               {
                 "children": [
                   {
-                    "duration": "6초",
-                    "durationInSeconds": 6.005638957023621,
+                    "duration": "5초",
+                    "durationInSeconds": 5.991362929344177,
                     "name": "testFeedbackGroupsQuestionTranscriptAndJobEvidence()",
                     "nodeIdentifier": "InterviewFinalFeedbackUITests/testFeedbackGroupsQuestionTranscriptAndJobEvidence()",
                     "nodeIdentifierURL": "test://com.apple.xcode/RonparkStudy/InterviewUITests/InterviewFinalFeedbackUITests/testFeedbackGroupsQuestionTranscriptAndJobEvidence",
@@ -116,7 +116,7 @@
                 "children": [
                   {
                     "duration": "16초",
-                    "durationInSeconds": 16.36388599872589,
+                    "durationInSeconds": 16.396767020225525,
                     "name": "testVoiceOnlyInterviewKeepsCameraLargeAndHidesQuestionCaptionsAndTime()",
                     "nodeIdentifier": "InterviewFocusedLiveUITests/testVoiceOnlyInterviewKeepsCameraLargeAndHidesQuestionCaptionsAndTime()",
                     "nodeIdentifierURL": "test://com.apple.xcode/RonparkStudy/InterviewUITests/InterviewFocusedLiveUITests/testVoiceOnlyInterviewKeepsCameraLargeAndHidesQuestionCaptionsAndTime",
@@ -143,7 +143,7 @@
                       }
                     ],
                     "duration": "9초",
-                    "durationInSeconds": 9.206647038459778,
+                    "durationInSeconds": 9.248802900314331,
                     "name": "testMenuShowsAllowanceAndRequiresConfirmationWithoutChargingOnClose()",
                     "nodeIdentifier": "InterviewQuotaMenuUITests/testMenuShowsAllowanceAndRequiresConfirmationWithoutChargingOnClose()",
                     "nodeIdentifierURL": "test://com.apple.xcode/RonparkStudy/InterviewUITests/InterviewQuotaMenuUITests/testMenuShowsAllowanceAndRequiresConfirmationWithoutChargingOnClose",
@@ -160,7 +160,7 @@
                 "children": [
                   {
                     "duration": "6초",
-                    "durationInSeconds": 6.197299003601074,
+                    "durationInSeconds": 6.284186005592346,
                     "name": "testReleaseStartsInterviewTestAppWithoutLaunchArguments()",
                     "nodeIdentifier": "InterviewTestFlightStartupUITests/testReleaseStartsInterviewTestAppWithoutLaunchArguments()",
                     "nodeIdentifierURL": "test://com.apple.xcode/RonparkStudy/InterviewUITests/InterviewTestFlightStartupUITests/testReleaseStartsInterviewTestAppWithoutLaunchArguments",
@@ -207,7 +207,7 @@
     "native/ios/App/Tests/Policy/NativePracticeExamplesTests.swift": "d19b39c375a77b18d8241976c98ee6c1edb23925eefd680c7d596c6e43ba18ad",
     "native/ios/App/Tests/Policy/NativePracticeLifecycleTests.swift": "8dd3949daf8046e3222885f7f790f0fd43ad306a0dc6f1a2572ec40303e9dfbe",
     "native/ios/App/Tests/Policy/NativeRecordingCaptionTests.swift": "72f53ab4ae3173e9b5b2c43c0f6764e880119a9dc1494b2e3033f41cf5322f0f",
-    "native/ios/App/Tests/UI/InterviewUITests.swift": "689be70932a1ab95af115ab00b8559a3caed3c1be4301c2ca7b7f1c161107759",
+    "native/ios/App/Tests/UI/InterviewUITests.swift": "697ae62ba0f4fe27511fe304a441c3142e494b92a91bfa50d6c6c56c234651ff",
     "native/ios/App/Tests/UI/NativeCaptionEditorTests.swift": "5fe91701f6a6d97962abf9f03bfc3d28e23046a847467e81fc821d4bbd6828c8",
     "native/ios/App/Tests/UI/NativePracticeExamplesScreenTests.swift": "2e15b5b7540eca2f7cf1a14cf3802fc34e76ab66875a77bcded66a0e01272204",
     "native/ios/App/Tests/UI/NativePracticeNavigationTests.swift": "c37a39d9c9b24202158bb2d6ade4364640cefb7ddaa4a5d59cb64b26ce9daddf",
