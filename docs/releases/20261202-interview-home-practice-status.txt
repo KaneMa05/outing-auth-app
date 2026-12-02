@@ -31,9 +31,16 @@
 
 전달 상태
 - 앞서 요청한 홈 통계·피드백 제거는 사용자 최종 승인으로 79e4811c / dpl_BmApkxhdLJpyFM581NaksoUaiM3W에 운영 반영 완료.
-- 이번 새 바로가기·답변 상태 구분은 로컬 수정·검증 완료 후 최종 확인 대기. 아직 푸시/서버/내부 TestFlight 18 반영하지 않음.
-- 새 네이티브 필터는 내부 TestFlight 1.1.3 (18) 업데이트가 필요. 현재 설치된 17은 기존 네이티브 목록을 사용.
-- 기존 내부 그룹만 대상으로 준비하며 새 테스터 초대·심사 제출·공개 출시 없음.
+- 사용자가 ‘푸시·서버 반영·내부 TestFlight 18 업로드 진행’을 최종 승인.
+- 소스 0adb56c73d885479817c33174ebc13ceea4c596b 푸시 및 운영 반영 완료: dpl_A8ofQzdrmV13u7cSL7UveV3SG8b4 (READY).
+- 두 운영 도메인 정적 파일 HTTP 확인 18건 모두 200, 소스 SHA-256 일치. 다른 수강생·교사 파일 유지 확인.
+- 서명 전달 커밋 b46d3ff67be7bb85b1b1146144222cc726e40fd8을 기존 서명 브랜치에 fast-forward 푸시.
+- 내부 TestFlight 1.1.3 (18) 서명·업로드 성공. Apple 처리 VALID, 기존 내부 그룹 1개 연결 완료. 2026.12.02 23:33:03 한국 시간 확인.
+- GitHub Actions: https://github.com/KaneMa05/outing-auth-app/actions/runs/46902088008
+- 정확한 네이티브 입력 53개, 고정 파일 95개, 전달 스크립트 5개 및 Release 71개 증빙 검증 통과.
+- 기존 내부 테스터는 TestFlight에서 1.1.3 (18)로 업데이트하면 새 네이티브 필터를 사용할 수 있음. 홈 바로가기는 서버 반영 완료.
+- 새 테스터 초대·심사 제출·공개 출시 없음. 원본 작업 파일 8,542개 대조 결과 기존 타 작업 수정 11개 외 예상하지 못한 변경 0개.
+- 전달 증빙: /private/tmp/interview-testflight18-delivery/build-status.json 및 apple-processing.log.
 
 검토 화면
 - 홈: /private/tmp/interview-home-mock-shortcut.png
