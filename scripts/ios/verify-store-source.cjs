@@ -1,7 +1,7 @@
 'use strict';
 const fs=require('node:fs'),crypto=require('node:crypto'),assert=require('node:assert/strict');
 const m=JSON.parse(fs.readFileSync('store-release-source.json'));
-assert.equal(m.kind,'ronpark-focused-testflight');assert.equal(m.sourceCommit,'e87db54bd83c57a63f11cae1324d0fa6bd0ed8c5');assert.equal(m.version,'1.1.3');assert.equal(m.buildNumber,11);
+assert.equal(m.kind,'ronpark-focused-testflight');assert.equal(m.sourceCommit,'08d067b3111f48e8bf9285fce6bb1493083aefde');assert.equal(m.version,'1.1.3');assert.equal(m.buildNumber,11);
 for(const f of [...m.files,...m.releaseHarness])assert.equal(crypto.createHash('sha256').update(fs.readFileSync(f.path)).digest('hex'),f.sha256,f.path);
 assert.equal(JSON.parse(fs.readFileSync('vercel.json')).git.deploymentEnabled,false);
 const project=fs.readFileSync('native/ios/App/project.yml','utf8');assert(project.includes('CURRENT_PROJECT_VERSION: 11'));assert(project.includes('MARKETING_VERSION: 1.1.3'));

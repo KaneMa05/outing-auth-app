@@ -12,11 +12,10 @@ run_logged() {
   local log_file=$1
   shift
   local command_status
-  if "$@" > "$log_file" 2>&1; then
-    cat "$log_file"
+  if "$@" 2>&1 | tee "$log_file"; then
+    return 0
   else
     command_status=$?
-    cat "$log_file"
     return "$command_status"
   fi
 }
@@ -89,7 +88,12 @@ case "${RONPARK_IOS_TEST_SELECTION:-all}" in
     -only-testing:InterviewUITests/NativePracticeExamplesScreenTests ;;
   *) printf '%s\n' 'Unknown native test selection.' >&2; exit 1 ;;
 esac
-run_logged "$output/simulator-tests.log" xcodebuild "${common[@]}" test-without-building -configuration "$configuration" \
+test_command=(xcodebuild)
+if [[ "${RONPARK_IOS_TEST_SELECTION:-all}" == "testflight-focused" ]]; then
+  test_command=(python3 "$root/scripts/ios/run-bounded.py" --seconds 600 -- xcodebuild)
+  set -- "$@" -test-timeouts-enabled YES -default-test-execution-time-allowance 120 -maximum-test-execution-time-allowance 180
+fi
+run_logged "$output/simulator-tests.log" "${test_command[@]}" "${common[@]}" test-without-building -configuration "$configuration" \
   -destination "platform=iOS Simulator,id=$simulator" -destination-timeout 120 \
   -parallel-testing-enabled NO -maximum-concurrent-test-simulator-destinations 1 \
   -derivedDataPath "$build_dir/derived" -resultBundlePath "$build_dir/NativeTests.xcresult" \
