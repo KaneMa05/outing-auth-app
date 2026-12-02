@@ -114,9 +114,10 @@ import AVFoundation
         self.demo = false
         #endif
     }
-    func load() async {
+    func load(recordsOnly: Bool = false) async {
         guard !loaded else { return }; loaded = true
         if demo {
+            if recordsOnly { await loadRecords(); return }
             #if DEBUG || INTERVIEW_TEST_APP
             unlimited = false; remainingTotal = 10
             if ProcessInfo.processInfo.arguments.contains("--interview-fixed-test-layout-fixture") { fixedTestAvailable = true }
@@ -132,7 +133,7 @@ import AVFoundation
             screen = .prep; ready = true; notice = "무료 화면 테스트입니다. AI 음성과 실제 답변 인식은 사용하지 않습니다."; return
         }
         do {
-            try await api.exchange(code); code = ""; guard !disposed else { return }; screen = .prep; await checkReady()
+            try await api.exchange(code); code = ""; guard !disposed else { return }; if recordsOnly { await loadRecords(); return }; screen = .prep; await checkReady()
             #if DEBUG || INTERVIEW_TEST_APP
             // A read-only developer launch can leave the saved result visible after XCTest exits.
             if ProcessInfo.processInfo.environment["INTERVIEW_LIVE_VERIFICATION_CODE"] != nil,

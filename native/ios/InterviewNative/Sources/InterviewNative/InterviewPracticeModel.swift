@@ -980,6 +980,13 @@ import CryptoKit
         captions?.close(); captions = nil; speaking = false; meter.level = 0; recordingReady = false
     }
     func stopPlayback() { answerPlayback.stop(); player?.stop(); player = nil; videoPlayer?.pause(); videoPlayer = nil; videoPresented = false }
+    func hasVideo(_ saved: PracticeRecord) -> Bool {
+        guard saved.video == "interview.mov", let url = try? store?.video(saved.id) else { return false }
+        return FileManager.default.fileExists(atPath: url.path)
+    }
+    func playVideo(_ saved: PracticeRecord) {
+        guard visibleRecords.contains(where: { $0.id == saved.id && $0.accountID == saved.accountID && $0.mode == saved.mode }) else { return }; showRecord(saved); playVideo()
+    }
     func playVideo() {
         stopPlayback()
         do {

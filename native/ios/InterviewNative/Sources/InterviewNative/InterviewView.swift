@@ -9,11 +9,12 @@ import SwiftUI
     @State private var wasBackgrounded = false
     @State private var showPreparationInfo = false
     private var embedded = false
+    private var recordsOnly = false
     private let teal = Color(red: 0.03, green: 0.49, blue: 0.45)
     private let ink = Color(red: 0.08, green: 0.17, blue: 0.26)
-    public init(launchCode: String, embedded: Bool = false) { self.embedded = embedded; _model = StateObject(wrappedValue: InterviewModel(code: launchCode, demo: false)) }
+    public init(launchCode: String, embedded: Bool = false, recordsOnly: Bool = false) { self.embedded = embedded; self.recordsOnly = recordsOnly; _model = StateObject(wrappedValue: InterviewModel(code: launchCode, demo: false)) }
     #if DEBUG || INTERVIEW_TEST_APP
-    public init(preview: Bool, embedded: Bool = false) { self.embedded = embedded; _model = StateObject(wrappedValue: InterviewModel(code: "", demo: preview)) }
+    public init(preview: Bool, embedded: Bool = false, recordsOnly: Bool = false) { self.embedded = embedded; self.recordsOnly = recordsOnly; _model = StateObject(wrappedValue: InterviewModel(code: "", demo: preview)) }
     #endif
 
     #if DEBUG || INTERVIEW_TEST_APP
@@ -56,7 +57,7 @@ import SwiftUI
             else { NavigationStack { interviewPage } }
         }
         .interactiveDismissDisabled(model.active)
-        .task { await model.load() }
+        .task { await model.load(recordsOnly: recordsOnly) }
         .task(id: model.screen) { if model.screen == .result { await model.monitorFeedback() } }
         .onChange(of: phase) { value in
             if value == .background { wasBackgrounded = true; model.background() }
@@ -111,6 +112,7 @@ import SwiftUI
     }
     private var prep: some View {
         VStack(spacing: 0) {
+            action("내 면접 기록") { Task { await model.loadRecords() } }.padding(.horizontal, 20)
             if model.fixedTestAvailable || model.fixedTestSelected {
                 VStack(alignment: .leading, spacing: 4) {
                     Toggle("고정 질문 음성 테스트", isOn: Binding(get: { model.fixedTestSelected }, set: { model.selectFixedTest($0) }))
