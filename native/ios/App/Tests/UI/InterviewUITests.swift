@@ -181,6 +181,13 @@ final class InterviewFinalFeedbackUITests: XCTestCase {
         app.descendants(matching: .any).matching(identifier: "interview.feedback.transcript.0").firstMatch.tap()
         XCTAssertTrue(app.staticTexts["서로의 근거를 확인한 뒤 역할을 나누었습니다."].exists)
         let attachment = XCTAttachment(screenshot: app.screenshot());attachment.name="최종 면접 피드백";attachment.lifetime = .keepAlways;add(attachment)
+        app.terminate(); app.launchArguments += ["--interview-feedback-acronym-fixture"]; app.launch()
+        XCTAssertTrue(app.staticTexts["V-PASS와 AIS의 차이를 말씀해 주시겠습니까?"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.staticTexts["V-PASS와 AIS의 목적을 구분했습니다."].exists)
+        app.descendants(matching: .any).matching(identifier: "interview.feedback.transcript.0").firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["V-PASS는 위치 확인을 돕습니다. AIS와 목적이 다릅니다."].exists)
+        let acronym = XCTAttachment(screenshot: app.screenshot()); acronym.name = "피드백 영어 표기 V-PASS AIS"; acronym.lifetime = .keepAlways; add(acronym)
+
     }
 }
 
@@ -193,3 +200,22 @@ final class InterviewTestFlightStartupUITests: XCTestCase {
     }
 }
 #endif
+
+final class InterviewFixedVoiceUITests: XCTestCase {
+    func testSelectorHiddenForOrdinaryPreviewAndExplicitlyOptedInForAuthorizedFixture() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--interview-native-preview", "--interview-legacy-fixture", "-AppleLanguages", "(ko)", "-AppleLocale", "ko_KR"]
+        app.launch()
+        XCTAssertTrue(app.buttons["interview.check.speaker.play"].waitForExistence(timeout: 15))
+        XCTAssertFalse(app.switches["interview.fixed-test.selector"].exists)
+        app.terminate(); app.launchArguments += ["--interview-fixed-test-layout-fixture"]; app.launch()
+        let toggle = app.switches["interview.fixed-test.selector"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 15)); XCTAssertTrue(toggle.isHittable)
+        XCTAssertEqual(toggle.value as? String, "0")
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        XCTAssertTrue(app.staticTexts["테스트 전용 · 직무 3개 → 인성 2개 · 최소 15분, 최대 20분 · 이용 횟수 차감 적용"].waitForExistence(timeout: 5))
+        XCTAssertEqual(toggle.value as? String, "1")
+        XCTAssertTrue(app.buttons["interview.check.speaker.play"].isHittable)
+        let attachment = XCTAttachment(screenshot: app.screenshot()); attachment.name = "고정 질문 테스트 - 명시적 선택 및 시간 안내"; attachment.lifetime = .keepAlways; add(attachment)
+    }
+}

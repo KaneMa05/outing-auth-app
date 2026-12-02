@@ -35,15 +35,20 @@ import SwiftUI
         return formatter.string(from: date)
     }
     #endif
+    // Display spelling only. Keep the recorded audio and original transcript unchanged.
+    nonisolated static func feedbackText(_ value: String) -> String {
+        value.replacingOccurrences(of: #"브이\s*패스|(?i)\bV[ -]?PASS\b"#, with: "V-PASS", options: .regularExpression)
+            .replacingOccurrences(of: #"에이\s*아이\s*에스|(?i)\bAIS\b"#, with: "AIS", options: .regularExpression)
+    }
     nonisolated static func feedbackQuestion(_ turn: InterviewJSON) -> String {
         for field in ["heardQuestion", "spokenQuestion"] {
             guard let value = turn[field] as? String else { continue }
             let text = value.trimmingCharacters(in: .whitespacesAndNewlines)
                 .replacingOccurrences(of: #"^(?:(?:면접을 시작하겠습니다|네\s*,?\s*(?:감사합니다|알겠습니다))\s*[.!。]\s*)+"#, with: "", options: .regularExpression)
                 .trimmingCharacters(in: .whitespacesAndNewlines)
-            if !text.isEmpty { return text }
+            if !text.isEmpty { return feedbackText(text) }
         }
-        return turn["question"] as? String ?? "질문 음성 자막을 확인할 수 없습니다."
+        return feedbackText(turn["question"] as? String ?? "질문 음성 자막을 확인할 수 없습니다.")
     }
     public var body: some View {
         Group {
@@ -105,7 +110,21 @@ import SwiftUI
             .foregroundStyle(primary ? .white : teal).disabled(!enabled).opacity(enabled ? 1 : 0.5)
     }
     private var prep: some View {
+        VStack(spacing: 0) {
+            if model.fixedTestAvailable || model.fixedTestSelected {
+                VStack(alignment: .leading, spacing: 4) {
+                    Toggle("고정 질문 음성 테스트", isOn: Binding(get: { model.fixedTestSelected }, set: { model.selectFixedTest($0) }))
+                        .font(.subheadline.weight(.semibold))
+                        .disabled(model.checkingReady || model.environmentCheck.countdown != nil)
+                        .accessibilityIdentifier("interview.fixed-test.selector")
+                    if model.fixedTestSelected {
+                        Text("테스트 전용 · 직무 3개 → 인성 2개 · 최소 15분, 최대 20분 · 이용 횟수 차감 적용")
+                            .font(.caption2).foregroundStyle(.secondary)
+                    }
+                }.padding(.horizontal, 20).padding(.vertical, 8)
+            }
         InterviewEnvironmentPanel(check: model.environmentCheck, media: model.media, serverReady: model.ready, serverNotice: model.notice, checkingServer: model.checkingReady, retryServer: { Task { await model.checkReady() } }) { model.start() }
+        }
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Menu {
@@ -126,6 +145,7 @@ import SwiftUI
     private var preparationInfo: some View {
         VStack(alignment: .leading, spacing: 18) {
             if model.demo { Text("무료 화면 테스트 · AI 음성과 실제 답변 인식은 사용하지 않습니다.").font(.subheadline) }
+            if model.fixedTestSelected { Text("고정 테스트는 직무 3개 후 인성 2개, 문항별 꼬리질문 2개와 정해진 보충 질문으로 진행합니다. 실제 경과 시간으로 최소 15분·최대 20분을 적용합니다.").font(.subheadline) }
             #if DEBUG || INTERVIEW_TEST_APP
             Text(model.focused12 || model.demo ? "인성과 직무 질문을 음성으로 진행합니다." : model.mixed15 ? "인성 2개 · 직무 3개 · 최소 15분, 최대 20분" : "메인 질문 2개 · 질문마다 꼬리질문 2개 · 총 6문답 · 최대 10분").font(.subheadline)
             if model.mixed15 { Text("기본 문항을 일찍 마치면 보충 질문을 이어갑니다. 15분 이후에는 진행 중인 답변을 마치고 종료합니다.").font(.caption).foregroundStyle(.secondary) }
@@ -140,12 +160,16 @@ import SwiftUI
     private var live: some View {
         GeometryReader { geometry in
             VStack(spacing: 16) {
+                if model.fixedTestSelected {
+                    Text("고정 질문 음성 테스트" + (model.fixedTestStep.isEmpty ? "" : " · " + model.fixedTestStep) + (model.fixedTestCycle > 0 ? " · 보충 \(model.fixedTestCycle)회차" : ""))
+                        .font(.caption).foregroundStyle(teal).accessibilityIdentifier("interview.fixed-test.badge")
+                }
                 Group {
                     if model.screen == .connecting { InterviewInterviewerSkeleton() }
                     else { InterviewVoiceIndicator(speaking: model.interviewerSpeaking) }
                 }.frame(height: 44)
                 InterviewCenteredCamera(media: model.media)
-                .frame(width: min(geometry.size.width - 40, max(150, geometry.size.height - 245) * 0.75))
+                .frame(width: min(geometry.size.width - 40, max(150, geometry.size.height - (model.fixedTestSelected ? 275 : 245)) * 0.75))
                 .aspectRatio(3.0 / 4.0, contentMode: .fit)
                 .clipShape(RoundedRectangle(cornerRadius: 24))
                 .accessibilityElement(children: .contain).accessibilityLabel("내 카메라 미리보기")
@@ -185,6 +209,10 @@ import SwiftUI
         let jobs = report?["jobFeedback"] as? [InterviewJSON] ?? []
         return VStack(alignment: .leading, spacing: 18) {
             Text("면접 피드백").font(.largeTitle.bold()).accessibilityIdentifier("interview.feedback.title")
+            if run["test_scenario_id"] as? String == "fixed-voice-v1" {
+                Text("고정 질문 음성 테스트 기록 · AI 꼬리질문 생성 검증 대상 아님").font(.caption).foregroundStyle(teal)
+                    .accessibilityIdentifier("interview.fixed-test.result")
+            }
             Text("내 답변을 듣고, 다음 면접을 준비해요.").font(.subheadline).foregroundStyle(.secondary)
             if model.demo { Text("화면 확인용 예시입니다. 실제 수강생의 녹음·평가가 아닙니다.").font(.caption).foregroundStyle(.secondary) }
             if model.record == nil { ProgressView("녹음과 답변을 정리하고 있어요.") }
@@ -202,6 +230,7 @@ import SwiftUI
                             if turn["kind"] as? String == "followup" { Text("꼬리질문").font(.caption).foregroundStyle(.secondary) }
                         }
                         Text(Self.feedbackQuestion(turn)).font(.headline)
+                        if run["test_scenario_id"] as? String == "fixed-voice-v1", turn["fixedQuestionMatched"] as? Bool == false { Text("질문 음성 자막과 고정 대본의 표현이 다릅니다. 녹음과 함께 확인해주세요.").font(.caption).foregroundStyle(.secondary) }
                         Text("본인 녹음").font(.subheadline.weight(.medium))
                         #if DEBUG || INTERVIEW_TEST_APP
                         if let segment = RecordingSegment(startBytes: turn["audioStartBytes"], endBytes: turn["audioEndBytes"]), model.record?["recordings"] != nil {
@@ -211,7 +240,7 @@ import SwiftUI
                         action("녹음 듣기") { model.play("input") }
                         #endif
                         DisclosureGroup("본인 녹음 자막") {
-                            Text(turn["answer"] as? String ?? "인식한 자막 없음").font(.subheadline).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8)
+                            Text(Self.feedbackText(turn["answer"] as? String ?? "인식한 자막 없음")).font(.subheadline).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8)
                             Text("자동 변환한 글입니다. 녹음과 함께 확인해주세요.").font(.caption).foregroundStyle(.secondary)
                         }.accessibilityIdentifier("interview.feedback.transcript.\(index)")
                         DisclosureGroup("면접 피드백") {
@@ -237,24 +266,24 @@ import SwiftUI
             let rows = ["strengths", "improvements", "nextPractice"].flatMap { feedback[$0] as? [InterviewJSON] ?? [] }.filter { $0["turnId"] as? String == id }
             if rows.isEmpty { Text("이 답변은 종합 피드백과 함께 확인해주세요.").font(.subheadline).foregroundStyle(.secondary) }
             ForEach(rows.indices, id: \.self) { index in
-                Text("“" + (rows[index]["quote"] as? String ?? "") + "”").font(.caption).foregroundStyle(.secondary)
-                Text(rows[index]["feedback"] as? String ?? "").font(.subheadline)
+                Text("“" + Self.feedbackText(rows[index]["quote"] as? String ?? "") + "”").font(.caption).foregroundStyle(.secondary)
+                Text(Self.feedbackText(rows[index]["feedback"] as? String ?? "")).font(.subheadline)
             }
         } else { Text("피드백을 준비하고 있어요. 녹음과 자막은 먼저 확인할 수 있습니다.").font(.subheadline).foregroundStyle(.secondary) }
     }
     @ViewBuilder private func jobFeedback(_ group: InterviewJSON) -> some View {
         Text("직무 문장 검토").font(.subheadline.bold())
         Text("기본 질문과 이어진 꼬리답변을 함께 검토합니다.").font(.caption).foregroundStyle(.secondary)
-        if let notice = group["notice"] as? String, !notice.isEmpty { Text(notice).font(.subheadline) }
+        if let notice = group["notice"] as? String, !notice.isEmpty { Text(Self.feedbackText(notice)).font(.subheadline) }
         let rows = group["assessment"] as? [InterviewJSON] ?? []
         ForEach(rows.indices, id: \.self) { index in
             let row = rows[index], status = row["status"] as? String ?? "uncertain"
             Text((row["label"] as? String ?? "검토 항목") + " · " + (status == "O" ? "충족" : status == "partial" ? "보완 필요" : status == "X" ? "내용 확인 필요" : "판정 보류")).font(.subheadline.weight(.medium))
-            if let quote = row["quote"] as? String, !quote.isEmpty { Text("“" + quote + "”").font(.caption).foregroundStyle(.secondary) }
-            Text(row["reason"] as? String ?? "").font(.subheadline)
+            if let quote = row["quote"] as? String, !quote.isEmpty { Text("“" + Self.feedbackText(quote) + "”").font(.caption).foregroundStyle(.secondary) }
+            Text(Self.feedbackText(row["reason"] as? String ?? "")).font(.subheadline)
         }
         if let transcript = group["transcript"] as? String, !transcript.isEmpty {
-            DisclosureGroup("직무 검토에 사용한 녹음 자막") { Text(transcript).font(.caption) }
+            DisclosureGroup("직무 검토에 사용한 녹음 자막") { Text(Self.feedbackText(transcript)).font(.caption) }
         }
     }
     @ViewBuilder private var analysis: some View {
@@ -264,11 +293,11 @@ import SwiftUI
         Text("면접 종합 피드백").font(.headline)
         if let feedback {
             #if DEBUG || INTERVIEW_TEST_APP
-            Text(feedback["summary"] as? String ?? "").font(.subheadline)
+            Text(Self.feedbackText(feedback["summary"] as? String ?? "")).font(.subheadline)
             ForEach(["strengths", "nextPractice"], id: \.self) { key in
                 if let row = (feedback[key] as? [InterviewJSON])?.first {
                     Text(key == "strengths" ? "잘한 점" : "다음 연습").font(.subheadline.bold())
-                    Text(row["feedback"] as? String ?? "").font(.subheadline).lineLimit(2)
+                    Text(Self.feedbackText(row["feedback"] as? String ?? "")).font(.subheadline).lineLimit(2)
                 }
             }
             DisclosureGroup("상세 피드백 보기") { detailedFeedback(feedback) }
@@ -285,14 +314,14 @@ import SwiftUI
         }
     }
     @ViewBuilder private func detailedFeedback(_ feedback: InterviewJSON) -> some View {
-        Text(feedback["summary"] as? String ?? "").font(.subheadline)
+        Text(Self.feedbackText(feedback["summary"] as? String ?? "")).font(.subheadline)
         ForEach(["strengths", "improvements", "nextPractice"], id: \.self) { key in
                 let rows = feedback[key] as? [InterviewJSON] ?? []
                 if !rows.isEmpty {
                     Text(key == "strengths" ? "잘한 점" : key == "improvements" ? "보완할 점" : "다음 연습").font(.subheadline.bold())
                     ForEach(rows.indices, id: \.self) { index in
-                        Text(rows[index]["quote"] as? String ?? "").font(.caption).foregroundStyle(.secondary)
-                        Text(rows[index]["feedback"] as? String ?? "").font(.subheadline)
+                        Text(Self.feedbackText(rows[index]["quote"] as? String ?? "")).font(.caption).foregroundStyle(.secondary)
+                        Text(Self.feedbackText(rows[index]["feedback"] as? String ?? "")).font(.subheadline)
                     }
                 }
             }
@@ -304,7 +333,7 @@ import SwiftUI
             if model.recordsLoading { ProgressView() }
             else if model.records.isEmpty { Text("저장된 면접 기록이 없습니다.") }
             ForEach(model.records.indices, id: \.self) { i in
-                action((model.records[i]["created_at"] as? String ?? "") + " · 기록 보기") {
+                action((model.records[i]["test_scenario_id"] as? String == "fixed-voice-v1" ? "[고정 질문 음성 테스트] " : "") + (model.records[i]["created_at"] as? String ?? "") + " · 기록 보기") {
                     let id = model.records[i]["id"] as? String ?? ""; model.record = nil
                     Task { await model.loadRecord(id) }
                 }

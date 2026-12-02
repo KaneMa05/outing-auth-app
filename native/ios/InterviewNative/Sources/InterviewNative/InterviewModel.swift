@@ -35,6 +35,18 @@ import AVFoundation
     @Published var remainingTotal: Int?
     @Published var usedTotal = 0
     @Published var mixed15 = false
+    @Published private(set) var fixedTestAvailable = false
+    @Published private(set) var fixedTestSelected = false
+    @Published private(set) var fixedTestStep = ""
+    @Published private(set) var fixedTestCycle = 0
+    func selectFixedTest(_ selected: Bool) {
+        guard screen == .prep, !checkingReady, environmentCheck.countdown == nil, !selected || fixedTestAvailable else { return }
+        guard selected != fixedTestSelected else { return }
+        fixedTestSelected = selected; api.fixedVoiceTest = selected
+        fixedTestStep = ""; fixedTestCycle = 0; ready = false
+        environmentCheck.begin(media: media)
+        Task { await checkReady() }
+    }
     @Published var mainIndex = 1
     @Published var followupIndex = 0
     @Published var supplementIndex = 0
@@ -50,6 +62,8 @@ import AVFoundation
             followupIndex = min(2, max(0, progress["followupIndex"] as? Int ?? 0))
             supplementIndex = min(241, max(0, progress["supplementIndex"] as? Int ?? 0))
             questionCategory = progress["category"] as? String ?? ""
+            fixedTestStep = progress["testStepId"] as? String ?? ""
+            fixedTestCycle = progress["testCycle"] as? Int ?? 0
         }
     }
     #if DEBUG || INTERVIEW_TEST_APP
@@ -105,9 +119,10 @@ import AVFoundation
         if demo {
             #if DEBUG || INTERVIEW_TEST_APP
             unlimited = false; remainingTotal = 10
+            if ProcessInfo.processInfo.arguments.contains("--interview-fixed-test-layout-fixture") { fixedTestAvailable = true }
             #endif
             #if DEBUG || INTERVIEW_TEST_APP
-            if ProcessInfo.processInfo.arguments.contains("--interview-feedback-layout-fixture") { screen = .result; record = InterviewFeedbackFixture.record(); return }
+            if ProcessInfo.processInfo.arguments.contains("--interview-feedback-layout-fixture") { screen = .result; record = ProcessInfo.processInfo.arguments.contains("--interview-feedback-acronym-fixture") ? InterviewFeedbackFixture.acronymRecord() : InterviewFeedbackFixture.record(); return }
             #endif
             if ProcessInfo.processInfo.arguments.contains("--interview-connecting-layout-fixture") { screen = .connecting; return }
             if ProcessInfo.processInfo.arguments.contains("--interview-live-layout-fixture") {
@@ -131,7 +146,12 @@ import AVFoundation
     func checkReady() async {
         guard !checkingReady else { return }
         stopPlayback(); screen = .prep
-        if demo { ready = true; return }
+        if demo {
+            ready = true
+            if fixedTestSelected { focused12 = false; mixed15 = true; sessionSeconds = 1200 }
+            else { mixed15 = false }
+            return
+        }
         checkingReady = true; ready = false; notice = "면접 연결을 확인하고 있어요. 환경 점검을 먼저 진행해주세요."
         defer { checkingReady = false }
         do { let result = try await api.command("ready"); guard !disposed, screen == .prep else { return }
@@ -140,7 +160,14 @@ import AVFoundation
     }
     func applyReadiness(_ result: InterviewJSON) {
         applyLiveMetadata(result, reset: true)
+        fixedTestAvailable = (result["availableTestScenarios"] as? [InterviewJSON] ?? []).contains { $0["id"] as? String == "fixed-voice-v1" && $0["minimumSeconds"] as? Int == 900 && $0["maximumSeconds"] as? Int == 1200 }
         ready = result["ready"] as? Bool == true
+        if fixedTestSelected {
+            let scenario = result["testScenario"] as? InterviewJSON
+            if scenario?["id"] as? String != "fixed-voice-v1" || !mixed15 {
+                ready = false; notice = "고정 테스트 연결을 확인하지 못했습니다. 랜덤 면접으로 자동 전환하지 않습니다."; return
+            }
+        }
         totalLimit = result["totalLimit"] as? Int ?? 10
         remainingTotal = result["remainingTotal"] as? Int
         usedTotal = result["usedTotal"] as? Int ?? 0

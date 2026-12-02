@@ -63,9 +63,10 @@ def verify(summary, tests, selection='all'):
             'InterviewFocusedLiveUITests/testVoiceOnlyInterviewKeepsCameraLargeAndHidesQuestionCaptionsAndTime',
             'InterviewQuotaMenuUITests/testMenuShowsAllowanceAndRequiresConfirmationWithoutChargingOnClose',
             'InterviewFinalFeedbackUITests/testFeedbackGroupsQuestionTranscriptAndJobEvidence',
+            'InterviewFixedVoiceUITests/testSelectorHiddenForOrdinaryPreviewAndExplicitlyOptedInForAuthorizedFixture',
         )
-        if total != 5 or passed != 5 or count('skippedTests', 0) != 0:
-            raise ValueError('TestFlight requires five executed Release UI tests, none skipped')
+        if total < 6 or passed < 6 or count('skippedTests', 0) != 0:
+            raise ValueError('TestFlight requires six executed Release UI tests, none skipped')
         for required in required_ui:
             if not any(required in identity for identity in passed_identities):
                 raise ValueError('Required TestFlight Release UI regression did not pass: ' + required)

@@ -83,7 +83,7 @@ struct InterviewEnvironmentPolicy {
     }
 }
 
-@MainActor final class InterviewEnvironmentCheck: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
+@MainActor final class InterviewEnvironmentCheck: NSObject, ObservableObject {
     enum Stage: Int { case speaker, microphone, camera }
     var stage: Stage { !speakerPassed ? .speaker : !microphonePassed ? .microphone : .camera }
     @Published private(set) var speakerPassed = false
@@ -95,15 +95,16 @@ struct InterviewEnvironmentPolicy {
     @Published private(set) var framingProgress: Double = 0
     @Published private(set) var audioOutput = ""
     @Published private(set) var microphoneStatus = "마이크 권한을 확인하고 있습니다."
+    static let speakerExample = "스피커 테스트를 시작합니다. 안내 음성이 잘 들리면 아래 버튼을 눌러 주십시오."
     static let microphoneExample = "안녕하세요. 차분하고 또렷한 목소리로 면접에 참여하겠습니다."
     @Published private(set) var countdown: Int?
     @Published private(set) var message = "소리를 듣고, 목소리와 얼굴·어깨·상반신 위치를 확인해주세요."
     private var policy = InterviewEnvironmentPolicy()
-    private let speech: AVSpeechSynthesizer
-    private var currentUtterance: AVSpeechUtterance?
+    private let playback: InterviewPreparationAudioPlaying
+    private var playbackGeneration: UUID?
     private let uptime: () -> TimeInterval
-    init(speech: AVSpeechSynthesizer = AVSpeechSynthesizer(), uptime: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) {
-        self.speech = speech; self.uptime = uptime
+    init(playback: InterviewPreparationAudioPlaying? = nil, uptime: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) {
+        self.playback = playback ?? InterviewPreparationAudio(); self.uptime = uptime
         super.init()
     }
     private var timer: Timer?
@@ -120,7 +121,7 @@ struct InterviewEnvironmentPolicy {
         end(); self.media = media; running = true
         policy = InterviewEnvironmentPolicy(); speakerPassed = false; speakerPlayed = false
         microphonePassed = false; cameraPassed = false
-        media.stop(); speech.delegate = self; speech.usesApplicationAudioSession = true
+        media.stop()
         media.framingObservation = { [weak self] faces, body in
             guard let self, self.running else { return }; self.policy.face(faces, body: body, at: self.now)
         }
@@ -155,7 +156,7 @@ struct InterviewEnvironmentPolicy {
     }
     private func invalidateAudio(_ text: String) {
         guard running else { return }
-        currentUtterance = nil; speech.stopSpeaking(at: .immediate); playing = false; speakerPlayed = false; speakerPassed = false
+        playbackGeneration = nil; playback.stop(); playing = false; speakerPlayed = false; speakerPassed = false
         microphonePassed = false; policy = InterviewEnvironmentPolicy(); cameraPassed = false
         media?.stopMic(); media?.stopCamera(); cancelCountdown(); message = text
     }
@@ -171,17 +172,13 @@ struct InterviewEnvironmentPolicy {
             guard session.outputVolume > 0.05 else { message = "기기 음량을 올린 뒤 다시 재생해주세요."; return }
             audioOutput = session.currentRoute.outputs.map { $0.portType == .builtInSpeaker ? "아이폰 스피커" : $0.portName }.joined(separator: ", ")
             playing = true
-            let utterance = AVSpeechUtterance(string: "스피커 테스트입니다. 이 안내가 선명하게 들리면 잘 들립니다 버튼을 눌러주세요.")
-            utterance.volume = 1.0
-            utterance.voice = AVSpeechSynthesisVoice(language: "ko-KR")
-            currentUtterance = utterance; speech.speak(utterance)
+            let generation = UUID(); playbackGeneration = generation
+            try playback.play { [weak self] success in
+                guard let self, self.running, self.playing, self.playbackGeneration == generation else { return }
+                self.playbackGeneration = nil; self.playing = false; self.speakerPlayed = success
+                if !success { self.message = "안내 음성을 재생하지 못했습니다. 다시 재생해주세요." }
+            }
         } catch { playing = false; message = "소리를 재생하지 못했습니다. 오디오 장치를 확인해주세요." }
-    }
-    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
-        Task { @MainActor [weak self] in
-            guard let self, self.running, self.playing, self.currentUtterance === utterance else { return }
-            self.currentUtterance = nil; self.playing = false; self.speakerPlayed = true
-        }
     }
     func confirmSpeaker() {
         guard running, stage == .speaker, speakerPlayed, !playing else { return }; speakerPassed = true
@@ -222,7 +219,7 @@ struct InterviewEnvironmentPolicy {
     }
     func end() {
         running = false; cancelCountdown(); timer?.invalidate(); timer = nil
-        currentUtterance = nil; speech.stopSpeaking(at: .immediate); playing = false
+        playbackGeneration = nil; playback.stop(); playing = false
         media?.micObservation = nil; media?.stopFaceCheck(); media?.stopMic()
         if let routeObserver { NotificationCenter.default.removeObserver(routeObserver) }; routeObserver = nil
         if let interruptionObserver { NotificationCenter.default.removeObserver(interruptionObserver) }; interruptionObserver = nil
@@ -378,7 +375,7 @@ struct InterviewEnvironmentPolicy {
     }
     private var instruction: String {
         if let problem { return problem }
-        if step == 0 { return check.playing ? "안내 음성이 자동으로 재생됩니다. 끝까지 듣고 ‘잘 들립니다’를 눌러주세요." : (check.audioOutput.isEmpty ? "소리가 작으면 아이폰 옆면의 음량 버튼으로 높여주세요." : "출력: \(check.audioOutput) · 음량 버튼으로 소리를 조절하세요.") }
+        if step == 0 { return check.playing ? "AI 안내 음성이 자동으로 재생됩니다. 끝까지 듣고 ‘잘 들립니다’를 눌러주세요." : (check.audioOutput.isEmpty ? "소리가 작으면 아이폰 옆면의 음량 버튼으로 높여주세요." : "출력: \(check.audioOutput) · 음량 버튼으로 소리를 조절하세요.") }
         if step == 1 { return media.micOn ? check.microphoneStatus : "마이크 접근을 허용하면 자동으로 점검합니다." }
         if check.cameraPassed { return "이 자세를 유지하고 면접을 시작해주세요." }
         #if targetEnvironment(simulator)
