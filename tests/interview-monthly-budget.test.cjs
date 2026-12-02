@@ -78,3 +78,25 @@ test('budget rejection before voice creation closes the admission slot without a
  await assert.rejects(engine.start({testApp:false},{sdp:'v=0',requestKey:randomUUID()}),/interview_budget_limit/);
  assert.equal(calls,0);assert.equal(state,'interrupted');assert.equal(engine.sessions.size,0);
 });
+
+test('closed historical voice keeps the entire reserve without globally blocking new interviews',async t=>{
+ const f=await setup(t);const record=monthly.createLiveUsage({invoke:f.invoke,record:async()=>{}});
+ await record(voiceEvent(f.runId,'gpt-live-1',null));
+ await f.db.exec("update ip_interview_cost_events set created_at=now()-interval '1 day' where event_key='voice'");
+ const before=await f.invoke('status');assert.equal(before.blocked,true);
+ for(const state of ['completed','interrupted']){
+  await f.db.query('update ip_live_runs set state=$1 where id=$2',[state,f.runId]);
+  const after=await f.invoke('status');assert.equal(after.blocked,false);assert.equal(after.usedAndReservedUsd,before.usedAndReservedUsd);
+  await f.db.exec('update ip_interview_budget_settings set monthly_usd=0');
+  assert.equal((await f.invoke('status')).blocked,true,'The monthly cap still blocks closed historical usage');
+  await f.db.exec('update ip_interview_budget_settings set monthly_usd=200');
+ }
+ const nextRun=randomUUID();
+ await f.db.query("insert into ip_live_runs values($1,'student-next','active',now()+interval '1 day')",[nextRun]);
+ const event=pending(nextRun);
+ assert.equal((await f.invoke('reserve',{scope:'live',event,reserveUsd:.1})).allowed,true,'A closed old connection does not block another valid reservation');
+ assert.equal((await f.invoke('status')).usedAndReservedUsd,before.usedAndReservedUsd+.1);
+ await f.db.exec('update ip_interview_cost_events set overrun=true');assert.equal((await f.invoke('status')).blocked,true);
+ await f.db.exec('update ip_interview_cost_events set overrun=false;delete from ip_live_runs');
+ assert.equal((await f.invoke('status')).blocked,true,'Missing run status must fail closed');
+});

@@ -24,6 +24,22 @@ enum InterviewStartFailure {
     }
 }
 
+enum InterviewPreparationStatus {
+    static func message(for reason: String?) -> String {
+        switch reason {
+        case "attempt_limit": return "모의면접 총 10회를 모두 사용했습니다."
+        case "admission_busy": return "이전 면접의 종료를 확인하고 있어요. 잠시 후 다시 확인해주세요."
+        case "interview_budget_limit": return "면접 서비스를 잠시 이용할 수 없습니다. 잠시 후 다시 확인해주세요."
+        case "interview_budget_unavailable", "live_not_configured": return "면접 연결을 준비하고 있어요. 잠시 후 다시 확인해주세요."
+        case "questions_unavailable": return "선택한 직무의 면접 문항을 준비하고 있어요."
+        case "not_enrolled", "forbidden": return "모의면접 수강 등록과 이용 권한을 확인해주세요."
+        case "unauthorized", "session_expired": return "로그인 연결이 만료되었습니다. 돌아간 뒤 모의면접을 다시 열어주세요."
+        case "daily_limit": return InterviewStartFailure.message(reason)
+        default: return "면접 연결을 확인하지 못했습니다. 연결 상태를 확인하고 다시 확인을 눌러주세요."
+        }
+    }
+}
+
 // Memory-only, short-lived interview credential. No API key or portal cookie is copied.
 final class InterviewAPI: NSObject, URLSessionTaskDelegate {
     static let origin = "https://outing-auth-app.vercel.app"

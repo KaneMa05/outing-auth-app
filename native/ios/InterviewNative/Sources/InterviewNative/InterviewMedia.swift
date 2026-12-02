@@ -5,7 +5,7 @@ import Vision
 // Production uses preview only. Local practice recording is compiled only in Debug.
 final class InterviewMedia: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBufferDelegate {
     // Opt-in for AI preparation only. Frames are analyzed locally and never retained.
-    var framingObservation: (([CGRect], [CGPoint]?) -> Void)?
+    var framingObservation: (([CGRect], InterviewBodyFrame?) -> Void)?
     var micObservation: ((Float, Double, Bool) -> Void)?
     private let framingOutput = AVCaptureVideoDataOutput()
     private let framingQueue = DispatchQueue(label: "interview.framing", qos: .userInitiated)
@@ -16,30 +16,37 @@ final class InterviewMedia: NSObject, ObservableObject, AVCaptureVideoDataOutput
         lastFramingAt = sampledAt
         let faceRequest = VNDetectFaceRectanglesRequest()
         let bodyRequest = VNDetectHumanBodyPoseRequest()
+        let upperBodyRequest = VNDetectHumanRectanglesRequest()
+        upperBodyRequest.upperBodyOnly = true
         do {
             // The data connection supplies portrait, mirrored frames, exactly like the preview.
-            try VNImageRequestHandler(cvPixelBuffer: buffer, orientation: .up).perform([faceRequest, bodyRequest])
+            try VNImageRequestHandler(cvPixelBuffer: buffer, orientation: .up).perform([faceRequest, bodyRequest, upperBodyRequest])
             let faces = (faceRequest.results ?? []).filter { $0.confidence >= 0.6 }.map(\.boundingBox)
-            var joints: [CGPoint]?
+            var joints: [CGPoint] = []
             if let bodies = bodyRequest.results, bodies.count == 1,
                let points = try? bodies[0].recognizedPoints(.all) {
-                let names: [VNHumanBodyPoseObservation.JointName] = [.leftShoulder, .rightShoulder, .leftHip, .rightHip]
+                let names: [VNHumanBodyPoseObservation.JointName] = [.leftShoulder, .rightShoulder]
                 let confident = names.compactMap { name -> CGPoint? in
-                    guard let point = points[name], point.confidence >= 0.3 else { return nil }
+                    guard let point = points[name], point.confidence >= 0.25 else { return nil }
                     return point.location
                 }
-                if confident.count == 4 { joints = confident }
+                joints = confident
             }
             let imageSize = CGSize(width: CVPixelBufferGetWidth(buffer), height: CVPixelBufferGetHeight(buffer))
             let detectedJoints = joints
+            let rectangles = (upperBodyRequest.results ?? []).filter { $0.confidence >= 0.5 }
+            let upperBody = rectangles.count == 1 ? rectangles.first?.boundingBox : nil
             DispatchQueue.main.async { [weak self] in
                 guard let self, let observe = self.framingObservation else { return }
                 guard ProcessInfo.processInfo.systemUptime - sampledAt < 0.75 else { observe([], nil); return }
                 let size = self.previewLayer.bounds.size
                 guard size.width > 0, size.height > 0 else { observe([], nil); return }
                 let convertedFaces = faces.map { InterviewFramingGeometry.previewRect($0, image: imageSize, preview: size) }
-                let convertedJoints = detectedJoints?.map { InterviewFramingGeometry.previewPoint($0, image: imageSize, preview: size) }
-                observe(convertedFaces, convertedJoints)
+                let convertedJoints = detectedJoints.map { InterviewFramingGeometry.previewPoint($0, image: imageSize, preview: size) }
+                // An upper-body check must not require the hip joints (usually outside
+                // the outline). Detect the torso extent independently of the skeleton.
+                let bounds = upperBody.map { InterviewFramingGeometry.previewRect($0, image: imageSize, preview: size) }
+                observe(convertedFaces, InterviewBodyFrame(shoulders: convertedJoints, bounds: bounds))
             }
         } catch {
             DispatchQueue.main.async { [weak self] in self?.framingObservation?([], nil) }

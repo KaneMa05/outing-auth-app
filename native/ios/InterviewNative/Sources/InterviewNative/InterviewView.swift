@@ -95,7 +95,7 @@ import SwiftUI
             .foregroundStyle(primary ? .white : teal).disabled(!enabled).opacity(enabled ? 1 : 0.5)
     }
     private var prep: some View {
-        InterviewEnvironmentPanel(check: model.environmentCheck, media: model.media, serverReady: model.ready, serverNotice: model.notice) { model.start() }
+        InterviewEnvironmentPanel(check: model.environmentCheck, media: model.media, serverReady: model.ready, serverNotice: model.notice, checkingServer: model.checkingReady, retryServer: { Task { await model.checkReady() } }) { model.start() }
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Menu {

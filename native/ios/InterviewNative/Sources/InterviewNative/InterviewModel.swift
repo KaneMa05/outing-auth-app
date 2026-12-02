@@ -5,6 +5,7 @@ import AVFoundation
     enum Screen: Hashable { case auth, prep, connecting, live, closing, result, records, error }
     @Published var screen: Screen = .auth
     @Published var ready = false
+    @Published var checkingReady = false
     @Published var muted = false
     @Published var answering = false
     @Published var question = ""
@@ -115,24 +116,25 @@ import AVFoundation
         catch { code = ""; guard !disposed else { return }; screen = .error; notice = "앱 연결이 만료되었습니다. 학생앱의 모의면접 메뉴에서 다시 열어주세요." }
     }
     func checkReady() async {
+        guard !checkingReady else { return }
         stopPlayback(); screen = .prep
         if demo { ready = true; return }
-        ready = false
+        checkingReady = true; ready = false; notice = "면접 연결을 확인하고 있어요. 환경 점검을 먼저 진행해주세요."
+        defer { checkingReady = false }
         do { let result = try await api.command("ready"); guard !disposed, screen == .prep else { return }
-            applyLiveMetadata(result, reset: true)
-            ready = result["ready"] as? Bool == true
-            totalLimit = result["totalLimit"] as? Int ?? 10
-            remainingTotal = result["remainingTotal"] as? Int
-            usedTotal = result["usedTotal"] as? Int ?? 0
-            if ready && (totalLimit != 10 || remainingTotal == nil) { ready = false; notice = "이용 가능한 횟수를 확인하지 못했습니다. 연결을 다시 확인해주세요."; return }
-            if !ready, result["reason"] as? String == "attempt_limit" { notice = "모의면접 총 10회를 모두 사용했습니다."; return }
-            #if DEBUG || INTERVIEW_TEST_APP
-            notice = ready ? "마이크와 카메라를 확인한 뒤 면접을 시작해주세요." : "지금은 면접을 시작할 수 없습니다. 이용 권한을 확인하거나 잠시 후 다시 시도해주세요."
-            #else
-            notice = ready ? "준비되면 면접을 시작해주세요." : "면접 연결을 준비 중입니다. 수강 등록과 서버 설정을 확인해주세요."
-            #endif
-        } catch { if !disposed { notice = "연결을 확인하지 못했습니다. 다시 시도해주세요." } }
+            applyReadiness(result)
+        } catch { if !disposed { notice = InterviewPreparationStatus.message(for: InterviewStartFailure.code(error) ?? "connection") } }
     }
+    func applyReadiness(_ result: InterviewJSON) {
+        applyLiveMetadata(result, reset: true)
+        ready = result["ready"] as? Bool == true
+        totalLimit = result["totalLimit"] as? Int ?? 10
+        remainingTotal = result["remainingTotal"] as? Int
+        usedTotal = result["usedTotal"] as? Int ?? 0
+        if ready && (totalLimit != 10 || remainingTotal == nil) { ready = false; notice = "이용 가능한 횟수를 확인하지 못했습니다. 다시 확인을 눌러주세요."; return }
+        notice = ready ? "스피커, 마이크, 카메라를 차례로 확인해주세요." : InterviewPreparationStatus.message(for: result["reason"] as? String)
+    }
+
     func start() {
         guard ready, screen == .prep, environmentCheck.ready else { return }
         environmentCheck.end()

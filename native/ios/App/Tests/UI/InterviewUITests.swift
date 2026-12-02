@@ -101,6 +101,9 @@ final class InterviewEnvironmentUITests: XCTestCase {
         top.name = "환경 점검 - 스피커와 마이크"; top.lifetime = .keepAlways; add(top)
         XCTAssertTrue(app.buttons["interview.start"].isHittable, "Start stays visible without scrolling")
         XCTAssertTrue(app.buttons["interview.check.speaker.play"].isHittable)
+        let preview = app.descendants(matching: .any).matching(identifier: "interview.check.camera").firstMatch
+        XCTAssertGreaterThan(preview.frame.height, app.frame.height * 0.40, "Camera preparation preview occupies a large part of the screen")
+        XCTAssertFalse(app.staticTexts["지금은 면접을 시작할 수 없습니다. 이용 권한을 확인하거나 잠시 후 다시 시도해주세요."].exists)
         XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "interview.check.camera").firstMatch.isHittable)
         XCTAssertFalse(app.buttons["interview.start"].isEnabled)
         let bottom = XCTAttachment(screenshot: app.screenshot())

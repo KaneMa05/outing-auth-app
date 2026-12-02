@@ -12,7 +12,7 @@ async function fixture(){
  await db.query("insert into ip_openai_practice_attempts values($1,'student-a',$2,'running',now()+interval '1 day',null,now())",[id,token]);
  await db.query("insert into ip_live_runs values($1,'student-b','active',now()+interval '1 day');",[runId]);
  await db.query("insert into ip_live_openai_reports values($1,'running')",[runId]);
- const migrate=()=>db.exec(fs.readFileSync('supabase/migrations/20261202043802_interview_monthly_budget.sql','utf8'));
+ const migrate=async()=>{await db.exec(fs.readFileSync('supabase/migrations/20261202043802_interview_monthly_budget.sql','utf8'));await db.exec(fs.readFileSync('supabase/migrations/20261202054306_interview_closed_voice_budget_guard.sql','utf8'));};
  const invoke=async(action,body={},actor={type:'server'})=>(await db.query('select ip_interview_budget_service($1,$2::jsonb,$3::jsonb) result',[action,JSON.stringify(actor),JSON.stringify(body)])).rows[0].result;
  return {db,id,token,runId,invoke,migrate};
 }
