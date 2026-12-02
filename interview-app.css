@@ -133,3 +133,16 @@ html.interview-ios-footer-docked .ip-app-footer button[aria-current] {
 .ip-app-practice-loading-content p{margin-top:24px;color:#65778a;font-size:14px}
 
 .ip-app-footer .ip-app-new-dot{position:absolute;top:-1px;right:-3px;width:6px;height:6px;border-radius:50%;background:#ef4444;box-shadow:0 0 0 2px #fff;pointer-events:none}
+
+/* A compact secondary action below the interview modes, without a padded card. */
+.ip-app-shell .ip-app-mock .ip-mock-records{margin-top:12px;border-top:1px solid #dfe7ed}
+.ip-app-shell .ip-app-mock .ip-mock-records>.ip-app-link{box-sizing:border-box;min-height:48px;padding:10px 20px;border:0;font-size:14px;font-weight:600;color:#526c7c}
+.ip-app-shell .ip-app-mock .ip-mock-records>.ip-app-link>span{font-size:20px;line-height:1}
+
+.ip-app-shell .ip-app-mock .ip-records-back{padding:0 2px;margin:0 0 8px;border:0;background:transparent;color:#607484;font:inherit;font-size:14px;text-align:left}
+.ip-records-hub header{margin:0 0 18px}.ip-records-hub h2{margin:0;font-size:22px;color:#223347}.ip-records-hub header p{margin:8px 0 0;font-size:14px;color:#657a87}
+.ip-records-modes{overflow:hidden;border:1px solid #dfe7ed;border-radius:14px;background:#fff}
+.ip-app-shell .ip-app-mock .ip-records-mode{display:flex;align-items:center;justify-content:space-between;gap:16px;box-sizing:border-box;width:100%;min-height:68px;padding:12px 16px;border:0;border-bottom:1px solid #edf1f4;background:transparent;text-align:left;font:inherit;color:#235363;cursor:pointer}
+.ip-records-mode:last-child{border-bottom:0}.ip-records-mode-copy{display:grid;gap:4px}.ip-records-mode-copy strong{font-size:15px;line-height:1.4;font-weight:650}.ip-records-mode-copy small{font-size:12px;line-height:1.4;color:#748894}.ip-records-chevron{font-size:22px;line-height:1;color:#8ba0ae}
+.ip-records-mode:active{background:#eaf3f4}.ip-records-mode:focus-visible,.ip-records-back:focus-visible{outline:3px solid #367b82;outline-offset:-3px}
+.ip-records-device-note{margin:14px 2px 0;font-size:12px;line-height:1.6;color:#748894}.ip-records-status:empty{display:none}

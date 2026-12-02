@@ -368,31 +368,73 @@ import AVKit
             }.padding(16).frame(maxWidth: .infinity, alignment: .leading).background(.white, in: RoundedRectangle(cornerRadius: 16))
         }
     }
+    private func recordTitle(_ item: InterviewRecordListEntry) -> some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 5) {
+                Text(item.title).font(.headline).foregroundStyle(ink)
+                Text(item.subtitle).font(.caption).foregroundStyle(item.fixedTest ? teal : .secondary)
+            }
+            Spacer(minLength: 8)
+            if item.hasResult { Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.secondary) }
+        }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
+    }
+    @ViewBuilder private func recordVideoActions(_ id: String) -> some View {
+        HStack(spacing: 12) {
+            if let video = model.localVideo(id) {
+                if model.videoSavingID == id { ProgressView().controlSize(.small); Text("영상 저장 중").font(.caption).foregroundStyle(.secondary) }
+                else if model.hasLocalVideo(id) {
+                    Button { model.playLocalVideo(id) } label: { Label("영상 보기", systemImage: "play.circle").frame(minHeight: 44).contentShape(Rectangle()) }
+                        .accessibilityIdentifier("interview.record.video." + id)
+                } else if video.state == "awaitingAudio", video.audioOffset != nil {
+                    Button { Task { await model.finishLocalVideo(id) } } label: { Label("영상 저장 다시 시도", systemImage: "arrow.clockwise").frame(minHeight: 44).contentShape(Rectangle()) }
+                        .disabled(model.videoSavingID != nil).accessibilityIdentifier("interview.record.retry." + id)
+                } else { Label(video.state == "recording" ? "영상 저장 중" : "녹화 원본 보관 중", systemImage: "video").font(.caption).foregroundStyle(.secondary) }
+                Spacer(minLength: 0)
+                Menu {
+                    if model.hasOriginalVideo(id) { Button("녹화 원본 보기 · 음성 없음") { model.playLocalVideo(id, original: true) } }
+                    Button("영상 삭제", role: .destructive) { deletingVideo = id }.disabled(model.videoSavingID == id || video.state == "recording")
+                } label: { Image(systemName: "ellipsis").frame(width: 44, height: 44).contentShape(Rectangle()) }
+                .accessibilityLabel("영상 관리")
+            } else {
+                Label("이 기기에 저장된 영상 없음", systemImage: "video.slash").font(.caption).foregroundStyle(.secondary)
+                Spacer(minLength: 0)
+            }
+        }.font(.subheadline.weight(.semibold)).buttonStyle(.plain).foregroundStyle(teal).frame(minHeight: 44)
+    }
     private var records: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("내 면접 기록").font(.title.bold())
+        let rows = InterviewRecordDisplay.rows(server: model.records, local: model.localVideos)
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("내 면접 기록").font(.title2.bold())
+                Spacer()
+                Button { Task { await model.loadRecords(page: model.page) } } label: { Image(systemName: "arrow.clockwise").frame(width: 44, height: 44) }.accessibilityLabel("기록 새로고침")
+            }
+            Text("날짜를 누르면 질문·답변·피드백을 확인할 수 있습니다.").font(.footnote).foregroundStyle(.secondary)
             if model.recordsLoading { ProgressView() }
-            else if model.records.isEmpty { Text("저장된 면접 기록이 없습니다.") }
-            ForEach(model.records.indices, id: \.self) { i in
-                action((model.records[i]["test_scenario_id"] as? String == "fixed-voice-v1" ? "[고정 질문 음성 테스트] " : "") + (model.records[i]["created_at"] as? String ?? "") + " · 기록 보기") {
-                    let id = model.records[i]["id"] as? String ?? ""; model.record = nil
-                    Task { await model.loadRecord(id) }
-                }
+            else if rows.isEmpty { Text("저장된 면접 기록이 없습니다.").font(.subheadline).padding(.vertical, 20) }
+            ForEach(rows) { item in
+                VStack(alignment: .leading, spacing: 6) {
+                    if item.hasResult {
+                        Button { model.record = nil; Task { await model.loadRecord(item.id) } } label: { recordTitle(item) }
+                            .buttonStyle(.plain).accessibilityIdentifier("interview.record.open." + item.id)
+                    } else { recordTitle(item) }
+                    Divider()
+                    recordVideoActions(item.id)
+                }.padding(.horizontal, 16).padding(.vertical, 10)
+                    .background(.white, in: RoundedRectangle(cornerRadius: 16))
+                    .accessibilityElement(children: .contain).accessibilityIdentifier("interview.record.row." + item.id)
             }
-            if !model.localVideos.isEmpty {
-                Text("이 기기에 저장된 영상").font(.headline)
-                ForEach(model.localVideos) { video in
-                    Text(video.createdAt, style: .date).font(.caption).foregroundStyle(.secondary)
-                    localVideoControls(video.id)
-                }
-                if !model.videoNotice.isEmpty { Text(model.videoNotice).font(.caption).foregroundStyle(.secondary) }
-            }
-            if model.page > 0 { action("이전 기록") { Task { await model.loadRecords(page: model.page - 1) } } }
-            if model.hasMore { action("다음 기록") { Task { await model.loadRecords(page: model.page + 1) } } }
-            action("새로고침") { Task { await model.loadRecords(page: model.page) } }
-            action("면접 준비로") { Task { await model.checkReady() } }
+            if !model.videoNotice.isEmpty { Text(model.videoNotice).font(.caption).foregroundStyle(.secondary) }
+            Text("영상은 녹화한 기기에서만 볼 수 있습니다.").font(.caption).foregroundStyle(.secondary)
+            HStack(spacing: 12) {
+                if model.page > 0 { Button("이전 기록") { Task { await model.loadRecords(page: model.page - 1) } } }
+                if model.hasMore { Button("다음 기록") { Task { await model.loadRecords(page: model.page + 1) } } }
+                Spacer()
+                Button("면접 준비로") { Task { await model.checkReady() } }
+            }.font(.subheadline).buttonStyle(.bordered).frame(minHeight: 44)
         }
     }
+
 }
 
 private struct InterviewCenteredCamera: View {

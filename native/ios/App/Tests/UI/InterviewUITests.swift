@@ -272,3 +272,23 @@ final class InterviewLocalVideoUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["interview.feedback.title"].exists)
     }
 }
+
+
+final class InterviewDatedRecordsUITests: XCTestCase {
+    func testDateRowsKeepVideoActionWithItsRunAndAvoidDuplicateVideoSections() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--interview-native-preview", "--interview-legacy-fixture", "--interview-records-list-fixture"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["2026.12.02 20:30"].waitForExistence(timeout: 15))
+        XCTAssertEqual(app.staticTexts.matching(NSPredicate(format: "label == %@", "2026.12.02 20:30")).count, 1)
+        XCTAssertTrue(app.staticTexts["2026.12.01 18:05"].exists)
+        XCTAssertFalse(app.staticTexts["면접 준비 화면을 불러오고 있습니다."].exists)
+        XCTAssertTrue(app.buttons["interview.record.open.a1111111-1111-4111-8111-111111111111"].exists)
+        let video = app.buttons["interview.record.retry.a1111111-1111-4111-8111-111111111111"]
+        XCTAssertTrue(video.exists); XCTAssertTrue(video.isHittable); XCTAssertGreaterThanOrEqual(video.frame.height, 44)
+        XCTAssertTrue(app.staticTexts["이 기기에 저장된 영상 없음"].exists)
+        XCTAssertFalse(app.staticTexts["이 기기에 저장된 영상"].exists)
+        XCTAssertEqual(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "T11:30")).count, 0)
+        let attachment = XCTAttachment(screenshot: app.screenshot()); attachment.name = "날짜별 모의면접 기록과 회차별 영상"; attachment.lifetime = .keepAlways; add(attachment)
+    }
+}
