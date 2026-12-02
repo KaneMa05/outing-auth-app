@@ -59,3 +59,15 @@ https://supabase.com/docs/guides/database/functions
 - Chrome 공통 기록 통과: TestFlight 셸과 일반 웹·앱, 기존 홈 바로가기·49px 기록 행·기기 경로·구버전 fallback, 저장 웹 리포트 및 앱 아카이브 문답·음성 URL.
 - 기존 관리자 브라우저(실제 합성 AAC 재생), 출시 통합 브라우저(320/390/1280px, 기존 메뉴·로그아웃·단과 공지) 통과.
 - 최신 네이티브 크래시 수정 작업은 별도 worktree에서 진행 중이며 이번 변경에 포함하지 않음.
+
+배포 완료 (2026-12-03 KST)
+- 소스 커밋: 402772fd5178d75bb9cc69f27ea612b21822cf65.
+- 브랜치: codex/interview-account-records-20261202 (GitHub 푸시 완료).
+- 배포: dpl_Df94oBf6RVYC9x3Xt1BDRNrrUiQ3 / outing-auth-a8r6r568c-ronpark.vercel.app, READY.
+- 운영 환경에서 도메인 자동 연결을 보류한 후보를 먼저 빌드하고, 후보 소스/권한 점검 후 promote 완료.
+- 운영 전환 직전 기존 배포 dpl_A8ofQzdrmV13u7cSL7UveV3SG8b4 유지 확인: 다른 작업의 중간 배포 덮어쓰기 없음.
+- app.ronparkpass.com 및 outing-auth-app.vercel.app: 변경 모듈과 기존 student.js/teacher.js/shared.js/네이티브 게이트웨이 해시 16건 일치, 화면 진입 200 및 미인증 학생 목록 차단 401 확인.
+- 본인 계정으로 로그인한 물리 iPhone의 최종 사용자 확인은 미실행. 앱 완전 종료·재실행 후 ‘마이 → 모의면접 기록 → 계정에 저장된 기록’에서 확인 가능.
+- 다음 작업의 서버 배포는 402772fd를 포함해야 이 변경이 유지된다. 타 작업의 Swift 수정/앱 서명/업로드는 이번 배포에 포함하지 않았다.
+- 운영 API 및 DB 기록을 삭제/재생성하거나 보관기간을 바꾸지 않았다.
+- 서버 업로드가 끝나지 않은 기기 전용 녹음·영상은 원래 기기에서 별도 확인해야 한다.
