@@ -4,7 +4,7 @@ import Foundation
 enum InterviewFeedbackFixture {
     static func record() -> InterviewJSON {
         let turns: [InterviewJSON] = [
-            ["question":"동료와 의견이 달랐던 경험을 말씀해주세요.","answer":"서로의 근거를 확인한 뒤 역할을 나누었습니다.","kind":"initial","complete":true],
+            ["question":"동료와 의견이 달랐던 경험을 말해보라","spokenQuestion":"면접을 시작하겠습니다. 동료와 의견이 달랐던 경험을 말씀해 주시겠습니까?","answer":"서로의 근거를 확인한 뒤 역할을 나누었습니다.","kind":"initial","complete":true],
             ["question":"현장 안전을 확보하는 순서를 설명해주세요.","answer":"현장 위험을 확인하고 안전을 확보한 뒤 보고하겠습니다.","kind":"initial","complete":true]
         ]
         let analysis: InterviewJSON = ["summary":"판단의 이유와 행동 순서를 설명했습니다.","strengths":[["turnId":"1","quote":"서로의 근거를 확인","feedback":"상대의 판단 근거를 먼저 확인한 행동이 드러납니다."]],"improvements":[],"nextPractice":[]]

@@ -70,7 +70,7 @@ test('90 seconds starts after spoken question, interrupts continuing speech once
  const f=await runtime(t);f.clock(f.now+20000);await f.engine.pulseFocused(f.live);assert.equal(f.live.index,0,'Question playback is not answer time');
  await f.questionEnds();const began=f.live.focus.answerStartedAt;
  f.event({type:'session.input_transcript.delta',delta:'제 판단의 근거는 이렇습니다.'});
- f.clock(began+89999);await f.engine.pulseFocused(f.live);assert.equal(f.live.index,0);
+ f.clock(began+89999);f.event({type:'session.input_transcript.delta',delta:' 계속 답변하고 있습니다.'});await f.engine.pulseFocused(f.live);assert.equal(f.live.index,0);
  f.clock(began+90000);f.event({type:'session.input_transcript.delta',delta:' 계속 말씀드리면'});await f.engine.pulseFocused(f.live);
  assert.equal(f.live.index,1);assert.equal(f.live.turns.length,1);assert.equal(f.live.turns[0].completionReason,'answer_limit');
  assert(f.messages.some(e=>e.type==='session.input_audio.mute'));
@@ -80,7 +80,7 @@ test('90 seconds starts after spoken question, interrupts continuing speech once
  await f.questionEnds();assert(f.messages.some(e=>e.type==='session.input_audio.unmute'));
  f.event({type:'session.input_transcript.delta',delta:'지연된 이전 답변',start_ms:0,end_ms:50});assert.equal(f.live.answer,'');
  f.event({type:'session.input_transcript.delta',delta:'두 번째 답변'});assert.equal(f.live.answer,'두 번째 답변');
- assert.deepEqual(f.states.at(-1),{type:'interview.voice',speaking:false});
+ assert.deepEqual(f.states.filter(e=>e.type==='interview.voice').at(-1),{type:'interview.voice',speaking:false});
 });
 test('a slow in-flight follow-up cannot undo the timeout boundary or speak over the next question',async t=>{
  let resolve;const f=await runtime(t,{followup:()=>new Promise(r=>{resolve=r;})});await f.questionEnds();
@@ -98,7 +98,7 @@ test('at 12 minutes the current answer continues, then a verified completion spe
  assert(!f.live.completed);assert(f.live.finalAnswer);
  f.clock(f.now+10000);f.event({type:'session.input_transcript.delta',delta:' 마저 설명하겠습니다.'});await f.engine.pulseFocused(f.live);
  assert(!f.live.completed);assert(!f.messages.some(e=>e.content==='수고하셨습니다.'));
- complete=true;f.clock(f.now+5000);await f.engine.pulseFocused(f.live);
+ complete=true;f.clock(f.now+5000);await f.engine.pulseFocused(f.live);await f.live.autoAdvancePromise;
  assert(f.live.completed);assert.equal(f.live.turns[0].answer,'아직 설명하는 중입니다. 마저 설명하겠습니다.');
  assert(f.messages.some(e=>e.content==='수고하셨습니다.'));clearTimeout(f.live.timer);
 });
@@ -148,4 +148,47 @@ test('a database write crossing twelve minutes closes after the completed answer
  await f.questionEnds();f.clock(f.live.startedAt+719000);f.event({type:'session.input_transcript.delta',delta:'제 답변을 마쳤습니다.'});
  await f.engine.advance(f.live,null,true);assert(f.live.completed);
  assert(!f.messages.some(e=>e.content?.includes('기본 질문 1')));assert(f.messages.some(e=>e.content==='수고하셨습니다.'));clearTimeout(f.live.timer);
+});
+
+test('four-second pause countdown cancels on resumed speech, then advances without a completion button or delegation',async t=>{
+ let calls=0;const f=await runtime(t,{followup:async()=>{calls++;return {turnComplete:true,ask:true,question:'그 판단의 근거를 더 설명해 주시겠습니까?',evidence:'근거'};}});
+ await f.questionEnds();await f.engine.pulseFocused(f.live);
+ assert(!f.states.some(e=>e.phase==='countdown'),'No countdown before an answer');
+ f.event({type:'session.input_transcript.delta',delta:'제 판단의 근거입니다.'});
+ const pcm=Buffer.alloc(480);for(let i=0;i<pcm.length;i+=2)pcm.writeInt16LE(2000,i);
+ f.event({type:'session.input_audio.append',audio:pcm.toString('base64')});
+ f.clock(f.now+1000);await f.engine.pulseFocused(f.live);assert.equal(f.states.at(-1).remainingSeconds,3);
+ f.clock(f.now+1000);await f.engine.pulseFocused(f.live);assert.equal(f.states.at(-1).remainingSeconds,2);
+ f.event({type:'session.input_audio.append',audio:pcm.toString('base64')});assert.equal(f.states.at(-1).phase,'speaking');assert.equal(calls,0);
+ f.clock(f.now+3999);await f.engine.pulseFocused(f.live);assert.equal(calls,0);
+ f.clock(f.now+1);await f.engine.pulseFocused(f.live);await f.live.autoAdvancePromise;
+ assert.equal(calls,1);assert.equal(f.live.turns.length,1);assert.equal(f.live.followups,1);
+ assert(f.states.some(e=>e.phase==='processing'));
+ await f.engine.pulseFocused(f.live);assert.equal(calls,1,'A completed answer advances exactly once');
+});
+test('speech resuming while the follow-up is being generated discards the old question even before new transcript arrives',async t=>{
+ let resolve;const f=await runtime(t,{followup:()=>new Promise(r=>{resolve=r;})});await f.questionEnds();
+ f.event({type:'session.input_transcript.delta',delta:'제 판단의 근거입니다.'});f.clock(f.now+4000);
+ await f.engine.pulseFocused(f.live);await new Promise(r=>setImmediate(r));
+ const pcm=Buffer.alloc(480);for(let i=0;i<pcm.length;i+=2)pcm.writeInt16LE(2000,i);
+ f.event({type:'session.input_audio.append',audio:pcm.toString('base64')});
+ resolve({turnComplete:true,ask:true,question:'폐기할 추가 질문',evidence:'근거'});await f.live.autoAdvancePromise;
+ assert.equal(f.live.turns.length,0);assert(!f.messages.some(e=>e.content?.includes('폐기할 추가 질문')));
+ assert.equal(f.states.at(-1).phase,'speaking');
+});
+
+test('feedback stores the actual spoken question separately from source wording and excludes later backchannels',async t=>{
+ const f=await runtime(t);f.live.current.question='지원 동기를 짧게 말해보라';
+ f.event({type:'session.output_transcript.delta',delta:'면접을 시작하겠습니다. 지원 동기를 간략히 '});
+ f.event({type:'session.output_transcript.delta',delta:'말씀해 주시겠습니까?'});
+ await f.questionEnds();f.event({type:'session.input_transcript.delta',delta:'제 지원 동기는 다음과 같습니다.'});
+ f.event({type:'session.output_transcript.delta',delta:'네, 듣고 있습니다.'});
+ const snapshot=f.engine.snapshot(f.live,true);
+ assert.equal(snapshot.question,'지원 동기를 간략히 말씀해 주시겠습니까?');
+ assert.equal(snapshot.sourceQuestion,'지원 동기를 짧게 말해보라');
+ assert.equal(snapshot.heardQuestion,snapshot.question);
+ assert(snapshot.spokenQuestion.includes('네, 듣고 있습니다.'),'Keep full speech separately for audit');
+ const {sessionConfig}=require('../lib/interview-live-policy');
+ assert(sessionConfig({focused12:true}).instructions.includes('professional Korean interviewer question'));
+ assert(!sessionConfig({focused12:false}).instructions.includes('Question delivery:'));
 });

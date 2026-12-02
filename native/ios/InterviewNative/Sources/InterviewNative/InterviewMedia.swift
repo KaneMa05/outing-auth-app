@@ -111,8 +111,12 @@ final class InterviewMedia: NSObject, ObservableObject, AVCaptureVideoDataOutput
     private var cameraConfigured = false // accessed only on the camera queue
     private let queue = DispatchQueue(label: "interview.camera", qos: .userInitiated)
     private var cameraGeneration = 0, micGeneration = 0
-    private let micMonitor = InterviewMicMonitor()
-    override init() {
+    private let micMonitor: PracticeMicrophoneChecking
+    private let requestMicrophonePermission: (@escaping (Bool) -> Void) -> Void
+    init(micMonitor: PracticeMicrophoneChecking = InterviewMicMonitor(),
+         requestMicrophonePermission: @escaping (@escaping (Bool) -> Void) -> Void = { AVAudioSession.sharedInstance().requestRecordPermission($0) }) {
+        self.micMonitor = micMonitor
+        self.requestMicrophonePermission = requestMicrophonePermission
         previewLayer = AVCaptureVideoPreviewLayer()
         super.init()
         // Bind while the session is empty and idle, before any startRunning call.
@@ -210,23 +214,25 @@ final class InterviewMedia: NSObject, ObservableObject, AVCaptureVideoDataOutput
             self.capture.stopRunning()
         }
     }
-    func toggleMic() {
+    func toggleMic(checkDuration: TimeInterval = 10) {
         if micOn { stopMic(); return }
         micGeneration += 1; let generation = micGeneration
         micOn = true; level = 0; message = "마이크를 준비하고 있습니다."
-        AVAudioSession.sharedInstance().requestRecordPermission { [weak self] granted in DispatchQueue.main.async {
+        requestMicrophonePermission { [weak self] granted in DispatchQueue.main.async {
             guard let self, generation == self.micGeneration else { return }
             guard granted else { self.micOn = false; self.message = "설정에서 마이크 권한을 허용해주세요."; return }
             self.micMonitor.start(sample: { [weak self] value, floor, calibrating in
                 guard let self, self.micGeneration == generation else { return }
                 self.level = value; self.noiseDb = floor
-                self.micObservation?(value, floor, calibrating)
                 let text = calibrating ? "주변 소음 확인 중…" : ""
                 if self.message != text { self.message = text }
+                // A completed check can start the camera. Preserve the camera's
+                // permission/error message instead of overwriting it afterwards.
+                self.micObservation?(value, floor, calibrating)
             }, completion: { [weak self] success in
                 guard let self, self.micGeneration == generation else { return }
                 if !success { self.stopMic(); self.message = "마이크를 확인하지 못했습니다."; return }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 10) { [weak self] in
+                DispatchQueue.main.asyncAfter(deadline: .now() + checkDuration) { [weak self] in
                     if self?.micGeneration == generation { self?.stopMic() }
                 }
             })

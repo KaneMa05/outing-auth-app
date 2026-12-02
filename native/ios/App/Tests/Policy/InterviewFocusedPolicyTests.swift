@@ -3,6 +3,20 @@ import CryptoKit
 import AVFoundation
 @testable import InterviewNative
 
+private final class PreparationSpeechStub: AVSpeechSynthesizer {
+    private(set) var utterances: [AVSpeechUtterance] = []
+    override func speak(_ utterance: AVSpeechUtterance) { utterances.append(utterance) }
+    override func stopSpeaking(at boundary: AVSpeechBoundary) -> Bool { true }
+    func finish(_ utterance: AVSpeechUtterance) { delegate?.speechSynthesizer?(self, didFinish: utterance) }
+}
+
+private final class PreparationMicrophoneStub: PracticeMicrophoneChecking {
+    private(set) var starts = 0
+    var sample: ((Float, Double, Bool) -> Void)?
+    func start(sample: @escaping (Float, Double, Bool) -> Void, completion: @escaping (Bool) -> Void) { starts += 1; self.sample = sample; completion(true) }
+    func stop() { sample = nil }
+}
+
 final class InterviewEnvironmentPolicyTests: XCTestCase {
     private let face = CGRect(x: 0.40, y: 0.14, width: 0.20, height: 0.20)
     private let body = InterviewBodyFrame(shoulders: [CGPoint(x: 0.25, y: 0.45), CGPoint(x: 0.75, y: 0.45)], bounds: CGRect(x: 0.14, y: 0.10, width: 0.72, height: 0.80))
@@ -64,8 +78,11 @@ final class InterviewEnvironmentPolicyTests: XCTestCase {
         policy.voice(level: 0.8, noise: -50, calibrating: false, at: 6)
         policy.voice(level: 0, noise: -50, calibrating: false, at: 6.1)
         XCTAssertFalse(policy.microphonePassed)
-        policy.voice(level: 0.8, noise: -50, calibrating: false, at: 7)
-        policy.voice(level: 0.8, noise: -50, calibrating: false, at: 7.7)
+        for time in stride(from: 7.0, through: 10.0, by: 0.1) { policy.voice(level: 0.8, noise: -50, calibrating: false, at: time) }
+        XCTAssertFalse(policy.microphonePassed, "A sentence still being read must not advance")
+        policy.voice(level: 0, noise: -50, calibrating: false, at: 11.9)
+        XCTAssertFalse(policy.microphonePassed, "Allow a quiet tail after the sentence")
+        policy.voice(level: 0, noise: -50, calibrating: false, at: 12.1)
         XCTAssertTrue(policy.microphonePassed)
     }
     func testFramingExplainsMissingShouldersAndHoldProgressWithoutRequiringHips() {
@@ -97,11 +114,86 @@ final class InterviewEnvironmentPolicyTests: XCTestCase {
         defer { try? session.setActive(false); try? session.setCategory(category, mode: mode, options: options) }
         let media = InterviewMedia(), check = InterviewEnvironmentCheck()
         check.begin(media: media); defer { check.end() }
-        check.playSpeaker()
         XCTAssertEqual(session.category, .playback)
         XCTAssertEqual(session.mode, .spokenAudio)
         XCTAssertFalse(session.currentRoute.outputs.contains { $0.portType == .builtInReceiver })
         XCTAssertFalse(check.speakerPassed, "Replaying must still require the student's hearing confirmation")
+    }
+    @MainActor func testEntryAutomaticallyPlaysOnceAndCameraWaitsForMicrophone() async throws {
+        let audio = AVAudioSession.sharedInstance()
+        let category = audio.category, mode = audio.mode, options = audio.categoryOptions
+        defer { try? audio.setActive(false); try? audio.setCategory(category, mode: mode, options: options) }
+        let speech = PreparationSpeechStub(), microphone = PreparationMicrophoneStub()
+        var permissionRequests = 0, now: TimeInterval = 0
+        let media = InterviewMedia(micMonitor: microphone, requestMicrophonePermission: { completion in permissionRequests += 1; completion(true) })
+        let check = InterviewEnvironmentCheck(speech: speech, uptime: { now })
+        check.begin(media: media); defer { check.end() }
+        XCTAssertEqual(speech.utterances.count, 1, "Entry must play without a button tap")
+        XCTAssertEqual(check.stage, .speaker)
+        XCTAssertTrue(check.playing)
+        check.toggleCamera()
+        XCTAssertFalse(media.cameraOn)
+        XCTAssertEqual(media.message, "", "Early camera controls must not even request camera access")
+        check.confirmSpeaker()
+        XCTAssertEqual(check.stage, .speaker, "The student must wait for playback before confirming")
+        speech.finish(try XCTUnwrap(speech.utterances.first))
+        for _ in 0..<5 { await Task.yield() }
+        check.confirmSpeaker()
+        XCTAssertEqual(check.stage, .microphone)
+        for _ in 0..<10 { await Task.yield() }
+        XCTAssertEqual(permissionRequests, 1, "Entering the microphone stage requests permission automatically")
+        XCTAssertEqual(microphone.starts, 1)
+        check.toggleCamera(); XCTAssertFalse(media.cameraOn)
+        for time in stride(from: 0.0, through: 3.0, by: 0.1) {
+            now = time; microphone.sample?(0.8, -50, false)
+            XCTAssertEqual(check.stage, .microphone, "Do not advance in the middle of reading")
+        }
+        now = 4.9; microphone.sample?(0, -50, false); XCTAssertEqual(check.stage, .microphone)
+        now = 5.1; microphone.sample?(0, -50, false)
+        XCTAssertEqual(check.stage, .camera)
+        #if targetEnvironment(simulator)
+        XCTAssertTrue(media.message.contains("시뮬레이터"), "Camera starts only after voice passes")
+        #endif
+        check.playSpeaker()
+        XCTAssertEqual(check.stage, .speaker)
+        XCTAssertFalse(media.cameraOn)
+        XCTAssertFalse(check.microphonePassed)
+        // A delayed finish from cancelled playback cannot confirm the replacement.
+        speech.finish(try XCTUnwrap(speech.utterances.first))
+        for _ in 0..<5 { await Task.yield() }
+        XCTAssertFalse(check.speakerPlayed)
+        XCTAssertTrue(check.playing)
+    }
+    @MainActor func testDeniedMicrophonePermissionKeepsCameraClosed() async throws {
+        let speech = PreparationSpeechStub(), microphone = PreparationMicrophoneStub()
+        var requests = 0
+        let media = InterviewMedia(micMonitor: microphone, requestMicrophonePermission: { reply in requests += 1; reply(false) })
+        let check = InterviewEnvironmentCheck(speech: speech)
+        check.begin(media: media); defer { check.end() }
+        speech.finish(try XCTUnwrap(speech.utterances.first))
+        for _ in 0..<5 { await Task.yield() }
+        check.confirmSpeaker()
+        for _ in 0..<10 { await Task.yield() }
+        XCTAssertEqual(requests, 1); XCTAssertEqual(microphone.starts, 0)
+        XCTAssertEqual(check.stage, .microphone); XCTAssertFalse(check.ready)
+        XCTAssertFalse(media.cameraOn); XCTAssertTrue(media.message.contains("권한"))
+    }
+    @MainActor func testAnswerPauseStateResetsOnResumedSpeechAndIgnoresInvalidDuration() {
+        let model = InterviewModel(code: "", demo: true); defer { model.dispose() }
+        model.screen = .live
+        model.applyAnswerState(["phase": "countdown", "remainingSeconds": 3])
+        XCTAssertEqual(model.answerSilenceRemaining, 3)
+        model.applyAnswerState(["phase": "speaking"])
+        XCTAssertNil(model.answerSilenceRemaining)
+        model.applyAnswerState(["phase": "countdown", "remainingSeconds": 90])
+        XCTAssertNil(model.answerSilenceRemaining, "The answer limit must never become the visible pause timer")
+        model.interviewerSpeaking = true
+        model.applyAnswerState(["phase": "countdown", "remainingSeconds": 2])
+        XCTAssertNil(model.answerSilenceRemaining)
+    }
+    func testFeedbackUsesTheHeardQuestionInsteadOfSourceInstructions() {
+        XCTAssertEqual(InterviewView.feedbackQuestion(["question": "지원 동기를 짧게 말해보라", "spokenQuestion": "면접을 시작하겠습니다. 지원 동기를 간략히 말씀해 주시겠습니까?"]), "지원 동기를 간략히 말씀해 주시겠습니까?")
+        XCTAssertEqual(InterviewView.feedbackQuestion(["question": "원문", "heardQuestion": "당시 어떤 판단을 하셨습니까?", "spokenQuestion": "네, 감사합니다. 당시 어떤 판단을 하셨습니까?"]), "당시 어떤 판단을 하셨습니까?")
     }
     @MainActor func testStartCannotBypassEnvironmentEvenInPreview() {
         let model = InterviewModel(code: "", demo: true)

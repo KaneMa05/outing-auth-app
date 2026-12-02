@@ -20,6 +20,17 @@ import AVFoundation
     @Published var sessionSeconds = 720
     @Published var interviewerSpeaking = false
     @Published var focused12 = false
+    @Published private(set) var answerPhase = "listening"
+    @Published private(set) var answerSilenceRemaining: Int?
+    var awaitingNextQuestion: Bool { ["processing", "recognizing"].contains(answerPhase) }
+    func applyAnswerState(_ event: InterviewJSON) {
+        guard screen == .live, !interviewerSpeaking, !muted else { resetAnswerState(); return }
+        let phase = event["phase"] as? String ?? "listening"
+        guard ["listening", "speaking", "countdown", "processing", "recognizing", "continue", "retry"].contains(phase) else { resetAnswerState(); return }
+        answerPhase = phase
+        answerSilenceRemaining = phase == "countdown" ? (event["remainingSeconds"] as? Int).flatMap { (1...4).contains($0) ? $0 : nil } : nil
+    }
+    private func resetAnswerState() { answerPhase = "listening"; answerSilenceRemaining = nil }
     @Published var totalLimit = 10
     @Published var remainingTotal: Int?
     @Published var usedTotal = 0
@@ -98,8 +109,10 @@ import AVFoundation
             #if DEBUG || INTERVIEW_TEST_APP
             if ProcessInfo.processInfo.arguments.contains("--interview-feedback-layout-fixture") { screen = .result; record = InterviewFeedbackFixture.record(); return }
             #endif
+            if ProcessInfo.processInfo.arguments.contains("--interview-connecting-layout-fixture") { screen = .connecting; return }
             if ProcessInfo.processInfo.arguments.contains("--interview-live-layout-fixture") {
-                ready = true; beginCall(); question = "화면에 표시되면 안 되는 질문"; transcript = "화면에 표시되면 안 되는 답변 자막"; spoken = "화면에 표시되면 안 되는 면접관 자막"; return
+                ready = true; beginCall(); question = "화면에 표시되면 안 되는 질문"; transcript = "화면에 표시되면 안 되는 답변 자막"; spoken = "화면에 표시되면 안 되는 면접관 자막"
+                if ProcessInfo.processInfo.arguments.contains("--interview-live-countdown-fixture") { applyAnswerState(["phase": "countdown", "remainingSeconds": 3]) }; return
             }
             screen = .prep; ready = true; notice = "무료 화면 테스트입니다. AI 음성과 실제 답변 인식은 사용하지 않습니다."; return
         }
@@ -152,7 +165,7 @@ import AVFoundation
         }}
     }
     private func beginCall() {
-        runID = ""
+        runID = ""; resetAnswerState()
         mainIndex = 1; followupIndex = 0; supplementIndex = 0; questionCategory = "personality"
         questionNumber = 1; transcript = ""; spoken = ""; muted = false; answering = false; record = nil
         UIApplication.shared.isIdleTimerDisabled = true
@@ -174,12 +187,13 @@ import AVFoundation
             guard let self, !self.disposed, self.screen == .live else { return }
             let type = event["type"] as? String
             if type == "interview.quota" { self.remainingTotal = event["remainingTotal"] as? Int; self.usedTotal = event["usedTotal"] as? Int ?? self.usedTotal }
-            if type == "interview.voice" { self.interviewerSpeaking = event["speaking"] as? Bool == true }
-            if type == "interview.closing" { self.screen = .closing; self.interviewerSpeaking = true }
+            if type == "interview.answer_state" { self.applyAnswerState(event) }
+            if type == "interview.voice" { self.interviewerSpeaking = event["speaking"] as? Bool == true; if self.interviewerSpeaking { self.resetAnswerState() } }
+            if type == "interview.closing" { self.resetAnswerState(); self.screen = .closing; self.interviewerSpeaking = true }
             #if DEBUG || INTERVIEW_TEST_APP
             self.refreshVerificationAudioOutput()
             #endif
-            if type == "interview.question" { self.applyLiveMetadata(event) }
+            if type == "interview.question" { self.resetAnswerState(); self.applyLiveMetadata(event) }
             if type == "interview.question", let question = event["question"] as? String, question != self.question {
                 self.question = question; self.questionNumber += 1; self.transcript = ""; self.spoken = ""
             }
@@ -211,7 +225,7 @@ import AVFoundation
         if !id.isEmpty { Task { @MainActor in await loadRecord(id) } }
     }
     func answer() {
-        guard screen == .live, !answering, !muted else { return }; answering = true
+        guard screen == .live, !answering, !muted else { return }; resetAnswerState(); answering = true
         if demo {
             demoTurns.append(["kind": questionNumber == 2 ? "followup" : "initial", "question": question,
                               "answer": "화면 확인용 가상 답변입니다. 의견을 듣고 역할을 조정했습니다.", "complete": true])
@@ -226,7 +240,7 @@ import AVFoundation
             }
         }
     }
-    func mute() { muted.toggle(); call?.mute(muted) }
+    func mute() { muted.toggle(); resetAnswerState(); call?.mute(muted) }
     func stop() {
         guard active, screen != .closing else { return }
         media.stop(); screen = .closing; notice = "마이크를 끄고 면접 기록을 저장하고 있습니다."
