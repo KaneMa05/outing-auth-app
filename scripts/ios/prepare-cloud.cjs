@@ -10,7 +10,7 @@ const fixed=[
  'native/ios/App/Assets.xcassets/AppIcon.appiconset/Contents.json',
  'native/ios/App/Assets.xcassets/AppIcon.appiconset/AppIcon.png',
  'scripts/ios/install-tools.sh','scripts/ios/build-cloud.sh','scripts/ios/select-simulator.py','scripts/ios/prepare-simulator.py','scripts/ios/verify-test-results.py',
- 'scripts/ios/capture-store.sh'
+ 'scripts/ios/capture-store.sh','scripts/ios/run-bounded.py'
 ];
 function sourceFiles(sourceRoot=root){
  const files=[...fixed];
