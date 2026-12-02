@@ -180,12 +180,30 @@ struct PracticeQuestionProgress {
     var count = 0
     var latest: Date?
     var label: String {
-        guard count > 0, let latest else { return "아직 연습하지 않음 · 0회 · 최근 연습 없음" }
+        guard count > 0, let latest else { return "답변 미완료 · 0회 · 최근 연습 없음" }
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "ko_KR")
         formatter.timeZone = TimeZone(identifier: "Asia/Seoul")
         formatter.dateFormat = "yyyy.MM.dd"
         return "답변 완료 · \(count)회 · 최근 \(formatter.string(from: latest))"
+    }
+}
+enum PracticeAnswerFilter: String, CaseIterable, Identifiable {
+    case all, answered, unanswered
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .all: return "전체"
+        case .answered: return "답변 완료"
+        case .unanswered: return "답변 미완료"
+        }
+    }
+    func includes(_ progress: PracticeQuestionProgress?) -> Bool {
+        switch self {
+        case .all: return true
+        case .answered: return (progress?.count ?? 0) > 0
+        case .unanswered: return (progress?.count ?? 0) == 0
+        }
     }
 }
 struct PracticeStore {

@@ -15,6 +15,9 @@ body.ip-portal-app #interview-portal{padding:0;max-width:none}
 .ip-app-banner{display:block;width:100%;padding:0;margin:0 0 18px;border:0;background:transparent;cursor:pointer}
 .ip-app-banner:focus-visible{outline:3px solid #367b82;outline-offset:4px}
 .ip-app-banner img{display:block;width:100%;height:auto;border-radius:16px}
+.ip-app-shell .ip-home-mock{display:flex;align-items:center;gap:12px;box-sizing:border-box;width:100%;min-height:64px;padding:14px 16px;margin:0 0 18px;border:1px solid #d7e5e7;border-radius:14px;background:#fff;color:#223347;text-align:left;font:inherit;cursor:pointer}
+.ip-home-mock-icon{display:grid;place-items:center;flex:none;width:36px;height:36px;border-radius:11px;background:#e7f3f1;color:#087d72}
+.ip-home-mock-icon svg{width:22px;height:22px}.ip-home-mock-copy{display:grid;gap:4px;min-width:0}.ip-home-mock-copy strong{font-size:15px;line-height:1.4}.ip-home-mock-copy small{font-size:12px;line-height:1.5;color:#6b808d;word-break:keep-all}.ip-home-mock-chevron{margin-left:auto;font-size:22px;color:#8ba0ae}.ip-home-mock:focus-visible{outline:3px solid #367b82;outline-offset:3px}.ip-home-mock:active{background:#f4f9f8}
 .ip-app-link{display:flex;align-items:center;justify-content:space-between;gap:16px;width:100%;background:transparent;border:0;border-bottom:1px solid #edf1f4;padding:16px 0;text-align:left;font:inherit;font-size:14px;color:#2b4759;cursor:pointer;line-height:1.5}
 .ip-app-link:last-child{border-bottom:0}.ip-app-link>span{font-size:24px;color:#8ba0ae}.ip-app-link:focus-visible,.ip-app-footer button:focus-visible{outline:3px solid #367b82;outline-offset:2px}
 .ip-app-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:white;border:1px solid #dfe7ed;border-radius:14px;margin-bottom:20px;padding:20px 4px;text-align:center}

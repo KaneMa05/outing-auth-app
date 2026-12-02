@@ -61,6 +61,9 @@ struct FocusedInterviewTestApp: View {
             // UI tests run the real SwiftUI screens without opening a production web page.
             if ProcessInfo.processInfo.arguments.contains("--interview-records-entry-fixture") { InterviewView(preview: true, recordsOnly: true) }
             else if ProcessInfo.processInfo.arguments.contains("--interview-legacy-fixture") { InterviewView(preview: true) }
+            else if ProcessInfo.processInfo.arguments.contains("--practice-catalog-status-fixture") {
+                PracticeCatalogStatusFixture(mode: ProcessInfo.processInfo.arguments.contains("--practice-status-personality") ? "personality" : "job")
+            }
             else if ProcessInfo.processInfo.arguments.contains("--portal-practice-filter-fixture") {
                 InterviewPracticeView(mode: "job", loadSession: {
                     ["accountId": "ui-filter-fixture", "track": "공채", "mode": "job",

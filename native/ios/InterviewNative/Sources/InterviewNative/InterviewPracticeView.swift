@@ -13,6 +13,7 @@ import AVKit
     @State private var deleting: PracticeRecord?
     @State private var showQuestionCatalog = false
     @State private var favoritesOnly = false
+    @State private var answerFilter = PracticeAnswerFilter.all
     @State private var showPracticeSettings = false
     @State private var editingCaption: PracticeRecordingCaption?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -360,8 +361,21 @@ import AVKit
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("완료") { showPracticeSettings = false } } }
         }
     }
-    private var listedQuestions: [PracticeQuestion] {
+    private var scopedCatalogQuestions: [PracticeQuestion] {
         model.catalogQuestions.filter { !favoritesOnly || model.favoriteQuestionIDs.contains($0.id) }
+    }
+    private var answeredCatalogCount: Int {
+        scopedCatalogQuestions.filter { PracticeAnswerFilter.answered.includes(model.questionProgress[$0.id]) }.count
+    }
+    private var listedQuestions: [PracticeQuestion] {
+        scopedCatalogQuestions.filter { answerFilter.includes(model.questionProgress[$0.id]) }
+    }
+    private var emptyCatalogMessage: String {
+        switch answerFilter {
+        case .answered: return "선택한 조건에 답변 완료한 질문이 없습니다."
+        case .unanswered: return "선택한 조건에 답변 미완료 질문이 없습니다."
+        case .all: return favoritesOnly ? "선택한 조건에 즐겨찾기한 질문이 없습니다. 질문 목록에서 별을 눌러 저장해 보세요." : "선택한 조건에 맞는 질문이 없습니다. 분야나 지역을 변경해주세요."
+        }
     }
     private var questionCatalog: some View {
         NavigationStack {
@@ -376,12 +390,16 @@ import AVKit
                     Text("전체 질문").tag(false)
                     Text("즐겨찾기").tag(true)
                 }.pickerStyle(.segmented).accessibilityIdentifier("practice.catalog-favorites-only")
-                Text("질문 \(listedQuestions.count)개" + (model.mode == "job" && !model.selectedRegion.isEmpty ? " · \(model.selectedRegion)" : ""))
+                Picker("답변 상태", selection: $answerFilter) {
+                    ForEach(PracticeAnswerFilter.allCases) { filter in Text(filter.label).tag(filter) }
+                }.pickerStyle(.segmented).accessibilityIdentifier("practice.catalog-answer-filter")
+                Text("질문 \(listedQuestions.count)개 · 완료 \(answeredCatalogCount) · 미완료 \(scopedCatalogQuestions.count - answeredCatalogCount)" + (model.mode == "job" && !model.selectedRegion.isEmpty ? " · \(model.selectedRegion)" : ""))
                     .font(.subheadline).foregroundStyle(.secondary)
+                    .accessibilityIdentifier("practice.catalog-counts")
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 12) {
                         if listedQuestions.isEmpty {
-                            Text(favoritesOnly ? "선택한 조건에 즐겨찾기한 질문이 없습니다. 질문 목록에서 별을 눌러 저장해 보세요." : "선택한 조건에 맞는 질문이 없습니다. 분야나 지역을 변경해주세요.")
+                            Text(emptyCatalogMessage)
                                 .font(.subheadline).foregroundStyle(.secondary).padding(.vertical, 24)
                         }
                         ForEach(listedQuestions, id: \.id) { question in
@@ -891,3 +909,44 @@ struct RecordedAnswerPlayer: View {
         }
     }
 }
+
+#if DEBUG || INTERVIEW_TEST_APP
+/// Isolated saved-answer catalog; no microphone, website, upload or paid API.
+@MainActor public struct PracticeCatalogStatusFixture: View {
+    private let mode: String
+    public init(mode: String) { self.mode = mode }
+    public var body: some View { InterviewPracticeView(catalogFixtureMode: mode) }
+}
+private extension InterviewPracticeView {
+    init(catalogFixtureMode mode: String) {
+        onClose = nil; onWebRecords = nil
+        _recordingCaptions = StateObject(wrappedValue: PracticeRecordingCaptions(request: nil, save: nil))
+        let model = PracticeModel()
+        model.mode = mode; model.screen = .prep; model.sessionLoading = true
+        model.questionTitleLoader = { _, _ in [:] }
+        let account = "catalog-status-" + mode + "-" + UUID().uuidString
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(account)
+        model.makeAccountStore = { _ in
+            let store = try PracticeStore(root: root)
+            var saved = PracticeRecord(id: "11111111-1111-4111-8111-111111111111", mode: mode, track: "공채")
+            saved.accountID = account; saved.completed = true; saved.finished = true
+            saved.turns = [PracticeTurn(id: 1, question: "저장한 답변 질문", audio: "1.wav", questionID: "status-done")]
+            try store.save(saved)
+            try Data(repeating: 0, count: 128).write(to: store.audio(saved.id, "1.wav"))
+            return store
+        }
+        model.sessionLoader = {
+            let first = mode == "job" ? "criminal_law_investigation" : "teamwork"
+            let second = mode == "job" ? "domestic_maritime_law" : "failure"
+            let rows: [[String: Any]] = [
+                ["id": "status-done", "prompt": "저장한 답변 질문", "category": mode, "tracks": ["공채"], "fieldIds": [first]],
+                ["id": "status-todo", "prompt": "아직 답변하지 않은 질문", "category": mode, "tracks": ["공채"], "fieldIds": [first]],
+                ["id": "status-other", "prompt": "다른 분야의 질문", "category": mode, "tracks": ["공채"], "fieldIds": [second]]
+            ]
+            return ["accountId": account, "mode": mode, "track": "공채",
+                    "fields": [["id": first, "label": "첫 번째 분야"], ["id": second, "label": "두 번째 분야"]], "questions": rows]
+        }
+        _model = StateObject(wrappedValue: model)
+    }
+}
+#endif
