@@ -3,6 +3,13 @@ import Foundation
 /// A native handoff must originate from our own top-level HTTPS page.
 /// The server independently checks the code's expiry, single use and student enrollment.
 public enum InterviewLaunchPolicy {
+    public static func acceptsMediaCapture(scheme: String, host: String, port: Int,
+                                          isMainFrame: Bool, topLevelURL: URL?) -> Bool {
+        guard scheme == "https", host == Self.host, port == 0 || port == 443, isMainFrame,
+              let url = topLevelURL, url.scheme == "https", url.host == Self.host,
+              url.user == nil, url.password == nil, url.port == nil || url.port == 443 else { return false }
+        return true
+    }
     public static let host = "outing-auth-app.vercel.app"
     public static func acceptsPractice(scheme: String, host: String, port: Int,
         isMainFrame: Bool, topLevelURL: URL?, payload: [String: String]) -> Bool {

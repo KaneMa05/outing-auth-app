@@ -10,7 +10,7 @@ test("both mobile interview entry points bypass the cached pre-announcement load
   const portalVersion=portal.match(/interview-portal\.js\?v=([^"']+)/)?.[1];
   assert.ok(portalVersion&&portalVersion.slice(0,8)>='20261030','Interview portal must bypass pre-announcement cached loaders');
   for (const file of ["interview-prep.js", "interview-portal.js"]) {
-    assert.ok(fs.readFileSync(file, "utf8").includes("interview-app-ui.js?v=20261130-result-examples"));
+    assert.ok(fs.readFileSync(file, "utf8").includes("interview-app-ui.js?v=20261202-focused-main"));
   }
   for(const [module,version] of [['interview-native-practice.mjs','20261130-result-examples'],['interview-native-practice-launcher.mjs','20261119-native-beta']])assert.ok(fs.readFileSync('interview-app-ui.js','utf8').includes(module+'?v='+version));
   for(const page of [index,portal])assert.ok(page.includes('interview-app.css?v=20261201-ios-footer-edge'));

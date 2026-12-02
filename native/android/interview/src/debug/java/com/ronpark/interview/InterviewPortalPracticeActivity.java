@@ -164,7 +164,7 @@ public final class InterviewPortalPracticeActivity extends InterviewTestScreen {
         add(turn.optLong("duration_ms")/1000+"초",12,sub);
         int index=turn.optInt("number");button("내 답변 듣기",false,()->play(store.audio(run,index)));
         if(!turn.optString("answer").isEmpty())disclosure("나의 답변",turn.optString("answer"));
-        if(completed&&!turn.optString("referenceAnswer").isEmpty())disclosure("예시답변",turn.optString("referenceAnswer")+"\n\n학습 참고용 · 공식 정답이 아닙니다.");
+        if(completed&&!turn.optString("referenceAnswer").isEmpty())disclosure("예시답변",turn.optString("referenceAnswer")+"\n\n"+(mode.equals("job")?"답변의 핵심 내용과 구성을 참고해 연습해보세요.":"학습 참고용 · 공식 정답이 아닙니다."));
         JSONObject report=turn.optJSONObject("report"),feedback=report==null?null:report.optJSONObject("analysis");
         if(report!=null){
             JSONArray assessment=report.optJSONArray("assessment");

@@ -454,7 +454,7 @@ import AVKit
                                 Text("답변 분석 중…").font(.subheadline)
                             }.accessibilityIdentifier("practice.analysis-progress.\(turn.id)")
                         }
-                        if let feedback = turn.analysis {
+                        if !model.feedbackDeferred, let feedback = turn.analysis {
                             Text("AI 연습 피드백").font(.caption).foregroundStyle(teal)
                             ForEach(["summary", "strength", "improvement", "nextPractice"], id: \.self) { key in
                                 if let value = key == "summary" ? turn.feedbackSummary : feedback[key], !value.isEmpty { Text(value).accessibilityIdentifier("practice.feedback.\(turn.id).\(key)").font(.subheadline) }
@@ -513,7 +513,7 @@ import AVKit
                             DisclosureGroup("예시답변") {
                                 VStack(alignment: .leading, spacing: 8) {
                                     Text(example).font(.subheadline).textSelection(.enabled)
-                                    Text("학습 참고용 · 공식 정답이 아닙니다.").font(.caption).foregroundStyle(.secondary)
+                                    Text(record.mode == "job" ? "답변의 핵심 내용과 구성을 참고해 연습해보세요." : "학습 참고용 · 공식 정답이 아닙니다.").font(.caption).foregroundStyle(.secondary)
                                 }.padding(.top, 6)
                             }.accessibilityIdentifier("practice.example.\(turn.id)")
                         } else if record.completed, record.finished != false, turn.exampleChecked == true {

@@ -1,8 +1,54 @@
 import AVFoundation
 import SwiftUI
+import Vision
 
 // Production uses preview only. Local practice recording is compiled only in Debug.
-final class InterviewMedia: NSObject, ObservableObject {
+final class InterviewMedia: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBufferDelegate {
+    // Opt-in for AI preparation only. Frames are analyzed locally and never retained.
+    var framingObservation: (([CGRect], [CGPoint]?) -> Void)?
+    var micObservation: ((Float, Double, Bool) -> Void)?
+    private let framingOutput = AVCaptureVideoDataOutput()
+    private let framingQueue = DispatchQueue(label: "interview.framing", qos: .userInitiated)
+    private var lastFramingAt = 0.0 // framingQueue only
+    func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
+        let sampledAt = ProcessInfo.processInfo.systemUptime
+        guard sampledAt - lastFramingAt >= 0.2, let buffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+        lastFramingAt = sampledAt
+        let faceRequest = VNDetectFaceRectanglesRequest()
+        let bodyRequest = VNDetectHumanBodyPoseRequest()
+        do {
+            // The data connection supplies portrait, mirrored frames, exactly like the preview.
+            try VNImageRequestHandler(cvPixelBuffer: buffer, orientation: .up).perform([faceRequest, bodyRequest])
+            let faces = (faceRequest.results ?? []).filter { $0.confidence >= 0.6 }.map(\.boundingBox)
+            var joints: [CGPoint]?
+            if let bodies = bodyRequest.results, bodies.count == 1,
+               let points = try? bodies[0].recognizedPoints(.all) {
+                let names: [VNHumanBodyPoseObservation.JointName] = [.leftShoulder, .rightShoulder, .leftHip, .rightHip]
+                let confident = names.compactMap { name -> CGPoint? in
+                    guard let point = points[name], point.confidence >= 0.3 else { return nil }
+                    return point.location
+                }
+                if confident.count == 4 { joints = confident }
+            }
+            let imageSize = CGSize(width: CVPixelBufferGetWidth(buffer), height: CVPixelBufferGetHeight(buffer))
+            let detectedJoints = joints
+            DispatchQueue.main.async { [weak self] in
+                guard let self, let observe = self.framingObservation else { return }
+                guard ProcessInfo.processInfo.systemUptime - sampledAt < 0.75 else { observe([], nil); return }
+                let size = self.previewLayer.bounds.size
+                guard size.width > 0, size.height > 0 else { observe([], nil); return }
+                let convertedFaces = faces.map { InterviewFramingGeometry.previewRect($0, image: imageSize, preview: size) }
+                let convertedJoints = detectedJoints?.map { InterviewFramingGeometry.previewPoint($0, image: imageSize, preview: size) }
+                observe(convertedFaces, convertedJoints)
+            }
+        } catch {
+            DispatchQueue.main.async { [weak self] in self?.framingObservation?([], nil) }
+        }
+    }
+    func stopFaceCheck() {
+        framingObservation = nil
+        queue.async { self.framingOutput.setSampleBufferDelegate(nil, queue: nil) }
+    }
     @Published var cameraOn = false
     @Published private(set) var cameraReady = false
     private var cameraStarting = false
@@ -92,6 +138,7 @@ final class InterviewMedia: NSObject, ObservableObject {
         guard !cameraOn, !cameraStarting else { return }
         cameraStarting = true; cameraReady = false; cameraRequestedAt = ProcessInfo.processInfo.systemUptime
         cameraGeneration += 1; let generation = cameraGeneration
+        let checkFraming = framingObservation != nil
         AVCaptureDevice.requestAccess(for: .video) { [weak self] granted in DispatchQueue.main.async {
             guard let self, generation == self.cameraGeneration else { return }
             guard granted else { self.cameraStarting = false; self.message = "카메라 권한을 허용해주세요. 카메라 없이도 면접할 수 있습니다."; return }
@@ -119,6 +166,21 @@ final class InterviewMedia: NSObject, ObservableObject {
                             self.cameraConfigured = true
                         }
                     }
+                    if checkFraming {
+                        self.capture.beginConfiguration()
+                        if !self.capture.outputs.contains(self.framingOutput), self.capture.canAddOutput(self.framingOutput) {
+                            self.framingOutput.alwaysDiscardsLateVideoFrames = true
+                            self.capture.addOutput(self.framingOutput)
+                        }
+                        self.capture.commitConfiguration()
+                        if let connection = self.framingOutput.connection(with: .video) {
+                            if connection.isVideoOrientationSupported { connection.videoOrientation = .portrait }
+                            if connection.isVideoMirroringSupported { connection.automaticallyAdjustsVideoMirroring = false; connection.isVideoMirrored = true }
+                            self.framingOutput.setSampleBufferDelegate(self, queue: self.framingQueue)
+                        } else {
+                            DispatchQueue.main.async { self.message = "상반신 위치를 확인하지 못했습니다. 카메라를 다시 켜주세요." }
+                        }
+                    }
                     if !self.capture.isRunning { self.capture.startRunning() }
                     DispatchQueue.main.async {
                         guard self.cameraGeneration == generation else { return }
@@ -134,6 +196,7 @@ final class InterviewMedia: NSObject, ObservableObject {
         }}
     }
     func stopCamera() {
+        framingObservation?([], nil)
         cameraGeneration += 1; cameraOn = false; cameraReady = false; cameraStarting = false; cameraRequestedAt = nil
         queue.async {
             if self.movie.isRecording { self.movie.stopRecording() }
@@ -150,6 +213,7 @@ final class InterviewMedia: NSObject, ObservableObject {
             self.micMonitor.start(sample: { [weak self] value, floor, calibrating in
                 guard let self, self.micGeneration == generation else { return }
                 self.level = value; self.noiseDb = floor
+                self.micObservation?(value, floor, calibrating)
                 let text = calibrating ? "주변 소음 확인 중…" : ""
                 if self.message != text { self.message = text }
             }, completion: { [weak self] success in

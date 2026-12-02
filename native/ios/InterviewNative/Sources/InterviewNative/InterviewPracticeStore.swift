@@ -68,14 +68,46 @@ struct PracticeAssessment: Decodable, Identifiable {
     let status: String
     let quote: String
     let reason: String
+    let criticalContradiction: Bool?
     var id: Int { index }
     var symbol: String { status == "O" ? "○" : status == "partial" ? "△" : status == "X" ? "×" : "—" }
     var statusLabel: String { status == "O" ? "충족" : status == "partial" ? "부분 충족" : status == "X" ? "미충족" : "판정 보류" }
 }
 struct PracticeTurn: Codable, Identifiable {
+    var progressLabel: String {
+        if analysisWorkflow == "record_first" {
+            if analysisPhase == "feedback" { return analysisStage == "grading" ? "피드백을 작성하는 중…" : "녹음 기록을 확인하는 중…" }
+            return ["submitting", "uploading"].contains(analysisState ?? "") ? "녹음을 보내는 중…" : "녹음 기록을 만드는 중…"
+        }
+        switch analysisState {
+        case "submitting", "uploading": return "1/3 · 녹음을 보내는 중…"
+        case "queued": return "분석 순서를 기다리는 중…"
+        case "running":
+            if analysisStage == "transcribing" { return "2/3 · 녹음 기록을 만드는 중…" }
+            if analysisStage == "grading" { return "3/3 · 피드백을 작성하는 중…" }
+            return "답변을 분석하는 중…"
+        default: return "진행 상태를 확인하는 중…"
+        }
+    }
+    var transcriptPreviewNote: String {
+        analysisTranscriptMatched == false ? "인식 결과가 달라 교차 확인 중입니다. 자동으로 변환한 글은 실제 발화와 다를 수 있습니다." : "녹음 기록이 준비되었습니다. 자동으로 변환한 글은 실제 발화와 다를 수 있습니다."
+    }
     var assessment: [PracticeAssessment] {
         guard let raw = analysis?["assessment"], let data = raw.data(using: .utf8) else { return [] }
         return (try? JSONDecoder().decode([PracticeAssessment].self, from: data)) ?? []
+    }
+
+    var usesRubricFeedback: Bool { analysis?["assessmentBasis"] == "rubric_v05" }
+    var conciseFeedbackFocus: String? {
+        guard usesRubricFeedback, !assessment.isEmpty else { return nil }
+        let focus = assessment.first(where: { $0.status == "uncertain" })
+            ?? assessment.first(where: { $0.criticalContradiction == true })
+            ?? assessment.first(where: { $0.status == "X" })
+            ?? assessment.first(where: { $0.status == "partial" })
+        guard let focus else { return "다음 연습 · 핵심 내용을 유지하며 더 짧게 답해 보세요." }
+        let sentence = focus.reason.components(separatedBy: ". ").last?.trimmingCharacters(in: .whitespacesAndNewlines) ?? focus.reason
+        let brief = sentence.count > 140 ? String(sentence.prefix(140)) + "…" : sentence
+        return (focus.status == "uncertain" ? "확인할 점 · " : "보완할 점 · ") + brief
     }
 
     var feedbackSummary: String? {
@@ -88,9 +120,19 @@ struct PracticeTurn: Codable, Identifiable {
         return summary
     }
 
+    var assessmentHoldHint: String {
+        analysis?["assessmentBasis"] == "rubric_v05" ? "나머지 항목은 보류 사유 확인 필요" : "나머지 항목은 녹음 확인 필요"
+    }
+    var assessmentBasisLabel: String {
+        analysis?["assessmentBasis"] == "rubric_v05" ? "답변 전체 · 직무 채점 기준 v0.5" : "답변 전체 · 예시답변 기준"
+    }
     var overallAssessment: String {
         let rows = assessment
         guard !rows.isEmpty, !rows.contains(where: { !["O", "partial", "X"].contains($0.status) }) else { return "uncertain" }
+        if analysis?["assessmentBasis"] == "rubric_v05" {
+            guard let verdict = analysis?["assessmentOverall"], ["O", "partial", "X", "uncertain"].contains(verdict) else { return "uncertain" }
+            return verdict
+        }
         if rows.allSatisfy({ $0.status == "O" }) { return "O" }
         return rows.contains(where: { $0.status == "O" || $0.status == "partial" }) ? "partial" : "X"
     }
@@ -111,9 +153,14 @@ struct PracticeTurn: Codable, Identifiable {
     var analysisQuestionPrompt: String?
     var analysisRequestID: String?
     var analysisState: String?
+    var analysisWorkflow: String?
+    var analysisPhase: String?
+    var analysisStage: String?
+    var analysisTranscriptMatched: Bool?
     var analysisNotice: String?
 }
 struct PracticeRecord: Codable, Identifiable {
+    var recordFirst: Bool?
     var id: String
     var mode: String
     var track: String

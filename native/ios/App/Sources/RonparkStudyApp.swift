@@ -33,7 +33,9 @@ private struct StudentApp: View {
     @State private var extendsStudentFooter = false
     var body: some View {
         #if DEBUG
-        if ProcessInfo.processInfo.arguments.contains("--interview-native-preview") {
+        if ProcessInfo.processInfo.arguments.contains("--interview-menu-preview") || ProcessInfo.processInfo.arguments.contains("--interview-test-app") {
+            FocusedInterviewTestApp()
+        } else if ProcessInfo.processInfo.arguments.contains("--interview-native-preview") {
             // UI tests run the real SwiftUI screens without opening a production web page.
             InterviewView(preview: true)
         } else { studentContent }

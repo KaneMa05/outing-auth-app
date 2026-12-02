@@ -6,13 +6,14 @@ import SwiftUI
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var phase
     @State private var showExit = false
-    @State private var showCaptions = true
-    @State private var details = false
+    @State private var wasBackgrounded = false
+    @State private var showPreparationInfo = false
+    private var embedded = false
     private let teal = Color(red: 0.03, green: 0.49, blue: 0.45)
     private let ink = Color(red: 0.08, green: 0.17, blue: 0.26)
-    public init(launchCode: String) { _model = StateObject(wrappedValue: InterviewModel(code: launchCode, demo: false)) }
+    public init(launchCode: String, embedded: Bool = false) { self.embedded = embedded; _model = StateObject(wrappedValue: InterviewModel(code: launchCode, demo: false)) }
     #if DEBUG
-    public init(preview: Bool) { _model = StateObject(wrappedValue: InterviewModel(code: "", demo: preview)) }
+    public init(preview: Bool, embedded: Bool = false) { self.embedded = embedded; _model = StateObject(wrappedValue: InterviewModel(code: "", demo: preview)) }
     #endif
 
     #if DEBUG
@@ -35,29 +36,47 @@ import SwiftUI
     }
     #endif
     public var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    if model.demo { Text("무료 테스트 · 가상 질문·답변 / iOS 네이티브 화면").font(.caption).foregroundStyle(teal) }
-                    content
-                    Text(model.notice).font(.footnote).frame(maxWidth: .infinity, alignment: .leading)
-                        .padding().background(teal.opacity(0.07), in: RoundedRectangle(cornerRadius: 16))
-                }.padding(24)
+        Group {
+            if embedded { interviewPage }
+            else { NavigationStack { interviewPage } }
+        }
+        .interactiveDismissDisabled(model.active)
+        .task { await model.load() }
+        .task(id: model.screen) { if model.screen == .result { await model.monitorFeedback() } }
+        .onChange(of: phase) { value in
+            if value == .background { wasBackgrounded = true; model.background() }
+            else if value == .active, wasBackgrounded {
+                wasBackgrounded = false
+                if model.screen == .prep { model.environmentCheck.begin(media: model.media) }
+            }
+        }
+        .onDisappear { model.dispose() }
+    }
+    private var interviewPage: some View {
+            Group {
+                if model.screen == .prep { prep }
+                else if model.screen == .live || model.screen == .closing { live }
+                else {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 20) {
+                            if model.demo { Text("무료 테스트 · 가상 질문·답변 / iOS 네이티브 화면").font(.caption).foregroundStyle(teal) }
+                            content
+                            Text(model.notice).accessibilityIdentifier("interview.notice").font(.footnote).frame(maxWidth: .infinity, alignment: .leading)
+                                .padding().background(teal.opacity(0.07), in: RoundedRectangle(cornerRadius: 16))
+                        }.padding(24)
+                    }
+                }
             }
             .id(model.screen)
             .background(Color(red: 0.965, green: 0.973, blue: 0.98))
-            .foregroundStyle(ink).navigationTitle("모의면접").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("돌아가기") { if model.active { showExit = true } else { dismiss() } } } }
+            .foregroundStyle(ink).navigationTitle(embedded ? "실전 모의면접 (AI)" : "모의면접").navigationBarTitleDisplayMode(.inline)
+            .navigationBarBackButtonHidden(embedded && model.active)
+            .toolbar { if !embedded || model.active { ToolbarItem(placement: .cancellationAction) { Button("돌아가기") { if model.active { showExit = true } else { dismiss() } } } } }
             .tint(teal)
             .alert("면접을 마칠까요?", isPresented: $showExit) {
                 Button("종료하고 기록 보기", role: .destructive) { model.stop() }
                 Button("계속 면접하기", role: .cancel) {}
             } message: { Text("마이크와 카메라를 끄고 지금까지의 답변을 저장합니다.") }
-        }
-        .interactiveDismissDisabled(model.active)
-        .task { await model.load() }
-        .onChange(of: phase) { value in if value == .background { model.background() } }
-        .onDisappear { model.dispose() }
     }
     @ViewBuilder private var content: some View {
         switch model.screen {
@@ -76,91 +95,183 @@ import SwiftUI
             .foregroundStyle(primary ? .white : teal).disabled(!enabled).opacity(enabled ? 1 : 0.5)
     }
     private var prep: some View {
+        InterviewEnvironmentPanel(check: model.environmentCheck, media: model.media, serverReady: model.ready, serverNotice: model.notice) { model.start() }
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Menu {
+                        Button { showPreparationInfo = true } label: { Label("면접 안내", systemImage: "info.circle") }
+                        Button { Task { await model.loadRecords() } } label: { Label("내 면접 기록", systemImage: "clock.arrow.circlepath") }
+                        if !model.ready { Button { Task { await model.checkReady() } } label: { Label("연결 다시 확인", systemImage: "arrow.clockwise") } }
+                    } label: { Image(systemName: "ellipsis.circle").accessibilityLabel("면접 안내와 기록") }
+                }
+            }
+            .sheet(isPresented: $showPreparationInfo) {
+                NavigationStack {
+                    ScrollView { preparationInfo.padding(24) }
+                        .navigationTitle("면접 안내").navigationBarTitleDisplayMode(.inline)
+                        .toolbar { ToolbarItem(placement: .confirmationAction) { Button("닫기") { showPreparationInfo = false } } }
+                }
+            }
+    }
+    private var preparationInfo: some View {
         VStack(alignment: .leading, spacing: 18) {
-            Text("BEFORE WE BEGIN").font(.caption).tracking(2).foregroundStyle(teal)
-            Text("편안하게 앉아 주세요.").font(.largeTitle.bold())
-            Text("질문은 한 번에 하나씩, 충분히 듣겠습니다.").font(.subheadline).foregroundStyle(.secondary)
-            InterviewPreparationMedia(media: model.media)
+            if model.demo { Text("무료 화면 테스트 · AI 음성과 실제 답변 인식은 사용하지 않습니다.").font(.subheadline) }
             #if DEBUG
-            Text("메인 질문 3개 · 질문마다 꼬리질문 2개 · 최대 10분").font(.subheadline)
+            Text(model.focused12 || model.demo ? "인성과 직무 질문을 음성으로 진행합니다." : model.mixed15 ? "인성 2개 · 직무 3개 · 최소 15분, 최대 20분" : "메인 질문 2개 · 질문마다 꼬리질문 2개 · 총 6문답 · 최대 10분").font(.subheadline)
+            if model.mixed15 { Text("기본 문항을 일찍 마치면 보충 질문을 이어갑니다. 15분 이후에는 진행 중인 답변을 마치고 종료합니다.").font(.caption).foregroundStyle(.secondary) }
             #else
-            Text("기본 질문 3개 · 꼬리 질문 최대 2개씩 · 최대 10분").font(.subheadline)
+            Text(model.focused12 ? "인성과 직무 질문을 음성으로 진행합니다." : "기본 질문 3개 · 꼬리 질문 최대 2개씩 · 최대 10분").font(.subheadline)
             #endif
+            Text("총 \(model.totalLimit)회 · 가능 \(model.remainingTotal.map(String.init) ?? "확인 중")회").font(.headline).accessibilityIdentifier("interview.remaining")
             Text("이어폰 사용을 권장합니다. 음성과 대화 기록은 수강 종료 후 30일까지 보관합니다. 확정 점수는 부여하지 않습니다.").font(.footnote).foregroundStyle(.secondary)
-            action("면접 시작하기 →", primary: true, enabled: model.ready) { model.start() }.accessibilityIdentifier("interview.start")
-            action("내 면접 기록") { Task { await model.loadRecords() } }
-            if !model.ready { action("연결 다시 확인") { Task { await model.checkReady() } } }
+            Text(model.notice).font(.footnote).foregroundStyle(.secondary)
         }
     }
     private var live: some View {
-        VStack(spacing: 18) {
-            HStack { Text("실전 모의면접").font(.headline); Spacer()
-                TimelineView(.periodic(from: .now, by: 1)) { context in
-                    let seconds = min(600, max(0, Int(context.date.timeIntervalSince(model.startedAt))))
-                    Text(String(format: "%d:%02d / 10:00", seconds / 60, seconds % 60)).monospacedDigit().font(.caption)
-                        .onChange(of: seconds) { value in if value >= 600 { model.stop() } }
+        GeometryReader { geometry in
+            VStack(spacing: 16) {
+                InterviewVoiceIndicator(speaking: model.interviewerSpeaking)
+                InterviewCenteredCamera(media: model.media)
+                .frame(width: min(geometry.size.width - 40, max(150, geometry.size.height - 190) * 0.75))
+                .aspectRatio(3.0 / 4.0, contentMode: .fit)
+                .clipShape(RoundedRectangle(cornerRadius: 24))
+                .accessibilityElement(children: .contain).accessibilityLabel("내 카메라 미리보기")
+                .accessibilityIdentifier("interview.live-camera")
+                Text(model.screen == .closing ? "면접 기록을 저장하고 있어요." : model.interviewerSpeaking ? "면접관의 질문을 들어주세요." : "편안하게 답변해주세요.")
+                    .font(.subheadline).foregroundStyle(.secondary)
+                Spacer(minLength: 0)
+                HStack(spacing: 12) {
+                    action(model.answering ? "답변 확인 중…" : "답변 마치기", primary: true,
+                           enabled: model.screen == .live && !model.answering && !model.muted && !model.interviewerSpeaking) { model.answer() }
+                        .accessibilityIdentifier("interview.answer")
+                    Button(model.screen == .closing ? "저장 중…" : "면접 종료") { showExit = true }
+                        .font(.subheadline).padding(.horizontal, 12).disabled(model.screen != .live)
+                        .accessibilityIdentifier("interview.end")
                 }
-            }
-            ZStack(alignment: .topTrailing) {
-                ZStack {
-                    Circle().fill(teal.opacity(0.04)).frame(width: 180, height: 180)
-                    Circle().fill(teal.opacity(0.06)).frame(width: 150, height: 150)
-                    Circle().fill(RadialGradient(colors: [Color(red: 0.84, green: 0.99, blue: 0.95), Color(red: 0.54, green: 0.84, blue: 0.77), Color(red: 0.16, green: 0.28, blue: 0.37)], center: .topLeading, startRadius: 0, endRadius: 145)).frame(width: 120, height: 120)
-                }.frame(maxWidth: .infinity).accessibilityLabel("AI 면접관")
-                InterviewSmallCamera(media: model.media)
-            }
-            Text(String(format: "진행 질문 %02d", model.questionNumber)).font(.caption).foregroundStyle(teal)
-            Text(model.question).font(.title2.bold()).multilineTextAlignment(.center).frame(maxWidth: .infinity)
-            if showCaptions {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("면접관").font(.caption).foregroundStyle(teal); Text(model.spoken)
-                    Text("내 답변 · 실시간 자막").font(.caption).foregroundStyle(teal); Text(model.transcript)
-                }.frame(maxWidth: .infinity, alignment: .leading).padding().background(.white, in: RoundedRectangle(cornerRadius: 18))
-            }
-            action(model.muted ? "마이크 켜기" : "마이크 끄기", enabled: model.screen == .live) { model.mute() }
-            action(showCaptions ? "자막 숨기기" : "자막 보기") { showCaptions.toggle() }
-            action(model.answering ? "답변 확인 중…" : "답변 완료 →", primary: true,
-                   enabled: model.screen == .live && !model.answering && !model.muted) { model.answer() }.accessibilityIdentifier("interview.answer")
-            action(model.screen == .closing ? "종료·저장 중…" : "면접 종료", enabled: model.screen == .live) { showExit = true }.accessibilityIdentifier("interview.end")
+            }.padding(.horizontal, 20).padding(.vertical, 16)
+                .frame(width: geometry.size.width, height: geometry.size.height)
         }
     }
     private var result: some View {
         let run = model.record?["run"] as? InterviewJSON ?? [:]
         let turns = run["turns"] as? [InterviewJSON] ?? []
+        let report = (model.record?["processing"] as? InterviewJSON)?["report"] as? InterviewJSON
+        let feedback = report?["analysis"] as? InterviewJSON
+        let jobs = report?["jobFeedback"] as? [InterviewJSON] ?? []
         return VStack(alignment: .leading, spacing: 18) {
-            Text("INTERVIEW RECORD").font(.caption).tracking(2).foregroundStyle(teal)
-            Text("내 답변을 돌아보고,\n다음 연습을 준비해요.").font(.title.bold())
-            Text("실제 기록 기반 · 확정 채점 결과 아님").font(.caption).foregroundStyle(.secondary)
-            Picker("결과 보기", selection: $details) { Text("종합").tag(false); Text("질문별 기록").tag(true) }.pickerStyle(.segmented)
-            if model.record == nil { Text("기록을 확인하고 있습니다. 잠시 후 다시 확인해주세요.") }
-            else if details {
-                if run["recording_partial"] as? Bool == true { Text("중단 후 복구한 음성으로 일부 구간이 누락될 수 있습니다.").font(.footnote) }
-                if model.record?["recordings"] != nil {
-                    action("학생 음성 재생") { model.play("input") }
-                    action("면접관 음성 재생") { model.play("output") }
-                    action("재생 중지") { model.stopPlayback() }
+            Text("면접 피드백").font(.largeTitle.bold()).accessibilityIdentifier("interview.feedback.title")
+            Text("내 답변을 듣고, 다음 면접을 준비해요.").font(.subheadline).foregroundStyle(.secondary)
+            if model.demo { Text("화면 확인용 예시입니다. 실제 수강생의 녹음·평가가 아닙니다.").font(.caption).foregroundStyle(.secondary) }
+            if model.record == nil { ProgressView("녹음과 답변을 정리하고 있어요.") }
+            else {
+                if model.record?["analysisEnabled"] as? Bool == true {
+                    VStack(alignment: .leading, spacing: 12) { analysis }.padding().background(.white, in: RoundedRectangle(cornerRadius: 18))
                 }
-                ForEach(turns.indices, id: \.self) { i in
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("\(i + 1) · " + (turns[i]["kind"] as? String == "followup" ? "꼬리 질문" : "기본 질문")).font(.caption).foregroundStyle(teal)
-                        Text(turns[i]["question"] as? String ?? "").font(.headline)
-                        Text(turns[i]["answer"] as? String ?? "인식한 답변 없음").font(.subheadline)
-                    }.frame(maxWidth: .infinity, alignment: .leading).padding().background(.white, in: RoundedRectangle(cornerRadius: 18))
+                ForEach(turns.indices, id: \.self) { index in
+                    let turn = turns[index], id = String(index + 1)
+                    let group = jobs.first { ($0["turnIds"] as? [String] ?? []).contains(id) }
+                    VStack(alignment: .leading, spacing: 14) {
+                        HStack {
+                            Text("질문 \(index + 1)").font(.caption.weight(.semibold)).foregroundStyle(teal)
+                            if group != nil { Text("직무").font(.caption).foregroundStyle(.secondary) }
+                            if turn["kind"] as? String == "followup" { Text("꼬리질문").font(.caption).foregroundStyle(.secondary) }
+                        }
+                        Text(turn["question"] as? String ?? "").font(.headline)
+                        Text("본인 녹음").font(.subheadline.weight(.medium))
+                        #if DEBUG
+                        if let segment = RecordingSegment(startBytes: turn["audioStartBytes"], endBytes: turn["audioEndBytes"]), model.record?["recordings"] != nil {
+                            LiveRecordedAnswerPlayer(model: model, tint: teal, index: index, segment: segment)
+                        } else { Text("이 답변의 녹음 파일을 확인할 수 없습니다.").font(.caption).foregroundStyle(.secondary) }
+                        #else
+                        action("녹음 듣기") { model.play("input") }
+                        #endif
+                        DisclosureGroup("본인 녹음 자막") {
+                            Text(turn["answer"] as? String ?? "인식한 자막 없음").font(.subheadline).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8)
+                            Text("자동 변환한 글입니다. 녹음과 함께 확인해주세요.").font(.caption).foregroundStyle(.secondary)
+                        }.accessibilityIdentifier("interview.feedback.transcript.\(index)")
+                        DisclosureGroup("면접 피드백") {
+                            VStack(alignment: .leading, spacing: 12) {
+                                turnFeedback(feedback, id: id)
+                                if let group {
+                                    if (group["turnIds"] as? [String])?.first == id { jobFeedback(group) }
+                                    else { Text("연결된 기본 질문의 직무 피드백에서 꼬리답변까지 함께 확인해주세요.").font(.caption).foregroundStyle(.secondary) }
+                                }
+                            }.padding(.top, 8)
+                        }.accessibilityIdentifier("interview.feedback.turn.\(index)")
+                    }.padding(18).frame(maxWidth: .infinity, alignment: .leading).background(.white, in: RoundedRectangle(cornerRadius: 20))
                 }
-            } else {
-                Text("완료한 답변 \(turns.filter { $0["complete"] as? Bool == true }.count)개").font(.title2).foregroundStyle(teal)
-                #if DEBUG
-                Text("보관 종료: " + Self.retentionDate(run["retain_until"] as? String)).font(.caption)
-                    .accessibilityIdentifier("interview.retention-date")
-                #else
-                Text("보관 종료: " + (run["retain_until"] as? String ?? "확인 중")).font(.caption)
-                #endif
-                Text("질문별 기록에서 답변과 녹음을 확인하세요. 강점·보완점 자동 분석은 아직 제공하지 않습니다.").font(.subheadline)
             }
-            if !model.demo { action("기록 다시 확인") { Task { await model.loadRecord() } } }
-            action("다시 연습하기", primary: true) { Task { await model.checkReady() } }
+            Text("확정 성적이나 합격 판단이 아닌 학습용 피드백입니다.").font(.caption).foregroundStyle(.secondary)
+            if !model.demo { action("결과 새로고침") { Task { await model.loadRecord() } } }
+            action("면접 준비로") { Task { await model.checkReady() } }
             action("내 면접 기록") { Task { await model.loadRecords() } }
         }
+    }
+    @ViewBuilder private func turnFeedback(_ feedback: InterviewJSON?, id: String) -> some View {
+        if let feedback {
+            let rows = ["strengths", "improvements", "nextPractice"].flatMap { feedback[$0] as? [InterviewJSON] ?? [] }.filter { $0["turnId"] as? String == id }
+            if rows.isEmpty { Text("이 답변은 종합 피드백과 함께 확인해주세요.").font(.subheadline).foregroundStyle(.secondary) }
+            ForEach(rows.indices, id: \.self) { index in
+                Text("“" + (rows[index]["quote"] as? String ?? "") + "”").font(.caption).foregroundStyle(.secondary)
+                Text(rows[index]["feedback"] as? String ?? "").font(.subheadline)
+            }
+        } else { Text("피드백을 준비하고 있어요. 녹음과 자막은 먼저 확인할 수 있습니다.").font(.subheadline).foregroundStyle(.secondary) }
+    }
+    @ViewBuilder private func jobFeedback(_ group: InterviewJSON) -> some View {
+        Text("직무 문장 검토").font(.subheadline.bold())
+        Text("기본 질문과 이어진 꼬리답변을 함께 검토합니다.").font(.caption).foregroundStyle(.secondary)
+        if let notice = group["notice"] as? String, !notice.isEmpty { Text(notice).font(.subheadline) }
+        let rows = group["assessment"] as? [InterviewJSON] ?? []
+        ForEach(rows.indices, id: \.self) { index in
+            let row = rows[index], status = row["status"] as? String ?? "uncertain"
+            Text((row["label"] as? String ?? "검토 항목") + " · " + (status == "O" ? "충족" : status == "partial" ? "보완 필요" : status == "X" ? "내용 확인 필요" : "판정 보류")).font(.subheadline.weight(.medium))
+            if let quote = row["quote"] as? String, !quote.isEmpty { Text("“" + quote + "”").font(.caption).foregroundStyle(.secondary) }
+            Text(row["reason"] as? String ?? "").font(.subheadline)
+        }
+        if let transcript = group["transcript"] as? String, !transcript.isEmpty {
+            DisclosureGroup("직무 검토에 사용한 녹음 자막") { Text(transcript).font(.caption) }
+        }
+    }
+    @ViewBuilder private var analysis: some View {
+        let processing = model.record?["processing"] as? InterviewJSON
+        let report = processing?["report"] as? InterviewJSON
+        let feedback = report?["analysis"] as? InterviewJSON
+        Text("면접 종합 피드백").font(.headline)
+        if let feedback {
+            #if DEBUG
+            Text(feedback["summary"] as? String ?? "").font(.subheadline)
+            ForEach(["strengths", "nextPractice"], id: \.self) { key in
+                if let row = (feedback[key] as? [InterviewJSON])?.first {
+                    Text(key == "strengths" ? "잘한 점" : "다음 연습").font(.subheadline.bold())
+                    Text(row["feedback"] as? String ?? "").font(.subheadline).lineLimit(2)
+                }
+            }
+            DisclosureGroup("상세 피드백 보기") { detailedFeedback(feedback) }
+            #else
+            detailedFeedback(feedback)
+            #endif
+        } else if processing?["state"] as? String == "running" {
+            Text("저장된 답변을 분석하고 있습니다. 기록 다시 확인으로 결과를 확인해주세요.").font(.subheadline)
+        } else if processing != nil {
+            Text("분석 완료 여부를 확인해야 합니다. 자동으로 다시 실행하지 않습니다.").font(.subheadline)
+        } else {
+            action(model.analysisLoading ? "분석 중…" : "종합 피드백 받기", enabled: !model.analysisLoading) { Task { await model.requestAnalysis() } }
+                .accessibilityIdentifier("interview.analysis")
+        }
+    }
+    @ViewBuilder private func detailedFeedback(_ feedback: InterviewJSON) -> some View {
+        Text(feedback["summary"] as? String ?? "").font(.subheadline)
+        ForEach(["strengths", "improvements", "nextPractice"], id: \.self) { key in
+                let rows = feedback[key] as? [InterviewJSON] ?? []
+                if !rows.isEmpty {
+                    Text(key == "strengths" ? "잘한 점" : key == "improvements" ? "보완할 점" : "다음 연습").font(.subheadline.bold())
+                    ForEach(rows.indices, id: \.self) { index in
+                        Text(rows[index]["quote"] as? String ?? "").font(.caption).foregroundStyle(.secondary)
+                        Text(rows[index]["feedback"] as? String ?? "").font(.subheadline)
+                    }
+                }
+            }
+            Text("저장된 전사에 근거한 연습 피드백이며 확정 성적이 아닙니다.").font(.caption).foregroundStyle(.secondary)
     }
     private var records: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -181,25 +292,68 @@ import SwiftUI
     }
 }
 
-private struct InterviewPreparationMedia: View {
+private struct InterviewCenteredCamera: View {
     @ObservedObject var media: InterviewMedia
     var body: some View {
-        VStack(spacing: 14) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 24).fill(Color.gray.opacity(0.12))
-                if media.cameraOn { InterviewCameraPreview(media: media) }
-                else { Text("카메라 미리보기\n영상은 전송·저장하지 않습니다.").font(.subheadline).multilineTextAlignment(.center).foregroundStyle(.secondary) }
-            }.frame(height: 200).clipShape(RoundedRectangle(cornerRadius: 24))
-            Button(media.cameraOn ? "내 모습 함께 보기 · 켜짐" : "내 모습 함께 보기 · 꺼짐") { media.toggleCamera() }.buttonStyle(.bordered)
-            Button(media.micOn ? "마이크 확인 종료" : "마이크 확인") { media.toggleMic() }.buttonStyle(.bordered)
-            ProgressView(value: media.level)
-            if !media.message.isEmpty { Text(media.message).font(.caption).foregroundStyle(.secondary) }
+        ZStack {
+            Color(red: 0.13, green: 0.20, blue: 0.24)
+            if media.cameraOn { InterviewCameraPreview(media: media) }
+            else {
+                VStack(spacing: 12) {
+                    Image(systemName: "person.crop.rectangle").font(.largeTitle)
+                    Text("내 모습 미리보기").font(.subheadline)
+                    Text("카메라 연결이 중단되었습니다. 면접을 종료한 뒤 환경 점검에서 다시 확인해주세요.").font(.caption).multilineTextAlignment(.center).padding(.horizontal)
+                }.foregroundStyle(.white.opacity(0.8))
+            }
         }
     }
 }
-private struct InterviewSmallCamera: View {
-    @ObservedObject var media: InterviewMedia
+
+private struct InterviewVoiceIndicator: View {
+    let speaking: Bool
+    private let weights: [CGFloat] = [0.45, 0.75, 1, 0.65, 0.4]
     var body: some View {
-        if media.cameraOn { InterviewCameraPreview(media: media).frame(width: 72, height: 96).clipShape(RoundedRectangle(cornerRadius: 14)).accessibilityLabel("내 카메라 미리보기") }
+        HStack(spacing: 10) {
+            Image(systemName: "speaker.wave.2.fill").font(.subheadline)
+            TimelineView(.animation(minimumInterval: 0.15, paused: !speaking)) { context in
+                let wave = speaking ? 0.35 + abs(sin(context.date.timeIntervalSinceReferenceDate * 5)) * 0.65 : 0.10
+                HStack(alignment: .center, spacing: 3) {
+                    ForEach(weights.indices, id: \.self) { index in
+                        Capsule().fill(Color.teal).frame(width: 3, height: 4 + wave * 19 * weights[index])
+                    }
+                }.frame(height: 24)
+            }
+            Text("AI 면접관").font(.subheadline.weight(.medium))
+        }.foregroundStyle(.teal).padding(.horizontal, 16).padding(.vertical, 10)
+            .background(.white, in: Capsule()).accessibilityElement(children: .ignore)
+            .accessibilityLabel(speaking ? "AI 면접관 질문 음성" : "AI 면접관 경청 중")
+            .accessibilityIdentifier("interview.voice-indicator")
     }
 }
+
+#if DEBUG
+private struct LiveRecordedAnswerPlayer: View {
+    let model: InterviewModel
+    let tint: Color
+    let index: Int
+    let segment: RecordingSegment
+    @ObservedObject private var remote: RemoteAnswerPlayback
+    init(model: InterviewModel, tint: Color, index: Int, segment: RecordingSegment) {
+        self.model = model; self.tint = tint; self.index = index; self.segment = segment; self.remote = model.answerPlayback
+    }
+    var body: some View {
+        let runID = model.playbackRecordID
+        let fileKey = runID + "/input"
+        let key = fileKey + "/" + String(index)
+        RecordedAnswerPlayer(playback: remote.playback, key: key, fallbackDuration: segment.duration, tint: tint,
+                             identifier: "interview.playback", suffix: String(index), canSeekBeforePrepare: false,
+                             loading: remote.loading && remote.requestedKey == key, loadError: remote.requestedKey == key ? remote.error : nil,
+                             toggle: {
+            let files = model.record?["recordings"] as? [String: String] ?? [:]
+            remote.toggle(key: key, rawURL: files["input"], fileKey: fileKey, segment: segment, refreshURL: {
+                try await model.recordingURL("input", for: runID)
+            }) { model.stopOtherPlayback() }
+        }, prepare: {})
+    }
+}
+#endif

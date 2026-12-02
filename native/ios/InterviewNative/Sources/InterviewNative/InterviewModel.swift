@@ -10,21 +10,72 @@ import AVFoundation
     @Published var question = ""
     @Published var transcript = ""
     @Published var spoken = ""
+    #if DEBUG
+    @Published var notice = "면접 준비 화면을 불러오고 있습니다."
+    #else
     @Published var notice = "앱 연결을 확인하고 있습니다."
+    #endif
     @Published var questionNumber = 0
+    @Published var sessionSeconds = 720
+    @Published var interviewerSpeaking = false
+    @Published var focused12 = false
+    @Published var totalLimit = 10
+    @Published var remainingTotal: Int?
+    @Published var usedTotal = 0
+    @Published var mixed15 = false
+    @Published var mainIndex = 1
+    @Published var followupIndex = 0
+    @Published var supplementIndex = 0
+    @Published var questionCategory = ""
+    func applyLiveMetadata(_ event: InterviewJSON, reset: Bool = false) {
+        if let format = event["format"] as? InterviewJSON {
+            focused12 = format["name"] as? String == "focused12" && format["seconds"] as? Int == 900 && format["targetSeconds"] as? Int == 720 && format["answerSeconds"] as? Int == 90
+            mixed15 = format["name"] as? String == "mixed15" && format["seconds"] as? Int == 1200 && format["minimumSeconds"] as? Int == 900
+            sessionSeconds = focused12 ? 900 : mixed15 ? 1200 : 600
+        } else if reset { focused12 = false; mixed15 = false; sessionSeconds = 600 }
+        if let progress = event["progress"] as? InterviewJSON {
+            mainIndex = min(5, max(1, progress["mainIndex"] as? Int ?? 1))
+            followupIndex = min(2, max(0, progress["followupIndex"] as? Int ?? 0))
+            supplementIndex = min(241, max(0, progress["supplementIndex"] as? Int ?? 0))
+            questionCategory = progress["category"] as? String ?? ""
+        }
+    }
+    #if DEBUG
+    @Published var verificationAudioOutput = ""
+    @Published var unlimited = false
+    @Published var dailyLimit: Int?
+    @Published var usedToday: Int?
+    @Published var remainingToday: Int?
+    private func refreshVerificationAudioOutput() {
+        guard ProcessInfo.processInfo.environment["INTERVIEW_LIVE_VERIFICATION_CODE"] != nil else { return }
+        verificationAudioOutput = AVAudioSession.sharedInstance().currentRoute.outputs.map { $0.portType.rawValue }.joined(separator: ",")
+    }
+    #endif
     @Published var record: InterviewJSON?
     @Published var records: [InterviewJSON] = []
     @Published var hasMore = false
     @Published var page = 0
     @Published var recordsLoading = false
+    @Published var analysisLoading = false
     let media = InterviewMedia()
+    let environmentCheck = InterviewEnvironmentCheck()
     let api = InterviewAPI()
+    #if DEBUG
+    let interviewerID: String = {
+        let approved = ["interviewer-woman", "interviewer-man-1"]
+        let chosen = ProcessInfo.processInfo.environment["INTERVIEW_VERIFICATION_AVATAR"] ?? ""
+        return approved.contains(chosen) ? chosen : approved.randomElement()!
+    }()
+    #endif
     let demo: Bool
     var startedAt = Date()
     private var call: InterviewCall?
     private var runID = "", code: String
     private var loaded = false, disposed = false
     private var requestGeneration = 0
+    #if DEBUG
+    let answerPlayback = RemoteAnswerPlayback()
+    #endif
     private var playback: AVPlayer?
     private var demoTurns: [InterviewJSON] = []
     private let samples = ["협업 중 의견 차이를 해결한 경험을 말씀해주세요.", "그 과정에서 본인이 직접 맡은 역할은 무엇이었나요?", "그 경험에서 배운 점을 말씀해주세요."]
@@ -39,8 +90,28 @@ import AVFoundation
     }
     func load() async {
         guard !loaded else { return }; loaded = true
-        if demo { screen = .prep; ready = true; notice = "무료 화면 테스트입니다. AI 음성과 실제 답변 인식은 사용하지 않습니다."; return }
-        do { try await api.exchange(code); code = ""; guard !disposed else { return }; screen = .prep; await checkReady() }
+        if demo {
+            #if DEBUG
+            unlimited = false; remainingTotal = 10
+            #endif
+            #if DEBUG
+            if ProcessInfo.processInfo.arguments.contains("--interview-feedback-layout-fixture") { screen = .result; record = InterviewFeedbackFixture.record(); return }
+            #endif
+            if ProcessInfo.processInfo.arguments.contains("--interview-live-layout-fixture") {
+                ready = true; beginCall(); question = "화면에 표시되면 안 되는 질문"; transcript = "화면에 표시되면 안 되는 답변 자막"; spoken = "화면에 표시되면 안 되는 면접관 자막"; return
+            }
+            screen = .prep; ready = true; notice = "무료 화면 테스트입니다. AI 음성과 실제 답변 인식은 사용하지 않습니다."; return
+        }
+        do {
+            try await api.exchange(code); code = ""; guard !disposed else { return }; screen = .prep; await checkReady()
+            #if DEBUG
+            // A read-only developer launch can leave the saved result visible after XCTest exits.
+            if ProcessInfo.processInfo.environment["INTERVIEW_LIVE_VERIFICATION_CODE"] != nil,
+               let savedID = ProcessInfo.processInfo.environment["INTERVIEW_VERIFICATION_RESULT"], UUID(uuidString: savedID) != nil {
+                await loadRecord(savedID)
+            }
+            #endif
+        }
         catch { code = ""; guard !disposed else { return }; screen = .error; notice = "앱 연결이 만료되었습니다. 학생앱의 모의면접 메뉴에서 다시 열어주세요." }
     }
     func checkReady() async {
@@ -48,14 +119,30 @@ import AVFoundation
         if demo { ready = true; return }
         ready = false
         do { let result = try await api.command("ready"); guard !disposed, screen == .prep else { return }
+            applyLiveMetadata(result, reset: true)
             ready = result["ready"] as? Bool == true
+            totalLimit = result["totalLimit"] as? Int ?? 10
+            remainingTotal = result["remainingTotal"] as? Int
+            usedTotal = result["usedTotal"] as? Int ?? 0
+            if ready && (totalLimit != 10 || remainingTotal == nil) { ready = false; notice = "이용 가능한 횟수를 확인하지 못했습니다. 연결을 다시 확인해주세요."; return }
+            if !ready, result["reason"] as? String == "attempt_limit" { notice = "모의면접 총 10회를 모두 사용했습니다."; return }
+            #if DEBUG
+            notice = ready ? "마이크와 카메라를 확인한 뒤 면접을 시작해주세요." : "지금은 면접을 시작할 수 없습니다. 이용 권한을 확인하거나 잠시 후 다시 시도해주세요."
+            #else
             notice = ready ? "준비되면 면접을 시작해주세요." : "면접 연결을 준비 중입니다. 수강 등록과 서버 설정을 확인해주세요."
+            #endif
         } catch { if !disposed { notice = "연결을 확인하지 못했습니다. 다시 시도해주세요." } }
     }
     func start() {
-        guard ready, screen == .prep else { return }
+        guard ready, screen == .prep, environmentCheck.ready else { return }
+        environmentCheck.end()
         media.stopMic(); stopPlayback()
         screen = .connecting; notice = "마이크와 AI 면접관을 연결하고 있습니다."
+        #if DEBUG
+        if demo && ProcessInfo.processInfo.arguments.contains("--interview-start-failure-fixture") {
+            handleCallEnd(id: "", failed: true, error: InterviewError.server("queue_full")); return
+        }
+        #endif
         if demo { beginCall(); return }
         AVAudioSession.sharedInstance().requestRecordPermission { [weak self] allowed in DispatchQueue.main.async {
             guard let self, !self.disposed, self.screen == .connecting else { return }
@@ -63,33 +150,63 @@ import AVFoundation
         }}
     }
     private func beginCall() {
+        runID = ""
+        mainIndex = 1; followupIndex = 0; supplementIndex = 0; questionCategory = "personality"
         questionNumber = 1; transcript = ""; spoken = ""; muted = false; answering = false; record = nil
         UIApplication.shared.isIdleTimerDisabled = true
         if demo { demoTurns = []; question = samples[0]; runID = "demo"; startedAt = Date(); screen = .live; notice = "가상 질문입니다. 답변 완료를 누르면 다음 질문으로 이동합니다."; return }
         let session = InterviewCall(api: api); call = session
+        #if DEBUG
+        session.interviewer = interviewerID
+        #endif
+        session.canBegin = { [weak self] in self?.media.cameraReady == true }
         session.onReady = { [weak self] id, question in
             guard let self, !self.disposed else { return }
             self.runID = id; self.question = question; self.startedAt = Date(); self.screen = .live
+            #if DEBUG
+            self.refreshVerificationAudioOutput()
+            #endif
             self.notice = "AI 면접관의 질문을 듣고 답해주세요."
         }
         session.onEvent = { [weak self] event in
             guard let self, !self.disposed, self.screen == .live else { return }
             let type = event["type"] as? String
+            if type == "interview.quota" { self.remainingTotal = event["remainingTotal"] as? Int; self.usedTotal = event["usedTotal"] as? Int ?? self.usedTotal }
+            if type == "interview.voice" { self.interviewerSpeaking = event["speaking"] as? Bool == true }
+            if type == "interview.closing" { self.screen = .closing; self.interviewerSpeaking = true }
+            #if DEBUG
+            self.refreshVerificationAudioOutput()
+            #endif
+            if type == "interview.question" { self.applyLiveMetadata(event) }
             if type == "interview.question", let question = event["question"] as? String, question != self.question {
                 self.question = question; self.questionNumber += 1; self.transcript = ""; self.spoken = ""
             }
             if type == "session.input_transcript.delta" { self.transcript = String((self.transcript + (event["delta"] as? String ?? "")).suffix(4000)) }
             if type == "session.output_transcript.delta" { self.spoken = String((self.spoken + (event["delta"] as? String ?? "")).suffix(2000)) }
         }
-        session.onEnd = { [weak self] id, failed in
-            guard let self else { return }
-            self.call = nil; self.media.stop(); UIApplication.shared.isIdleTimerDisabled = false
-            if self.disposed { self.api.clear(); return }
-            self.runID = id; self.screen = .result; self.answering = false
-            self.notice = failed ? "연결이 종료되었습니다. 기록 저장 상태를 다시 확인해주세요." : "면접이 종료되었습니다. 기록을 확인해주세요."
-            if !id.isEmpty { Task { @MainActor in await self.loadRecord(id) } }
+        session.onEnd = { [weak self, weak session] id, failed in
+            self?.handleCallEnd(id: id, failed: failed, error: session?.failure)
         }
         session.start()
+    }
+    private func handleCallEnd(id: String, failed: Bool, error: Error?) {
+        let errorCode = InterviewStartFailure.code(error)
+        let hadStarted = !id.isEmpty && runID == id
+        call = nil; media.stop(); UIApplication.shared.isIdleTimerDisabled = false
+        if disposed { api.clear(); return }
+        #if DEBUG
+        if !hadStarted {
+            if errorCode == "daily_limit" {
+                dailyLimit = dailyLimit ?? 3; usedToday = max(usedToday ?? 0, dailyLimit ?? 3); remainingToday = 0
+            }
+            runID = ""; record = nil; questionNumber = 0; answering = false
+            screen = .prep; ready = !["attempt_limit", "interview_budget_limit", "interview_budget_unavailable", "daily_limit", "admission_busy", "unauthorized", "session_expired"].contains(errorCode ?? "")
+            notice = InterviewStartFailure.message(errorCode); return
+        }
+        #endif
+        runID = id; screen = .result; answering = false
+        notice = failed ? "연결이 종료되었습니다. 기록 저장 상태를 다시 확인해주세요." : "면접이 종료되었습니다. 기록을 확인해주세요."
+        if !id.isEmpty { Task { @MainActor in await loadRecord(id) } }
     }
     func answer() {
         guard screen == .live, !answering, !muted else { return }; answering = true
@@ -133,17 +250,80 @@ import AVFoundation
             records = data["runs"] as? [InterviewJSON] ?? []; hasMore = data["hasMore"] as? Bool == true
         } catch { if !disposed { notice = "기록을 불러오지 못했습니다." } }
     }
+    private var monitoringFeedback = false
+    private var automaticFeedbackRequests = Set<String>()
+    func monitorFeedback() async {
+        guard !demo, !monitoringFeedback else { return }
+        monitoringFeedback = true; defer { monitoringFeedback = false }
+        for _ in 0..<120 {
+            guard !Task.isCancelled, !disposed, screen == .result else { return }
+            if let record {
+                guard record["analysisEnabled"] as? Bool == true else { return }
+                let processing = record["processing"] as? InterviewJSON
+                if ["completed", "unknown"].contains(processing?["state"] as? String ?? "") { return }
+                if processing == nil, !automaticFeedbackRequests.contains(runID) {
+                    automaticFeedbackRequests.insert(runID); await requestAnalysis()
+                }
+                let requested = runID
+                do {
+                    let fresh = try await api.command("get", ["runId": requested])
+                    guard !disposed, screen == .result, runID == requested else { return }; self.record = fresh
+                } catch { notice = "피드백 상태를 확인하지 못했습니다. 결과 새로고침으로 확인해주세요." }
+            }
+            do { try await Task.sleep(nanoseconds: 3_000_000_000) } catch { return }
+        }
+    }
+    func requestAnalysis() async {
+        guard !demo, !disposed, !analysisLoading, record?["analysisEnabled"] as? Bool == true,
+              record?["processing"] as? InterviewJSON == nil else { return }
+        let requestedID = runID; analysisLoading = true
+        defer { analysisLoading = false }
+        do {
+            let data = try await api.command("analysis_request", ["runId": requestedID])
+            guard !disposed, runID == requestedID else { return }
+            record?["processing"] = data["processing"]
+        } catch { if !disposed { notice = "분석 상태를 확인하지 못했습니다. 기록 다시 확인을 눌러주세요." } }
+    }
     func play(_ key: String) {
+        #if DEBUG
+        answerPlayback.pause(); stopOtherPlayback()
+        #else
         stopPlayback()
+        #endif
         guard let files = record?["recordings"] as? [String: String], let raw = files[key], let url = URL(string: raw), url.scheme == "https" else { notice = "재생 링크를 다시 확인해주세요."; return }
         do { try AVAudioSession.sharedInstance().setCategory(.playback); try AVAudioSession.sharedInstance().setActive(true)
             playback = AVPlayer(url: url); playback?.play()
         } catch { notice = "음성을 재생하지 못했습니다." }
     }
-    func stopPlayback() { if playback != nil { playback?.pause(); playback = nil; try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) } }
-    func background() { media.stop(); stopPlayback(); if active { stop() } }
+    #if DEBUG
+    func recordingURL(_ channel: String, for requestedID: String) async throws -> String {
+        guard !disposed, screen == .result, runID == requestedID else { throw CancellationError() }
+        let data = try await api.command("get", ["runId": requestedID])
+        guard !disposed, screen == .result, runID == requestedID,
+              let files = data["recordings"] as? [String: String], let raw = files[channel] else { throw InterviewError.invalidResponse }
+        return raw
+    }
+    var playbackRecordID: String { runID }
+    func stopOtherPlayback() { playback?.pause(); playback = nil }
+    func rewindPlayback() { answerPlayback.rewind(); stopOtherPlayback() }
+    #endif
+    func stopPlayback() {
+        #if DEBUG
+        answerPlayback.stop()
+        #endif
+        if playback != nil { playback?.pause(); playback = nil; try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) } }
+    func background() {
+        environmentCheck.end()
+        media.stop()
+        #if DEBUG
+        if screen == .result { answerPlayback.pause(); stopOtherPlayback() } else { stopPlayback() }
+        #else
+        stopPlayback()
+        #endif
+        if active { stop() }
+    }
     func dispose() {
-        guard !disposed else { return }; disposed = true; media.stop(); stopPlayback(); UIApplication.shared.isIdleTimerDisabled = false
+        guard !disposed else { return }; disposed = true; environmentCheck.end(); media.stop(); stopPlayback(); UIApplication.shared.isIdleTimerDisabled = false
         if let call {
             let previous = call.onEnd, api = self.api
             call.onEnd = { id, failed in previous?(id, failed); api.clear() }

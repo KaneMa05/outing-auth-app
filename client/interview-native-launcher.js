@@ -31,3 +31,11 @@ export async function mountNativeInterview(host,{request,platform=nativeIntervie
  open.addEventListener('click',launch);retry.addEventListener('click',prepare);prepare();
  return {canLeave:()=>true,destroy(){destroyed=true;++generation;clearTimeout(timer);code='';open.removeEventListener('click',launch);retry.removeEventListener('click',prepare);host.replaceChildren();}};
 }
+
+// Direct iPhone handoff from the confirmed menu. No intermediate page or second tap.
+export async function openNativeInterview({request,platform=nativeInterviewPlatform()}){
+ if(platform!=='ios')throw Error('invalid_request');
+ const data=await request('/api/interview-native',{action:'launch'});
+ nativeInterviewUrl(data.code);
+ globalThis.webkit.messageHandlers.interviewNative.postMessage({code:data.code});
+}

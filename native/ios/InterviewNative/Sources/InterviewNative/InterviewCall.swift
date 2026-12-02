@@ -6,6 +6,10 @@ import WebRTC
 final class InterviewCall: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelegate {
     private static let initialized: Void = { RTCInitializeSSL() }()
     let api: InterviewAPI
+    #if DEBUG
+    var interviewer: String?
+    #endif
+    var canBegin: (() -> Bool)?
     var onReady: ((String, String) -> Void)?
     var onEvent: ((InterviewJSON) -> Void)?
     var onEnd: ((String, Bool) -> Void)?
@@ -23,7 +27,11 @@ final class InterviewCall: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDe
     private var oldCategory: AVAudioSession.Category?
     private var oldMode: AVAudioSession.Mode?
     private var oldOptions: AVAudioSession.CategoryOptions?
+    #if DEBUG
+    private var oldRTCConfiguration: RTCAudioSessionConfiguration?
+    #endif
     private var finishing: InterviewCall?
+    private(set) var failure: Error?
     init(api: InterviewAPI) { self.api = api; super.init() }
     private func later(_ seconds: Double, _ body: @escaping () -> Void) {
         let item = DispatchWorkItem(block: body); timers.append(item)
@@ -35,10 +43,17 @@ final class InterviewCall: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDe
         do {
             let av = AVAudioSession.sharedInstance()
             oldCategory = av.category; oldMode = av.mode; oldOptions = av.categoryOptions
+            #if DEBUG
+            oldRTCConfiguration = InterviewSpeakerAudio.installDefaults()
+            #endif
             let rtcAudio = RTCAudioSession.sharedInstance()
             rtcAudio.lockForConfiguration(); defer { rtcAudio.unlockForConfiguration() }
             try rtcAudio.setCategory(AVAudioSession.Category.playAndRecord, with: [.defaultToSpeaker, .allowBluetooth])
+            #if DEBUG
+            try rtcAudio.setMode(AVAudioSession.Mode.videoChat)
+            #else
             try rtcAudio.setMode(AVAudioSession.Mode.voiceChat)
+            #endif
             try rtcAudio.setActive(true)
             interruption = NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification,
                 object: nil, queue: .main) { [weak self] _ in self?.stop(failed: true) }
@@ -68,7 +83,10 @@ final class InterviewCall: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDe
     private func sendOffer() {
         guard !ended, !closing, !sentOffer, let sdp = peer?.localDescription?.sdp else { return }
         sentOffer = true
-        let fields: InterviewJSON = ["requestKey": UUID().uuidString, "sdp": sdp]
+        var fields: InterviewJSON = ["requestKey": UUID().uuidString, "sdp": sdp]
+        #if DEBUG
+        if let interviewer { fields["interviewer"] = interviewer }
+        #endif
         Task { @MainActor [weak self] in
             guard let self else { return }
             do {
@@ -82,7 +100,7 @@ final class InterviewCall: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDe
                 send("start", fields, ticket: ticket) { [weak self] result in
                     guard let self else { return }
                     switch result {
-                    case .failure: self.stop(failed: true)
+                    case .failure(let error): self.stop(failed: true, error: error)
                     case .success(let value):
                         guard let id = value["runId"] as? String, let answer = value["sdp"] as? String else { self.stop(failed: true); return }
                         self.runID = id
@@ -90,12 +108,17 @@ final class InterviewCall: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDe
                         self.peer?.setRemoteDescription(RTCSessionDescription(type: .answer, sdp: answer)) { error in DispatchQueue.main.async {
                             guard !self.closing, !self.ended else { return }
                             guard error == nil else { self.stop(failed: true); return }
+                            guard self.canBegin?() != false else { self.stop(failed: true); return }
                             self.begin(); self.onReady?(id, value["question"] as? String ?? "")
-                            self.heartbeat(); self.later(600) { [weak self] in self?.stop() }
+                            self.onEvent?(["type": "interview.question", "question": value["question"] ?? "", "format": value["format"] ?? [:], "progress": value["progress"] ?? [:]])
+                            let format = value["format"] as? InterviewJSON
+                            let focused = format?["name"] as? String == "focused12" && format?["seconds"] as? Int == 900 && format?["targetSeconds"] as? Int == 720 && format?["answerSeconds"] as? Int == 90
+                            let seconds = focused ? 930.0 : format?["name"] as? String == "mixed15" && format?["seconds"] as? Int == 1200 && format?["minimumSeconds"] as? Int == 900 ? 1200.0 : 600.0
+                            self.heartbeat(); self.later(seconds) { [weak self] in self?.stop() }
                         }}
                     }
                 }
-            } catch { stop(failed: true) }
+            } catch { stop(failed: true, error: error) }
         }
     }
     private func send(_ action: String, _ fields: InterviewJSON = [:], ticket: String? = nil,
@@ -130,7 +153,7 @@ final class InterviewCall: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDe
                 if let event = value["event"] as? InterviewJSON { if !self.closing { self.onEvent?(event) } }
                 else if let id = value["id"] as? Int, let cb = self.pending.removeValue(forKey: id) {
                     if let response = value["result"] as? InterviewJSON, response["ok"] as? Bool == true { cb(.success(response)) }
-                    else { cb(.failure(InterviewError.connection)) }
+                    else { cb(.failure(InterviewError.server(value["error"] as? String ?? "connection"))) }
                 }
                 if !self.ended { self.receive() }
             }
@@ -138,7 +161,13 @@ final class InterviewCall: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDe
     }
     private func begin() {
         guard sessionStarted, !runID.isEmpty, !begun, !closing, !ended else { return }
-        begun = true; send("begin") { [weak self] result in if case .failure = result { self?.stop(failed: true) } }
+        guard canBegin?() != false else { stop(failed: true); return }
+        begun = true; send("begin") { [weak self] result in
+            switch result {
+            case .failure: self?.stop(failed: true)
+            case .success(let value): if value["remainingTotal"] != nil { self?.onEvent?(value.merging(["type":"interview.quota"]) { _, new in new }) }
+            }
+        }
     }
     private func heartbeat() {
         guard !closing, !ended else { return }
@@ -154,7 +183,8 @@ final class InterviewCall: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDe
     }
     func answer(_ done: @escaping (Result<InterviewJSON, Error>) -> Void) { send("answer_done", done: done) }
     func mute(_ value: Bool) { audioTrack?.isEnabled = !value }
-    func stop(failed: Bool = false) {
+    func stop(failed: Bool = false, error: Error? = nil) {
+        if let error, failure == nil { failure = error }
         guard !closing, !ended else { return }; closing = true; finishing = self; audioTrack?.isEnabled = false
         if channel?.readyState == .open,
            let data = try? JSONSerialization.data(withJSONObject: ["type": "session.close", "event_id": UUID().uuidString]) {
@@ -176,6 +206,10 @@ final class InterviewCall: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDe
         socket?.cancel(with: .normalClosure, reason: nil); socket = nil
         channel?.delegate = nil; channel?.close(); channel = nil
         peer?.close(); peer = nil; audioTrack = nil; factory = nil
+        #if DEBUG
+        if let oldRTCConfiguration { InterviewSpeakerAudio.restoreDefaults(oldRTCConfiguration) }
+        oldRTCConfiguration = nil
+        #endif
         if let interruption { NotificationCenter.default.removeObserver(interruption) }; interruption = nil
         let rtcAudio = RTCAudioSession.sharedInstance(); rtcAudio.lockForConfiguration()
         try? rtcAudio.setActive(false)

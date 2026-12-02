@@ -39,3 +39,13 @@ test('native preparation identifies login, access, enrollment and server failure
   assert(h.nodes.get('[data-open]').hidden);assert.equal(h.nodes.get('[data-retry]').hidden,false);view.destroy();
  }
 });
+
+test('confirmed iPhone menu opens preparation directly once without rendering a bridge page',async()=>{
+ const delivered=[],requests=[];
+ const h=harness({userAgent:'iPhone',webkit:{messageHandlers:{interviewNative:{postMessage(d){delivered.push(d);}}}}});
+ await h.c.openNativeInterview({request:async(path,body)=>{requests.push([path,body.action]);return {code};}});
+ assert.deepEqual(requests,[['/api/interview-native','launch']]);
+ assert.equal(JSON.stringify(delivered),JSON.stringify([{code}]));assert.equal(h.host.innerHTML,'');
+ await assert.rejects(h.c.openNativeInterview({request:async()=>({code:'invalid'})}),/invalid_response/);
+ assert.equal(delivered.length,1);
+});

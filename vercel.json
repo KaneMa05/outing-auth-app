@@ -84,7 +84,7 @@
       ]
     },
     "api/interview-live-socket.js": {
-      "maxDuration": 800,
+      "maxDuration": 1500,
       "memory": 1024,
       "regions": [
         "syd1"
@@ -97,13 +97,13 @@
       ]
     },
     "api/interview-live.js": {
-      "maxDuration": 60,
+      "maxDuration": 300,
       "regions": [
         "syd1"
       ]
     },
     "api/interview-native.js": {
-      "maxDuration": 60,
+      "maxDuration": 300,
       "regions": [
         "syd1"
       ]
