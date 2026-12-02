@@ -10,6 +10,8 @@ final class InterviewCall: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDe
     var interviewer: String?
     #endif
     var canBegin: (() -> Bool)?
+    var prepareRecording: ((String, @escaping (Bool) -> Void) -> Void)?
+    var onRecordingClock: ((InterviewJSON, Double, Double) -> Void)?
     var onReady: ((String, String) -> Void)?
     var onEvent: ((InterviewJSON) -> Void)?
     var onEnd: ((String, Bool) -> Void)?
@@ -109,12 +111,21 @@ final class InterviewCall: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDe
                             guard !self.closing, !self.ended else { return }
                             guard error == nil else { self.stop(failed: true); return }
                             guard self.canBegin?() != false else { self.stop(failed: true); return }
-                            self.begin(); self.onReady?(id, value["question"] as? String ?? "")
-                            self.onEvent?(["type": "interview.question", "question": value["question"] ?? "", "format": value["format"] ?? [:], "progress": value["progress"] ?? [:]])
-                            let format = value["format"] as? InterviewJSON
-                            let focused = format?["name"] as? String == "focused12" && format?["seconds"] as? Int == 900 && format?["targetSeconds"] as? Int == 720 && format?["answerSeconds"] as? Int == 90
-                            let seconds = focused ? 930.0 : format?["name"] as? String == "mixed15" && format?["seconds"] as? Int == 1200 && format?["minimumSeconds"] as? Int == 900 ? 1200.0 : 600.0
-                            self.heartbeat(); self.later(seconds) { [weak self] in self?.stop() }
+                            let proceed: (Bool) -> Void = { [weak preparedCall = self] prepared in
+                                guard let self = preparedCall, !self.closing, !self.ended else { return }
+                                guard prepared else { self.stop(failed: true, error: InterviewVideoError.recording); return }
+                                self.begin(); self.onReady?(id, value["question"] as? String ?? "")
+                                self.onEvent?(["type": "interview.question", "question": value["question"] ?? "", "format": value["format"] ?? [:], "progress": value["progress"] ?? [:]])
+                                let format = value["format"] as? InterviewJSON
+                                let focused = format?["name"] as? String == "focused12" && format?["seconds"] as? Int == 900 && format?["targetSeconds"] as? Int == 720 && format?["answerSeconds"] as? Int == 90
+                                let seconds = focused ? 930.0 : format?["name"] as? String == "mixed15" && format?["seconds"] as? Int == 1200 && format?["minimumSeconds"] as? Int == 900 ? 1200.0 : 600.0
+                                self.heartbeat(); self.later(seconds) { [weak self] in self?.stop() }
+                            }
+                            if let prepare = self.prepareRecording {
+                                prepare(id, proceed)
+                                self.later(10) { [weak pendingCall = self] in if let pendingCall, !pendingCall.begun { pendingCall.stop(failed: true, error: InterviewVideoError.recording) } }
+                            } else { proceed(true) }
+
                         }}
                     }
                 }
@@ -162,10 +173,13 @@ final class InterviewCall: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDe
     private func begin() {
         guard sessionStarted, !runID.isEmpty, !begun, !closing, !ended else { return }
         guard canBegin?() != false else { stop(failed: true); return }
+        let sentAt = ProcessInfo.processInfo.systemUptime
         begun = true; send("begin") { [weak self] result in
             switch result {
             case .failure: self?.stop(failed: true)
-            case .success(let value): if value["remainingTotal"] != nil { self?.onEvent?(value.merging(["type":"interview.quota"]) { _, new in new }) }
+            case .success(let value):
+                if let clock = value["recordingClock"] as? InterviewJSON { self?.onRecordingClock?(clock, sentAt, ProcessInfo.processInfo.systemUptime) }
+                if value["remainingTotal"] != nil { self?.onEvent?(value.merging(["type":"interview.quota"]) { _, new in new }) }
             }
         }
     }

@@ -1,4 +1,5 @@
 import SwiftUI
+import AVKit
 
 /// Present only this view for the mock interview route. The surrounding app keeps its existing screens.
 @MainActor public struct InterviewView: View {
@@ -6,6 +7,7 @@ import SwiftUI
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var phase
     @State private var showExit = false
+    @State private var deletingVideo: String?
     @State private var wasBackgrounded = false
     @State private var showPreparationInfo = false
     private var embedded = false
@@ -56,6 +58,18 @@ import SwiftUI
             if embedded { interviewPage }
             else { NavigationStack { interviewPage } }
         }
+        .sheet(isPresented: Binding(get: { model.localVideoPlayer != nil }, set: { if !$0 { model.closeLocalVideo() } })) {
+            if let player = model.localVideoPlayer {
+                NavigationStack {
+                    VideoPlayer(player: player).navigationTitle("면접 영상").navigationBarTitleDisplayMode(.inline)
+                        .toolbar { ToolbarItem(placement: .confirmationAction) { Button("닫기") { model.closeLocalVideo() } } }
+                }
+            }
+        }
+        .confirmationDialog("저장된 영상을 삭제할까요?", isPresented: Binding(get: { deletingVideo != nil }, set: { if !$0 { deletingVideo = nil } })) {
+            Button("영상 삭제", role: .destructive) { if let id = deletingVideo { model.deleteLocalVideo(id) }; deletingVideo = nil }
+            Button("취소", role: .cancel) { deletingVideo = nil }
+        } message: { Text("이 기기의 영상만 삭제합니다. 서버의 녹음과 피드백은 유지됩니다.") }
         .interactiveDismissDisabled(model.active)
         .task { await model.load(recordsOnly: recordsOnly) }
         .task(id: model.screen) { if model.screen == .result { await model.monitorFeedback() } }
@@ -125,6 +139,10 @@ import SwiftUI
                     }
                 }.padding(.horizontal, 20).padding(.vertical, 8)
             }
+        #if DEBUG || INTERVIEW_TEST_APP
+        if !model.demo { Text("면접 영상과 본인 답변 음성을 이 기기에 저장합니다.").font(.caption).foregroundStyle(.secondary).padding(.horizontal, 20).padding(.vertical, 4) }
+        if !model.videoNotice.isEmpty { Text(model.videoNotice).font(.caption).foregroundStyle(.secondary).padding(.horizontal, 20) }
+        #endif
         InterviewEnvironmentPanel(check: model.environmentCheck, media: model.media, serverReady: model.ready, serverNotice: model.notice, checkingServer: model.checkingReady, retryServer: { Task { await model.checkReady() } }) { model.start() }
         }
             .toolbar {
@@ -215,6 +233,8 @@ import SwiftUI
                 Text("고정 질문 음성 테스트 기록 · AI 꼬리질문 생성 검증 대상 아님").font(.caption).foregroundStyle(teal)
                     .accessibilityIdentifier("interview.fixed-test.result")
             }
+            localVideoControls(model.localVideoRecordID)
+            if !model.videoNotice.isEmpty { Text(model.videoNotice).font(.caption).foregroundStyle(.secondary) }
             Text("내 답변을 듣고, 다음 면접을 준비해요.").font(.subheadline).foregroundStyle(.secondary)
             if model.demo { Text("화면 확인용 예시입니다. 실제 수강생의 녹음·평가가 아닙니다.").font(.caption).foregroundStyle(.secondary) }
             if model.record == nil { ProgressView("녹음과 답변을 정리하고 있어요.") }
@@ -329,6 +349,25 @@ import SwiftUI
             }
             Text("저장된 전사에 근거한 연습 피드백이며 확정 성적이 아닙니다.").font(.caption).foregroundStyle(.secondary)
     }
+    @ViewBuilder private func localVideoControls(_ id: String) -> some View {
+        if let item = model.localVideo(id) {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("면접 영상 · 본인 답변 음성").font(.subheadline.weight(.semibold))
+                Text("이 기기에만 저장됩니다.").font(.caption).foregroundStyle(.secondary)
+                if model.videoSavingID == id { ProgressView("영상에 음성을 저장하고 있어요.") }
+                else if model.hasLocalVideo(id) {
+                    action("영상 보기") { model.playLocalVideo(id) }.accessibilityIdentifier("interview.video.play." + id)
+                } else if item.state == "awaitingAudio" {
+                    if item.audioOffset != nil {
+                        action("영상 저장 다시 시도", enabled: model.videoSavingID == nil) { Task { await model.finishLocalVideo(id) } }.accessibilityIdentifier("interview.video.retry." + id)
+                    } else { Text("음성 동기화를 확인하지 못했습니다. 본인 녹음은 피드백에서 확인할 수 있습니다.").font(.caption).foregroundStyle(.secondary) }
+                    if model.hasOriginalVideo(id) { action("녹화 원본 보기 · 음성 없음") { model.playLocalVideo(id, original: true) } }
+                } else { Text("영상 녹화를 마무리하고 있어요.").font(.caption) }
+                Button("영상 삭제", role: .destructive) { deletingVideo = id }.font(.caption)
+                    .disabled(model.videoSavingID == id || item.state == "recording")
+            }.padding(16).frame(maxWidth: .infinity, alignment: .leading).background(.white, in: RoundedRectangle(cornerRadius: 16))
+        }
+    }
     private var records: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text("내 면접 기록").font(.title.bold())
@@ -339,6 +378,14 @@ import SwiftUI
                     let id = model.records[i]["id"] as? String ?? ""; model.record = nil
                     Task { await model.loadRecord(id) }
                 }
+            }
+            if !model.localVideos.isEmpty {
+                Text("이 기기에 저장된 영상").font(.headline)
+                ForEach(model.localVideos) { video in
+                    Text(video.createdAt, style: .date).font(.caption).foregroundStyle(.secondary)
+                    localVideoControls(video.id)
+                }
+                if !model.videoNotice.isEmpty { Text(model.videoNotice).font(.caption).foregroundStyle(.secondary) }
             }
             if model.page > 0 { action("이전 기록") { Task { await model.loadRecords(page: model.page - 1) } } }
             if model.hasMore { action("다음 기록") { Task { await model.loadRecords(page: model.page + 1) } } }

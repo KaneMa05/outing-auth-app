@@ -55,3 +55,8 @@ Supabase Storage 개요: https://supabase.com/docs/guides/storage
 - 관리자 연습 아카이브 브라우저 회귀 테스트 통과 (페이지/검색/음성 재생/권한).
 - 연습 기록 API 및 비공개 음성 Storage 검증 5건 통과.
 - iOS Release 로컬 빌드 통과. 일반 출시앱 브라우저 회귀 테스트 통과 (320/390/844px 기존 하단 메뉴 및 마이 기능).
+
+후속 통합·전달
+- 위 '푸시/배포하지 않음'은 이 기록 경로 작업을 단독 완료한 시점의 상태.
+- 사용자 요청으로 최신 면접 준비 수정과 통합하여 서버 반영 및 TestFlight 1.1.3 (15) 내부 전달 완료.
+- 최종 검증·전달 증빙: docs/releases/20261202-interview-preparation-records-testflight15.txt.
