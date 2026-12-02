@@ -7,7 +7,7 @@ export function confirmLiveAttempt(quota,{doc=document,signal}={}){
  return new Promise(resolve=>{
   const previous=doc.activeElement,dialog=doc.createElement('dialog');dialog.className='ip-root ip-live-confirm';
   dialog.setAttribute('aria-labelledby','ip-live-confirm-title');
-  dialog.innerHTML='<form method="dialog"><span class="ip-badge">실전 모의면접</span><h2 id="ip-live-confirm-title">모의면접 횟수가 차감됩니다.</h2><p>실제 면접을 시작하면 1회가 차감됩니다.<br>환경 점검만 하거나 닫으면 차감되지 않습니다.</p><p class="ip-live-confirm-quota">총 '+quota.totalLimit+'회 · 가능 '+quota.remainingTotal+'회</p><div class="ip-live-confirm-actions"><button type="submit" value="close" class="ip-btn">닫기</button><button type="submit" value="proceed" class="ip-btn ip-primary" data-live-proceed>진행</button></div></form>';
+  dialog.innerHTML='<form method="dialog"><span class="ip-badge">실전 모의면접</span><h2 id="ip-live-confirm-title">모의면접 횟수가 차감됩니다.</h2><p>모의면접은 최소 12분이 소요됩니다.<br>충분한 시간을 확보하고 조용한 장소에서 진행해주세요.</p><p>중간에 종료하더라도 모의면접 횟수가 차감됩니다.</p><p class="ip-live-confirm-quota">총 '+quota.totalLimit+'회 · 가능 '+quota.remainingTotal+'회</p><div class="ip-live-confirm-actions"><button type="submit" value="close" class="ip-btn">닫기</button><button type="submit" value="proceed" class="ip-btn ip-primary" data-live-proceed>진행</button></div></form>';
   const abort=()=>dialog.close('close');
   dialog.addEventListener('close',()=>{signal?.removeEventListener('abort',abort);const confirmed=dialog.returnValue==='proceed';dialog.remove();previous?.focus?.();resolve(confirmed);},{once:true});
   signal?.addEventListener('abort',abort,{once:true});doc.body.appendChild(dialog);dialog.showModal();

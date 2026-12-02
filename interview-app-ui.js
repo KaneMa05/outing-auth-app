@@ -1,4 +1,4 @@
-import {liveQuota,confirmLiveAttempt} from './client/interview-live-quota.js?v=20261202-ten-attempts';
+import {liveQuota,confirmLiveAttempt} from './client/interview-live-quota.js?v=20261202-confirm-guide13';
 import {mountWorkspace} from './interview-workspace.js?v=20261127-release-ready';
 import {mountMyResources} from './client/interview-my-resources.mjs?v=20261109-db-copy';
 import {mountAptitude} from './client/interview-aptitude.mjs?v=20261127-aptitude-menu';
