@@ -293,3 +293,45 @@ final class InterviewDatedRecordsUITests: XCTestCase {
         let attachment = XCTAttachment(screenshot: app.screenshot()); attachment.name = "날짜별 모의면접 기록과 회차별 영상"; attachment.lifetime = .keepAlways; add(attachment)
     }
 }
+
+/// Exercises the TestFlight root's real typed navigation path, not a standalone practice view.
+final class FocusedPracticeEntryUITests: XCTestCase {
+    private func verifyEntry(mode: String) {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--focused-practice-entry-fixture", "-AppleLanguages", "(ko)", "-AppleLocale", "ko_KR"]
+        app.launch()
+        let menu = app.buttons["focused.practice.menu.\(mode)"]
+        XCTAssertTrue(menu.waitForExistence(timeout: 10)); menu.tap()
+        let opened = app.buttons["practice.quick-start"].waitForExistence(timeout: 8)
+        if !opened {
+            let capture = XCTAttachment(screenshot: app.screenshot()); capture.name = "focused-practice-entry-failure"; capture.lifetime = .keepAlways; add(capture)
+            print("FOCUSED_ENTRY_STATE: \(app.state.rawValue)\n\(app.debugDescription)")
+        }
+        XCTAssertTrue(opened, "Menu entry must keep the app alive and open native preparation")
+        let capture = XCTAttachment(screenshot: app.screenshot()); capture.name = "focused-practice-\(mode)-preparation"; capture.lifetime = .keepAlways; add(capture)
+        app.buttons["practice.question-catalog"].tap()
+        XCTAssertTrue(app.segmentedControls["practice.catalog-answer-filter"].firstMatch.waitForExistence(timeout: 10))
+        let close = app.buttons["닫기"].firstMatch
+        XCTAssertTrue(close.waitForExistence(timeout: 8)); close.tap()
+        app.buttons["practice.back"].tap()
+        XCTAssertTrue(menu.waitForExistence(timeout: 10), "Back must return to the existing menu")
+        menu.tap()
+        XCTAssertTrue(app.buttons["practice.quick-start"].waitForExistence(timeout: 10), "Reopening must create a fresh practice flow")
+        app.buttons["practice.back"].tap()
+        XCTAssertTrue(menu.waitForExistence(timeout: 10))
+        app.terminate()
+    }
+    func testJobEntryFromActualTestFlightRoot() { verifyEntry(mode: "job") }
+    func testPersonalityEntryFromActualTestFlightRoot() { verifyEntry(mode: "personality") }
+    func testAIEntryKeepsItsExistingTypedNavigationPath() {
+        continueAfterFailure = false
+        let app = XCUIApplication(); app.launchArguments = ["--focused-practice-entry-fixture"]; app.launch()
+        let menu = app.buttons["focused.practice.menu.ai"]
+        XCTAssertTrue(menu.waitForExistence(timeout: 10)); menu.tap()
+        XCTAssertTrue(app.buttons["interview.check.speaker.play"].waitForExistence(timeout: 12))
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(menu.waitForExistence(timeout: 10))
+        app.terminate()
+    }
+}

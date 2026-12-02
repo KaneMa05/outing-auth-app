@@ -31,11 +31,56 @@ private struct FocusedInterviewLaunch: Identifiable { let id = UUID(); let code:
 
 private struct MockDestination: Hashable {
     let id = UUID()
-    var practice: FocusedPracticePortalSession? = nil
     var code: String? = nil
     var recordsOnly = false
+    var preview = false
     static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id }
     func hash(into hasher: inout Hasher) { hasher.combine(id) }
+}
+
+/// Practice owns a separate hosting controller, as in the ordinary student app.
+/// Its NavigationStack must not replace the TestFlight root's typed path.
+private struct FocusedPracticeNavigation<Root: View>: UIViewControllerRepresentable {
+    let content: (@escaping (FocusedPracticePortalSession, Bool) -> Void) -> Root
+    func makeCoordinator() -> Coordinator { Coordinator() }
+    func makeUIViewController(context: Context) -> UINavigationController {
+        let navigation = UINavigationController()
+        navigation.setNavigationBarHidden(true, animated: false)
+        navigation.interactivePopGestureRecognizer?.isEnabled = false
+        navigation.delegate = context.coordinator
+        navigation.view.backgroundColor = .clear
+        context.coordinator.navigation = navigation
+        let root = UIHostingController(rootView: content(context.coordinator.open))
+        root.view.backgroundColor = .clear
+        context.coordinator.root = root
+        navigation.setViewControllers([root], animated: false)
+        return navigation
+    }
+    func updateUIViewController(_ navigation: UINavigationController, context: Context) {
+        context.coordinator.root?.rootView = content(context.coordinator.open)
+    }
+    @MainActor final class Coordinator: NSObject, UINavigationControllerDelegate {
+        weak var navigation: UINavigationController?
+        weak var root: UIHostingController<Root>?
+        private var session: FocusedPracticePortalSession?
+        func open(_ session: FocusedPracticePortalSession, _ recordsOnly: Bool) {
+            guard self.session == nil, let navigation, navigation.viewControllers.count == 1 else { return }
+            self.session = session
+            let view = InterviewPracticeView(mode: session.mode, recordsOnly: recordsOnly,
+                loadSession: { try await session.load() },
+                requestAnalysis: { action, fields in try await session.analysis(action, fields) },
+                syncRecords: { body, files in try await session.syncRecords(body, files: files) },
+                onClose: { [weak self] in self?.close() })
+            navigation.pushViewController(UIHostingController(rootView: view), animated: true)
+        }
+        func close() {
+            navigation?.popToRootViewController(animated: true)
+            session = nil
+        }
+        func navigationController(_ navigationController: UINavigationController, willShow viewController: UIViewController, animated: Bool) {
+            navigationController.setNavigationBarHidden(true, animated: false)
+        }
+    }
 }
 #endif
 
@@ -104,23 +149,38 @@ struct FocusedInterviewTestApp: View {
     }
     private var studentContent: some View {
         #if DEBUG || INTERVIEW_TEST_APP
-        NavigationStack(path: $mockPath) {
-            FocusedStudentWebApp(onInterview: { code, recordsOnly in
-                withAnimation { mockPath = [MockDestination(code: code, recordsOnly: recordsOnly)] }
-            }, onPractice: { view, mode, recordsOnly in
-                mockPath = [MockDestination(practice: FocusedPracticePortalSession(webView: view, mode: mode), recordsOnly: recordsOnly)]
-            }, refreshToken: menuRefresh)
-            .toolbar(.hidden, for: .navigationBar)
-            .navigationDestination(for: MockDestination.self) { destination in
+        FocusedPracticeNavigation { openPractice in
+            NavigationStack(path: $mockPath) {
                 Group {
-                    if let code = destination.code {
-                        InterviewView(launchCode: code, embedded: true, recordsOnly: destination.recordsOnly).onDisappear { menuRefresh += 1 }
-                    } else if let practice = destination.practice {
-                        InterviewPracticeView(mode: practice.mode, recordsOnly: destination.recordsOnly, loadSession: { try await practice.load() },
-                            requestAnalysis: { action, fields in try await practice.analysis(action, fields) },
-                            syncRecords: { body, files in try await practice.syncRecords(body, files: files) })
+                if ProcessInfo.processInfo.arguments.contains("--focused-practice-entry-fixture") {
+                    VStack(spacing: 24) {
+                        Text("모의면접").font(.title)
+                        ForEach(["job", "personality"], id: \.self) { mode in
+                            Button(mode == "job" ? "직무(전공) 연습모드" : "인성 연습모드") {
+                                openPractice(FocusedPracticePortalSession(fixtureMode: mode), false)
+                            }.accessibilityIdentifier("focused.practice.menu.\(mode)")
+                        }
+                        Button("실전 모의면접 (AI)") { mockPath = [MockDestination(preview: true)] }
+                            .accessibilityIdentifier("focused.practice.menu.ai")
                     }
-                }.toolbar(.visible, for: .navigationBar)
+                } else {
+                FocusedStudentWebApp(onInterview: { code, recordsOnly in
+                    withAnimation { mockPath = [MockDestination(code: code, recordsOnly: recordsOnly)] }
+                }, onPractice: { view, mode, recordsOnly in
+                    openPractice(FocusedPracticePortalSession(webView: view, mode: mode), recordsOnly)
+                }, refreshToken: menuRefresh)
+                }
+                }
+                .toolbar(.hidden, for: .navigationBar)
+                .navigationDestination(for: MockDestination.self) { destination in
+                    Group {
+                        if destination.preview {
+                            InterviewView(preview: true, embedded: true).onDisappear { menuRefresh += 1 }
+                        } else if let code = destination.code {
+                            InterviewView(launchCode: code, embedded: true, recordsOnly: destination.recordsOnly).onDisappear { menuRefresh += 1 }
+                        }
+                    }.toolbar(.visible, for: .navigationBar)
+                }
             }
         }
 
@@ -465,13 +525,20 @@ private struct FocusedStudentWebApp: UIViewRepresentable {
     let id = UUID()
     let mode: String
     private weak var webView: WKWebView?
+    private var fixtureAccount: String?
     init(webView: WKWebView, mode: String) { self.webView = webView; self.mode = mode; super.init() }
+    init(fixtureMode: String) { self.mode = fixtureMode; self.fixtureAccount = "focused-entry-" + UUID().uuidString; super.init() }
     func load() async throws -> [String: Any] {
+        if let fixtureAccount {
+            return ["ok": true, "accountId": fixtureAccount, "mode": mode, "track": "공채", "fields": [],
+                    "questions": [["id": "focused-entry-question", "prompt": "가상 연습 질문을 설명해주세요.", "category": mode, "tracks": ["공채"]]]]
+        }
         let body = try await post("/api/interview-prep", ["action": "practice_bootstrap", "mode": mode])
         guard body["ok"] as? Bool == true else { throw URLError(.userAuthenticationRequired) }
         return body
     }
     func analysis(_ action: String, _ fields: [String: Any]) async throws -> [String: Any] {
+        if fixtureAccount != nil { return try await PracticeRecordFirstUIFixture.request(action, fields) }
         if action == "reference" {
             guard fields["action"] == nil else { throw URLError(.badURL) }
             var body = fields; body.removeValue(forKey: "accountId"); body["action"] = "practice_reference"
@@ -483,6 +550,7 @@ private struct FocusedStudentWebApp: UIViewRepresentable {
         return try await post(path, body)
     }
     func syncRecords(_ fields: [String: Any], files: [Int: URL]) async throws {
+        if fixtureAccount != nil { return }
         var body = fields; body["action"] = "sync"
         let plan = try await post("/api/interview-practice-records", body)
         guard plan["ok"] as? Bool == true, let uploads = plan["uploads"] as? [[String: Any]],
