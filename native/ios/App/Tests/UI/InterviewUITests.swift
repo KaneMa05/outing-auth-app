@@ -312,8 +312,12 @@ final class FocusedPracticeEntryUITests: XCTestCase {
         let capture = XCTAttachment(screenshot: app.screenshot()); capture.name = "focused-practice-\(mode)-preparation"; capture.lifetime = .keepAlways; add(capture)
         app.buttons["practice.question-catalog"].tap()
         XCTAssertTrue(app.segmentedControls["practice.catalog-answer-filter"].firstMatch.waitForExistence(timeout: 10))
-        let close = app.buttons["닫기"].firstMatch
-        XCTAssertTrue(close.waitForExistence(timeout: 8)); close.tap()
+        XCTAssertEqual(app.segmentedControls.matching(identifier: "practice.catalog-answer-filter").count, 1)
+        XCTAssertFalse(app.buttons["practice.back"].exists, "The root close action must not replace the catalog's native back action")
+        let back = app.navigationBars["질문 골라 연습"].buttons.firstMatch
+        XCTAssertTrue(back.waitForExistence(timeout: 8)); back.tap()
+        XCTAssertTrue(app.buttons["practice.quick-start"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.buttons["practice.quick-start"].isEnabled)
         app.buttons["practice.back"].tap()
         XCTAssertTrue(menu.waitForExistence(timeout: 10), "Back must return to the existing menu")
         menu.tap()
