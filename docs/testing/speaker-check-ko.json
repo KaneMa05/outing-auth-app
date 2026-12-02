@@ -1,16 +1,18 @@
 {
   "text": "스피커 테스트를 시작합니다. 안내 음성이 잘 들리면 아래 버튼을 눌러 주십시오.",
-  "model": "mlx-community/Qwen3-TTS-12Hz-1.7B-VoiceDesign-4bit",
-  "modelRevision": "5c390979e4b93af5f2932f90742ca99c7dd04687",
-  "seed": 119,
-  "temperature": 0.6,
-  "style": "A professional native Korean male broadcast announcer, mid-thirties to forties. Precise standard Seoul Korean diction with fully articulated consonants and vowels. Authoritative, calm mid-low male voice with stable resonance and clean microphone presence. Read a short official audio-check announcement with correct word grouping, even moderate broadcast pacing, brief sentence pauses, and controlled downward sentence endings. Neutral and courteous, clear and polished. Natural smooth human speech, never a robotic synthesizer. No conversational upspeak, no questioning tone, no smiley or playful delivery, no breathy whisper, no drawn-out vowels, no dramatic acting, no music.",
+  "provider": "OpenAI official public speech demo",
+  "sourceURL": "https://www.openai.fm/",
+  "model": "gpt-4o-mini-tts",
+  "voice": "onyx",
+  "style": "Professional male Korean television news anchor; precise standard Korean pronunciation, even measured cadence, resonant mid-low voice, controlled falling sentence endings. Neutral and restrained; no conversational, singsong, whispering or robotic delivery.",
   "aiGenerated": true,
-  "independentlyGenerated": true,
   "noRealPersonReferenceUsed": true,
-  "oneTimeLocalGeneration": true,
+  "oneTimeGeneration": true,
   "runtimeNetworkRequired": false,
-  "seconds": 9.04,
+  "serverKeyUsedForThisFile": false,
+  "seconds": 6.816,
   "sampleRate": 24000,
-  "sha256": "fc4a49593c6d0e241a8bbc6821312b71cac788f712271d1ac0ab9656487bd8f0"
+  "channels": 1,
+  "sourceSha256": "eeb433379e530056af424cb46b2d261d60e1baeef4da6e976584bc88b8b45aec",
+  "sha256": "e84de266a25e5730ba4b5843b438c7fb6e84671fa2e0c765ca5f69aa87b4cd9f"
 }
