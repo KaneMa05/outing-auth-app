@@ -45,6 +45,7 @@ enum InterviewPreparationStatus {
 final class InterviewAPI: NSObject, URLSessionTaskDelegate {
     static let origin = "https://outing-auth-app.vercel.app"
     private(set) var token = ""
+    private(set) var accountID = ""
     var fixedVoiceTest = false
     lazy var session: URLSession = {
         let config = URLSessionConfiguration.ephemeral
@@ -71,7 +72,7 @@ final class InterviewAPI: NSObject, URLSessionTaskDelegate {
         guard code.range(of: "^[A-Za-z0-9_-]{43}$", options: .regularExpression) != nil else { throw InterviewError.expired }
         let result = try await post(["action": "exchange", "code": code])
         guard let value = result["token"] as? String, !value.isEmpty else { throw InterviewError.invalidResponse }
-        token = value
+        token = value; accountID = result["accountId"] as? String ?? ""
     }
     func command(_ action: String, _ body: InterviewJSON = [:]) async throws -> InterviewJSON {
         var fields = body; fields["action"] = action
@@ -100,5 +101,5 @@ final class InterviewAPI: NSObject, URLSessionTaskDelegate {
         }
         return result
     }
-    func clear() { token = ""; fixedVoiceTest = false; session.invalidateAndCancel(); controlSession.invalidateAndCancel() }
+    func clear() { token = ""; accountID = ""; fixedVoiceTest = false; session.invalidateAndCancel(); controlSession.invalidateAndCancel() }
 }

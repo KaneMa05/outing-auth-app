@@ -3,6 +3,80 @@ import AVFoundation
 
 @MainActor final class InterviewModel: ObservableObject {
     enum Screen: Hashable { case auth, prep, connecting, live, closing, result, records, error }
+    @Published var localVideos: [InterviewLocalVideo] = []
+    @Published var videoNotice = ""
+    @Published var videoSavingID: String?
+    @Published var localVideoPlayer: AVPlayer?
+    private var videoStore: InterviewVideoStore?
+    private var captureVideoID: String?
+    private var videoStartedAt: Double?
+    private var videoJobs = Set<String>()
+    var localVideoRecordID: String { runID }
+    func refreshLocalVideos() { localVideos = videoStore?.list() ?? [] }
+    func localVideo(_ id: String) -> InterviewLocalVideo? { localVideos.first { $0.id == id.lowercased() } }
+    func hasLocalVideo(_ id: String) -> Bool { videoStore?.playable(id) != nil }
+    func hasOriginalVideo(_ id: String) -> Bool { videoStore?.original(id) != nil }
+    func playLocalVideo(_ id: String, original: Bool = false) {
+        guard let url = original ? videoStore?.original(id) : videoStore?.playable(id) else { videoNotice = "이 기기에 저장된 영상을 찾지 못했습니다."; return }
+        stopPlayback()
+        do { try PracticeAudioRouting.configurePlayback(); localVideoPlayer = AVPlayer(url: url); localVideoPlayer?.play() }
+        catch { videoNotice = "영상을 재생하지 못했습니다. 다시 눌러주세요." }
+    }
+    func closeLocalVideo() { localVideoPlayer?.pause(); localVideoPlayer = nil }
+    func deleteLocalVideo(_ id: String) {
+        guard !videoJobs.contains(id), captureVideoID != id else { return }
+        closeLocalVideo()
+        do { try videoStore?.delete(id); refreshLocalVideos(); videoNotice = "기기에 저장된 영상만 삭제했습니다." }
+        catch { videoNotice = "영상을 삭제하지 못했습니다." }
+    }
+    func finishLocalVideo(_ id: String) async {
+        guard !disposed, videoJobs.isEmpty, let store = videoStore,
+              let item = try? store.load(id), item.state == "awaitingAudio" else { return }
+        videoJobs.insert(id); videoSavingID = id
+        defer { videoJobs.remove(id); if videoSavingID == id { videoSavingID = nil }; refreshLocalVideos() }
+        videoNotice = "본인 답변 음성을 영상에 저장하고 있어요."
+        do {
+            guard item.audioOffset != nil else { videoNotice = "영상의 음성 동기화를 확인하지 못했습니다. 녹화 원본과 본인 녹음 기록을 따로 확인해주세요."; return }
+            let audio = try store.file(id, "input.wav")
+            if !FileManager.default.fileExists(atPath: audio.path) {
+                var signedInput: URL?
+                for attempt in 0..<8 {
+                    guard !disposed, !Task.isCancelled else { throw CancellationError() }
+                    let data = try await api.command("get", ["runId": id])
+                    if let files = data["recordings"] as? [String: String], let raw = files["input"], let url = URL(string: raw), InterviewVideoStore.acceptsAudioURL(url, run: id) { signedInput = url; break }
+                    if attempt < 7 { try await Task.sleep(nanoseconds: 2_000_000_000) }
+                }
+                guard !disposed, let url = signedInput else { throw InterviewVideoError.audioPending }
+                let (temporary, response) = try await api.session.download(from: url)
+                defer { try? FileManager.default.removeItem(at: temporary) }
+                guard !disposed, let http = response as? HTTPURLResponse, http.statusCode == 200,
+                      let size = try FileManager.default.attributesOfItem(atPath: temporary.path)[.size] as? NSNumber,
+                      size.int64Value > 44, size.int64Value <= 60_480_044 else { throw InterviewVideoError.audioPending }
+                // Download only the already-authorized input track. Never fetch/mix the AI output track.
+                try FileManager.default.moveItem(at: temporary, to: audio)
+                try FileManager.default.setAttributes([.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication], ofItemAtPath: audio.path)
+            }
+            try await store.combine(id)
+            if !disposed { videoNotice = "면접 영상과 본인 답변 음성을 이 기기에 저장했습니다." }
+        } catch { if !disposed { videoNotice = "영상은 보관 중입니다. 답변 녹음 저장이 끝나면 ‘영상 저장 다시 시도’를 눌러주세요." } }
+    }
+    private func prepareLocalVideo(_ id: String, completion: @escaping (Bool) -> Void) {
+        guard let store = videoStore else { completion(false); return }
+        do {
+            let url = try store.prepare(id); captureVideoID = id; videoStartedAt = nil
+            media.startInterviewVideo(url: url, started: { [weak self] ok, began in
+                if ok { self?.videoStartedAt = began }
+                completion(ok)
+            }, finished: { [weak self, store] ok in
+                // Saving the raw movie also works if its view was already dismissed.
+                guard (try? store.load(id)) != nil else { self?.captureVideoID = nil; return }
+                do { try store.captured(id, success: ok) } catch { self?.videoNotice = "영상 저장을 완료하지 못했습니다." }
+                guard let self else { return }; self.captureVideoID = nil; self.refreshLocalVideos()
+                if self.screen == .live || self.screen == .connecting { self.videoNotice = "영상 녹화가 종료되어 면접을 마무리합니다."; self.stop() }
+                Task { @MainActor [weak self] in await self?.finishLocalVideo(id) }
+            })
+        } catch { videoNotice = "영상 저장 공간이 부족하거나 녹화를 준비하지 못했습니다. 지난 영상을 확인해주세요."; completion(false) }
+    }
     @Published var screen: Screen = .auth
     @Published var ready = false
     @Published var checkingReady = false
@@ -123,6 +197,17 @@ import AVFoundation
             if ProcessInfo.processInfo.arguments.contains("--interview-fixed-test-layout-fixture") { fixedTestAvailable = true }
             #endif
             #if DEBUG || INTERVIEW_TEST_APP
+            if ProcessInfo.processInfo.arguments.contains("--interview-video-pending-fixture") {
+                let id = "a1111111-1111-4111-8111-111111111111"
+                do {
+                    let base = FileManager.default.temporaryDirectory.appendingPathComponent("video-ui-" + UUID().uuidString)
+                    let store = try InterviewVideoStore(account: "synthetic-video-ui", base: base)
+                    let raw = try store.prepare(id); try Data("incomplete-camera-fixture".utf8).write(to: raw)
+                    try store.setOffset(id, seconds: 0); try store.captured(id, success: true)
+                    videoStore = store; refreshLocalVideos(); runID = id
+                    record = InterviewFeedbackFixture.record(); screen = .result; return
+                } catch { notice = "화면 테스트 영상을 준비하지 못했습니다." }
+            }
             if ProcessInfo.processInfo.arguments.contains("--interview-feedback-layout-fixture") { screen = .result; record = ProcessInfo.processInfo.arguments.contains("--interview-feedback-acronym-fixture") ? InterviewFeedbackFixture.acronymRecord() : InterviewFeedbackFixture.record(); return }
             #endif
             if ProcessInfo.processInfo.arguments.contains("--interview-connecting-layout-fixture") { screen = .connecting; return }
@@ -133,7 +218,11 @@ import AVFoundation
             screen = .prep; ready = true; notice = "무료 화면 테스트입니다. AI 음성과 실제 답변 인식은 사용하지 않습니다."; return
         }
         do {
-            try await api.exchange(code); code = ""; guard !disposed else { return }; if recordsOnly { await loadRecords(); return }; screen = .prep; await checkReady()
+            try await api.exchange(code); code = ""; guard !disposed else { return }
+            #if DEBUG || INTERVIEW_TEST_APP
+            videoStore = try? InterviewVideoStore(account: api.accountID); refreshLocalVideos()
+            #endif
+            if recordsOnly { await loadRecords(); return }; screen = .prep; await checkReady()
             #if DEBUG || INTERVIEW_TEST_APP
             // A read-only developer launch can leave the saved result visible after XCTest exits.
             if ProcessInfo.processInfo.environment["INTERVIEW_LIVE_VERIFICATION_CODE"] != nil,
@@ -178,6 +267,12 @@ import AVFoundation
 
     func start() {
         guard ready, screen == .prep, environmentCheck.ready else { return }
+        #if DEBUG || INTERVIEW_TEST_APP
+        if !demo {
+            do { guard let videoStore else { throw InterviewVideoError.unavailable }; try videoStore.preflight() }
+            catch { videoNotice = "영상 저장 공간이 부족합니다. 지난 영상을 삭제한 뒤 다시 시작해주세요."; return }
+        }
+        #endif
         environmentCheck.end()
         media.stopMic(); stopPlayback()
         screen = .connecting; notice = "마이크와 AI 면접관을 연결하고 있습니다."
@@ -201,6 +296,16 @@ import AVFoundation
         let session = InterviewCall(api: api); call = session
         #if DEBUG || INTERVIEW_TEST_APP
         session.interviewer = interviewerID
+        session.prepareRecording = { [weak self] id, completion in
+            guard let self, !self.disposed else { completion(false); return }
+            self.prepareLocalVideo(id, completion: completion)
+        }
+        session.onRecordingClock = { [weak self] clock, sent, received in
+            guard let self, let id = self.captureVideoID, let start = self.videoStartedAt,
+                  clock["sampleRate"] as? Int == 24000, clock["bytesPerSample"] as? Int == 2, let bytes = clock["inputBytes"] as? Int else { return }
+            do { let offset = try InterviewVideoStore.offset(inputBytes: bytes, sentAt: sent, receivedAt: received, videoStartedAt: start, processingMilliseconds: clock["processingMilliseconds"] as? Double ?? 0); try self.videoStore?.setOffset(id, seconds: offset) }
+            catch { self.videoNotice = "영상과 답변 음성의 시간을 확인하지 못했습니다. 녹음 기록도 함께 확인해주세요." }
+        }
         #endif
         session.canBegin = { [weak self] in self?.media.cameraReady == true }
         session.onReady = { [weak self] id, question in
@@ -240,6 +345,7 @@ import AVFoundation
         if disposed { api.clear(); return }
         #if DEBUG || INTERVIEW_TEST_APP
         if !hadStarted {
+            if let id = captureVideoID { try? videoStore?.delete(id); captureVideoID = nil }
             if errorCode == "daily_limit" {
                 dailyLimit = dailyLimit ?? 3; usedToday = max(usedToday ?? 0, dailyLimit ?? 3); remainingToday = 0
             }
@@ -282,7 +388,7 @@ import AVFoundation
         stopPlayback(); if let id { runID = id }; let requestedID = runID
         screen = .result
         if demo { return }
-        do { let data = try await api.command("get", ["runId": requestedID]); guard !disposed, screen == .result, runID == requestedID else { return }; record = data }
+        do { let data = try await api.command("get", ["runId": requestedID]); guard !disposed, screen == .result, runID == requestedID else { return }; record = data; refreshLocalVideos(); await finishLocalVideo(requestedID) }
         catch { if !disposed { notice = "기록을 불러오지 못했습니다. 다시 확인해주세요." } }
     }
     func loadRecords(page: Int = 0) async {
@@ -352,6 +458,7 @@ import AVFoundation
     func rewindPlayback() { answerPlayback.rewind(); stopOtherPlayback() }
     #endif
     func stopPlayback() {
+        closeLocalVideo()
         #if DEBUG || INTERVIEW_TEST_APP
         answerPlayback.stop()
         #endif

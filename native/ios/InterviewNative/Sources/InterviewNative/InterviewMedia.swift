@@ -2,7 +2,7 @@ import AVFoundation
 import SwiftUI
 import Vision
 
-// Production uses preview only. Local practice recording is compiled only in Debug.
+// Camera capture is local. Live movies use no microphone input and are never uploaded.
 final class InterviewMedia: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBufferDelegate {
     // Opt-in for AI preparation only. Frames are analyzed locally and never retained.
     var framingObservation: (([CGRect], InterviewBodyFrame?) -> Void)?
@@ -100,6 +100,45 @@ final class InterviewMedia: NSObject, ObservableObject, AVCaptureVideoDataOutput
                 self.movieDelegate = delegate
                 self.movie.startRecording(to: url, recordingDelegate: delegate)
             } catch { print("Practice video start failed: \(error)"); DispatchQueue.main.async { started(false); finished(false) } }
+        }
+    }
+    // The live WebRTC call remains the sole microphone owner. Record camera frames only.
+    func startInterviewVideo(url: URL, started: @escaping (Bool, Double?) -> Void, finished: @escaping (Bool) -> Void) {
+        queue.async {
+            do {
+                guard self.capture.isRunning, self.movieDelegate == nil,
+                      !self.capture.inputs.contains(where: { ($0 as? AVCaptureDeviceInput)?.device.hasMediaType(.audio) == true }) else { throw InterviewVideoError.recording }
+                if !self.capture.outputs.contains(self.movie) {
+                    self.capture.beginConfiguration()
+                    self.framingOutput.setSampleBufferDelegate(nil, queue: nil)
+                    if self.capture.outputs.contains(self.framingOutput) { self.capture.removeOutput(self.framingOutput) }
+                    guard self.capture.canAddOutput(self.movie) else { self.capture.commitConfiguration(); throw InterviewVideoError.recording }
+                    self.capture.addOutput(self.movie); self.capture.commitConfiguration()
+                }
+                if let connection = self.movie.connection(with: .video) {
+                    if connection.isVideoOrientationSupported { connection.videoOrientation = .portrait }
+                    if connection.isVideoMirroringSupported { connection.automaticallyAdjustsVideoMirroring = false; connection.isVideoMirrored = true }
+                    if self.movie.availableVideoCodecTypes.contains(.h264) { self.movie.setOutputSettings([AVVideoCodecKey: AVVideoCodecType.h264], for: connection) }
+                }
+                self.movie.maxRecordedDuration = CMTime(seconds: 1260, preferredTimescale: 600)
+                self.movie.maxRecordedFileSize = InterviewVideoStore.reservation
+                self.movie.minFreeDiskSpaceLimit = 128 * 1024 * 1024
+                self.movie.movieFragmentInterval = CMTime(seconds: 5, preferredTimescale: 600)
+                let delegate = PracticeMovieDelegate(audioRequired: false, started: { [weak self] ok in
+                    self?.videoRecording = ok
+                    let elapsed = self?.movie.recordedDuration.seconds ?? 0
+                    let began = ProcessInfo.processInfo.systemUptime - (elapsed.isFinite ? max(0, elapsed) : 0)
+                    started(ok, ok ? began : nil)
+                }, finished: { [weak self] ok in
+                    self?.videoRecording = false
+                    self?.queue.async {
+                        guard let self else { return }; self.movieDelegate = nil
+                        if self.capture.outputs.contains(self.movie) { self.capture.beginConfiguration(); self.capture.removeOutput(self.movie); self.capture.commitConfiguration() }
+                    }
+                    finished(ok)
+                })
+                self.movieDelegate = delegate; self.movie.startRecording(to: url, recordingDelegate: delegate)
+            } catch { DispatchQueue.main.async { started(false, nil); finished(false) } }
         }
     }
     func stopPracticeVideo() { queue.async { if self.movie.isRecording { self.movie.stopRecording() } } }
@@ -284,8 +323,9 @@ private final class PracticeMovieDelegate: NSObject, AVCaptureFileOutputRecordin
     let started: (Bool) -> Void
     let finished: (Bool) -> Void
     private var didStart = false
-    init(started: @escaping (Bool) -> Void, finished: @escaping (Bool) -> Void) {
-        self.started = started; self.finished = finished
+    private let audioRequired: Bool
+    init(audioRequired: Bool = true, started: @escaping (Bool) -> Void, finished: @escaping (Bool) -> Void) {
+        self.audioRequired = audioRequired; self.started = started; self.finished = finished
     }
     func fileOutput(_ output: AVCaptureFileOutput, didStartRecordingTo fileURL: URL, from connections: [AVCaptureConnection]) {
         didStart = true; DispatchQueue.main.async { self.started(true) }
@@ -294,7 +334,7 @@ private final class PracticeMovieDelegate: NSObject, AVCaptureFileOutputRecordin
         if let error { print("Practice video finish: \(error)") }
         let completed = error == nil || (error as NSError?)?.userInfo[AVErrorRecordingSuccessfullyFinishedKey] as? Bool == true
         let asset = AVURLAsset(url: url)
-        let success = completed && !asset.tracks(withMediaType: .video).isEmpty && !asset.tracks(withMediaType: .audio).isEmpty
+        let success = completed && !asset.tracks(withMediaType: .video).isEmpty && (!audioRequired || !asset.tracks(withMediaType: .audio).isEmpty)
         if success { try? FileManager.default.setAttributes([.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication], ofItemAtPath: url.path) }
         else { try? FileManager.default.removeItem(at: url) }
         DispatchQueue.main.async {

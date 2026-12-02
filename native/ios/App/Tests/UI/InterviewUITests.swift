@@ -251,3 +251,24 @@ final class InterviewRecordsUITests: XCTestCase {
         let attachment = XCTAttachment(screenshot: app.screenshot()); attachment.name = "모의면접 기록 바로 열기 · 환경 점검 없음"; attachment.lifetime = .keepAlways; add(attachment)
     }
 }
+
+
+final class InterviewLocalVideoUITests: XCTestCase {
+    func testPendingVideoAllowsRetryAndDeviceOnlyDeletionWithoutRemovingFeedback() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--interview-native-preview", "--interview-legacy-fixture", "--interview-video-pending-fixture"]
+        app.launch()
+        let retry = app.buttons["interview.video.retry.a1111111-1111-4111-8111-111111111111"]
+        XCTAssertTrue(retry.waitForExistence(timeout: 15)); XCTAssertTrue(retry.isHittable)
+        XCTAssertTrue(app.staticTexts["면접 영상 · 본인 답변 음성"].exists)
+        XCTAssertTrue(app.staticTexts["이 기기에만 저장됩니다."].exists)
+        XCTAssertFalse(app.buttons["영상 보기"].exists, "Do not advertise a silent, unfinished movie as complete")
+        let attachment = XCTAttachment(screenshot: app.screenshot()); attachment.name = "본인 영상·답변 음성 저장 및 재시도"; attachment.lifetime = .keepAlways; add(attachment)
+        app.buttons["영상 삭제"].tap()
+        XCTAssertTrue(app.staticTexts["이 기기의 영상만 삭제합니다. 서버의 녹음과 피드백은 유지됩니다."].waitForExistence(timeout: 5))
+        let confirm = app.buttons.matching(identifier: "영상 삭제").allElementsBoundByIndex.last { $0.isHittable }
+        XCTAssertNotNil(confirm); confirm?.tap()
+        XCTAssertFalse(retry.exists)
+        XCTAssertTrue(app.staticTexts["interview.feedback.title"].exists)
+    }
+}
