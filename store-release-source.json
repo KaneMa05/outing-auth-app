@@ -6,10 +6,10 @@
   "signingBranch": "codex/ios-signed-review-20261109-github",
   "previousSnapshot": "8f2ffc6766affbf2617c084706b55609105baab6",
   "compilationCondition": "INTERVIEW_TEST_APP",
-  "backendDeploymentRequired": true,
-  "awaitingFinalUserApproval": true,
+  "backendDeploymentRequired": false,
+  "awaitingFinalUserApproval": false,
   "backendSourceCommit": "a337324878c7ab4c372c7f4d6f48123830165283",
-  "backendDeployment": null,
+  "backendDeployment": "dpl_Cu6R2TKPLMD5EMxLtWWiHcs6Qa7s",
   "newTestersInvited": false,
   "submittedForReview": false,
   "files": [
@@ -484,5 +484,10 @@
   ],
   "validation": "executed-local-release-evidence-and-cloud-device-archive",
   "remoteGUIRequired": false,
-  "databaseMigrationApplied": "20261202085853_interview_fixed_voice_add_designated_tester"
+  "databaseMigrationApplied": "20261202085853_interview_fixed_voice_add_designated_tester",
+  "userApprovedActions": [
+    "push",
+    "production-web",
+    "existing-internal-testflight"
+  ]
 }
