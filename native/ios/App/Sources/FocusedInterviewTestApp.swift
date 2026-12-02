@@ -5,7 +5,7 @@ import InterviewNative
 
 
 
-private struct FocusedInterviewLaunch: Identifiable { let id = UUID(); let code: String; let preview: Bool }
+private struct FocusedInterviewLaunch: Identifiable { let id = UUID(); let code: String; let preview: Bool; var recordsOnly = false }
 
 #if DEBUG || INTERVIEW_TEST_APP
 // Local UI fixture: deterministic record-first responses; never calls an external API.
@@ -33,6 +33,7 @@ private struct MockDestination: Hashable {
     let id = UUID()
     var practice: FocusedPracticePortalSession? = nil
     var code: String? = nil
+    var recordsOnly = false
     static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id }
     func hash(into hasher: inout Hasher) { hasher.combine(id) }
 }
@@ -58,7 +59,8 @@ struct FocusedInterviewTestApp: View {
             InterviewView(launchCode: code)
         } else if ProcessInfo.processInfo.arguments.contains("--interview-native-preview") {
             // UI tests run the real SwiftUI screens without opening a production web page.
-            if ProcessInfo.processInfo.arguments.contains("--interview-legacy-fixture") { InterviewView(preview: true) }
+            if ProcessInfo.processInfo.arguments.contains("--interview-records-entry-fixture") { InterviewView(preview: true, recordsOnly: true) }
+            else if ProcessInfo.processInfo.arguments.contains("--interview-legacy-fixture") { InterviewView(preview: true) }
             else if ProcessInfo.processInfo.arguments.contains("--portal-practice-filter-fixture") {
                 InterviewPracticeView(mode: "job", loadSession: {
                     ["accountId": "ui-filter-fixture", "track": "공채", "mode": "job",
@@ -100,18 +102,18 @@ struct FocusedInterviewTestApp: View {
     private var studentContent: some View {
         #if DEBUG || INTERVIEW_TEST_APP
         NavigationStack(path: $mockPath) {
-            FocusedStudentWebApp(onInterview: { code in
-                withAnimation { mockPath = [MockDestination(code: code)] }
-            }, onPractice: { view, mode in
-                mockPath = [MockDestination(practice: FocusedPracticePortalSession(webView: view, mode: mode))]
+            FocusedStudentWebApp(onInterview: { code, recordsOnly in
+                withAnimation { mockPath = [MockDestination(code: code, recordsOnly: recordsOnly)] }
+            }, onPractice: { view, mode, recordsOnly in
+                mockPath = [MockDestination(practice: FocusedPracticePortalSession(webView: view, mode: mode), recordsOnly: recordsOnly)]
             }, refreshToken: menuRefresh)
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: MockDestination.self) { destination in
                 Group {
                     if let code = destination.code {
-                        InterviewView(launchCode: code, embedded: true).onDisappear { menuRefresh += 1 }
+                        InterviewView(launchCode: code, embedded: true, recordsOnly: destination.recordsOnly).onDisappear { menuRefresh += 1 }
                     } else if let practice = destination.practice {
-                        InterviewPracticeView(mode: practice.mode, loadSession: { try await practice.load() },
+                        InterviewPracticeView(mode: practice.mode, recordsOnly: destination.recordsOnly, loadSession: { try await practice.load() },
                             requestAnalysis: { action, fields in try await practice.analysis(action, fields) },
                             syncRecords: { body, files in try await practice.syncRecords(body, files: files) })
                     }
@@ -120,8 +122,8 @@ struct FocusedInterviewTestApp: View {
         }
 
         #else
-        FocusedStudentWebApp { code in launch = FocusedInterviewLaunch(code: code, preview: false) }
-            .fullScreenCover(item: $launch) { entry in InterviewView(launchCode: entry.code) }
+        FocusedStudentWebApp { code, recordsOnly in launch = FocusedInterviewLaunch(code: code, preview: false, recordsOnly: recordsOnly) }
+            .fullScreenCover(item: $launch) { entry in InterviewView(launchCode: entry.code, recordsOnly: entry.recordsOnly) }
         #endif
     }
 }
@@ -129,8 +131,8 @@ struct FocusedInterviewTestApp: View {
 // Existing student pages remain in a persistent WKWebView. Only the interview route presents SwiftUI.
 // Safari/PWA cookies are not shared: first login in this installed app is required.
 private struct FocusedStudentWebApp: UIViewRepresentable {
-    let onInterview: (String) -> Void
-    var onPractice: ((WKWebView, String) -> Void)? = nil
+    let onInterview: (String, Bool) -> Void
+    var onPractice: ((WKWebView, String, Bool) -> Void)? = nil
     var onFeedback: (() -> Void)? = nil
     var refreshToken: Int = 0
     static let host = InterviewLaunchPolicy.host
@@ -144,7 +146,7 @@ private struct FocusedStudentWebApp: UIViewRepresentable {
         config.userContentController.add(context.coordinator, name: "interviewPractice")
         let pcPractice = ProcessInfo.processInfo.arguments.contains("--interview-pc-practice")
         let practiceFlags = pcPractice ? "window.__ronparkPracticeNative=true;window.__ronparkWindowsPractice=true;" : "window.__ronparkOpenAIPractice=true;window.__ronparkPracticeNative=true;"
-        let testFlag = ProcessInfo.processInfo.arguments.contains("--ordinary-app-verification") ? "" : "window.__ronparkMockTestApp=true;"
+        let testFlag = ProcessInfo.processInfo.arguments.contains("--ordinary-app-verification") ? "" : "window.__ronparkMockTestApp=true;window.__ronparkInterviewRecords=true;"
         config.userContentController.addUserScript(WKUserScript(source: "if(location.protocol === 'https:' && location.hostname === '\(Self.host)'){\(practiceFlags)\(testFlag)}", injectionTime: .atDocumentStart, forMainFrameOnly: true))
         if !testFlag.isEmpty {
             let testRequests = """
@@ -360,10 +362,10 @@ private struct FocusedStudentWebApp: UIViewRepresentable {
     }
     final class Coordinator: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate {
         var refreshToken = 0
-        let onInterview: (String) -> Void
-        let onPractice: ((WKWebView, String) -> Void)?
+        let onInterview: (String, Bool) -> Void
+        let onPractice: ((WKWebView, String, Bool) -> Void)?
         let onFeedback: (() -> Void)?
-        init(onInterview: @escaping (String) -> Void, onPractice: ((WKWebView, String) -> Void)? = nil, onFeedback: (() -> Void)? = nil) { self.onInterview = onInterview; self.onPractice = onPractice; self.onFeedback = onFeedback }
+        init(onInterview: @escaping (String, Bool) -> Void, onPractice: ((WKWebView, String, Bool) -> Void)? = nil, onFeedback: (() -> Void)? = nil) { self.onInterview = onInterview; self.onPractice = onPractice; self.onFeedback = onFeedback }
         func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
             let origin = message.frameInfo.securityOrigin
             #if DEBUG || INTERVIEW_TEST_APP
@@ -374,16 +376,17 @@ private struct FocusedStudentWebApp: UIViewRepresentable {
             }
             if message.name == "interviewPractice", origin.protocol == "https", origin.host == FocusedStudentWebApp.host,
                origin.port == 0 || origin.port == 443, message.frameInfo.isMainFrame,
-               let data = message.body as? [String: String], data.count == 1,
+               let data = message.body as? [String: String],
+               (data.count == 1 || (data.count == 2 && data["entry"] == "records")),
                let mode = data["mode"], ["job", "personality", "ai"].contains(mode), let webView = message.webView {
-                onPractice?(webView, mode); return
+                onPractice?(webView, mode, data["entry"] == "records"); return
             }
             #endif
             guard message.name == "interviewNative", let data = message.body as? [String: String],
                   InterviewLaunchPolicy.accepts(scheme: origin.protocol, host: origin.host, port: origin.port,
                                                 isMainFrame: message.frameInfo.isMainFrame, payload: data),
                   let code = data["code"] else { return }
-            onInterview(code)
+            onInterview(code, data["entry"] == "records")
         }
         func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
                      decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {

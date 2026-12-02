@@ -6,7 +6,7 @@ import InterviewNative
     var body: some Scene { WindowGroup { StudentApp() } }
 }
 
-private struct InterviewLaunch: Identifiable { let id = UUID(); let code: String; let preview: Bool }
+private struct InterviewLaunch: Identifiable { let id = UUID(); let code: String; let preview: Bool; var recordsOnly = false }
 
 struct WebPageAppearance {
     let color: UIColor
@@ -47,7 +47,7 @@ private struct StudentApp: View {
     }
     private var studentContent: some View {
         ZStack(alignment: .bottomTrailing) {
-            NativePracticeNavigation(onInterview: { code in launch = InterviewLaunch(code: code, preview: false) },
+            NativePracticeNavigation(onInterview: { code, recordsOnly in launch = InterviewLaunch(code: code, preview: false, recordsOnly: recordsOnly) },
                                      onAppearance: { pageAppearance = $0 },
                                      onFooterExtension: { extendsStudentFooter = $0 })
                 .ignoresSafeArea(.container, edges: extendsStudentFooter ? .bottom : [])
@@ -70,9 +70,9 @@ private struct StudentApp: View {
         .fullScreenCover(item: $launch) { entry in
             #if DEBUG
             if entry.preview { InterviewView(preview: true) }
-            else { InterviewView(launchCode: entry.code) }
+            else { InterviewView(launchCode: entry.code, recordsOnly: entry.recordsOnly) }
             #else
-            InterviewView(launchCode: entry.code)
+            InterviewView(launchCode: entry.code, recordsOnly: entry.recordsOnly)
             #endif
         }
     }
@@ -82,7 +82,7 @@ private struct StudentApp: View {
 // Safari/PWA cookies are not shared: first login in this installed app is required.
 struct StudentWebApp: UIViewRepresentable {
     let onAppearance: (WebPageAppearance?) -> Void
-    let onInterview: (String) -> Void
+    let onInterview: (String, Bool) -> Void
     let onPractice: (WKWebView, String, String) -> Void
     let onFooterExtension: (Bool) -> Void
     static let host = InterviewLaunchPolicy.host
@@ -168,11 +168,11 @@ struct StudentWebApp: UIViewRepresentable {
         let onAppearance: (WebPageAppearance?) -> Void
         private var themeObservation: NSKeyValueObservation?
         private var urlObservation: NSKeyValueObservation?
-        let onInterview: (String) -> Void
+        let onInterview: (String, Bool) -> Void
         let onPractice: (WKWebView, String, String) -> Void
         let onFooterExtension: (Bool) -> Void
         private var extendsFooter = false
-        init(onAppearance: @escaping (WebPageAppearance?) -> Void, onInterview: @escaping (String) -> Void,
+        init(onAppearance: @escaping (WebPageAppearance?) -> Void, onInterview: @escaping (String, Bool) -> Void,
              onPractice: @escaping (WKWebView, String, String) -> Void, onFooterExtension: @escaping (Bool) -> Void) {
             self.onAppearance = onAppearance
             self.onInterview = onInterview
@@ -218,7 +218,7 @@ struct StudentWebApp: UIViewRepresentable {
                   InterviewLaunchPolicy.accepts(scheme: origin.protocol, host: origin.host, port: origin.port,
                                                 isMainFrame: message.frameInfo.isMainFrame, payload: data),
                   let code = data["code"] else { return }
-            onInterview(code)
+            onInterview(code, data["entry"] == "records")
         }
         func userContentController(_ userContentController: WKUserContentController,
                                    didReceive message: WKScriptMessage,

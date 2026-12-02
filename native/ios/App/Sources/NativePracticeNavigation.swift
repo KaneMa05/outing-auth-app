@@ -4,7 +4,7 @@ import InterviewNative
 
 /// UIKit owns the horizontal push/pop. The student WKWebView remains underneath.
 struct NativePracticeNavigation: UIViewControllerRepresentable {
-    let onInterview: (String) -> Void
+    let onInterview: (String, Bool) -> Void
     let onAppearance: (WebPageAppearance?) -> Void
     let onFooterExtension: (Bool) -> Void
     func makeCoordinator() -> Coordinator {
@@ -95,7 +95,7 @@ struct NativePracticeNavigation: UIViewControllerRepresentable {
 
 private struct StudentBrowserLayout: View {
     let onAppearance: (WebPageAppearance?) -> Void
-    let onInterview: (String) -> Void
+    let onInterview: (String, Bool) -> Void
     let onPractice: (WKWebView, String, String) -> Void
     let onFooterExtension: (Bool) -> Void
     @State private var extendsFooter = false

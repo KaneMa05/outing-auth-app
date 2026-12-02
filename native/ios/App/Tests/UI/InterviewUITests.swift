@@ -90,6 +90,23 @@ final class InterviewUITests: XCTestCase {
 }
 
 final class InterviewEnvironmentUITests: XCTestCase {
+    func testMicrophoneWaitsForConfirmationBeforeCamera() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--interview-native-preview", "--interview-legacy-fixture", "--interview-microphone-layout-fixture"]
+        app.launch()
+        let confirm = app.buttons["interview.check.microphone.confirm"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 15)); XCTAssertFalse(confirm.isEnabled)
+        XCTAssertFalse(app.descendants(matching: .any).matching(identifier: "interview.check.camera").firstMatch.exists)
+        app.terminate(); app.launchArguments += ["--interview-microphone-ready-fixture"]; app.launch()
+        XCTAssertTrue(confirm.waitForExistence(timeout: 15)); XCTAssertTrue(confirm.isEnabled); XCTAssertTrue(confirm.isHittable)
+        XCTAssertTrue(app.staticTexts["면접 준비 · 2/3"].exists)
+        XCTAssertFalse(app.descendants(matching: .any).matching(identifier: "interview.check.camera").firstMatch.exists)
+        let attachment = XCTAttachment(screenshot: app.screenshot()); attachment.name = "마이크 문장 점검 후 직접 확인"; attachment.lifetime = .keepAlways; add(attachment)
+        confirm.tap()
+        XCTAssertTrue(app.staticTexts["면접 준비 · 3/3"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "interview.check.camera").firstMatch.exists)
+    }
+
     func testEnvironmentChecksBlockStartUntilCompleted() {
         let app = XCUIApplication()
         app.launchArguments = ["--interview-native-preview", "--interview-legacy-fixture", "-AppleLanguages", "(ko)", "-AppleLocale", "ko_KR"]
@@ -217,5 +234,20 @@ final class InterviewFixedVoiceUITests: XCTestCase {
         XCTAssertEqual(toggle.value as? String, "1")
         XCTAssertTrue(app.buttons["interview.check.speaker.play"].isHittable)
         let attachment = XCTAttachment(screenshot: app.screenshot()); attachment.name = "고정 질문 테스트 - 명시적 선택 및 시간 안내"; attachment.lifetime = .keepAlways; add(attachment)
+    }
+}
+
+
+final class InterviewRecordsUITests: XCTestCase {
+    func testRecordsEntrySkipsPreparationAndCapture() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--interview-native-preview", "--interview-records-entry-fixture"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["무료 테스트 기록은 결과 화면에서만 확인할 수 있습니다."].waitForExistence(timeout: 15))
+        XCTAssertFalse(app.buttons["interview.check.speaker.play"].exists)
+        XCTAssertFalse(app.buttons["interview.check.microphone.confirm"].exists)
+        XCTAssertFalse(app.descendants(matching: .any).matching(identifier: "interview.check.camera").firstMatch.exists)
+        XCTAssertFalse(app.buttons["interview.start"].exists)
+        let attachment = XCTAttachment(screenshot: app.screenshot()); attachment.name = "모의면접 기록 바로 열기 · 환경 점검 없음"; attachment.lifetime = .keepAlways; add(attachment)
     }
 }

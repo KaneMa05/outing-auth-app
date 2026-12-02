@@ -8,6 +8,8 @@ import AVKit
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var phase
     @State private var showExit = false
+    @State private var initialLoad = false
+    private var recordsOnly = false
     @State private var deleting: PracticeRecord?
     @State private var showQuestionCatalog = false
     @State private var favoritesOnly = false
@@ -18,7 +20,7 @@ import AVKit
     private let ink = Color(red: 21/255, green: 44/255, blue: 67/255)
     private let onClose: (() -> Void)?
     private let onWebRecords: (() -> Void)?
-    public init(mode: String = "job", loadSession: (() async throws -> [String: Any])? = nil,
+    public init(mode: String = "job", recordsOnly: Bool = false, loadSession: (() async throws -> [String: Any])? = nil,
                 requestAnalysis: ((String, [String: Any]) async throws -> [String: Any])? = nil,
                 syncRecords: (([String: Any], [Int: URL]) async throws -> Void)? = nil,
                 loadExamples: ((String, [[String: Any]]) async throws -> [String: Any])? = nil,
@@ -26,6 +28,7 @@ import AVKit
                 saveCaptions: ((String, Int, Int, String) async throws -> [String: Any])? = nil,
                 onClose: (() -> Void)? = nil, onWebRecords: (() -> Void)? = nil) {
         self.onClose = onClose
+        self.recordsOnly = recordsOnly
         self.onWebRecords = onWebRecords
         _recordingCaptions = StateObject(wrappedValue: PracticeRecordingCaptions(request: loadCaptions, save: saveCaptions))
         let model = PracticeModel(); model.sessionLoader = loadSession; model.cliRequest = requestAnalysis
@@ -76,12 +79,24 @@ import AVKit
             .sheet(isPresented: $model.videoPresented, onDismiss: { model.stopPlayback() }) {
                 if let player = model.videoPlayer {
                     NavigationStack {
-                        VideoPlayer(player: player).ignoresSafeArea(edges: .bottom)
+                        VStack(spacing: 0) {
+                            VideoPlayer(player: player).frame(height: 280)
+                            ScrollView {
+                                VStack(alignment: .leading, spacing: 18) {
+                                    Text("질문별 복기").font(.headline)
+                                    ForEach(model.record?.turns ?? []) { turn in
+                                        videoReviewTurn(turn)
+                                    }
+                                }.frame(maxWidth: .infinity, alignment: .leading).padding()
+                            }
+                        }
                             .navigationTitle("면접 영상").navigationBarTitleDisplayMode(.inline)
                             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("닫기") { model.stopPlayback() } } }
                     }
                 }
             }
+            .navigationDestination(isPresented: $showQuestionCatalog) { questionCatalog }
+            .navigationDestination(isPresented: $showPracticeSettings) { practiceSettings }
             .sheet(isPresented: $showQuestionCatalog) { questionCatalog }
             .sheet(isPresented: $showPracticeSettings) { practiceSettings }
             .sheet(item: $editingCaption) { caption in
@@ -112,7 +127,7 @@ import AVKit
             }
         }
         .interactiveDismissDisabled(model.screen == .live || model.screen == .jobReview)
-        .task { await model.load() }
+        .task { if !initialLoad { initialLoad = true; await model.load(); if recordsOnly && model.portalAccount != nil { model.showRecords() } } }
         .task(id: captionRecordID) { await recordingCaptions.observe(captionRecordID) }
         .onChange(of: model.record?.adminSyncFingerprint) { _ in
             if let id = captionRecordID { Task { await recordingCaptions.refresh(id) } }
@@ -124,6 +139,15 @@ import AVKit
         guard phase == .active, model.screen == .result, model.feedbackDeferred,
               let saved = model.record, !saved.turns.isEmpty else { return nil }
         return saved.id
+    }
+    private func videoReviewTurn(_ turn: PracticeTurn) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("\(turn.id). " + model.questionTitle(for: turn)).font(.headline)
+            Text(turn.answer.isEmpty ? "저장된 답변 텍스트가 없습니다." : turn.answer).font(.subheadline)
+            if let summary = turn.feedbackSummary, !summary.isEmpty {
+                Text(summary).font(.subheadline).foregroundStyle(.secondary)
+            }
+        }
     }
     private var compactNotice: String {
         switch model.notice {
@@ -227,6 +251,7 @@ import AVKit
             result
         case .records:
             Text("내 면접 기록").font(.title.bold())
+            Text("저장된 영상은 녹화한 기기에서 재생됩니다.").font(.caption).foregroundStyle(.secondary)
             action("연습 홈으로", id: "practice.records-home") { model.select(model.mode) }
             if let onWebRecords { action("기존 웹 기록 보기", id: "practice.web-records") { model.stopPlayback(); onWebRecords() } }
             if !model.archiveNotice.isEmpty {
@@ -240,6 +265,9 @@ import AVKit
                     if let field = record.fieldLabel { Text(field).font(.caption) }
                     if let region = record.region { Text(region).font(.caption) }
                     action("기록 보기", id: "practice.record-open.\(record.id)") { model.showRecord(record) }
+                    if model.hasVideo(record) {
+                        action("영상 보기", id: "practice.record-video.\(record.id)") { model.playVideo(record) }
+                    } else { Text("저장된 영상 없음").font(.caption).foregroundStyle(.secondary) }
                     Button("기록 삭제", role: .destructive) { deleting = record }
                 }.padding().background(.white, in: RoundedRectangle(cornerRadius: 16))
             }

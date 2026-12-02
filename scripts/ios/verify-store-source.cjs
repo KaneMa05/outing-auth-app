@@ -1,11 +1,11 @@
 'use strict';
 const fs=require('node:fs'),crypto=require('node:crypto'),assert=require('node:assert/strict');
 const m=JSON.parse(fs.readFileSync('store-release-source.json'));
-assert.equal(m.kind,'ronpark-focused-testflight');assert.equal(m.sourceCommit,"2f4ebd1934811361ecb41231331e85ae7dda8af7");assert.equal(m.version,'1.1.3');assert.equal(m.buildNumber,14);
+assert.equal(m.kind,'ronpark-focused-testflight');assert.equal(m.sourceCommit,"c42b752cab3500fbacbee198b252dc047d4ac3bd");assert.equal(m.version,'1.1.3');assert.equal(m.buildNumber,15);
 for(const f of [...m.files,...m.releaseHarness])assert.equal(crypto.createHash('sha256').update(fs.readFileSync(f.path)).digest('hex'),f.sha256,f.path);
 assert.equal(JSON.parse(fs.readFileSync('vercel.json')).git.deploymentEnabled,false);
-const project=fs.readFileSync('native/ios/App/project.yml','utf8');assert(project.includes('CURRENT_PROJECT_VERSION: 14'));assert(project.includes('MARKETING_VERSION: 1.1.3'));
+const project=fs.readFileSync('native/ios/App/project.yml','utf8');assert(project.includes('CURRENT_PROJECT_VERSION: 15'));assert(project.includes('MARKETING_VERSION: 1.1.3'));
 assert(fs.readFileSync('scripts/ios/build-signed-review.sh','utf8').includes('INTERVIEW_TEST_APP'));
 assert(fs.readFileSync('.github/workflows/ios-app-review-signed.yml','utf8').includes('verify-captured-release.py'));
-const voice=JSON.parse(fs.readFileSync('docs/testing/speaker-check-ko.json')); assert.equal(voice.voice,'onyx');assert.equal(voice.runtimeNetworkRequired,false);assert.equal(voice.sha256,crypto.createHash('sha256').update(fs.readFileSync('native/ios/InterviewNative/Sources/InterviewNative/Resources/speaker-check-ko.wav')).digest('hex'));
-console.log('PASS frozen 1.1.3 (14), fixed test mode, exact male news voice and executed Release proof; Vercel Git disabled');
+const voice=JSON.parse(fs.readFileSync('docs/testing/speaker-check-ko.json'));assert.equal(voice.voice,'onyx');assert.equal(voice.runtimeNetworkRequired,false);assert.equal(voice.sha256,crypto.createHash('sha256').update(fs.readFileSync('native/ios/InterviewNative/Sources/InterviewNative/Resources/speaker-check-ko.wav')).digest('hex'));
+console.log('PASS frozen 1.1.3 (15), fixed test mode, exact male news voice and executed Release proof; Vercel Git disabled');

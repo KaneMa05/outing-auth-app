@@ -149,7 +149,12 @@ final class InterviewEnvironmentPolicyTests: XCTestCase {
             XCTAssertEqual(check.stage, .microphone, "Do not advance in the middle of reading")
         }
         now = 4.9; microphone.sample?(0, -50, false); XCTAssertEqual(check.stage, .microphone)
+        check.confirmMicrophone(); XCTAssertEqual(check.stage, .microphone, "Cannot confirm a sentence before its quiet tail")
         now = 5.1; microphone.sample?(0, -50, false)
+        XCTAssertTrue(check.microphoneReady); XCTAssertFalse(check.microphonePassed)
+        XCTAssertEqual(check.stage, .microphone, "Reading completion waits for explicit confirmation")
+        XCTAssertFalse(media.cameraOn)
+        check.confirmMicrophone()
         XCTAssertEqual(check.stage, .camera)
         #if targetEnvironment(simulator)
         XCTAssertTrue(media.message.contains("시뮬레이터"), "Camera starts only after voice passes")
@@ -157,7 +162,7 @@ final class InterviewEnvironmentPolicyTests: XCTestCase {
         check.playSpeaker()
         XCTAssertEqual(check.stage, .speaker)
         XCTAssertFalse(media.cameraOn)
-        XCTAssertFalse(check.microphonePassed)
+        XCTAssertFalse(check.microphonePassed); XCTAssertFalse(check.microphoneReady)
         // A delayed finish from cancelled playback cannot confirm the replacement.
         speech.finish(0)
         for _ in 0..<5 { await Task.yield() }
@@ -179,6 +184,7 @@ final class InterviewEnvironmentPolicyTests: XCTestCase {
         check.confirmSpeaker()
         for _ in 0..<10 { await Task.yield() }
         XCTAssertEqual(requests, 1); XCTAssertEqual(microphone.starts, 0)
+        check.confirmMicrophone(); XCTAssertFalse(check.microphoneReady); XCTAssertFalse(check.microphonePassed)
         XCTAssertEqual(check.stage, .microphone); XCTAssertFalse(check.ready)
         XCTAssertFalse(media.cameraOn); XCTAssertTrue(media.message.contains("권한"))
     }

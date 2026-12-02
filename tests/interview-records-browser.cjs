@@ -1,0 +1,44 @@
+// Synthetic sessions only. Records navigation must never start a paid interview.
+const fs=require('node:fs'),path=require('node:path'),http=require('node:http'),assert=require('node:assert/strict');
+const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
+(async()=>{
+ const root=path.resolve(__dirname,'..');
+ const server=http.createServer((req,res)=>{
+  const p=new URL(req.url,'http://local').pathname;
+  if(p==='/qa'){res.setHeader('Content-Type','text/html');return res.end('<meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/interview-app.css"><link rel="stylesheet" href="/interview-prep.css"><div id="host"></div>');}
+  const file=path.resolve(root,'.'+p);if(!file.startsWith(root+path.sep)||!fs.existsSync(file)||!fs.statSync(file).isFile()){res.statusCode=404;return res.end();}
+  res.setHeader('Content-Type',p.endsWith('.css')?'text/css':/\.m?js$/.test(p)?'text/javascript':'application/octet-stream');res.end(fs.readFileSync(file));
+ });await new Promise(r=>server.listen(0,'127.0.0.1',r));
+ const browser=await chromium.launch({channel:'chrome',headless:true});
+ try{
+  const page=await browser.newPage({viewport:{width:390,height:844}});
+  await page.route('**/*',route=>new URL(route.request().url()).hostname==='127.0.0.1'?route.continue():route.abort());
+  await page.goto(`http://127.0.0.1:${server.address().port}/qa`);
+  await page.evaluate(async()=>{
+   window.calls=[];window.sent=[];window.__ronparkMockTestApp=true;window.__ronparkOpenAIPractice=true;window.__ronparkInterviewRecords=true;
+   window.webkit={messageHandlers:{interviewNative:{postMessage:d=>sent.push(['ai',d])},interviewPractice:{postMessage:d=>sent.push(['practice',d])}}};
+   const {mountInterviewApp}=await import('/interview-app-ui.js');
+   window.view=await mountInterviewApp(document.querySelector('#host'),{account:{id:'fixture'},request:async action=>{calls.push(action);return action==='mock_status'?{allowed:true}:action==='life_get'?{profile:{}}:{notes:[],topics:[],writings:[]};},aiRequest:async(url,body)=>{calls.push([url,body]);if(body.action==='launch')return {ok:true,code:'a'.repeat(43)};throw Error('Records must not request quota, readiness or start');}});
+  });
+  await page.getByRole('button',{name:'모의면접 기록',exact:true}).click();
+  await page.getByRole('heading',{name:'모의면접 기록'}).waitFor();
+  await page.getByRole('button',{name:'실전 모의면접 기록 · 음성',exact:true}).click();
+  await page.getByRole('button',{name:'직무(전공) 연습 기록',exact:true}).click();
+  await page.getByRole('button',{name:'인성 연습 기록',exact:true}).click();
+  assert.deepEqual(await page.evaluate(()=>sent),[['ai',{code:'a'.repeat(43),entry:'records'}],['practice',{mode:'job',entry:'records'}],['practice',{mode:'personality',entry:'records'}]]);
+  assert.deepEqual(await page.evaluate(()=>calls.filter(v=>Array.isArray(v))),[['/api/interview-native',{action:'launch'}]]);
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await page.screenshot({path:'/tmp/interview-records-hub.png',fullPage:true});
+  await page.getByRole('button',{name:'마이',exact:true}).click();
+  await page.getByRole('button',{name:'모의면접 기록',exact:true}).waitFor();
+  // Old binaries use the existing authenticated, paged audio history without an unsupported bridge.
+  await page.evaluate(()=>{window.__ronparkInterviewRecords=false;});
+  await page.route('**/api/interview-live',route=>route.fulfill({json:{ok:true,runs:[],hasMore:false}}));
+  await page.evaluate(()=>{view.destroy();location.hash='#interview-prep?tab=mock&mockMode=records';});
+  await page.evaluate(async()=>{const {mountInterviewApp}=await import('/interview-app-ui.js');window.view=await mountInterviewApp(document.querySelector('#host'),{request:async()=>({allowed:true})});});
+  await page.getByRole('button',{name:'실전 모의면접 기록 · 음성',exact:true}).click();
+  await page.getByText('저장된 음성 면접 기록이 없습니다.').waitFor();
+  assert.equal(await page.evaluate(()=>sent.length),3);
+  console.log('PASS records: home/my entries, native mode isolation, zero quota/start requests, old-binary audio fallback, mobile layout');
+ }finally{await browser.close();server.close();}
+})().catch(e=>{console.error(e);process.exitCode=1;});
