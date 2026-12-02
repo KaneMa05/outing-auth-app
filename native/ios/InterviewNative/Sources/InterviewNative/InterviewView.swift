@@ -35,6 +35,16 @@ import SwiftUI
         return formatter.string(from: date)
     }
     #endif
+    nonisolated static func feedbackQuestion(_ turn: InterviewJSON) -> String {
+        for field in ["heardQuestion", "spokenQuestion"] {
+            guard let value = turn[field] as? String else { continue }
+            let text = value.trimmingCharacters(in: .whitespacesAndNewlines)
+                .replacingOccurrences(of: #"^(?:(?:면접을 시작하겠습니다|네\s*,?\s*(?:감사합니다|알겠습니다))\s*[.!。]\s*)+"#, with: "", options: .regularExpression)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            if !text.isEmpty { return text }
+        }
+        return turn["question"] as? String ?? "질문 음성 자막을 확인할 수 없습니다."
+    }
     public var body: some View {
         Group {
             if embedded { interviewPage }
@@ -55,7 +65,7 @@ import SwiftUI
     private var interviewPage: some View {
             Group {
                 if model.screen == .prep { prep }
-                else if model.screen == .live || model.screen == .closing { live }
+                else if model.screen == .connecting || model.screen == .live || model.screen == .closing { live }
                 else {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 20) {
@@ -130,19 +140,22 @@ import SwiftUI
     private var live: some View {
         GeometryReader { geometry in
             VStack(spacing: 16) {
-                InterviewVoiceIndicator(speaking: model.interviewerSpeaking)
+                Group {
+                    if model.screen == .connecting { InterviewInterviewerSkeleton() }
+                    else { InterviewVoiceIndicator(speaking: model.interviewerSpeaking) }
+                }.frame(height: 44)
                 InterviewCenteredCamera(media: model.media)
-                .frame(width: min(geometry.size.width - 40, max(150, geometry.size.height - 190) * 0.75))
+                .frame(width: min(geometry.size.width - 40, max(150, geometry.size.height - 245) * 0.75))
                 .aspectRatio(3.0 / 4.0, contentMode: .fit)
                 .clipShape(RoundedRectangle(cornerRadius: 24))
                 .accessibilityElement(children: .contain).accessibilityLabel("내 카메라 미리보기")
                 .accessibilityIdentifier("interview.live-camera")
-                Text(model.screen == .closing ? "면접 기록을 저장하고 있어요." : model.interviewerSpeaking ? "면접관의 질문을 들어주세요." : "편안하게 답변해주세요.")
-                    .font(.subheadline).foregroundStyle(.secondary)
+                answerStatus
+                    .frame(height: 48)
                 Spacer(minLength: 0)
                 HStack(spacing: 12) {
-                    action(model.answering ? "답변 확인 중…" : "답변 마치기", primary: true,
-                           enabled: model.screen == .live && !model.answering && !model.muted && !model.interviewerSpeaking) { model.answer() }
+                    action(model.answering || model.awaitingNextQuestion ? "답변 확인 중…" : "답변 마치기", primary: true,
+                           enabled: model.screen == .live && !model.answering && !model.muted && !model.interviewerSpeaking && !model.awaitingNextQuestion) { model.answer() }
                         .accessibilityIdentifier("interview.answer")
                     Button(model.screen == .closing ? "저장 중…" : "면접 종료") { showExit = true }
                         .font(.subheadline).padding(.horizontal, 12).disabled(model.screen != .live)
@@ -150,6 +163,18 @@ import SwiftUI
                 }
             }.padding(.horizontal, 20).padding(.vertical, 16)
                 .frame(width: geometry.size.width, height: geometry.size.height)
+        }
+    }
+    @ViewBuilder private var answerStatus: some View {
+        if let seconds = model.answerSilenceRemaining, model.screen == .live, !model.interviewerSpeaking {
+            VStack(spacing: 5) {
+                Text("다음 질문까지 \(seconds)초").font(.subheadline.weight(.semibold)).foregroundStyle(teal)
+                ProgressView(value: Double(seconds), total: 4).tint(teal).frame(maxWidth: 180)
+                Text("계속 말씀하시면 카운트다운이 멈춥니다.").font(.caption2).foregroundStyle(.secondary)
+            }.accessibilityElement(children: .combine).accessibilityIdentifier("interview.answer-countdown")
+        } else {
+            Text(model.screen == .connecting ? "AI 면접관을 연결하고 있어요." : model.screen == .closing ? "면접 기록을 저장하고 있어요." : model.interviewerSpeaking ? "면접관의 질문을 들어주세요." : model.awaitingNextQuestion ? "답변을 확인하고 다음 질문을 준비하고 있어요." : model.answerPhase == "retry" ? "질문을 준비하지 못했어요. 답변 마치기를 눌러 다시 확인해주세요." : "편안하게 답변해주세요.")
+                .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
         }
     }
     private var result: some View {
@@ -176,7 +201,7 @@ import SwiftUI
                             if group != nil { Text("직무").font(.caption).foregroundStyle(.secondary) }
                             if turn["kind"] as? String == "followup" { Text("꼬리질문").font(.caption).foregroundStyle(.secondary) }
                         }
-                        Text(turn["question"] as? String ?? "").font(.headline)
+                        Text(Self.feedbackQuestion(turn)).font(.headline)
                         Text("본인 녹음").font(.subheadline.weight(.medium))
                         #if DEBUG || INTERVIEW_TEST_APP
                         if let segment = RecordingSegment(startBytes: turn["audioStartBytes"], endBytes: turn["audioEndBytes"]), model.record?["recordings"] != nil {
@@ -306,6 +331,22 @@ private struct InterviewCenteredCamera: View {
                 }.foregroundStyle(.white.opacity(0.8))
             }
         }
+    }
+}
+
+private struct InterviewInterviewerSkeleton: View {
+    @State private var faded = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    var body: some View {
+        HStack(spacing: 10) {
+            Circle().fill(Color.gray.opacity(0.18)).frame(width: 24, height: 24)
+            Capsule().fill(Color.gray.opacity(0.18)).frame(width: 42, height: 18)
+            Capsule().fill(Color.gray.opacity(0.18)).frame(width: 66, height: 14)
+        }.padding(.horizontal, 16).padding(.vertical, 10).background(.white, in: Capsule())
+            .opacity(faded ? 0.45 : 1)
+            .onAppear { if !reduceMotion { withAnimation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true)) { faded = true } } }
+            .accessibilityElement(children: .ignore).accessibilityLabel("AI 면접관 준비 중")
+            .accessibilityIdentifier("interview.interviewer.loading")
     }
 }
 

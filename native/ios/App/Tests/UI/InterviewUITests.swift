@@ -95,19 +95,17 @@ final class InterviewEnvironmentUITests: XCTestCase {
         app.launchArguments = ["--interview-native-preview", "--interview-legacy-fixture", "-AppleLanguages", "(ko)", "-AppleLocale", "ko_KR"]
         app.launch()
         XCTAssertTrue(app.buttons["interview.check.speaker.play"].waitForExistence(timeout: 15))
-        XCTAssertFalse(app.buttons["interview.check.speaker.confirm"].isEnabled)
         XCTAssertFalse(app.buttons["interview.check.microphone"].isEnabled)
-        let top = XCTAttachment(screenshot: app.screenshot())
-        top.name = "환경 점검 - 스피커와 마이크"; top.lifetime = .keepAlways; add(top)
-        XCTAssertTrue(app.buttons["interview.start"].isHittable, "Start stays visible without scrolling")
+        XCTAssertFalse(app.buttons["interview.check.camera.step"].isEnabled)
+        XCTAssertTrue(app.staticTexts["면접 준비 · 1/3"].exists)
+        XCTAssertTrue(app.buttons["interview.check.speaker.confirm"].isHittable)
         XCTAssertTrue(app.buttons["interview.check.speaker.play"].isHittable)
-        let preview = app.descendants(matching: .any).matching(identifier: "interview.check.camera").firstMatch
-        XCTAssertGreaterThan(preview.frame.height, app.frame.height * 0.40, "Camera preparation preview occupies a large part of the screen")
+        XCTAssertFalse(app.descendants(matching: .any).matching(identifier: "interview.check.camera").firstMatch.exists,
+                       "The camera preview and outline must not appear in the speaker stage")
+        XCTAssertFalse(app.buttons["interview.start"].exists, "Show the interview start action only in the camera stage")
         XCTAssertFalse(app.staticTexts["지금은 면접을 시작할 수 없습니다. 이용 권한을 확인하거나 잠시 후 다시 시도해주세요."].exists)
-        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "interview.check.camera").firstMatch.isHittable)
-        XCTAssertFalse(app.buttons["interview.start"].isEnabled)
-        let bottom = XCTAttachment(screenshot: app.screenshot())
-        bottom.name = "환경 점검 - 얼굴 가이드와 시작 차단"; bottom.lifetime = .keepAlways; add(bottom)
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = "환경 점검 - 스피커 자동 재생 및 카메라 숨김"; attachment.lifetime = .keepAlways; add(attachment)
     }
 }
 
@@ -132,6 +130,18 @@ final class InterviewFocusedLiveUITests: XCTestCase {
         XCTAssertFalse(app.buttons["카메라 켜기"].exists, "Camera must be enabled in preparation, never in the interview")
         let attachment = XCTAttachment(screenshot: app.screenshot())
         attachment.name = "실전 모의면접 - 음성 아이콘과 큰 내 모습"; attachment.lifetime = .keepAlways; add(attachment)
+        app.terminate()
+        app.launchArguments += ["--interview-live-countdown-fixture"]
+        app.launch()
+        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "interview.answer-countdown").firstMatch.waitForExistence(timeout: 10))
+        let pause = XCTAttachment(screenshot: app.screenshot()); pause.name = "실전 면접 - 답변 후 다음 질문 카운트다운"; pause.lifetime = .keepAlways; add(pause)
+        app.terminate()
+        app.launchArguments = ["--interview-native-preview", "--interview-legacy-fixture", "--interview-connecting-layout-fixture"]
+        app.launch()
+        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "interview.interviewer.loading").firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "interview.live-camera").firstMatch.exists)
+        XCTAssertFalse(app.buttons["interview.answer"].isEnabled)
+        let connecting = XCTAttachment(screenshot: app.screenshot()); connecting.name = "AI 면접관 연결 스켈레톤"; connecting.lifetime = .keepAlways; add(connecting)
     }
 }
 
@@ -145,6 +155,10 @@ final class InterviewQuotaMenuUITests: XCTestCase {
         let menu = XCTAttachment(screenshot: app.screenshot()); menu.name = "모의면접 메뉴 - 총 횟수와 가능 횟수"; menu.lifetime = .keepAlways; add(menu)
         ai.tap()
         XCTAssertTrue(app.webViews.staticTexts["모의면접 횟수가 차감됩니다."].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.webViews.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "최소 12분")).firstMatch.exists)
+        XCTAssertTrue(app.webViews.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "충분한 시간을 확보하고 조용한 장소")).firstMatch.exists)
+        XCTAssertTrue(app.webViews.staticTexts["중간에 종료하더라도 모의면접 횟수가 차감됩니다."].exists)
+        XCTAssertFalse(app.webViews.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "환경 점검만 하거나 닫으면")).firstMatch.exists)
         let popup = XCTAttachment(screenshot: app.screenshot()); popup.name = "모의면접 진행 확인"; popup.lifetime = .keepAlways; add(popup)
         app.webViews.buttons["닫기"].tap()
         XCTAssertTrue(ai.exists)
@@ -162,6 +176,8 @@ final class InterviewFinalFeedbackUITests: XCTestCase {
         app.launchArguments = ["--interview-native-preview","--interview-legacy-fixture","--interview-feedback-layout-fixture"]
         app.launch()
         XCTAssertTrue(app.staticTexts["interview.feedback.title"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.staticTexts["동료와 의견이 달랐던 경험을 말씀해 주시겠습니까?"].exists)
+        XCTAssertFalse(app.staticTexts["동료와 의견이 달랐던 경험을 말해보라"].exists)
         app.descendants(matching: .any).matching(identifier: "interview.feedback.transcript.0").firstMatch.tap()
         XCTAssertTrue(app.staticTexts["서로의 근거를 확인한 뒤 역할을 나누었습니다."].exists)
         let attachment = XCTAttachment(screenshot: app.screenshot());attachment.name="최종 면접 피드백";attachment.lifetime = .keepAlways;add(attachment)

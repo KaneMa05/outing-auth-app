@@ -1,10 +1,10 @@
 {
   "kind": "ronpark-focused-testflight",
-  "sourceCommit": "f56faaed3e153fb5584965a6e3aaaae911603fff",
+  "sourceCommit": "ff5f8107c4b27e0f29208774ce0521f5aed55c91",
   "version": "1.1.3",
-  "buildNumber": 12,
+  "buildNumber": 13,
   "signingBranch": "codex/ios-signed-review-20261109-github",
-  "previousSnapshot": "169c21f402146d8d4a5b9f6a880b1b20d3bdc96f",
+  "previousSnapshot": "4247a83aa59168d50cf8c4d5029daa668a94d615",
   "compilationCondition": "INTERVIEW_TEST_APP",
   "backendDeploymentRequired": true,
   "newTestersInvited": false,
@@ -22,18 +22,18 @@
     },
     {
       "path": "client/interview-live-quota.js",
-      "sha256": "0d8d653196a6fd2b7a1edae92eb4fb03861dbee71b3aa6cee6c258e210f45709",
-      "sourceSha256": "0d8d653196a6fd2b7a1edae92eb4fb03861dbee71b3aa6cee6c258e210f45709"
+      "sha256": "7ebfc96fedff396497186ab6a87d8fad80b3092d6c3e4e01a98fa62daed3e73b",
+      "sourceSha256": "7ebfc96fedff396497186ab6a87d8fad80b3092d6c3e4e01a98fa62daed3e73b"
     },
     {
       "path": "docs/releases/testflight-20261202/executed-release-ui.json",
-      "sha256": "060afc10a1984b93f4d212aede372e09b74e3239d8a3bd2424f516e81b3695b2",
-      "sourceSha256": "060afc10a1984b93f4d212aede372e09b74e3239d8a3bd2424f516e81b3695b2"
+      "sha256": "62d59aa1bc535fc0cfa351c8d9740a6b2b40092227360eaeffe7f2417ef8625e",
+      "sourceSha256": "62d59aa1bc535fc0cfa351c8d9740a6b2b40092227360eaeffe7f2417ef8625e"
     },
     {
       "path": "interview-app-ui.js",
-      "sha256": "f4c2e6e650785e58512f61c05e49eafec4686441cbb66cc0e4b955270bad3689",
-      "sourceSha256": "f4c2e6e650785e58512f61c05e49eafec4686441cbb66cc0e4b955270bad3689"
+      "sha256": "52a590f9ec171e0bf1da749370f4d72ecf5d60c885252137aa435de803ca30f6",
+      "sourceSha256": "52a590f9ec171e0bf1da749370f4d72ecf5d60c885252137aa435de803ca30f6"
     },
     {
       "path": "interview-portal.css",
@@ -82,8 +82,8 @@
     },
     {
       "path": "native/ios/App/Tests/Policy/InterviewFocusedPolicyTests.swift",
-      "sha256": "ac661e5243dbff903ec268bd1d0accf83f6473a4d95e81ffae9598e18f8ee13b",
-      "sourceSha256": "ac661e5243dbff903ec268bd1d0accf83f6473a4d95e81ffae9598e18f8ee13b"
+      "sha256": "9d2476089f054749911d39dc03fd11472769a336005ad9513aea5fc317458df0",
+      "sourceSha256": "9d2476089f054749911d39dc03fd11472769a336005ad9513aea5fc317458df0"
     },
     {
       "path": "native/ios/App/Tests/Policy/InterviewLaunchPolicyTests.swift",
@@ -112,8 +112,8 @@
     },
     {
       "path": "native/ios/App/Tests/UI/InterviewUITests.swift",
-      "sha256": "a56405b094aee898cee542c514bf215c2aed21b395f96b81701ca830b6d3d222",
-      "sourceSha256": "a56405b094aee898cee542c514bf215c2aed21b395f96b81701ca830b6d3d222"
+      "sha256": "697ae62ba0f4fe27511fe304a441c3142e494b92a91bfa50d6c6c56c234651ff",
+      "sourceSha256": "697ae62ba0f4fe27511fe304a441c3142e494b92a91bfa50d6c6c56c234651ff"
     },
     {
       "path": "native/ios/App/Tests/UI/NativeCaptionEditorTests.swift",
@@ -142,7 +142,7 @@
     },
     {
       "path": "native/ios/App/project.yml",
-      "sha256": "8ded1dcbef11b7eaafaa2f63b6bc23ed5739e9ec9af75531c31976fc70072cb8",
+      "sha256": "e126a3d45f7c00732a2a3b221ccb41bcedb21846424a898ca7b3eb0089ae0dd9",
       "sourceSha256": "16429c1967cd30c30244caa654b5fe31cfb2ad77e3038c6a6c5ebf8ca058892d"
     },
     {
@@ -167,13 +167,13 @@
     },
     {
       "path": "native/ios/InterviewNative/Sources/InterviewNative/InterviewEnvironmentCheck.swift",
-      "sha256": "68b039cd82822316472d6d60b640da85ffeabffe7c3e7ed83e4a966601d77541",
-      "sourceSha256": "68b039cd82822316472d6d60b640da85ffeabffe7c3e7ed83e4a966601d77541"
+      "sha256": "4e79daa7503aebc533408724e180e2d88270a733813399728dd75f47f2c212c6",
+      "sourceSha256": "4e79daa7503aebc533408724e180e2d88270a733813399728dd75f47f2c212c6"
     },
     {
       "path": "native/ios/InterviewNative/Sources/InterviewNative/InterviewFeedbackFixture.swift",
-      "sha256": "0b623208fb78c9a43e46ec7df7d6c5e98747edbd6703a9f71276cf7c2c6609ad",
-      "sourceSha256": "0b623208fb78c9a43e46ec7df7d6c5e98747edbd6703a9f71276cf7c2c6609ad"
+      "sha256": "a5cbe631cff8e5111d7dece85bb47e930e46a59010f5803eee89169d20b43bf3",
+      "sourceSha256": "a5cbe631cff8e5111d7dece85bb47e930e46a59010f5803eee89169d20b43bf3"
     },
     {
       "path": "native/ios/InterviewNative/Sources/InterviewNative/InterviewLaunchPolicy.swift",
@@ -182,8 +182,8 @@
     },
     {
       "path": "native/ios/InterviewNative/Sources/InterviewNative/InterviewMedia.swift",
-      "sha256": "872d882c2147b6bce07de0bad681dbfa1f8c9b011dc173c45f48f8448a6f6b36",
-      "sourceSha256": "872d882c2147b6bce07de0bad681dbfa1f8c9b011dc173c45f48f8448a6f6b36"
+      "sha256": "39b375bbe2bf26ef1a3ae034f5b911f9b2b2bf095557f861ac8f5e8e7edf381c",
+      "sourceSha256": "39b375bbe2bf26ef1a3ae034f5b911f9b2b2bf095557f861ac8f5e8e7edf381c"
     },
     {
       "path": "native/ios/InterviewNative/Sources/InterviewNative/InterviewMicMonitor.swift",
@@ -192,8 +192,8 @@
     },
     {
       "path": "native/ios/InterviewNative/Sources/InterviewNative/InterviewModel.swift",
-      "sha256": "be69c2ba7387be4de885d7d9195dfe4ac0445645efaad54ccd9f1d4e3dca9cc1",
-      "sourceSha256": "be69c2ba7387be4de885d7d9195dfe4ac0445645efaad54ccd9f1d4e3dca9cc1"
+      "sha256": "71716b8796033bd1b50c6844a4f7e057acea2f24ab4103fe1fbaa6e78f33a102",
+      "sourceSha256": "71716b8796033bd1b50c6844a4f7e057acea2f24ab4103fe1fbaa6e78f33a102"
     },
     {
       "path": "native/ios/InterviewNative/Sources/InterviewNative/InterviewPracticeArchive.swift",
@@ -252,8 +252,8 @@
     },
     {
       "path": "native/ios/InterviewNative/Sources/InterviewNative/InterviewView.swift",
-      "sha256": "22357be33ba07d2d91faebfe39c9f6c435aa7a8a49347dbc0748ac4a09eb5d4b",
-      "sourceSha256": "22357be33ba07d2d91faebfe39c9f6c435aa7a8a49347dbc0748ac4a09eb5d4b"
+      "sha256": "d703211ed79ade70f4ca489cdc3e5211c10384eeb21afc6e343c18e2252cc6d0",
+      "sourceSha256": "d703211ed79ade70f4ca489cdc3e5211c10384eeb21afc6e343c18e2252cc6d0"
     },
     {
       "path": "native/ios/InterviewNative/Sources/InterviewNative/PracticeAnswerPlayback.swift",
@@ -324,7 +324,7 @@
   "releaseHarness": [
     {
       "path": ".github/workflows/ios-app-review-signed.yml",
-      "sha256": "c93bb1ccbd4494a3e9aac9810c8dc0be6a476161c642f46f2f9bd93368481017"
+      "sha256": "9b27175f16a4742a4b346c0e1e956d2e3f92442f1130b5db7632e0bffd3bc203"
     },
     {
       "path": "scripts/ios/build-signed-review.sh",
@@ -345,5 +345,5 @@
     46812145773,
     46815399316
   ],
-  "databaseMigrationRequired": "20261202055303_interview_closed_voice_budget_guard.sql"
+  "databaseMigrationRequired": null
 }
