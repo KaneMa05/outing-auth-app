@@ -1,10 +1,10 @@
 'use strict';
 const fs=require('node:fs'),crypto=require('node:crypto'),assert=require('node:assert/strict');
 const m=JSON.parse(fs.readFileSync('store-release-source.json'));
-assert.equal(m.kind,'ronpark-focused-testflight');assert.equal(m.sourceCommit,'6d68660100e64002fa85870b0fea97f765c547d0');assert.equal(m.version,'1.1.3');assert.equal(m.buildNumber,11);
+assert.equal(m.kind,'ronpark-focused-testflight');assert.equal(m.sourceCommit,'4da9aebee9f5a482286f1250c66e00cb69918176');assert.equal(m.version,'1.1.3');assert.equal(m.buildNumber,12);
 for(const f of [...m.files,...m.releaseHarness])assert.equal(crypto.createHash('sha256').update(fs.readFileSync(f.path)).digest('hex'),f.sha256,f.path);
 assert.equal(JSON.parse(fs.readFileSync('vercel.json')).git.deploymentEnabled,false);
-const project=fs.readFileSync('native/ios/App/project.yml','utf8');assert(project.includes('CURRENT_PROJECT_VERSION: 11'));assert(project.includes('MARKETING_VERSION: 1.1.3'));
+const project=fs.readFileSync('native/ios/App/project.yml','utf8');assert(project.includes('CURRENT_PROJECT_VERSION: 12'));assert(project.includes('MARKETING_VERSION: 1.1.3'));
 assert(fs.readFileSync('scripts/ios/build-signed-review.sh','utf8').includes('INTERVIEW_TEST_APP'));
 assert(fs.readFileSync('.github/workflows/ios-app-review-signed.yml','utf8').includes('verify-captured-release.py'));
-console.log('PASS frozen TestFlight source; 1.1.3 (11); five executed Release UI tests verified against native inputs; Vercel Git deployment disabled');
+console.log('PASS frozen TestFlight source; 1.1.3 (12); five executed Release UI tests verified against native inputs; Vercel Git deployment disabled');

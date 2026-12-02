@@ -16,23 +16,48 @@ enum InterviewFramingGeometry {
     }
 }
 
+struct InterviewBodyFrame {
+    let shoulders: [CGPoint]
+    let bounds: CGRect?
+}
+
 struct InterviewEnvironmentPolicy {
-    static let faceGuide = CGRect(x: 0.32, y: 0.10, width: 0.36, height: 0.28)
-    static let torsoGuide = CGRect(x: 0.14, y: 0.37, width: 0.72, height: 0.54)
+    static let faceGuide = CGRect(x: 0.27, y: 0.06, width: 0.46, height: 0.38)
+    static let torsoGuide = CGRect(x: 0.08, y: 0.34, width: 0.84, height: 0.63)
     private(set) var faceSince: TimeInterval?
     private(set) var lastFaceAt: TimeInterval?
     private(set) var voiceSince: TimeInterval?
     private(set) var microphonePassed = false
-    mutating func face(_ faces: [CGRect], body: [CGPoint]?, at now: TimeInterval) {
+    private(set) var framingHint = "얼굴과 양쪽 어깨, 허리까지 화면에 보여주세요."
+    mutating func face(_ faces: [CGRect], body: InterviewBodyFrame?, at now: TimeInterval) {
         if let lastFaceAt, now - lastFaceAt >= 0.75 { faceSince = nil }
         lastFaceAt = now
-        guard faces.count == 1, let face = faces.first,
-              face.width >= 0.12, face.height >= 0.12, Self.faceGuide.contains(face),
-              let body, body.count == 4, body.allSatisfy({ Self.torsoGuide.contains($0) }),
-              abs(body[0].x - body[1].x) >= 0.24,
-              max(body[0].y, body[1].y) + 0.16 < min(body[2].y, body[3].y),
-              face.maxY <= min(body[0].y, body[1].y) else { faceSince = nil; return }
+        var hint: String?
+        if faces.isEmpty { hint = "얼굴이 잘 보이도록 정면을 바라봐주세요." }
+        else if faces.count != 1 { hint = "화면에는 본인 한 명만 나오게 해주세요." }
+        else if let face = faces.first {
+            if face.width < 0.10 || face.height < 0.10 { hint = "카메라에 조금 더 가까이 앉아주세요." }
+            else if !Self.faceGuide.contains(face) { hint = "얼굴을 테두리의 머리 부분에 맞춰주세요." }
+            else if let body, body.shoulders.count == 2 {
+                let shoulders = body.shoulders
+                if !shoulders.allSatisfy({ Self.torsoGuide.contains($0) }) || abs(shoulders[0].x - shoulders[1].x) < 0.22 {
+                    hint = "양쪽 어깨가 테두리 안에 보이도록 위치를 조정해주세요."
+                } else if face.maxY > min(shoulders[0].y, shoulders[1].y) + 0.04 {
+                    hint = "카메라를 정면에 두고 얼굴과 어깨가 함께 보이게 해주세요."
+                } else if let bounds = body.bounds {
+                    if bounds.minX < -0.02 || bounds.maxX > 1.02 || bounds.maxY > 0.98 || bounds.maxY < max(shoulders[0].y, shoulders[1].y) + 0.16 {
+                        hint = "기기를 조금 멀리 두어 허리까지 화면에 들어오게 해주세요."
+                    }
+                } else { hint = "조명을 밝히고 상반신 전체가 보이게 해주세요." }
+            } else { hint = "양쪽 어깨와 상반신이 잘 보이도록 기기를 조금 멀리 두세요." }
+        }
+        if let hint { faceSince = nil; framingHint = hint; return }
         if faceSince == nil { faceSince = now }
+        framingHint = "좋습니다. 이 자세를 2초간 유지해주세요."
+    }
+    func framingProgress(at now: TimeInterval) -> Double {
+        guard let faceSince, let lastFaceAt, now - lastFaceAt < 0.75 else { return 0 }
+        return min(1, max(0, (now - faceSince) / 2))
     }
     func cameraPassed(at now: TimeInterval) -> Bool {
         guard let faceSince, let lastFaceAt else { return false }
@@ -51,6 +76,10 @@ struct InterviewEnvironmentPolicy {
     @Published private(set) var playing = false
     @Published private(set) var microphonePassed = false
     @Published private(set) var cameraPassed = false
+    @Published private(set) var framingMessage = "카메라를 켜고 상반신을 테두리에 맞춰주세요."
+    @Published private(set) var framingProgress: Double = 0
+    @Published private(set) var audioOutput = ""
+    static let microphoneExample = "안녕하세요. 차분하고 또렷한 목소리로 면접에 참여하겠습니다."
     @Published private(set) var countdown: Int?
     @Published private(set) var message = "소리를 듣고, 목소리와 얼굴·어깨·상반신 위치를 확인해주세요."
     private var policy = InterviewEnvironmentPolicy()
@@ -69,7 +98,7 @@ struct InterviewEnvironmentPolicy {
         end(); self.media = media; running = true
         policy = InterviewEnvironmentPolicy(); speakerPassed = false; speakerPlayed = false
         microphonePassed = false; cameraPassed = false
-        media.stop(); speech.delegate = self
+        media.stop(); speech.delegate = self; speech.usesApplicationAudioSession = true
         media.framingObservation = { [weak self] faces, body in
             guard let self, self.running else { return }; self.policy.face(faces, body: body, at: self.now)
         }
@@ -103,11 +132,15 @@ struct InterviewEnvironmentPolicy {
         invalidateAudio("테스트 음성이 들리면 ‘잘 들립니다’를 눌러주세요.")
         do {
             let session = AVAudioSession.sharedInstance()
-            try session.setCategory(.playAndRecord, mode: .voiceChat, options: [.defaultToSpeaker, .allowBluetoothHFP])
+            // This is media playback, not a telephone call. Keep the normal media volume
+            // and respect an attached headset; the built-in route uses the loudspeaker.
+            try session.setCategory(.playback, mode: .spokenAudio)
             try session.setActive(true)
             guard session.outputVolume > 0.05 else { message = "기기 음량을 올린 뒤 다시 재생해주세요."; return }
+            audioOutput = session.currentRoute.outputs.map { $0.portType == .builtInSpeaker ? "아이폰 스피커" : $0.portName }.joined(separator: ", ")
             playing = true
             let utterance = AVSpeechUtterance(string: "스피커 테스트입니다. 이 안내가 선명하게 들리면 잘 들립니다 버튼을 눌러주세요.")
+            utterance.volume = 1.0
             utterance.voice = AVSpeechSynthesisVoice(language: "ko-KR")
             speech.speak(utterance)
         } catch { playing = false; message = "소리를 재생하지 못했습니다. 오디오 장치를 확인해주세요." }
@@ -137,6 +170,11 @@ struct InterviewEnvironmentPolicy {
     private func tick() {
         guard running else { return }
         cameraPassed = media?.cameraReady == true && policy.cameraPassed(at: now)
+        framingProgress = media?.cameraReady == true ? policy.framingProgress(at: now) : 0
+        if media?.cameraOn != true { framingMessage = "카메라를 켜고 상반신을 테두리에 맞춰주세요." }
+        else if media?.cameraReady != true { framingMessage = "카메라 화면을 준비하고 있어요." }
+        else if policy.lastFaceAt == nil || now - (policy.lastFaceAt ?? 0) >= 0.75 { framingMessage = "화면을 확인하고 있어요. 기기를 고정하고 조명을 밝혀주세요." }
+        else { framingMessage = cameraPassed ? "자세 확인 완료 · 잠시 그대로 있어주세요." : policy.framingHint }
         if AVAudioSession.sharedInstance().outputVolume <= 0.05, speakerPassed { invalidateAudio("기기 음량을 올리고 소리를 다시 확인해주세요.") }
         guard let since = countingSince else { return }
         guard ready else { cancelCountdown(); message = "환경이 달라져 시작을 멈췄습니다. 점검 후 다시 시작해주세요."; return }
@@ -158,29 +196,31 @@ struct InterviewEnvironmentPolicy {
     @ObservedObject var media: InterviewMedia
     let serverReady: Bool
     let serverNotice: String
+    var checkingServer = false
+    var retryServer: () -> Void = {}
     let start: () -> Void
     private let teal = Color(red: 0.03, green: 0.49, blue: 0.45)
     private var step: Int { !check.speakerPassed ? 0 : !check.microphonePassed ? 1 : 2 }
 
     var body: some View {
         GeometryReader { geometry in
-            let cameraHeight = min(350.0, max(130.0, geometry.size.height - 365))
+            let controlsHeight: CGFloat = step == 1 ? 365 : 310
+            let cameraHeight = min((geometry.size.width - 32) / 0.75, max(240, geometry.size.height - controlsHeight - (serverReady || checkingServer ? 0 : 70)))
             ViewThatFits(in: .vertical) {
                 layout(cameraHeight: cameraHeight)
-                ScrollView { layout(cameraHeight: 180) }
+                ScrollView { layout(cameraHeight: max(300, cameraHeight)) }
             }
-            .padding(.horizontal, 20).padding(.vertical, 12)
+            .padding(.horizontal, 16).padding(.vertical, 8)
             .frame(width: geometry.size.width, height: geometry.size.height)
         }
         .onAppear { check.begin(media: media) }
         .onDisappear { check.end() }
+        .onChange(of: check.ready) { value in if value && serverReady { check.startCountdown(start) } }
+        .onChange(of: serverReady) { value in if value && check.ready { check.startCountdown(start) } }
     }
     private func layout(cameraHeight: CGFloat) -> some View {
-        VStack(spacing: 12) {
-            VStack(spacing: 4) {
-                Text("면접 준비").font(.title2.bold())
-                Text("소리부터 화면까지, 차례로 확인해요.").font(.subheadline).foregroundStyle(.secondary)
-            }
+        VStack(spacing: 8) {
+            Text("면접 준비").font(.headline)
             HStack(spacing: 8) {
                 stepButton("스피커", icon: "speaker.wave.2", index: 0, passed: check.speakerPassed) { check.playSpeaker() }
                     .disabled(check.playing || check.countdown != nil)
@@ -193,7 +233,14 @@ struct InterviewEnvironmentPolicy {
             camera(height: cameraHeight)
             Spacer(minLength: 0)
             currentStep
-            VStack(spacing: 8) {
+            VStack(spacing: 6) {
+                if !serverReady && !checkingServer {
+                    HStack(spacing: 8) {
+                        Text(serverNotice).font(.caption).fixedSize(horizontal: false, vertical: true)
+                        Button("다시 확인", action: retryServer).font(.caption.bold()).fixedSize()
+                    }.padding(10).frame(maxWidth: .infinity).background(Color.orange.opacity(0.09), in: RoundedRectangle(cornerRadius: 12))
+                        .accessibilityIdentifier("interview.check.connection")
+                }
                 Button {
                     if check.countdown != nil { check.cancelCountdown() }
                     else { check.startCountdown(start) }
@@ -201,7 +248,7 @@ struct InterviewEnvironmentPolicy {
                     HStack(spacing: 8) {
                         Text(check.countdown.map { "시작 취소 · \($0)" } ?? "면접 시작하기")
                         if check.countdown == nil { Image(systemName: "arrow.right") }
-                    }.font(.headline).frame(maxWidth: .infinity).frame(height: 50)
+                    }.font(.headline).frame(maxWidth: .infinity).frame(height: 46)
                 }
                 .buttonStyle(.plain).background(teal, in: RoundedRectangle(cornerRadius: 16))
                 .foregroundStyle(.white)
@@ -242,6 +289,14 @@ struct InterviewEnvironmentPolicy {
                 }.foregroundStyle(.white).padding(.horizontal, 10).padding(.vertical, 6)
                     .background(.black.opacity(0.3), in: Capsule()).padding(.top, 10)
                 Spacer()
+                if media.cameraOn {
+                    VStack(spacing: 5) {
+                        Text(check.framingMessage).font(.caption.weight(.semibold)).multilineTextAlignment(.center)
+                            .accessibilityIdentifier("interview.check.framing-feedback")
+                        if check.framingProgress > 0 { ProgressView(value: check.framingProgress).tint(.green) }
+                    }.foregroundStyle(.white).padding(10).frame(maxWidth: .infinity)
+                        .background(.black.opacity(0.55)).padding(8)
+                }
             }
             if let countdown = check.countdown {
                 Text("\(countdown)").font(.system(size: 64, weight: .semibold, design: .rounded)).foregroundStyle(.white)
@@ -250,18 +305,17 @@ struct InterviewEnvironmentPolicy {
         }.frame(width: height * 0.75, height: height).clipShape(RoundedRectangle(cornerRadius: 22))
             .frame(maxWidth: .infinity)
             .accessibilityElement(children: .ignore).accessibilityLabel("얼굴·어깨·상반신 카메라 가이드")
-            .accessibilityIdentifier("interview.check.camera").accessibilityValue(check.cameraPassed ? "ready" : "pending")
+            .accessibilityIdentifier("interview.check.camera").accessibilityValue(check.cameraPassed ? "ready" : media.cameraOn ? check.framingMessage : "pending")
     }
     private var instruction: String {
-        if !serverReady { return serverNotice }
         if let problem { return problem }
-        if step == 0 { return check.playing ? "안내 음성이 끝나면 확인을 눌러주세요." : "이어폰이나 스피커로 소리가 잘 들리는지 확인해요." }
-        if step == 1 { return media.micOn ? "‘면접을 시작하겠습니다’라고 말해주세요." : "조용한 곳에서 마이크를 켜고 한 문장을 말해요." }
+        if step == 0 { return check.playing ? "안내 음성이 끝나면 확인을 눌러주세요." : (check.audioOutput.isEmpty ? "소리가 작으면 아이폰 옆면의 음량 버튼으로 높여주세요." : "출력: \(check.audioOutput) · 음량 버튼으로 소리를 조절하세요.") }
+        if step == 1 { return media.micOn ? "아래 예시 문장을 소리 내어 읽어주세요." : "마이크를 켜고 아래 예시 문장을 읽어주세요." }
         if check.cameraPassed { return "이 자세를 유지하고 면접을 시작해주세요." }
         #if targetEnvironment(simulator)
         return "카메라 점검은 실제 아이폰에서 할 수 있어요."
         #else
-        return "얼굴부터 양쪽 어깨, 허리까지 테두리 안에 맞춰 2초간 유지해주세요."
+        return "자세 확인이 끝나면 3초 뒤 면접이 시작됩니다."
         #endif
     }
     private var problem: String? {
@@ -278,6 +332,10 @@ struct InterviewEnvironmentPolicy {
             Text(instruction).font(.caption).foregroundStyle(problem == nil ? Color.secondary : Color.orange)
                 .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("interview.check.notice")
+            if step == 1 {
+                Text("“" + InterviewEnvironmentCheck.microphoneExample + "”").font(.subheadline.weight(.semibold))
+                    .multilineTextAlignment(.center).accessibilityIdentifier("interview.check.microphone.example")
+            }
             Group {
                 if step == 0 {
                     HStack(spacing: 8) {
@@ -297,7 +355,7 @@ struct InterviewEnvironmentPolicy {
                         .disabled(check.countdown != nil).accessibilityIdentifier("interview.check.camera.toggle")
                 }
             }.frame(height: 40)
-        }.padding(14).frame(maxWidth: .infinity).frame(minHeight: 116)
+        }.padding(10).frame(maxWidth: .infinity)
             .background(.white, in: RoundedRectangle(cornerRadius: 18))
     }
     private func smallAction(_ title: String, icon: String, action: @escaping () -> Void) -> some View {

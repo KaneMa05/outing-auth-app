@@ -1,10 +1,11 @@
 import XCTest
 import CryptoKit
+import AVFoundation
 @testable import InterviewNative
 
 final class InterviewEnvironmentPolicyTests: XCTestCase {
     private let face = CGRect(x: 0.40, y: 0.14, width: 0.20, height: 0.20)
-    private let body = [CGPoint(x: 0.25, y: 0.45), CGPoint(x: 0.75, y: 0.45), CGPoint(x: 0.32, y: 0.84), CGPoint(x: 0.68, y: 0.84)]
+    private let body = InterviewBodyFrame(shoulders: [CGPoint(x: 0.25, y: 0.45), CGPoint(x: 0.75, y: 0.45)], bounds: CGRect(x: 0.14, y: 0.10, width: 0.72, height: 0.80))
     func testFaceRequiresTwoSecondsAndRecentFrames() {
         var policy = InterviewEnvironmentPolicy()
         for time in stride(from: 0.0, through: 1.5, by: 0.5) { policy.face([face], body: body, at: time) }
@@ -29,18 +30,18 @@ final class InterviewEnvironmentPolicyTests: XCTestCase {
     }
     func testDistantFaceCannotPass() {
         var policy = InterviewEnvironmentPolicy()
-        let distant = CGRect(x: 0.4, y: 0.3, width: 0.1, height: 0.1)
-        policy.face([distant], body: body, at: 0); policy.face([distant], body: body, at: 3)
+        let distant = CGRect(x: 0.4, y: 0.3, width: 0.08, height: 0.08)
+        for time in stride(from: 0.0, through: 3.0, by: 0.5) { policy.face([distant], body: body, at: time) }
         XCTAssertFalse(policy.cameraPassed(at: 3))
     }
     func testFaceAloneMissingShouldersOrCroppedWaistCannotPass() {
         var policy = InterviewEnvironmentPolicy()
         for time in stride(from: 0.0, through: 3.0, by: 0.5) { policy.face([face], body: nil, at: time) }
         XCTAssertFalse(policy.cameraPassed(at: 3))
-        var cropped = body; cropped[2].y = 1.1
+        var cropped = InterviewBodyFrame(shoulders: body.shoulders, bounds: CGRect(x: 0.14, y: 0.10, width: 0.72, height: 1.0))
         for time in stride(from: 4.0, through: 7.0, by: 0.5) { policy.face([face], body: cropped, at: time) }
         XCTAssertFalse(policy.cameraPassed(at: 7))
-        cropped = body; cropped[0].x = -0.1
+        cropped = InterviewBodyFrame(shoulders: [CGPoint(x: -0.1, y: 0.45), body.shoulders[1]], bounds: body.bounds)
         for time in stride(from: 8.0, through: 11.0, by: 0.5) { policy.face([face], body: cropped, at: time) }
         XCTAssertFalse(policy.cameraPassed(at: 11))
     }
@@ -66,6 +67,41 @@ final class InterviewEnvironmentPolicyTests: XCTestCase {
         policy.voice(level: 0.8, noise: -50, calibrating: false, at: 7)
         policy.voice(level: 0.8, noise: -50, calibrating: false, at: 7.7)
         XCTAssertTrue(policy.microphonePassed)
+    }
+    func testFramingExplainsMissingShouldersAndHoldProgressWithoutRequiringHips() {
+        var policy = InterviewEnvironmentPolicy()
+        policy.face([face], body: nil, at: 0)
+        XCTAssertTrue(policy.framingHint.contains("어깨"))
+        for time in stride(from: 1.0, through: 3.0, by: 0.25) { policy.face([face], body: body, at: time) }
+        XCTAssertTrue(policy.cameraPassed(at: 3.1))
+        XCTAssertEqual(policy.framingProgress(at: 3.1), 1)
+        policy.face([], body: nil, at: 3.2)
+        XCTAssertEqual(policy.framingProgress(at: 3.2), 0)
+        XCTAssertTrue(policy.framingHint.contains("얼굴"))
+    }
+    @MainActor func testReadinessReasonNeverOverridesDeviceCheckWithGenericFailure() {
+        let model = InterviewModel(code: "", demo: true)
+        defer { model.dispose() }
+        model.applyReadiness(["ready": false, "reason": "admission_busy"])
+        XCTAssertFalse(model.ready); XCTAssertTrue(model.notice.contains("이전 면접"))
+        model.applyReadiness(["ready": false, "reason": "attempt_limit"])
+        XCTAssertEqual(model.notice, "모의면접 총 10회를 모두 사용했습니다.")
+        model.applyReadiness(["ready": true, "totalLimit": 10, "remainingTotal": 10])
+        XCTAssertTrue(model.ready)
+        model.applyReadiness(["ready": true])
+        XCTAssertFalse(model.ready, "Missing allowance metadata must not enable a paid start")
+    }
+    @MainActor func testSpeakerTestUsesMediaVolumeAndLoudspeakerRoute() throws {
+        let session = AVAudioSession.sharedInstance()
+        let category = session.category, mode = session.mode, options = session.categoryOptions
+        defer { try? session.setActive(false); try? session.setCategory(category, mode: mode, options: options) }
+        let media = InterviewMedia(), check = InterviewEnvironmentCheck()
+        check.begin(media: media); defer { check.end() }
+        check.playSpeaker()
+        XCTAssertEqual(session.category, .playback)
+        XCTAssertEqual(session.mode, .spokenAudio)
+        XCTAssertFalse(session.currentRoute.outputs.contains { $0.portType == .builtInReceiver })
+        XCTAssertFalse(check.speakerPassed, "Replaying must still require the student's hearing confirmation")
     }
     @MainActor func testStartCannotBypassEnvironmentEvenInPreview() {
         let model = InterviewModel(code: "", demo: true)
