@@ -1094,5 +1094,7 @@
     "native/ios/App/Tests/UI/InterviewUITests.swift": "90442ba072ca91d07190228ee227fe3c795d9a7d92932781b2d1d59444b35fe4",
     "native/ios/App/Assets.xcassets/Contents.json": "10e3b5dc202f1cd9fad1f688c8fc9fe9e9669bf3f8295e67d216b10fd99b6f49"
   },
-  "resultBundle": "/private/tmp/interview-practice-entry-final-release.xcresult"
+  "resultBundle": "/private/tmp/interview-practice-entry-final-release.xcresult",
+  "integratedSourceCommit": "c2503b0480dbec2c7ba0ee066c33c8963c647a03",
+  "unchangedNativeInputsAfterIntegration": true
 }

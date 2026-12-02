@@ -64,6 +64,8 @@ def verify(summary, tests, selection='all'):
             'InterviewQuotaMenuUITests/testMenuShowsAllowanceAndRequiresConfirmationWithoutChargingOnClose',
             'InterviewFinalFeedbackUITests/testFeedbackGroupsQuestionTranscriptAndJobEvidence',
             'InterviewFixedVoiceUITests/testSelectorHiddenForOrdinaryPreviewAndExplicitlyOptedInForAuthorizedFixture',
+            'NativePracticeAnswerStatusUITests/testJobSavedAnswersFilterWithFavoritesAndFields',
+            'NativePracticeAnswerStatusUITests/testPersonalitySavedAnswersFilterWithFavoritesAndFields',
             'FocusedPracticeEntryUITests/testAIEntryKeepsItsExistingTypedNavigationPath',
             'FocusedPracticeEntryUITests/testJobEntryFromActualTestFlightRoot',
             'FocusedPracticeEntryUITests/testPersonalityEntryFromActualTestFlightRoot',

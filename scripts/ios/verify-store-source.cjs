@@ -2,7 +2,8 @@
 const fs=require('node:fs'),crypto=require('node:crypto'),assert=require('node:assert/strict');
 const m=JSON.parse(fs.readFileSync('store-release-source.json'));
 assert.equal(m.awaitingFinalUserApproval,false);assert.equal(m.backendDeploymentRequired,false);assert.match(m.backendDeployment,/^dpl_[A-Za-z0-9]+$/);
-assert.equal(m.kind,'ronpark-focused-testflight');assert.equal(m.sourceCommit,"fa0bc02349e588771fad10dc907aaeb326143ef3");assert.equal(m.version,'1.1.3');assert.equal(m.buildNumber,19);
+assert.equal(m.nativeTestsExecutedOn,'fa0bc02349e588771fad10dc907aaeb326143ef3');assert(m.includedCommits.includes('402772fd5178d75bb9cc69f27ea612b21822cf65'));
+assert.equal(m.kind,'ronpark-focused-testflight');assert.equal(m.sourceCommit,"c2503b0480dbec2c7ba0ee066c33c8963c647a03");assert.equal(m.version,'1.1.3');assert.equal(m.buildNumber,19);
 for(const f of [...m.files,...m.releaseHarness])assert.equal(crypto.createHash('sha256').update(fs.readFileSync(f.path)).digest('hex'),f.sha256,f.path);
 assert.equal(JSON.parse(fs.readFileSync('vercel.json')).git.deploymentEnabled,false);
 const project=fs.readFileSync('native/ios/App/project.yml','utf8');assert(project.includes('CURRENT_PROJECT_VERSION: 19'));assert(project.includes('MARKETING_VERSION: 1.1.3'));

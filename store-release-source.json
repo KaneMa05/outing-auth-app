@@ -1,15 +1,15 @@
 {
   "kind": "ronpark-focused-testflight",
-  "sourceCommit": "fa0bc02349e588771fad10dc907aaeb326143ef3",
+  "sourceCommit": "c2503b0480dbec2c7ba0ee066c33c8963c647a03",
   "version": "1.1.3",
   "buildNumber": 19,
   "signingBranch": "codex/ios-signed-review-20261109-github",
   "previousSnapshot": "b46d3ff67be7bb85b1b1146144222cc726e40fd8",
   "compilationCondition": "INTERVIEW_TEST_APP",
   "backendDeploymentRequired": false,
-  "awaitingFinalUserApproval": true,
-  "backendSourceCommit": "0adb56c73d885479817c33174ebc13ceea4c596b",
-  "backendDeployment": "dpl_A8ofQzdrmV13u7cSL7UveV3SG8b4",
+  "awaitingFinalUserApproval": false,
+  "backendSourceCommit": "402772fd5178d75bb9cc69f27ea612b21822cf65",
+  "backendDeployment": "dpl_Df94oBf6RVYC9x3Xt1BDRNrrUiQ3",
   "newTestersInvited": false,
   "submittedForReview": false,
   "files": [
@@ -24,6 +24,14 @@
     {
       "path": "api/interview-live.js",
       "sha256": "9a8ff2e17b6cbf9e51cf044c1923e67c02771ccc4b47fef7662063e10113037e"
+    },
+    {
+      "path": "api/interview-practice-records.js",
+      "sha256": "ca8e0f852e65073ce829d20e494216bd762cdc7f129044da06ad00a51fd9c1e4"
+    },
+    {
+      "path": "client/interview-account-records.mjs",
+      "sha256": "3af3c7e343811b93a28b30f139a105e420d34e9f7ccb5a499980fb5a2c7d4b1b"
     },
     {
       "path": "client/interview-live-quota.js",
@@ -46,6 +54,10 @@
       "sha256": "f3285c745591843380f9dc5ea147a667f1508158d9d4fd51e70ad29b057f4c3b"
     },
     {
+      "path": "docs/releases/20261202-interview-account-records.txt",
+      "sha256": "0b0c4d2e791c71c594a8d67331f0581b308997352c89266d7266f284aa0ea58c"
+    },
+    {
       "path": "docs/releases/20261202-interview-home-practice-status.txt",
       "sha256": "179058de87dc7323afa5ac0a4db0c46493ea134f64910f3a31774f104a0e7e7a"
     },
@@ -55,7 +67,7 @@
     },
     {
       "path": "docs/releases/20261202-interview-practice-entry-testflight19.txt",
-      "sha256": "175cfe9fc50540e0c8a6b0077d9ab1d2671da80db6bb5292d66f813bbee2e09d"
+      "sha256": "c546f640ac18adcd977c6b6edc03a3cd5386ef7d603a94361a71a0f4aa7c91a5"
     },
     {
       "path": "docs/releases/20261202-interview-preparation-records-testflight15.txt",
@@ -71,7 +83,7 @@
     },
     {
       "path": "docs/releases/testflight-20261202/executed-release-ui.json",
-      "sha256": "b1d10a5abfb3c451b72e6ceedc26392acb88d9d95f09dabd1c4224c4a2e8a0a9"
+      "sha256": "bfbeda95787d208776f866fd97161c1736b7121e18c430c725039881d967bd05"
     },
     {
       "path": "docs/testing/speaker-check-ko.json",
@@ -83,7 +95,7 @@
     },
     {
       "path": "interview-app-ui.js",
-      "sha256": "10e45795b607b15da65d835c5fe46767524d3f9543b572e1673f5838872857e9"
+      "sha256": "8a36223ef8b0f05e9148d0946ce3856d456bf8d741a84612b87c355679ef4b82"
     },
     {
       "path": "interview-app.css",
@@ -99,15 +111,15 @@
     },
     {
       "path": "interview-portal.js",
-      "sha256": "c540295745ca16f8ba6857c0dd2bc90b8fa4cb2c701a99f91ea7408ca75d9b81"
+      "sha256": "021029b66389537636c68782241a566e06f0f3a22ad7d6d87cc02359a57e5bbb"
     },
     {
       "path": "interview-prep.js",
-      "sha256": "f5390b9af70ea3b73c85b95506cfbc5e074587a2d5a5a83318f307710d381788"
+      "sha256": "39eca81f713a3f9ab42c2f2540e9aaa366cb5556740c2a33fac67cfb4cfd53b3"
     },
     {
       "path": "interview.html",
-      "sha256": "f3b7de08a910135f017c3f9ee4c371aff0da1bd5119b4b4b4b30d380479a170b"
+      "sha256": "e5acefe79af15c313d7575cc3cc9ef47b6eee7b9f9bfbbf8e6c1f6282423f486"
     },
     {
       "path": "lib/interview-fixed-voice-testers.cjs",
@@ -372,15 +384,23 @@
     },
     {
       "path": "scripts/ios/verify-test-results.py",
-      "sha256": "28a0a57e7ccb2c0305854bc578ad82e8f3e8e7eee9f644e6ae7ec00dc6bf7796"
+      "sha256": "41d61bd4d4dd0def835499193290ec6f8b7eab0df9d4bf56a2f2e90aed39f9e1"
     },
     {
       "path": "supabase/migrations/20261202085853_interview_fixed_voice_add_designated_tester.sql",
       "sha256": "7091aa34d45bde06257be90e22e1dafc7bedf8d415189d48c17ee5d198cce713"
     },
     {
+      "path": "supabase/migrations/20261202145514_interview_account_records.sql",
+      "sha256": "3e9ebf0f6a68a26b0ba5d102116c88ec7c7942212cfbc92c3918cec09800235d"
+    },
+    {
       "path": "tests/helpers/interview-fixed-voice-db.cjs",
       "sha256": "0aebad91f8d3a71c36f8d0cdfe353a23ca136a78425e3beb4e9cf6018270a993"
+    },
+    {
+      "path": "tests/interview-account-history-db.test.cjs",
+      "sha256": "abe9d5390adb86628079e9fd864a45b367981ccc942b7372c85890f8d27dadc6"
     },
     {
       "path": "tests/interview-fixed-voice-testers.test.cjs",
@@ -395,8 +415,12 @@
       "sha256": "2b6b60273b36389fb599bea9e9582f1d83e2dc1cc7d861d67e1c6ec382ba50bd"
     },
     {
+      "path": "tests/interview-practice-records.test.cjs",
+      "sha256": "ba8845b07ee795c6c9749e3e1bbbe5e55323432ff6440ca2dd41e194077a37e2"
+    },
+    {
       "path": "tests/interview-records-browser.cjs",
-      "sha256": "7baf45cd782b073027656db49c10fb6a23338fbb521b9910926d3b2795f89af2"
+      "sha256": "394892d9eb2433266a15acceb408909e6fa0df610088ed153696f45b0a55d310"
     }
   ],
   "releaseHarness": [
@@ -414,7 +438,11 @@
     },
     {
       "path": "scripts/ios/verify-store-source.cjs",
-      "sha256": "dda0ac843baf7854a9b633bbc67d7860aa41246054a12e9572e3c280130065ac"
+      "sha256": "01d585efcfaa29aadfd38f3afd1b7d2416a97c3240186c41c8ca106359d25094"
+    },
+    {
+      "path": "scripts/ios/verify-test-results.py",
+      "sha256": "41d61bd4d4dd0def835499193290ec6f8b7eab0df9d4bf56a2f2e90aed39f9e1"
     },
     {
       "path": "vercel.json",
@@ -423,6 +451,15 @@
   ],
   "validation": "executed-local-release-evidence-and-cloud-device-archive",
   "remoteGUIRequired": false,
-  "databaseMigrationApplied": "20261202085853_interview_fixed_voice_add_designated_tester",
-  "userApprovedActions": []
+  "databaseMigrationApplied": "20261202145514_interview_account_records",
+  "userApprovedActions": [
+    "push",
+    "existing-internal-testflight"
+  ],
+  "nativeTestsExecutedOn": "fa0bc02349e588771fad10dc907aaeb326143ef3",
+  "includedCommits": [
+    "fa0bc02349e588771fad10dc907aaeb326143ef3",
+    "402772fd5178d75bb9cc69f27ea612b21822cf65"
+  ],
+  "databaseChangesPerformedForThisDelivery": false
 }
