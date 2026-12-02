@@ -29,3 +29,45 @@ final class NativePracticeBetaTests: XCTestCase {
         XCTAssertEqual(gate.sample(now: 4.5, speaking: false), .complete)
     }
 }
+
+final class NativePracticeAnswerStatusTests: XCTestCase {
+    func testSavedAudioControlsCompletionAndScopesToAccountAndMode() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = try PracticeStore(root: root)
+        for (account, mode) in [("owner", "job"), ("another", "job"), ("owner", "personality")] {
+            var record = PracticeRecord(id: UUID().uuidString, mode: mode, track: "공채")
+            record.accountID = account
+            record.turns = [PracticeTurn(id: 1, question: "저장한 답변", audio: "1.wav", questionID: "done"),
+                            PracticeTurn(id: 2, question: "같은 회차의 같은 질문", audio: "1.wav", questionID: "done"),
+                            PracticeTurn(id: 3, question: "빈 녹음", audio: "3.wav", questionID: "empty"),
+                            PracticeTurn(id: 4, question: "파일 없음", audio: "4.wav", questionID: "missing")]
+            try store.save(record)
+            try Data(repeating: 0, count: 128).write(to: store.audio(record.id, "1.wav"))
+            try Data(repeating: 0, count: 44).write(to: store.audio(record.id, "3.wav"))
+        }
+        let progress = try store.questionProgress(account: "owner", mode: "job")
+        XCTAssertEqual(progress["done"]?.count, 1)
+        XCTAssertNil(progress["empty"]); XCTAssertNil(progress["missing"])
+        XCTAssertTrue(PracticeAnswerFilter.answered.includes(progress["done"]))
+        XCTAssertFalse(PracticeAnswerFilter.unanswered.includes(progress["done"]))
+        XCTAssertTrue(PracticeAnswerFilter.unanswered.includes(progress["empty"]))
+        XCTAssertFalse(PracticeAnswerFilter.answered.includes(progress["missing"]))
+        XCTAssertTrue(PracticeAnswerFilter.all.includes(nil))
+        XCTAssertTrue(try store.questionProgress(account: "unknown", mode: "job").isEmpty)
+    }
+    func testCompletionRefreshesAfterAnswerAndRecordDeletion() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = try PracticeStore(root: root)
+        var record = PracticeRecord(id: UUID().uuidString, mode: "personality", track: "공채")
+        record.accountID = "owner"
+        XCTAssertTrue(try store.questionProgress(account: "owner", mode: "personality").isEmpty)
+        record.turns = [PracticeTurn(id: 1, question: "경험 질문", audio: "1.wav", questionID: "experience")]
+        try store.save(record)
+        try Data(repeating: 0, count: 128).write(to: store.audio(record.id, "1.wav"))
+        XCTAssertEqual(try store.questionProgress(account: "owner", mode: "personality")["experience"]?.count, 1)
+        try store.delete(record.id)
+        XCTAssertTrue(try store.questionProgress(account: "owner", mode: "personality").isEmpty)
+    }
+}

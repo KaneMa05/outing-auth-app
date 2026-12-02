@@ -23,8 +23,15 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
   assert.equal(await page.getByRole('button',{name:'모의면접 기록',exact:true}).count(),0);
   assert.equal(await page.getByRole('button',{name:'모의면접 연습하기',exact:true}).count(),0);
   assert.equal(await page.getByRole('heading',{name:'모의면접',exact:true}).count(),0);
-  await page.screenshot({path:'/private/tmp/interview-home-removed.png',fullPage:true});
-  await page.locator('[data-app-tab="mock"]').click();
+  const shortcut=page.getByRole('button',{name:'모의면접 바로가기',exact:true});
+  assert.equal(await shortcut.count(),1);
+  assert(await page.evaluate(()=>document.querySelector('.ip-app-banner').nextElementSibling.matches('.ip-home-mock')));
+  assert.equal(await page.locator('.ip-app-stats,.ip-app-feedback').count(),0);
+  for(const width of [320,390,844]){await page.setViewportSize({width,height:844});assert((await shortcut.boundingBox()).height>=44);assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));}
+  await page.setViewportSize({width:390,height:844});
+  await page.evaluate(()=>Promise.allSettled(document.getAnimations().map(a=>a.finished)));await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+  await page.screenshot({path:'/private/tmp/interview-home-mock-shortcut.png',fullPage:true});
+  await shortcut.click();
   await page.getByRole('button',{name:'모의면접 기록',exact:true}).waitFor();
   assert(await page.evaluate(()=>document.querySelector('.ip-mock-menu').nextElementSibling.matches('.ip-mock-records')));
   const geometry = await page.locator('.ip-mock-records').boundingBox();
@@ -61,6 +68,6 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
   await page.getByRole('button',{name:'실전 모의면접 기록',exact:true}).click();
   await page.getByText('저장된 음성 면접 기록이 없습니다.').waitFor();
   assert.equal(await page.evaluate(()=>sent.length),3);
-  console.log('PASS records: home without mock card, mock/my record entries, native mode isolation, zero quota/start requests, old-binary audio fallback, mobile layout');
+  console.log('PASS home shortcut below banner, removed home stats, mock/my records, native mode isolation, zero start requests, old-binary audio fallback, mobile layout');
  }finally{await browser.close();server.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
