@@ -1,0 +1,67 @@
+모의면접 준비 화면 수정 후보 — TestFlight 1.1.3 (12)
+상태: 로컬 구현·검증 완료. 이번 수정본의 푸시·운영 DB 반영·서명·업로드는 아직 수행하지 않음.
+기존 내부 TestFlight 1.1.3(11)은 그대로 유지.
+
+수정 범위
+면접 준비 화면의 음성·마이크·카메라 점검과 시작 가능 상태 안내.
+일반 수강생 유형의 탭·화면, 교사·관리자 UI, 직무/인성 연습 화면은 변경하지 않음.
+원본 작업 폴더는 건드리지 않고 기존 통합 worktree에서 구현.
+
+스피커
+통화용 playAndRecord/voiceChat을 playback/spokenAudio로 교체.
+안내 음성 volume=1.0. 내장 스피커 또는 연결된 이어폰의 일반 미디어 음량 사용.
+출력 장치명, 아이폰 음량 버튼 안내. 실제 청취 확인 버튼 조건 유지.
+기기 자체의 음량을 앱이 임의로 올리지는 않음.
+
+마이크
+별도 예시 문장을 표시하고 읽도록 안내:
+“안녕하세요. 차분하고 또렷한 목소리로 면접에 참여하겠습니다.”
+입력 크기 표시, 주변 소음과 지속 음성 판정 유지.
+
+카메라
+준비 화면의 중복 제목/여백을 줄이고 미리보기 확대. 한 화면에 시작 버튼과 안내 유지.
+골반 관절 네 개 판정에서 어깨 두 개 + upperBodyOnly 사람 영역으로 전환.
+얼굴·양쪽 어깨·상반신이 필요하며 너무 작음/잘림/여러 얼굴은 통과하지 않음.
+얼굴·어깨·상반신 위치별 안내, 2초 유지 진행 표시, 초록 테두리와 완료 문구 추가.
+스피커·마이크·카메라·서버 준비가 모두 끝나면 3초 카운트다운 후 시작.
+영상은 기기 내부에서만 분석하며 저장·업로드하지 않음.
+
+시작 가능 상태
+확인 중 상태를 구분하고 준비 안내를 서버 메시지가 덮어쓰지 않도록 분리.
+실제 실패 사유별 별도 안내와 '다시 확인' 버튼 제공.
+이용권·횟수 확인 실패 시 시작을 허용하지 않는 기존 보호 유지.
+
+운영 시작 차단 원인 및 DB 수정 후보
+읽기 전용 예산 상태 조회: blocked=true, 당시 예약 포함120달러/한도200달러.
+시작 차단을 유발한 오래된 음성3건은 모두 interrupted 상태였고 예약액 합계30달러.
+종료된 과거 연결의 미정산 상태를 진행 중 통화처럼 판단해 전체 신규 시작을 차단했다.
+새 migration: 20261202054306_interview_closed_voice_budget_guard.sql.
+completed/interrupted가 확인된 연결만 장시간 진행 중 판정에서 제외.
+기존 비용 예약액·기록·월200달러 한도는 그대로 유지. 비용/수강생 기록을 수정하거나 삭제하지 않음.
+실제 활성·unknown·행이 없는 통화 및 overrun은 기존 차단 유지.
+다른 보완 migration의 12/17/22분 기준과 권한/security invoker/search_path 유지.
+새 판정의 운영 집계 조회: 예약액은 그대로, proposed_connection_block=false.
+운영 DB에는 아직 적용하지 않았음.
+
+검증
+Release 환경 정책 검사39개 통과, 핵심 UI5개 통과 (실패0/생략0).
+핵심5개를 서명 증빙용으로 별도 실행해 통과, 실제 결과와45개 native 입력 해시 고정.
+스피커 세션의 playback/spokenAudio 및 수화기 출력 아님을 시뮬레이터에서 검증.
+큰 카메라와 시작 버튼의 동시 표시를 XCTest 및 스크린샷으로 확인.
+서버 예산·readiness 검사15개 통과, 최종 예산 회귀10개 별도 통과.
+전체109개 migration·5개 seed 통과, 기존 학생 보존/93개 RLS/서버 전용 RPC 확인.
+일반 Release 빌드 성공. iPhone arm64 unsigned archive 1.1.3(12) 생성 성공.
+개인 실제 기기의 체감 음량·실시간 Vision 판정·전체 면접 통화는 배포 후 수동 확인 필요.
+카메라 판정은 시뮬레이터가 실제 사람을 인식했다고 주장하지 않음.
+
+증빙
+소스 구현 커밋0f0ac107.
+.tmp/prep-fix-final-native.xcresult (정책39 + UI5)
+.tmp/prep-fix-delivery-ui.xcresult (필수 UI5)
+.tmp/prep-fix-final-screenshots/ (확대된 준비 화면)
+.tmp/testflight/RonparkStudy-1.1.3-12-prep-unsigned.xcarchive
+서명/업로드용 실제 UI 증빙: docs/releases/testflight-20261202/executed-release-ui.json
+
+오디오 정책 참고
+https://developer.apple.com/documentation/avfaudio/avspeechsynthesizer/usesapplicationaudiosession
+https://developer.apple.com/library/archive/qa/qa1754/
