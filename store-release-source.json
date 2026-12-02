@@ -1,6 +1,6 @@
 {
   "kind": "ronpark-focused-testflight",
-  "sourceCommit": "a022a50703165b393889b8ca6cc532f9331ed6ac",
+  "sourceCommit": "a337324878c7ab4c372c7f4d6f48123830165283",
   "version": "1.1.3",
   "buildNumber": 17,
   "signingBranch": "codex/ios-signed-review-20261109-github",
@@ -8,7 +8,7 @@
   "compilationCondition": "INTERVIEW_TEST_APP",
   "backendDeploymentRequired": true,
   "awaitingFinalUserApproval": true,
-  "backendSourceCommit": "a022a50703165b393889b8ca6cc532f9331ed6ac",
+  "backendSourceCommit": "a337324878c7ab4c372c7f4d6f48123830165283",
   "backendDeployment": null,
   "newTestersInvited": false,
   "submittedForReview": false,
@@ -50,8 +50,8 @@
     },
     {
       "path": "docs/releases/20261202-interview-records-list-testflight17.txt",
-      "sha256": "5eb03e10e9344a7d2d315ad0d1cb430ca4c00d5d1f1888408fbb001395c6f8ad",
-      "sourceSha256": "5eb03e10e9344a7d2d315ad0d1cb430ca4c00d5d1f1888408fbb001395c6f8ad"
+      "sha256": "dce4ec4395a004eea94d95b8aa27a9eb585c2ce1d7d55ec692242a179b368740",
+      "sourceSha256": "dce4ec4395a004eea94d95b8aa27a9eb585c2ce1d7d55ec692242a179b368740"
     },
     {
       "path": "docs/releases/20261202-interview-records-storage-review.txt",
@@ -60,7 +60,7 @@
     },
     {
       "path": "docs/releases/testflight-20261202/executed-release-ui.json",
-      "sha256": "04523ac5dcdf08ac4ddbc895c5b1865029f2a0dc1e9e12df55af5bf7460e22d5",
+      "sha256": "919a5babe504c00eb309c1b1e796315935855c601311db28342ff2b5d2f39277",
       "generatedFromExecutedResults": true
     },
     {
@@ -210,8 +210,8 @@
     },
     {
       "path": "native/ios/App/Tests/UI/InterviewUITests.swift",
-      "sha256": "7dac8e5bde2705de08015a8a5cb245138f9542f0b51b909e5b3028dd0f75b0c0",
-      "sourceSha256": "7dac8e5bde2705de08015a8a5cb245138f9542f0b51b909e5b3028dd0f75b0c0"
+      "sha256": "1c729a16ba9e36f4fb6abeed0ecac3bcc9fa92aea6373e8240b90f69862c8d8d",
+      "sourceSha256": "1c729a16ba9e36f4fb6abeed0ecac3bcc9fa92aea6373e8240b90f69862c8d8d"
     },
     {
       "path": "native/ios/App/Tests/UI/NativeCaptionEditorTests.swift",
@@ -365,8 +365,8 @@
     },
     {
       "path": "native/ios/InterviewNative/Sources/InterviewNative/InterviewView.swift",
-      "sha256": "d5c95cda63fdf31b2ce74fdc829a834f17394d7a82a859616f8c388d64476a53",
-      "sourceSha256": "d5c95cda63fdf31b2ce74fdc829a834f17394d7a82a859616f8c388d64476a53"
+      "sha256": "ceabfe0fead480e86ea4d2946f6623b3d841a06b0dc7457703656d975f353f78",
+      "sourceSha256": "ceabfe0fead480e86ea4d2946f6623b3d841a06b0dc7457703656d975f353f78"
     },
     {
       "path": "native/ios/InterviewNative/Sources/InterviewNative/PracticeAnswerPlayback.swift",

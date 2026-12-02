@@ -283,6 +283,7 @@ final class InterviewDatedRecordsUITests: XCTestCase {
         XCTAssertEqual(app.staticTexts.matching(NSPredicate(format: "label == %@", "2026.12.02 20:30")).count, 1)
         XCTAssertTrue(app.staticTexts["2026.12.01 18:05"].exists)
         XCTAssertFalse(app.staticTexts["면접 준비 화면을 불러오고 있습니다."].exists)
+        XCTAssertFalse(app.staticTexts["interview.notice"].exists, "Do not leave an empty notice card below the list")
         XCTAssertTrue(app.buttons["interview.record.open.a1111111-1111-4111-8111-111111111111"].exists)
         let video = app.buttons["interview.record.retry.a1111111-1111-4111-8111-111111111111"]
         XCTAssertTrue(video.exists); XCTAssertTrue(video.isHittable); XCTAssertGreaterThanOrEqual(video.frame.height, 44)
