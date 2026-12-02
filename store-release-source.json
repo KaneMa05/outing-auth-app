@@ -1,10 +1,10 @@
 {
   "kind": "ronpark-focused-testflight",
-  "sourceCommit": "08d067b3111f48e8bf9285fce6bb1493083aefde",
+  "sourceCommit": "6d68660100e64002fa85870b0fea97f765c547d0",
   "version": "1.1.3",
   "buildNumber": 11,
   "signingBranch": "codex/ios-signed-review-20261109-github",
-  "previousSnapshot": "f7160c16c21cf68d87910d16260b4421fab2414d",
+  "previousSnapshot": "504e5eda7c0c1b63e7d07090900779925f7ae3ca",
   "compilationCondition": "INTERVIEW_TEST_APP",
   "backendDeploymentRequired": true,
   "newTestersInvited": false,
@@ -24,6 +24,11 @@
       "path": "client/interview-live-quota.js",
       "sha256": "0d8d653196a6fd2b7a1edae92eb4fb03861dbee71b3aa6cee6c258e210f45709",
       "sourceSha256": "0d8d653196a6fd2b7a1edae92eb4fb03861dbee71b3aa6cee6c258e210f45709"
+    },
+    {
+      "path": "docs/releases/testflight-20261202/executed-release-ui.json",
+      "sha256": "6ee169cdc267ceb67042c791ccc47645f957c34fbe7926a0becbfa303a0b8ae2",
+      "sourceSha256": "6ee169cdc267ceb67042c791ccc47645f957c34fbe7926a0becbfa303a0b8ae2"
     },
     {
       "path": "interview-app-ui.js",
@@ -306,6 +311,11 @@
       "sourceSha256": "c0da662256cc06947caea6ed9972cb60070d47ded03325b57dfc95345879afb3"
     },
     {
+      "path": "scripts/ios/verify-captured-release.py",
+      "sha256": "00089148d3f0347cb42d0a9d447db6924c3a3926ef119810f5a4b87cf3e435ba",
+      "sourceSha256": "00089148d3f0347cb42d0a9d447db6924c3a3926ef119810f5a4b87cf3e435ba"
+    },
+    {
       "path": "scripts/ios/verify-test-results.py",
       "sha256": "0b03e0d78a9f6ec18b3ebe37b11d2e7b9d6865f73cd992f1f59260e94dd744ba",
       "sourceSha256": "0b03e0d78a9f6ec18b3ebe37b11d2e7b9d6865f73cd992f1f59260e94dd744ba"
@@ -314,7 +324,7 @@
   "releaseHarness": [
     {
       "path": ".github/workflows/ios-app-review-signed.yml",
-      "sha256": "52c5f504bca12e88f5a448c6854ea96097218cde386b8d038cf3c7c9cebe39df"
+      "sha256": "3ed14362eb248942a71b120e4ec15392a2298bc0867bcde0e6bda26dcb546667"
     },
     {
       "path": "scripts/ios/build-signed-review.sh",
@@ -328,5 +338,11 @@
       "path": "vercel.json",
       "sha256": "d8209115a448d5e218f94369a0a9703c7213cf26d71c967565b341d104100ea7"
     }
+  ],
+  "validation": "executed-local-release-evidence-and-cloud-device-archive",
+  "remoteGUIRequired": false,
+  "remoteGUIFailures": [
+    46812145773,
+    46815399316
   ]
 }

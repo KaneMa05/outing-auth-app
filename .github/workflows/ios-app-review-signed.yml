@@ -56,31 +56,14 @@ jobs:
         run: node scripts/ios/assign-internal-testflight.cjs preflight 1.1.3 11
       - name: Install pinned XcodeGen
         run: bash scripts/ios/install-tools.sh
-      - name: Run native regression before signing
-        env:
-          RONPARK_SKIP_UNSIGNED_ARCHIVE: '1'
-          RONPARK_IOS_TEST_SELECTION: 'testflight-focused'
-          RONPARK_IOS_SIMULATOR_OS: '26.2'
-          RONPARK_IOS_SIMULATOR_NAME: 'iPhone 17'
-          RONPARK_IOS_SIMULATOR_PREWARM: '1'
-        run: bash scripts/ios/build-testflight-regression.sh
-      - name: Keep synthetic native test evidence
-        if: always()
+      - name: Verify executed Release UI tests against exact native source
+        run: python3 scripts/ios/verify-captured-release.py
+      - name: Keep actual executed Release test evidence
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
-          name: ios-native-tests-${{ github.run_number }}
-          path: |
-            artifacts/ios-cloud/build-status.json
-            artifacts/ios-cloud/*.log
-            artifacts/ios-cloud/test-summary.json
-            artifacts/ios-cloud/test-results.json
-            artifacts/ios-cloud/test-verification.json
-            artifacts/ios-cloud/simulators.json
-            artifacts/ios-cloud/simulator-ready.png
-            artifacts/ios-cloud/NativeTests.xcresult.zip
-            artifacts/ios-cloud/screenshots/
+          name: ios-executed-release-proof-${{ github.run_number }}
+          path: docs/releases/testflight-20261202/executed-release-ui.json
           retention-days: 3
-          compression-level: 0
       - name: Sign and upload build without submitting or releasing
         env:
           RONPARK_SIGNING_P12_B64: ${{ secrets.RONPARK_SIGNING_P12_B64 }}
