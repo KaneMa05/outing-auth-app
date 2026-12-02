@@ -350,7 +350,7 @@
     },
     {
       "path": "scripts/ios/build-signed-review.sh",
-      "sha256": "6222396b314effc78528195c18e3256bce6ad29d26f0fff0b9f84910d2ecf857"
+      "sha256": "c2dd6d42d5ddf49b8af201f41aab4f525efd112ebaabb751d729dbda0c834997"
     },
     {
       "path": "scripts/ios/assign-internal-testflight.cjs",
@@ -363,5 +363,6 @@
   ],
   "validation": "executed-local-release-evidence-and-cloud-device-archive",
   "remoteGUIRequired": false,
-  "databaseMigrationApplied": "20261202072404_interview_fixed_voice_test"
+  "databaseMigrationApplied": "20261202072404_interview_fixed_voice_test",
+  "signingScope": "Application Debug/Release only; SwiftPM resource bundles receive no provisioning profile"
 }

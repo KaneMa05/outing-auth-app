@@ -61,13 +61,27 @@ security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$keychain
 security list-keychains -d user -s "$keychain" "$HOME/Library/Keychains/login.keychain-db"
 
 xcodegen generate --spec "$root/native/ios/App/project.yml"
+# Provision only the application. SwiftPM resource bundles must not inherit an app profile.
+python3 - "$root/native/ios/App/RonparkStudy.xcodeproj/project.pbxproj" <<'SIGN_APP_ONLY'
+import json, os, re, sys
+from pathlib import Path
+path = Path(sys.argv[1]); text = path.read_text()
+pattern = r'^(\s*)PRODUCT_BUNDLE_IDENTIFIER = com\.ronpark\.study;$'
+def configure(match):
+    indent = match.group(1)
+    settings = {'CODE_SIGN_STYLE': 'Manual', 'DEVELOPMENT_TEAM': os.environ['RONPARK_TEAM_ID'],
+                'CODE_SIGN_IDENTITY': 'Apple Distribution', 'PROVISIONING_PROFILE_SPECIFIER': os.environ['RONPARK_PROFILE_NAME']}
+    return match.group(0) + ''.join('\n' + indent + key + ' = ' + json.dumps(value) + ';' for key, value in settings.items())
+text, count = re.subn(pattern, configure, text, flags=re.MULTILINE)
+if count != 2: raise SystemExit('Expected exactly Debug/Release app configurations')
+path.write_text(text)
+SIGN_APP_ONLY
 archive="$task/RonparkStudy.xcarchive"
 xcodebuild -project "$root/native/ios/App/RonparkStudy.xcodeproj" -scheme RonparkStudy \
   -configuration Release -destination 'generic/platform=iOS' -archivePath "$archive" \
   -derivedDataPath "$task/DerivedData" CURRENT_PROJECT_VERSION="$RONPARK_BUILD_NUMBER" MARKETING_VERSION="$RONPARK_VERSION" \
   'SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) INTERVIEW_TEST_APP' \
-  DEVELOPMENT_TEAM="$RONPARK_TEAM_ID" CODE_SIGN_STYLE=Manual \
-  CODE_SIGN_IDENTITY='Apple Distribution' PROVISIONING_PROFILE_SPECIFIER="$RONPARK_PROFILE_NAME" archive
+  archive
 
 python3 - "$task/ExportOptions.plist" <<'PY'
 import os, plistlib, sys
