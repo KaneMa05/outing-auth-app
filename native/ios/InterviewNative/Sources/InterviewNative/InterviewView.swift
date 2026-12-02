@@ -91,8 +91,10 @@ import AVKit
                         VStack(alignment: .leading, spacing: 20) {
                             if model.demo { Text("무료 테스트 · 가상 질문·답변 / iOS 네이티브 화면").font(.caption).foregroundStyle(teal) }
                             content
-                            Text(model.notice).accessibilityIdentifier("interview.notice").font(.footnote).frame(maxWidth: .infinity, alignment: .leading)
-                                .padding().background(teal.opacity(0.07), in: RoundedRectangle(cornerRadius: 16))
+                            if !model.notice.isEmpty {
+                                Text(model.notice).accessibilityIdentifier("interview.notice").font(.footnote).frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding().background(teal.opacity(0.07), in: RoundedRectangle(cornerRadius: 16))
+                            }
                         }.padding(24)
                     }
                 }

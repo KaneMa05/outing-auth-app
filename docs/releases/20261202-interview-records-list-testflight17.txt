@@ -34,4 +34,4 @@
 - AGENTS.md의 '푸시와 배포는 비용이 발생하므로 사용자의 최종 확인을 받은 후 진행한다'에 따라 완성된 후보 확인 후 진행 필요.
 - 현재 운영 서버와 TestFlight는 16 배포 상태. 이번 UI/날짜 변경은 아직 미반영.
 
-검증 화면: /private/tmp/interview-records17-final-screenshots/DA0E47E2-2BC6-4FBC-8008-F1A4C4FDA961.png
+검증 화면: /private/tmp/interview-records17-review-screenshots/A28415EF-05EE-4DD6-BD3F-DCF13A3E8FB4.png
