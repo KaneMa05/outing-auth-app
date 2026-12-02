@@ -35,7 +35,7 @@
 읽기 전용 예산 상태 조회: blocked=true, 당시 예약 포함120달러/한도200달러.
 시작 차단을 유발한 오래된 음성3건은 모두 interrupted 상태였고 예약액 합계30달러.
 종료된 과거 연결의 미정산 상태를 진행 중 통화처럼 판단해 전체 신규 시작을 차단했다.
-새 migration: 20261202054306_interview_closed_voice_budget_guard.sql.
+새 migration: 20261202055303_interview_closed_voice_budget_guard.sql.
 completed/interrupted가 확인된 연결만 장시간 진행 중 판정에서 제외.
 기존 비용 예약액·기록·월200달러 한도는 그대로 유지. 비용/수강생 기록을 수정하거나 삭제하지 않음.
 실제 활성·unknown·행이 없는 통화 및 overrun은 기존 차단 유지.
@@ -65,3 +65,12 @@ Release 환경 정책 검사39개 통과, 핵심 UI5개 통과 (실패0/생략0)
 오디오 정책 참고
 https://developer.apple.com/documentation/avfaudio/avspeechsynthesizer/usesapplicationaudiosession
 https://developer.apple.com/library/archive/qa/qa1754/
+
+승인 후 운영 반영 기록 — 2026-12-02
+사용자가 '진ㄴ행'으로 새 수정본 DB·내부 TestFlight 배포를 승인.
+DB migration 적용 성공, 실제 운영 버전20261202055303으로 파일·테스트 참조 정렬.
+운영 함수는 검토한 패치와 본문 전체 일치. MD5 075cd19935716572296ba48a813823a3.
+예산 blocked=true→false, usedAndReservedUsd=120/remainingUsd=80/limitUsd=200 모두 동일.
+브라우저 역할 함수 실행 권한0개. 개인 면접 횟수·이용 기록·오디오를 변경하지 않음.
+실제 migration 파일명 정렬 후109개 migration/5개 seed 및 서버 검사15개 재통과.
+TestFlight12의 최종 처리 결과는 이어서 기록한다.
