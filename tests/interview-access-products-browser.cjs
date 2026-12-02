@@ -32,7 +32,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'C:/Users/W11/.cache/cod
  });
  await new Promise(r=>server.listen(0,'127.0.0.1',r));let browser;
  try{
-  browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
+  browser=await chromium.launch({executablePath:process.env.CHROME_PATH||'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
   const context=await browser.newContext({serviceWorkers:'block',viewport:{width:390,height:844}}),page=await context.newPage(),base='http://127.0.0.1:'+server.address().port,errors=[];
   page.on('pageerror',e=>errors.push(e.message));
   await page.goto(base+'/interview?app=1');
@@ -113,7 +113,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'C:/Users/W11/.cache/cod
   for(const width of [390,1280]){
    await page.setViewportSize({width,height:844});requests=[];
    await page.goto(base+'/interview?app=1#interview-prep?tab=aptitude');
-   await page.locator('.ip-app-stats').waitFor();
+   await page.getByRole('heading',{name:'나의 면접 준비',exact:true}).waitFor();
    assert.equal(await page.locator('.ip-app-header h1').innerText(),'홈');
    assert.equal(await page.locator('.ip-app-footer [data-app-tab=aptitude]').count(),0);
    assert.equal(await page.locator('.ip-app-footer [data-app-tab]').count(),5);
