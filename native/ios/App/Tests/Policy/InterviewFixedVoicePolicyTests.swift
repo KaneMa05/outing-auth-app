@@ -1,4 +1,5 @@
 import XCTest
+import AVFoundation
 @testable import InterviewNative
 
 final class InterviewFixedVoicePolicyTests: XCTestCase {
@@ -40,6 +41,15 @@ final class InterviewFixedVoicePolicyTests: XCTestCase {
         XCTAssertEqual(transcript, "브이패스는 위치를 보냅니다. 에이 아이 에스와 구분합니다.")
         XCTAssertEqual(InterviewView.feedbackQuestion(["heardQuestion": "브이 패스와 에이아이에스의 차이는 무엇입니까?"]), "V-PASS와 AIS의 차이는 무엇입니까?")
         XCTAssertEqual(InterviewView.feedbackText("V-pass, ais, 기본수준면"), "V-PASS, AIS, 기본수준면")
+    }
+
+    @MainActor func testSpeakerUsesBundledPlayableVoiceWithoutRuntimeSpeechSynthesis() throws {
+        let url = try XCTUnwrap(InterviewPreparationAudio.assetURL)
+        let data = try Data(contentsOf: url)
+        XCTAssertEqual(String(data: data.prefix(4), encoding: .ascii), "RIFF")
+        let player = try AVAudioPlayer(contentsOf: url)
+        XCTAssertGreaterThan(player.duration, 3); XCTAssertLessThan(player.duration, 20)
+        XCTAssertTrue(player.prepareToPlay())
     }
 
 }

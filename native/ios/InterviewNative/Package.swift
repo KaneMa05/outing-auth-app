@@ -6,7 +6,7 @@ let package = Package(
     platforms: [.iOS(.v16)],
     products: [.library(name: "InterviewNative", targets: ["InterviewNative"])],
     targets: [
-        .target(name: "InterviewNative", dependencies: ["WebRTC"]),
+        .target(name: "InterviewNative", dependencies: ["WebRTC"], resources: [.process("Resources")]),
         // Pinned upstream Jitsi binary and checksum; no floating dependency.
         .binaryTarget(name: "WebRTC",
             url: "https://github.com/jitsi/webrtc/releases/download/v155.0.0/WebRTC.xcframework.zip",

@@ -3,11 +3,11 @@ import CryptoKit
 import AVFoundation
 @testable import InterviewNative
 
-private final class PreparationSpeechStub: AVSpeechSynthesizer {
-    private(set) var utterances: [AVSpeechUtterance] = []
-    override func speak(_ utterance: AVSpeechUtterance) { utterances.append(utterance) }
-    override func stopSpeaking(at boundary: AVSpeechBoundary) -> Bool { true }
-    func finish(_ utterance: AVSpeechUtterance) { delegate?.speechSynthesizer?(self, didFinish: utterance) }
+@MainActor private final class PreparationAudioStub: InterviewPreparationAudioPlaying {
+    private(set) var callbacks: [(Bool) -> Void] = []
+    func play(completion: @escaping (Bool) -> Void) throws { callbacks.append(completion) }
+    func stop() {}
+    func finish(_ index: Int, success: Bool = true) { callbacks[index](success) }
 }
 
 private final class PreparationMicrophoneStub: PracticeMicrophoneChecking {
@@ -123,19 +123,12 @@ final class InterviewEnvironmentPolicyTests: XCTestCase {
         let audio = AVAudioSession.sharedInstance()
         let category = audio.category, mode = audio.mode, options = audio.categoryOptions
         defer { try? audio.setActive(false); try? audio.setCategory(category, mode: mode, options: options) }
-        let speech = PreparationSpeechStub(), microphone = PreparationMicrophoneStub()
+        let speech = PreparationAudioStub(), microphone = PreparationMicrophoneStub()
         var permissionRequests = 0, now: TimeInterval = 0
         let media = InterviewMedia(micMonitor: microphone, requestMicrophonePermission: { completion in permissionRequests += 1; completion(true) })
-        let check = InterviewEnvironmentCheck(speech: speech, uptime: { now })
+        let check = InterviewEnvironmentCheck(playback: speech, uptime: { now })
         check.begin(media: media); defer { check.end() }
-        XCTAssertEqual(speech.utterances.count, 1, "Entry must play without a button tap")
-        let spoken = try XCTUnwrap(speech.utterances.first)
-        XCTAssertEqual(spoken.speechString, InterviewEnvironmentCheck.speakerExample)
-        XCTAssertEqual(spoken.rate, 0.46, accuracy: 0.001)
-        XCTAssertEqual(spoken.volume, 1.0)
-        XCTAssertEqual(spoken.pitchMultiplier, 1.0)
-        XCTAssertEqual(spoken.preUtteranceDelay, 0.2)
-
+        XCTAssertEqual(speech.callbacks.count, 1, "Entry must play without a button tap")
         XCTAssertEqual(check.stage, .speaker)
         XCTAssertTrue(check.playing)
         check.toggleCamera()
@@ -143,7 +136,7 @@ final class InterviewEnvironmentPolicyTests: XCTestCase {
         XCTAssertEqual(media.message, "", "Early camera controls must not even request camera access")
         check.confirmSpeaker()
         XCTAssertEqual(check.stage, .speaker, "The student must wait for playback before confirming")
-        speech.finish(try XCTUnwrap(speech.utterances.first))
+        speech.finish(0)
         for _ in 0..<5 { await Task.yield() }
         check.confirmSpeaker()
         XCTAssertEqual(check.stage, .microphone)
@@ -166,18 +159,22 @@ final class InterviewEnvironmentPolicyTests: XCTestCase {
         XCTAssertFalse(media.cameraOn)
         XCTAssertFalse(check.microphonePassed)
         // A delayed finish from cancelled playback cannot confirm the replacement.
-        speech.finish(try XCTUnwrap(speech.utterances.first))
+        speech.finish(0)
         for _ in 0..<5 { await Task.yield() }
         XCTAssertFalse(check.speakerPlayed)
         XCTAssertTrue(check.playing)
+        speech.finish(1, success: false)
+        check.confirmSpeaker()
+        XCTAssertFalse(check.speakerPlayed); XCTAssertFalse(check.speakerPassed)
+        XCTAssertEqual(check.stage, .speaker, "An audio decode/playback failure must not pass the speaker check")
     }
     @MainActor func testDeniedMicrophonePermissionKeepsCameraClosed() async throws {
-        let speech = PreparationSpeechStub(), microphone = PreparationMicrophoneStub()
+        let speech = PreparationAudioStub(), microphone = PreparationMicrophoneStub()
         var requests = 0
         let media = InterviewMedia(micMonitor: microphone, requestMicrophonePermission: { reply in requests += 1; reply(false) })
-        let check = InterviewEnvironmentCheck(speech: speech)
+        let check = InterviewEnvironmentCheck(playback: speech)
         check.begin(media: media); defer { check.end() }
-        speech.finish(try XCTUnwrap(speech.utterances.first))
+        speech.finish(0)
         for _ in 0..<5 { await Task.yield() }
         check.confirmSpeaker()
         for _ in 0..<10 { await Task.yield() }
