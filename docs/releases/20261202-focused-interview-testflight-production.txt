@@ -1,0 +1,83 @@
+모의면접 운영 서버·DB 및 내부 TestFlight 반영 — 2026-12-02
+
+사용자 승인
+“서버·DB 반영 및 내부 TestFlight 업로드 진행”을 명시적으로 승인받았다.
+공개 App Store 출시, 새 테스터 초대, 외부 테스트 그룹 생성은 제외한다.
+원본 작업 폴더는 유지한다.
+
+서버·DB 완료
+운영 Supabase: ehzrwkvuarertwvwoyus (RONPARK APP).
+운영 DB의 기존 서비스 함수 정의를 로컬 전용 백업하고 실제 정의를 PGlite에 복원해
+8개 migration을 사전 적용했다. 108개 migration/5개 seed 검증이 통과했다.
+운영 적용 8개 모두 성공. 실제 기록된 20261202043747~20261202043825 버전으로
+로컬 파일과 7개 활성 참조를 맞췄다. SQL 본문은 그대로이며 데이터 삭제는 없다.
+운영 함수 7개 MD5가 사전 검증 결과와 모두 일치한다.
+준비 RPC: focused12, 기본 질문 5개(직무3/인성2), 답변90초, 목표720초,
+총10회/사용0회/가능10회 확인. 기존 기록 소급 차감 없음.
+새 RPC의 PUBLIC/anon/authenticated 실행 권한 0개, 녹음 버킷 비공개,
+오디오 최대64000000바이트, 보안 advisor 신규 경고 없음.
+운영 migration 이력 정렬 후 DB 테스트 재통과, 관련 서버 테스트67개 통과.
+
+실제 운영 프로젝트
+Vercel Pro 팀 ronpark / prj_8UAb0IPc4gGmow5RZ4wEz8vcgVhi / Node24.x / Fluid.
+개인 Hobby 팀의 옛 동명 프로젝트가 아니라 실제 운영 alias가 가리키는 프로젝트를 확인했다.
+기존 정상 배포: dpl_A9Pzxn2tUa5srGarBikTdiV6yL1f / source e7b6388a.
+새 검증/승격 배포: dpl_5XDmuZASho56zGNL3ztyyZXmeFPf.
+후보 URL: https://outing-auth-6sp0280xf-ronpark.vercel.app
+운영 URL: https://outing-auth-app.vercel.app / https://app.ronparkpass.com
+새 backend source: 4798679a (별도 원격 codex/interview-focused-main-20261202 보존, main 미변경).
+먼저 production 환경의 skip-domain 후보를 만들고 HTML/API/실제 함수 설정을 검사한 뒤 승격했다.
+운영 /interview HTTP200, 새 모듈 체인 확인, 비로그인 focused12 API HTTP403 확인.
+실제 Live socket timeout1500초/Node24.x, 일반 명령 및 report/native 함수300초 확인.
+INTERVIEW_LIVE_FOCUSED_ENABLED=true, INTERVIEW_LIVE_RUNTIME_SECONDS=1500 적용.
+기존 Live/Native/Report enabled=true, 전송 vercel 유지. 비밀키는 교체하지 않았다.
+자동 승인 검토가 전체 환경변수 복호화 백업을 거부해 중단했고,
+대신 비밀값이 아닌 7개 면접 플래그의 allowlist만 조회/검증했다. 비밀값 덤프는 생성하지 않았다.
+
+TestFlight 최초 준비 기록 (이후 실행 결과는 아래 최종 기록 참조)
+버전1.1.3 / 빌드11 / app com.ronpark.study / App Store Connect app6827374000.
+네이티브 소스 e87db54b / 고정 서명 snapshot f7160c16.
+59개 입력 파일과 서명 harness 해시 검증 통과. 일반 Release 진입은 기존 앱으로 유지.
+TestFlight 전용 Release UI5개(실행 인자 없는 진입 포함), 배포 보호 검사3개 통과.
+최종 iPhone unsigned archive 생성 성공. 로컬 archive는 아직 설치 가능한 서명 IPA가 아니다.
+기존 서명 환경 ronpark-app-review-signing-20261109 재사용, 새 키/프로파일 생성 없음.
+기존 서명 브랜치 codex/ios-signed-review-20261109-github에 승인된 snapshot 푸시 완료.
+서명·업로드 실행: https://github.com/KaneMa05/outing-auth-app/actions/runs/46812145773
+완료 여부와 Apple VALID/내부 그룹 접근 확인은 아래 최종 기록에 추가한다.
+
+범위
+일반 학생·교사·관리자의 화면은 기존 main 유지. 서버는 면접 기능과 필수 공통 어댑터만 반영.
+현재까지 실제 학생의 녹음/자막/이용 기록 삭제 또는 새 테스터 초대 없음.
+실제 iPhone에서의 카메라·마이크 12분 통화 검증은 수강생 TestFlight 실행 후 남는다.
+
+
+
+첫 원격 실행 진단
+46812145773의 네이티브 Release 컴파일은 성공했다. 환경 점검과 최종 피드백 UI도 통과했다.
+iOS18.6 시뮬레이터가 다음 앱 시작의 XCTest automation session 설정에서 멈춰 실행을 중단했다.
+서명·업로드 단계는 실행하지 않았다. 진단 artifact ios-native-tests-13을 내려받아 확인했다.
+앱 소스는 변경하지 않고 iOS26.2/iPhone17로 검증 환경을 맞추고,
+테스트당 최대180초/전체 UI600초 제한 및 명령 로그 스트리밍을 추가했다.
+빌드11 중복 확인, 다섯 화면 전부 통과 조건, 실패/생략0개 조건은 유지한다.
+검증 도구 테스트11개 통과. 보완 source08d067b3, 재시도 결과는 아래에 기록한다.
+
+두 번째 원격 실행 및 검증 방식 조정
+46815399316도 Release 컴파일은 성공했으나 iOS26.2 시뮬레이터 bootstatus가171.8초 제한을 넘겼다.
+UI 검사 이전의 원격 GUI 인프라 오류이며 서명·업로드 단계는 차단됐다.
+같은 앱 소스의 로컬 실제 Release XCTest5개(실행 인자 없는 시작 포함), 실패0/생략0 결과와
+네이티브 입력45개의 해시를 고정한 증빙을 클라우드 필수 검사로 사용한다.
+검증기는 원본 입력 목록·소스 해시·실제5개 테스트 ID·통과/실패/생략 수를 모두 확인한다.
+원격에서는 실기기용 Release 컴파일·서명·IPA 생성과 Apple 업로드를 수행한다.
+원격 GUI 테스트가 통과했다고 기록하지 않는다. 앱 소스는 e87db54b와 동일하다.
+증빙 검증 도구 테스트12개 통과. source6d686601 / 고정 snapshot169c21f4로 진행한다.
+
+최종 배포 완료 — 2026-12-02 14:33 KST
+버전1.1.3(11), 최종 고정 snapshot169c21f4, 검증 source6d686601.
+최종 실행 https://github.com/KaneMa05/outing-auth-app/actions/runs/46817222244
+archive-and-upload 성공(4분5초), verify-upload 성공(2분10초).
+Apple processingState=VALID, 기존 내부 TestFlight 그룹1개 접근 확인.
+새 테스터 초대=false, App Store 심사 제출=false, 공개 출시=false.
+기존 내부 테스터는 TestFlight에서 론박스터디1.1.3(11)을 업데이트해 실행할 수 있다.
+원본 수정·신규 파일113개는 최초 백업 SHA256과 전부 동일하다.
+main은 변경하지 않았고 통합 작업과 배포 증빙은 별도 codex 브랜치에 보존한다.
+실물 기기의 카메라·마이크를 사용한 전체12분 면접 수동 점검은 남아 있다.
