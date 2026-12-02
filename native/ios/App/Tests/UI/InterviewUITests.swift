@@ -181,6 +181,13 @@ final class InterviewFinalFeedbackUITests: XCTestCase {
         app.descendants(matching: .any).matching(identifier: "interview.feedback.transcript.0").firstMatch.tap()
         XCTAssertTrue(app.staticTexts["서로의 근거를 확인한 뒤 역할을 나누었습니다."].exists)
         let attachment = XCTAttachment(screenshot: app.screenshot());attachment.name="최종 면접 피드백";attachment.lifetime = .keepAlways;add(attachment)
+        app.terminate(); app.launchArguments += ["--interview-feedback-acronym-fixture"]; app.launch()
+        XCTAssertTrue(app.staticTexts["V-PASS와 AIS의 차이를 말씀해 주시겠습니까?"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.staticTexts["V-PASS와 AIS의 목적을 구분했습니다."].exists)
+        app.descendants(matching: .any).matching(identifier: "interview.feedback.transcript.0").firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["V-PASS는 위치 확인을 돕습니다. AIS와 목적이 다릅니다."].exists)
+        let acronym = XCTAttachment(screenshot: app.screenshot()); acronym.name = "피드백 영어 표기 V-PASS AIS"; acronym.lifetime = .keepAlways; add(acronym)
+
     }
 }
 

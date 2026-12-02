@@ -35,15 +35,20 @@ import SwiftUI
         return formatter.string(from: date)
     }
     #endif
+    // Display spelling only. Keep the recorded audio and original transcript unchanged.
+    nonisolated static func feedbackText(_ value: String) -> String {
+        value.replacingOccurrences(of: #"브이\s*패스|(?i)\bV[ -]?PASS\b"#, with: "V-PASS", options: .regularExpression)
+            .replacingOccurrences(of: #"에이\s*아이\s*에스|(?i)\bAIS\b"#, with: "AIS", options: .regularExpression)
+    }
     nonisolated static func feedbackQuestion(_ turn: InterviewJSON) -> String {
         for field in ["heardQuestion", "spokenQuestion"] {
             guard let value = turn[field] as? String else { continue }
             let text = value.trimmingCharacters(in: .whitespacesAndNewlines)
                 .replacingOccurrences(of: #"^(?:(?:면접을 시작하겠습니다|네\s*,?\s*(?:감사합니다|알겠습니다))\s*[.!。]\s*)+"#, with: "", options: .regularExpression)
                 .trimmingCharacters(in: .whitespacesAndNewlines)
-            if !text.isEmpty { return text }
+            if !text.isEmpty { return feedbackText(text) }
         }
-        return turn["question"] as? String ?? "질문 음성 자막을 확인할 수 없습니다."
+        return feedbackText(turn["question"] as? String ?? "질문 음성 자막을 확인할 수 없습니다.")
     }
     public var body: some View {
         Group {
@@ -235,7 +240,7 @@ import SwiftUI
                         action("녹음 듣기") { model.play("input") }
                         #endif
                         DisclosureGroup("본인 녹음 자막") {
-                            Text(turn["answer"] as? String ?? "인식한 자막 없음").font(.subheadline).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8)
+                            Text(Self.feedbackText(turn["answer"] as? String ?? "인식한 자막 없음")).font(.subheadline).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8)
                             Text("자동 변환한 글입니다. 녹음과 함께 확인해주세요.").font(.caption).foregroundStyle(.secondary)
                         }.accessibilityIdentifier("interview.feedback.transcript.\(index)")
                         DisclosureGroup("면접 피드백") {
@@ -261,24 +266,24 @@ import SwiftUI
             let rows = ["strengths", "improvements", "nextPractice"].flatMap { feedback[$0] as? [InterviewJSON] ?? [] }.filter { $0["turnId"] as? String == id }
             if rows.isEmpty { Text("이 답변은 종합 피드백과 함께 확인해주세요.").font(.subheadline).foregroundStyle(.secondary) }
             ForEach(rows.indices, id: \.self) { index in
-                Text("“" + (rows[index]["quote"] as? String ?? "") + "”").font(.caption).foregroundStyle(.secondary)
-                Text(rows[index]["feedback"] as? String ?? "").font(.subheadline)
+                Text("“" + Self.feedbackText(rows[index]["quote"] as? String ?? "") + "”").font(.caption).foregroundStyle(.secondary)
+                Text(Self.feedbackText(rows[index]["feedback"] as? String ?? "")).font(.subheadline)
             }
         } else { Text("피드백을 준비하고 있어요. 녹음과 자막은 먼저 확인할 수 있습니다.").font(.subheadline).foregroundStyle(.secondary) }
     }
     @ViewBuilder private func jobFeedback(_ group: InterviewJSON) -> some View {
         Text("직무 문장 검토").font(.subheadline.bold())
         Text("기본 질문과 이어진 꼬리답변을 함께 검토합니다.").font(.caption).foregroundStyle(.secondary)
-        if let notice = group["notice"] as? String, !notice.isEmpty { Text(notice).font(.subheadline) }
+        if let notice = group["notice"] as? String, !notice.isEmpty { Text(Self.feedbackText(notice)).font(.subheadline) }
         let rows = group["assessment"] as? [InterviewJSON] ?? []
         ForEach(rows.indices, id: \.self) { index in
             let row = rows[index], status = row["status"] as? String ?? "uncertain"
             Text((row["label"] as? String ?? "검토 항목") + " · " + (status == "O" ? "충족" : status == "partial" ? "보완 필요" : status == "X" ? "내용 확인 필요" : "판정 보류")).font(.subheadline.weight(.medium))
-            if let quote = row["quote"] as? String, !quote.isEmpty { Text("“" + quote + "”").font(.caption).foregroundStyle(.secondary) }
-            Text(row["reason"] as? String ?? "").font(.subheadline)
+            if let quote = row["quote"] as? String, !quote.isEmpty { Text("“" + Self.feedbackText(quote) + "”").font(.caption).foregroundStyle(.secondary) }
+            Text(Self.feedbackText(row["reason"] as? String ?? "")).font(.subheadline)
         }
         if let transcript = group["transcript"] as? String, !transcript.isEmpty {
-            DisclosureGroup("직무 검토에 사용한 녹음 자막") { Text(transcript).font(.caption) }
+            DisclosureGroup("직무 검토에 사용한 녹음 자막") { Text(Self.feedbackText(transcript)).font(.caption) }
         }
     }
     @ViewBuilder private var analysis: some View {
@@ -288,11 +293,11 @@ import SwiftUI
         Text("면접 종합 피드백").font(.headline)
         if let feedback {
             #if DEBUG || INTERVIEW_TEST_APP
-            Text(feedback["summary"] as? String ?? "").font(.subheadline)
+            Text(Self.feedbackText(feedback["summary"] as? String ?? "")).font(.subheadline)
             ForEach(["strengths", "nextPractice"], id: \.self) { key in
                 if let row = (feedback[key] as? [InterviewJSON])?.first {
                     Text(key == "strengths" ? "잘한 점" : "다음 연습").font(.subheadline.bold())
-                    Text(row["feedback"] as? String ?? "").font(.subheadline).lineLimit(2)
+                    Text(Self.feedbackText(row["feedback"] as? String ?? "")).font(.subheadline).lineLimit(2)
                 }
             }
             DisclosureGroup("상세 피드백 보기") { detailedFeedback(feedback) }
@@ -309,14 +314,14 @@ import SwiftUI
         }
     }
     @ViewBuilder private func detailedFeedback(_ feedback: InterviewJSON) -> some View {
-        Text(feedback["summary"] as? String ?? "").font(.subheadline)
+        Text(Self.feedbackText(feedback["summary"] as? String ?? "")).font(.subheadline)
         ForEach(["strengths", "improvements", "nextPractice"], id: \.self) { key in
                 let rows = feedback[key] as? [InterviewJSON] ?? []
                 if !rows.isEmpty {
                     Text(key == "strengths" ? "잘한 점" : key == "improvements" ? "보완할 점" : "다음 연습").font(.subheadline.bold())
                     ForEach(rows.indices, id: \.self) { index in
-                        Text(rows[index]["quote"] as? String ?? "").font(.caption).foregroundStyle(.secondary)
-                        Text(rows[index]["feedback"] as? String ?? "").font(.subheadline)
+                        Text(Self.feedbackText(rows[index]["quote"] as? String ?? "")).font(.caption).foregroundStyle(.secondary)
+                        Text(Self.feedbackText(rows[index]["feedback"] as? String ?? "")).font(.subheadline)
                     }
                 }
             }

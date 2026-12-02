@@ -95,6 +95,7 @@ struct InterviewEnvironmentPolicy {
     @Published private(set) var framingProgress: Double = 0
     @Published private(set) var audioOutput = ""
     @Published private(set) var microphoneStatus = "마이크 권한을 확인하고 있습니다."
+    static let speakerExample = "안녕하세요. 소리가 잘 들리시나요? 안내가 끝나면, 아래 버튼을 눌러 주세요."
     static let microphoneExample = "안녕하세요. 차분하고 또렷한 목소리로 면접에 참여하겠습니다."
     @Published private(set) var countdown: Int?
     @Published private(set) var message = "소리를 듣고, 목소리와 얼굴·어깨·상반신 위치를 확인해주세요."
@@ -171,9 +172,17 @@ struct InterviewEnvironmentPolicy {
             guard session.outputVolume > 0.05 else { message = "기기 음량을 올린 뒤 다시 재생해주세요."; return }
             audioOutput = session.currentRoute.outputs.map { $0.portType == .builtInSpeaker ? "아이폰 스피커" : $0.portName }.joined(separator: ", ")
             playing = true
-            let utterance = AVSpeechUtterance(string: "스피커 테스트입니다. 이 안내가 선명하게 들리면 잘 들립니다 버튼을 눌러주세요.")
+            let utterance = AVSpeechUtterance(string: Self.speakerExample)
             utterance.volume = 1.0
-            utterance.voice = AVSpeechSynthesisVoice(language: "ko-KR")
+            utterance.rate = 0.46
+            utterance.pitchMultiplier = 1.0
+            utterance.preUtteranceDelay = 0.2
+            utterance.postUtteranceDelay = 0.15
+            // Prefer a higher-quality installed Korean voice; never require a download.
+            utterance.voice = AVSpeechSynthesisVoice.speechVoices()
+                .filter { $0.language == "ko-KR" }
+                .max { $0.quality.rawValue < $1.quality.rawValue }
+                ?? AVSpeechSynthesisVoice(language: "ko-KR")
             currentUtterance = utterance; speech.speak(utterance)
         } catch { playing = false; message = "소리를 재생하지 못했습니다. 오디오 장치를 확인해주세요." }
     }

@@ -34,4 +34,12 @@ final class InterviewFixedVoicePolicyTests: XCTestCase {
         model.applyReadiness(["ready": true, "totalLimit": 10, "remainingTotal": 10])
         XCTAssertFalse(model.ready); XCTAssertFalse(model.fixedTestAvailable)
     }
+    func testFeedbackAcronymsUseEnglishWithoutChangingOriginalTranscript() {
+        let transcript = "브이패스는 위치를 보냅니다. 에이 아이 에스와 구분합니다."
+        XCTAssertEqual(InterviewView.feedbackText(transcript), "V-PASS는 위치를 보냅니다. AIS와 구분합니다.")
+        XCTAssertEqual(transcript, "브이패스는 위치를 보냅니다. 에이 아이 에스와 구분합니다.")
+        XCTAssertEqual(InterviewView.feedbackQuestion(["heardQuestion": "브이 패스와 에이아이에스의 차이는 무엇입니까?"]), "V-PASS와 AIS의 차이는 무엇입니까?")
+        XCTAssertEqual(InterviewView.feedbackText("V-pass, ais, 기본수준면"), "V-PASS, AIS, 기본수준면")
+    }
+
 }

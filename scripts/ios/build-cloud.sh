@@ -80,7 +80,7 @@ case "${RONPARK_IOS_TEST_SELECTION:-all}" in
     -only-testing:InterviewUITests/InterviewEnvironmentUITests \
     -only-testing:InterviewUITests/InterviewFocusedLiveUITests \
     -only-testing:InterviewUITests/InterviewQuotaMenuUITests \
-    -only-testing:InterviewUITests/InterviewFinalFeedbackUITests ;;
+    -only-testing:InterviewUITests/InterviewFinalFeedbackUITests -only-testing:InterviewUITests/InterviewFixedVoiceUITests ;;
   caption-editor) set -- -only-testing:InterviewUITests/NativeCaptionEditorTests ;;
   release-focused) set -- -only-testing:InterviewPolicyTests \
     -only-testing:InterviewUITests/NativePracticeNavigationTests \
@@ -124,7 +124,7 @@ python3 - "$output" <<'PY'
 import hashlib, pathlib, sys
 out = pathlib.Path(sys.argv[1])
 files = sorted(out.glob('RonparkStudy-*.zip'))
-(out / 'SHA256SUMS.txt').write_text(''.join(hashlib.file_digest(f.open('rb'), 'sha256').hexdigest() + '  ' + f.name + '\n' for f in files))
+(out / 'SHA256SUMS.txt').write_text(''.join(hashlib.sha256(f.read_bytes()).hexdigest() + '  ' + f.name + '\n' for f in files))
 (out / 'READ-ME.txt').write_text(
     'Cloud macOS build; no local Mac or Apple account used.\n'
     'The .app.zip is for iOS Simulator. The .xcarchive.zip is an unsigned device archive.\n'

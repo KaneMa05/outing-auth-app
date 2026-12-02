@@ -129,6 +129,13 @@ final class InterviewEnvironmentPolicyTests: XCTestCase {
         let check = InterviewEnvironmentCheck(speech: speech, uptime: { now })
         check.begin(media: media); defer { check.end() }
         XCTAssertEqual(speech.utterances.count, 1, "Entry must play without a button tap")
+        let spoken = try XCTUnwrap(speech.utterances.first)
+        XCTAssertEqual(spoken.speechString, InterviewEnvironmentCheck.speakerExample)
+        XCTAssertEqual(spoken.rate, 0.46, accuracy: 0.001)
+        XCTAssertEqual(spoken.volume, 1.0)
+        XCTAssertEqual(spoken.pitchMultiplier, 1.0)
+        XCTAssertEqual(spoken.preUtteranceDelay, 0.2)
+
         XCTAssertEqual(check.stage, .speaker)
         XCTAssertTrue(check.playing)
         check.toggleCamera()
