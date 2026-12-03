@@ -11,11 +11,14 @@ function token(){
 function createAPI({fetchImpl=fetch,getToken=token,approved=false}={}){
  return async(path,{method='GET',query={},body}={})=>{
   const read=method==='GET'&&(/^\/v1\/builds$|^\/v1\/buildBetaDetails$/.test(path)||path==='/v1/apps/'+APP+'/betaGroups'||/^\/v1\/betaGroups\/[A-Za-z0-9-]+\/builds$/.test(path));
-  const write=approved&&(method==='PATCH'&&/^\/v1\/builds\/[A-Za-z0-9-]+$/.test(path)&&body?.data?.type==='builds'&&body?.data?.attributes?.usesNonExemptEncryption===false&&Object.keys(body.data.attributes).length===1||method==='POST'&&/^\/v1\/betaGroups\/[A-Za-z0-9-]+\/relationships\/builds$/.test(path)&&body?.data?.length===1&&body.data[0].type==='builds');
+  const write=approved&&(method==='PATCH'&&/^\/v1\/builds\/[A-Za-z0-9-]+$/.test(path)&&body?.data?.type==='builds'&&body?.data?.attributes?.usesNonExemptEncryption===false&&Object.keys(body.data.attributes).length===1||method==='POST'&&/^\/v1\/builds\/[A-Za-z0-9-]+\/relationships\/betaGroups$/.test(path)&&body?.data?.length===1&&body.data[0].type==='betaGroups');
   if(!read&&!write)throw Error('Unapproved TestFlight operation');
   const url=new URL(path,'https://api.appstoreconnect.apple.com');url.search=new URLSearchParams(query);
   const r=await fetchImpl(url,{method,headers:{Authorization:'Bearer '+getToken(),...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{}),redirect:'error',signal:AbortSignal.timeout(20000)});
-  if(!r.ok)throw Error('App Store Connect HTTP '+r.status+' '+method+' '+path);return r.status===204?{}:r.json();
+  if(!r.ok){
+   let codes=[];try{codes=(await r.json()).errors?.map(e=>String(e.code||'').replace(/[^A-Z0-9_.-]/g,''))||[];}catch{}
+   throw Error('App Store Connect HTTP '+r.status+' '+method+' '+path+(codes.length?' codes='+codes.join(','):''));
+  }return r.status===204?{}:r.json();
  };
 }
 async function candidate(api,version,number){
@@ -42,8 +45,13 @@ async function assign({api,version,number,wait=delay,attempts=16}){
  console.log(JSON.stringify({phase:'existing_internal_groups',count:groups.length}));
  if(!groups.length)throw Error('No existing internal TestFlight group');
  for(const group of groups){
-  if(!group.attributes.hasAccessToAllBuilds)await api('/v1/betaGroups/'+group.id+'/relationships/builds',{method:'POST',body:{data:[{type:'builds',id:build.id}]}});
-  const linked=await api('/v1/betaGroups/'+group.id+'/builds',{query:{limit:'200'}});
+  const list=()=>api('/v1/betaGroups/'+group.id+'/builds',{query:{limit:'200'}});
+  let linked=await list();
+  console.log(JSON.stringify({phase:'internal_group_access',alreadyLinked:linked.data.some(r=>r.id===build.id),hasAccessToAllBuilds:group.attributes.hasAccessToAllBuilds??null}));
+  if(!linked.data.some(r=>r.id===build.id)){
+   await api('/v1/builds/'+build.id+'/relationships/betaGroups',{method:'POST',body:{data:[{type:'betaGroups',id:group.id}]}});
+   linked=await list();
+  }
   if(!linked.data.some(r=>r.id===build.id))throw Error('Internal group access is not confirmed');
  }
  return {version,build:number,processingState:'VALID',existingInternalGroups:groups.length,newTestersInvited:false,submittedForReview:false,publicReleasePerformed:false};
