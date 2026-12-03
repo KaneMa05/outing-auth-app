@@ -32,7 +32,7 @@ test('continuous silent Live output after J1-M cannot block its countdown or the
  await f.pulse(began+700);
  f.event({type:'session.input_transcript.delta',delta:'제 판단의 근거는 배의 위치와 식별 정보를 확인하는 것입니다.'});
  f.event({type:'session.input_audio.append',audio:speech(100)});const answered=f.now;
- for(let ms=100;ms<4000;ms+=100){f.audio();f.event({type:'session.input_audio.append',audio:silence});await f.pulse(answered+ms);assert.equal(f.live.fixedCursor,0);}
+ for(let ms=100;ms<4000;ms+=100){f.audio();f.event({type:'session.input_audio.append',audio:silence});f.event({type:'session.input_transcript.delta',delta:''});await f.pulse(answered+ms);assert.equal(f.live.fixedCursor,0);}
  f.audio();await f.pulse(answered+4000);
  assert(f.states.some(e=>e.phase==='countdown'));
  assert.equal(f.live.current.fixedStepId,'J1-F1');assert.equal(f.saved.at(-1).turns[0].complete,true);

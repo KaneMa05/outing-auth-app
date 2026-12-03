@@ -160,12 +160,12 @@ test('four-second pause countdown cancels on resumed speech, then advances witho
  f.event({type:'session.input_audio.append',audio:pcm.toString('base64')});
  f.clock(f.now+1000);await f.engine.pulseFocused(f.live);assert.equal(f.states.at(-1).remainingSeconds,3);
  f.clock(f.now+1000);await f.engine.pulseFocused(f.live);assert.equal(f.states.at(-1).remainingSeconds,2);
- f.event({type:'session.input_audio.append',audio:pcm.toString('base64')});assert.equal(f.states.at(-1).phase,'speaking');assert.equal(calls,0);
- f.clock(f.now+3999);await f.engine.pulseFocused(f.live);assert.equal(calls,0);
+ f.event({type:'session.input_audio.append',audio:pcm.toString('base64')});assert.equal(f.states.at(-1).phase,'speaking');assert.equal(calls,1);
+ f.clock(f.now+3999);await f.engine.pulseFocused(f.live);assert.equal(calls,1);assert.equal(f.live.turns.length,0);
  f.clock(f.now+1);await f.engine.pulseFocused(f.live);await f.live.autoAdvancePromise;
- assert.equal(calls,1);assert.equal(f.live.turns.length,1);assert.equal(f.live.followups,1);
+ assert.equal(calls,2);assert.equal(f.live.turns.length,1);assert.equal(f.live.followups,1);
  assert(f.states.some(e=>e.phase==='processing'));
- await f.engine.pulseFocused(f.live);assert.equal(calls,1,'A completed answer advances exactly once');
+ await f.engine.pulseFocused(f.live);assert.equal(calls,2,'Only the current answer advances once; the early candidate was discarded');
 });
 test('speech resuming while the follow-up is being generated discards the old question even before new transcript arrives',async t=>{
  let resolve;const f=await runtime(t,{followup:()=>new Promise(r=>{resolve=r;})});await f.questionEnds();

@@ -204,6 +204,12 @@ final class InterviewEnvironmentPolicyTests: XCTestCase {
     func testFeedbackUsesTheHeardQuestionInsteadOfSourceInstructions() {
         XCTAssertEqual(InterviewView.feedbackQuestion(["question": "지원 동기를 짧게 말해보라", "spokenQuestion": "면접을 시작하겠습니다. 지원 동기를 간략히 말씀해 주시겠습니까?"]), "지원 동기를 간략히 말씀해 주시겠습니까?")
         XCTAssertEqual(InterviewView.feedbackQuestion(["question": "원문", "heardQuestion": "당시 어떤 판단을 하셨습니까?", "spokenQuestion": "네, 감사합니다. 당시 어떤 판단을 하셨습니까?"]), "당시 어떤 판단을 하셨습니까?")
+        for prefix in ["네.감사합니다. ", "네, 감사합니다. ", "예. 감사합니다. ", "네. 알겠습니다. ", "감사합니다. ", "면접을 시작하겠습니다. 네.감사합니다. "] {
+            XCTAssertEqual(InterviewView.feedbackQuestion(["heardQuestion": prefix + "당시 어떤 판단을 하셨습니까?"]), "당시 어떤 판단을 하셨습니까?")
+            XCTAssertEqual(InterviewView.feedbackQuestion(["question": prefix + "당시 어떤 판단을 하셨습니까?"]), "당시 어떤 판단을 하셨습니까?")
+        }
+        XCTAssertEqual(InterviewView.feedbackQuestion(["heardQuestion": "네 가지 절차를 말씀해 주시겠습니까?"]), "네 가지 절차를 말씀해 주시겠습니까?")
+        XCTAssertEqual(InterviewView.feedbackQuestion(["heardQuestion": "감사합니다라는 표현은 언제 사용합니까?"]), "감사합니다라는 표현은 언제 사용합니까?")
     }
     @MainActor func testStartCannotBypassEnvironmentEvenInPreview() {
         let model = InterviewModel(code: "", demo: true)
