@@ -7,6 +7,7 @@
   "git": {
     "deploymentEnabled": {
       "main": false,
+      "codex/store-release-events-20261203": false,
       "codex/interview-live-latency-20261203": false,
       "codex/interview-first-question-20261203": false,
       "codex/interview-answer-gating-20261203": false,
