@@ -156,6 +156,8 @@ final class InterviewFocusedLiveUITests: XCTestCase {
         app.launchArguments = ["--interview-native-preview", "--interview-legacy-fixture", "--interview-connecting-layout-fixture"]
         app.launch()
         XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "interview.interviewer.loading").firstMatch.waitForExistence(timeout: 10))
+        XCTAssertEqual(app.staticTexts["interview.starting-message"].label, "면접이 곧 시작됩니다")
+        XCTAssertTrue(app.staticTexts["interview.starting-message"].isHittable)
         XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "interview.live-camera").firstMatch.exists)
         XCTAssertFalse(app.buttons["interview.answer"].isEnabled)
         let connecting = XCTAttachment(screenshot: app.screenshot()); connecting.name = "AI 면접관 연결 스켈레톤"; connecting.lifetime = .keepAlways; add(connecting)
