@@ -18,11 +18,12 @@
     "budget": "Existing backend events and DB monthly cap reserve before each response and settle actual text/audio usage; no DB migration",
     "access": "Model read-access preflight before a paid approved start, legacy readiness preserved",
     "scope": "Signed approved test-app actors only; other student types and teacher/admin UI untouched",
-    "rollback": "INTERVIEW_QUESTION_NARRATION=legacy"
+    "rollback": "INTERVIEW_QUESTION_NARRATION=legacy",
+    "sentenceJoining": "Copy cached PCM, apply 5ms boundary ramps and a 50ms sentence gap; do not alter cached source buffers"
   },
   "verification": {
-    "tests": 322,
-    "passed": 322,
+    "tests": 323,
+    "passed": 323,
     "failed": 0,
     "skipped": 0,
     "randomAndFixed15TurnMockFlows": true,
@@ -50,7 +51,7 @@
     "tests/interview-approved-playback-api.test.cjs": "1b1f663702b7ccdfb207962eab806d4d71c3c06a2045be7fcc41923b600bcd2f",
     "tests/interview-approved-playback-engine.test.cjs": "5fa694d8a198e215be1802d1bf8f8822477add9fc8f80d69d715a712171b8f11",
     "vercel.json": "22760a4377b7583e7ba3045312be95cf2e9cfea3b7b3d0b28eb1104c5e1a4983",
-    "lib/interview-question-reader.cjs": "c55b0940436b8234e7dccb76918903272e761a2e02f66f9cdc9a799b8bd251e9",
-    "tests/interview-question-reader.test.cjs": "0f3b1140aa87f8f04ec7fa0cb72d4f8a9729e7217a3f499db33b2639b7174fac"
+    "lib/interview-question-reader.cjs": "de86331194000bfe872cd891e6a60c1112fc131fa63c46b233b88bea7fa343fb",
+    "tests/interview-question-reader.test.cjs": "8210126a9c2a844435e17f74fda83f370217beedf7ed32fa37a768ed2aa44a29"
   }
 }

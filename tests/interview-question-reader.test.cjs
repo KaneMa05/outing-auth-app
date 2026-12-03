@@ -50,6 +50,13 @@ test('completed public prompts can be reused while student-dependent followups a
  const first=make();await first.read(text);const second=make();await second.read(text);assert.equal(f.calls(),1);
  await first.read('개인 경험 질문');await second.read('개인 경험 질문');assert.equal(f.calls(),3);first.close();second.close();
 });
+test('a prepared acknowledgment joins a question without hard PCM edges or changing cached source audio',async()=>{
+ const f=transport(),reader=createQuestionReader({key:'synthetic',WebSocket:f.Socket}),question='연결 질문 '+randomUUID()+'입니까?';
+ const s=reader.createSession({runId:randomUUID(),authorize:async()=>{},publicTexts:[question]});
+ const source=await s.read(question),joined=await s.read('네, 알겠습니다. '+question);
+ assert.equal(joined.durationMs,850);assert.equal(joined.audio.readInt16LE(19200-2),0);assert(joined.audio.subarray(19200,21600).every(n=>n===0));assert.equal(joined.audio.readInt16LE(21600),0);
+ assert.deepEqual((await s.read(question)).audio,source.audio);s.close();
+});
 test('unapproved words, multiple outputs, lost responses, foreign events and timeouts never produce a clip or retry a paid response',async()=>{
  for(const mode of ['mismatch','tool','lost','foreign','silent','silent-pcm']){
   const f=transport({mode}),s=createQuestionReader({key:'synthetic',WebSocket:f.Socket,timeoutMs:10}).createSession({runId:randomUUID(),authorize:async()=>{}});
