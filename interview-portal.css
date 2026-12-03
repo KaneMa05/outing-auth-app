@@ -225,10 +225,11 @@ body.ip-portal:not(.ip-login-page){background:#f2f5f7}
 .ip-mock-ai-copy { display:flex;flex-direction:column;gap:8px;align-items:flex-start; }
 .ip-mock-ai-copy small { font-size:13px;font-weight:500;color:#0b7d74; }
 .ip-mock-button:disabled { opacity:.55;cursor:default; }
-.ip-live-confirm { margin:auto;width:min(380px,calc(100vw - 40px));box-sizing:border-box;border:0;border-radius:24px;padding:26px;color:#183340;box-shadow:0 20px 80px #122e3e30; }
+.ip-live-confirm { margin:auto;width:min(380px,calc(100vw - 40px));max-height:calc(100dvh - 32px);overflow-y:auto;overscroll-behavior:contain;box-sizing:border-box;border:0;border-radius:24px;padding:26px;color:#183340;box-shadow:0 20px 80px #122e3e30; }
 .ip-live-confirm::backdrop { background:#152c3d66;backdrop-filter:blur(4px); }
-.ip-live-confirm h2 { font-size:21px;line-height:1.45;margin:14px 0 12px; }
-.ip-live-confirm p { font-size:14px;line-height:1.7;color:#657680; }
+.ip-live-confirm h2,.ip-live-confirm p { word-break:keep-all;overflow-wrap:normal; }
+.ip-live-confirm h2 { font-size:21px;line-height:1.45;margin:14px 0 12px;text-wrap:balance; }
+.ip-live-confirm p { font-size:14px;line-height:1.7;color:#657680;text-wrap:pretty; }
 .ip-live-confirm .ip-live-confirm-quota { color:#0b7d74;font-weight:700;background:#edf8f5;border-radius:12px;padding:12px 14px; }
 .ip-live-confirm-actions { display:flex;gap:10px;margin-top:22px; }
 .ip-live-confirm-actions button { flex:1;min-height:46px; }

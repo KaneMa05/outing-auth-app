@@ -255,7 +255,7 @@ function renderInterviewPrepModule(admin) {
     if(!document.querySelector('link[data-interview-style]'))
       document.head.appendChild(el('link',{rel:'stylesheet',href:'./interview-prep.css?v=20261125-termination','data-interview-style':'true'}));
     if(!admin&&!document.querySelector('link[data-interview-workspace-style]'))
-      document.head.appendChild(el('link',{rel:'stylesheet',href:'./interview-portal.css?v=20261021-app','data-interview-workspace-style':'true'}));
+      document.head.appendChild(el('link',{rel:'stylesheet',href:'./interview-portal.css?v=20261203-popup-word-wrap','data-interview-workspace-style':'true'}));
     const appShell=!admin&&(isStandaloneStudentApp()||accessProduct==='aptitude_only'||['interview','app'].includes(enrollmentAccess?.terminationScope));
     const module=await (admin?import('./interview-prep-ui.js?v=20261130-question-wording'):appShell?import('./interview-app-ui.js?v=20261202-account-records'):import('./interview-workspace.js?v=20261127-release-ready'));
     if(renderInterviewPrepModule.view!==view)return;
