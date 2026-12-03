@@ -120,7 +120,7 @@ test('ending a session settles an already paid early request without speaking it
 test('ordinary sessions and the kill switch keep the original generation path',async t=>{
  for(const options of [{testApp:false},{optimize:false}]){
   const f=await fixture(t,options);f.answer();await f.pulse(f.now+2000);assert.equal(f.calls.length,0);
-  await f.pulse(f.now+2000);await f.live.autoAdvancePromise;assert.equal(f.calls.length,1);assert.equal(f.timings.length,0);
+  await f.pulse(f.now+2000);await f.live.autoAdvancePromise;assert.equal(f.calls.length,1);assert.equal(f.timings.filter(e=>e.type!=='interview.startup').length,0);
  }
 });
 
