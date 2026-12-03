@@ -1,4 +1,5 @@
 'use strict';
+const {acknowledgeInput,spokenContent,spokenCommands}=require('./helpers/interview-live-transport.cjs');
 const test=require('node:test'),assert=require('node:assert/strict'),{randomUUID}=require('node:crypto');
 const {LiveEngine}=require('../lib/interview-live-engine');
 const {heardQuestion}=require('../lib/interview-live-policy');
@@ -9,18 +10,18 @@ const flush=()=>new Promise(r=>setImmediate(r));
 
 async function fixture(t,{optimize=true,testApp=true,onSave,authorize,generate,onTiming}={}){
  let now=1000000,event;const sent=[],saved=[],calls=[],timings=[];
- const run={id:randomUUID(),session_format:'focused12',completion_policy:'questions_complete',questions:Array.from({length:5},(_,i)=>({id:'q'+i,prompt:'기본 질문 '+i,category:i%2?'job':'personality'})),deadline:new Date(now+900000).toISOString()};
+ const run={id:randomUUID(),session_format:'focused12',completion_policy:'questions_complete',questions:Array.from({length:5},(_,i)=>({id:'q'+i,prompt:'기본 질문 '+i+'에 답변해 주시겠습니까?',category:i%2?'job':'personality'})),deadline:new Date(now+900000).toISOString()};
  const actor={type:'student',id:'synthetic-preparation',testApp,mixed15:true,focused12:true};
  const engine=new LiveEngine({now:()=>now,optimizeFollowups:optimize,onTiming:entry=>{timings.push(entry);onTiming?.(entry);},invoke:async(action,_actor,body)=>{
   if(action==='begin_clock')return {startedAt:new Date(now).toISOString(),deadline:run.deadline};
   if(action==='get')await authorize?.();if(action==='save'){saved.push(structuredClone(body));await onSave?.();}return {run};
- },provider:{followupModel:'configured-test-model',create:async()=>({id:'live_synthetic',sdp:'answer'}),attach:async(_id,cb)=>{event=cb;return {send:e=>{sent.push({...e,at:now});if(e.type==='session.close')event({type:'session.closed'});},destroy(){}};},
+ },provider:{followupModel:'configured-test-model',create:async()=>({id:'live_synthetic',sdp:'answer'}),attach:async(_id,cb)=>{event=cb;return {send:e=>{sent.push({...e,at:now});acknowledgeInput(e,event);if(e.type==='session.close')event({type:'session.closed'});},destroy(){}};},
   followup:async context=>{calls.push({context:structuredClone(context),at:now});return generate?generate(context,calls.length):result(context,calls.length);}},
  recorder:()=>({sizes:{input:1000},append(){},close(){}}),cleanup(){},storage:{upload:async()=>{}}});
  engine.onState=()=>{};
  const start=await engine.start(actor,{requestKey:randomUUID(),sdp:'v=0'}),live=engine.sessions.get(start.runId);
  await engine.command(actor,{action:'begin',runId:start.runId});
- event({type:'session.output_transcript.delta',delta:live.current.question,start_ms:0,end_ms:100});
+ event({type:'session.output_transcript.delta',delta:live.current.expectedQuestion||live.current.question,start_ms:0,end_ms:100});
  event({type:'session.output_audio.delta',delta:speech(),start_ms:0,end_ms:100});now+=700;await engine.pulseFocused(live);
  t.after(()=>engine.finish(live,'interrupted'));
  const emit=e=>event({...e,...(e.type==='session.input_transcript.delta'&&!Object.hasOwn(e,'start_ms')?{start_ms:now-live.startedAt-100,end_ms:now-live.startedAt}:{})});

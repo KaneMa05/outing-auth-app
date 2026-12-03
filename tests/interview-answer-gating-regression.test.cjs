@@ -1,4 +1,5 @@
 'use strict';
+const {acknowledgeInput,spokenContent,spokenCommands}=require('./helpers/interview-live-transport.cjs');
 const test=require('node:test'),assert=require('node:assert/strict'),{randomUUID}=require('node:crypto');
 const {setTimeout:wait}=require('node:timers/promises');
 const {LiveEngine}=require(process.env.INTERVIEW_ENGINE_UNDER_TEST||'../lib/interview-live-engine');
@@ -18,7 +19,7 @@ async function fixture(t,{fixedMode=true}={}){
   if(action==='begin_clock')return {startedAt:new Date(now).toISOString(),deadline:run.deadline};
   if(action==='save')saved.push(structuredClone(body));return {run};
  },provider:{create:async()=>({id:'live_synthetic',sdp:'answer'}),attach:async(_id,callback)=>{
-  onEvent=callback;return {send:event=>{messages.push({...event,at:now});if(event.type==='session.close')onEvent({type:'session.closed'});},destroy(){}};
+  onEvent=callback;return {send:event=>{messages.push({...event,at:now});acknowledgeInput(event,onEvent);if(event.type==='session.close')onEvent({type:'session.closed'});},destroy(){}};
  },followup:async context=>{
   assert(!fixedMode,'Fixed mode must never generate adaptive questions');generated++;
   return context.remainingFollowups>0?{turnComplete:true,ask:true,question:`그 판단의 근거 ${generated}를 더 설명해 주시겠습니까?`,evidence:'판단'}:
@@ -33,7 +34,7 @@ async function fixture(t,{fixedMode=true}={}){
   get now(){return now;},get generated(){return generated;},get priorAnswer(){return priorAnswer;},clock:value=>{now=value;},
   async pulse(value=now){now=value;await engine.pulseFocused(live);await live.autoAdvancePromise;},
   question(duration=100,{audioTimestamps=true,transcript=true}={}){const at=now;
-   if(transcript)f.event({type:'session.output_transcript.delta',delta:live.current.question,start_ms:at-epoch,end_ms:at-epoch+duration});
+   if(transcript)f.event({type:'session.output_transcript.delta',delta:live.current.expectedQuestion||live.current.question,start_ms:at-epoch,end_ms:at-epoch+duration});
    f.event({type:'session.output_audio.delta',delta:speech(duration),...(audioTimestamps?{start_ms:at-epoch,end_ms:at-epoch+duration}:{})});return at;},
   answer(text='제 판단은 위치와 식별 정보를 확인하고 절차대로 보고하는 것입니다.',amplitude=3000,duration=250){
    priorAnswer={text,start_ms:now-epoch-duration,end_ms:now-epoch};
@@ -43,7 +44,7 @@ async function fixture(t,{fixedMode=true}={}){
   async completedAnswer(){const at=f.question();await f.pulse(at+700);now=at+1000;f.answer();const turns=live.turns.length;
    await f.pulse(now+1999);assert.equal(live.turns.length,turns,'A real answer still gets its complete two-second quiet window');
    await f.pulse(now+1);assert.equal(live.turns.length,turns+1,'A fresh answer should advance once after two quiet seconds');
-   assert.match(f.messages.filter(message=>message.type==='session.commentary.append').at(-1).content,/^네, 알겠습니다\.\s/u);
+   assert.match(spokenCommands(f.messages).at(-1).content,/^네, 알겠습니다\.\s/u);
   }
  };
  return f;

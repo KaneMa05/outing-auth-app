@@ -1,4 +1,5 @@
 'use strict';
+const {acknowledgeInput,spokenContent,spokenCommands}=require('./helpers/interview-live-transport.cjs');
 const test=require('node:test'),assert=require('node:assert/strict'),{randomUUID}=require('node:crypto');
 const {LiveEngine}=require('../lib/interview-live-engine');
 const formats=require('../lib/interview-live-format.cjs'),fixed=require('../lib/interview-fixed-voice.cjs');
@@ -25,7 +26,7 @@ async function fixture(t,{fixedMode=true,noAnswerSeconds=4,marked=true}={}){
   if(action==='save')saved.push(structuredClone(body));
   return {run};
  },provider:{create:async()=>({id:'live_synthetic',sdp:'answer'}),attach:async(_id,callback)=>{
-  onEvent=callback;return {send:event=>{messages.push({...event,at:now});if(event.type==='session.close')onEvent({type:'session.closed'});},destroy(){}};
+  onEvent=callback;return {send:event=>{messages.push({...event,at:now});acknowledgeInput(event,onEvent);if(event.type==='session.close')onEvent({type:'session.closed'});},destroy(){}};
  },followup:async context=>{
   assert(!fixedMode,'Fixed test mode must not generate adaptive follow-ups');generated.push(structuredClone(context));
   return {turnComplete:true,ask:true,question:'그 판단의 근거를 조금 더 설명해 주시겠습니까?',evidence:'판단'};
@@ -53,7 +54,7 @@ async function fixture(t,{fixedMode=true,noAnswerSeconds=4,marked=true}={}){
  };
  return f;
 }
-const notices=f=>f.messages.filter(e=>e.type==='session.commentary.append'&&e.content.startsWith('답변이 없으면 다음 질문으로 넘어가겠습니다.'));
+const notices=f=>spokenCommands(f.messages).filter(e=>e.content.startsWith('답변이 없으면 다음 질문으로 넘어가겠습니다.'));
 function assertNoAnswerNextMain(f,wait){
  assert.equal(f.live.turns.length,1);const turn=f.live.turns[0];
  assert.equal(turn.answer,'');assert.equal(turn.complete,true);assert.equal(turn.completionReason,'no_answer');
@@ -117,7 +118,7 @@ for(const fixedMode of [true,false]){
   assert(f.states.some(s=>s.type==='interview.answer_state'&&s.phase==='countdown'&&s.remainingSeconds===1));
   await f.pulse(answerAt+2000);assert.equal(f.live.turns.length,1);assert.equal(f.live.current.kind,'followup');
   assert.equal(f.live.index,0);assert.equal(f.live.followups,1);assert.equal(notices(f).length,0);
-  const next=f.messages.filter(e=>e.type==='session.commentary.append').at(-1);
+  const next=spokenCommands(f.messages).at(-1);
   assert.equal(next.content,'네, 알겠습니다. '+f.live.current.question);
   if(fixedMode){assert.equal(f.live.fixedCursor,1);assert.equal(f.generated.length,0);}
   else{assert.equal(f.generated.length,1);assert.match(f.generated[0].answer,/제 판단/);assert.equal(f.live.current.evidence,'판단');}

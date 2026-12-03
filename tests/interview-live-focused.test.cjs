@@ -1,4 +1,5 @@
  'use strict';
+const {acknowledgeInput,spokenContent,spokenCommands}=require('./helpers/interview-live-transport.cjs');
 const test=require('node:test'),assert=require('node:assert/strict'),{randomUUID}=require('node:crypto');
 const {LiveEngine,SERVER}=require('../lib/interview-live-engine');
 const {speech}=require('./helpers/interview-pcm.cjs');
@@ -46,7 +47,7 @@ async function runtime(t,{followup,onSave,newPolicy=true}={}){
  const engine=new LiveEngine({now:()=>now,invoke:async(action,actor,body)=>{
   if(action==='reserve')return {run};if(action==='begin_clock')return {startedAt:new Date(now).toISOString(),deadline:new Date(now+900000).toISOString()};
   if(action==='save'){saved.push(structuredClone(body));await onSave?.();}if(action==='sweep')return {runs:[]};return {run};
- },provider:{create:async(s,v,o)=>{assert.equal(o.maxSeconds,900);assert(o.focused12);return {id:'live_fake',sdp:'answer'};},attach:async(id,cb)=>{event=cb;return {send:e=>{messages.push(e);if(e.type==='session.close')event({type:'session.closed'});},destroy(){}};},followup:followup||(async()=>{throw Error('timeout_must_not_generate');})},
+ },provider:{create:async(s,v,o)=>{assert.equal(o.maxSeconds,900);assert(o.focused12);return {id:'live_fake',sdp:'answer'};},attach:async(id,cb)=>{event=cb;return {send:e=>{messages.push(e);acknowledgeInput(e,event);if(e.type==='session.close')event({type:'session.closed'});},destroy(){}};},followup:followup||(async()=>{throw Error('timeout_must_not_generate');})},
  recorder:()=>({sizes:{input:1024},append(){},close(){}}),cleanup(){},storage:{upload:async()=>{}}});
  engine.onState=(id,e)=>states.push(e);
  const start=await engine.start(student,{requestKey:randomUUID(),sdp:'v=0'}),live=engine.sessions.get(start.runId);
@@ -63,7 +64,7 @@ test('90 seconds starts after spoken question, interrupts continuing speech once
  f.clock(began+90000);f.speak(' 계속 말씀드리면');await f.engine.pulseFocused(f.live);
  assert.equal(f.live.index,1);assert.equal(f.live.turns.length,1);assert.equal(f.live.turns[0].completionReason,'answer_limit');
  assert(f.messages.some(e=>e.type==='session.input_audio.mute'));
- assert.equal(f.messages.filter(e=>e.content==='네, 알겠습니다. 기본 질문 1에 답변해 주시겠습니까?').length,1);
+ assert.equal(spokenCommands(f.messages).filter(e=>e.content==='네, 알겠습니다. 기본 질문 1에 답변해 주시겠습니까?').length,1);
  f.event({type:'session.input_transcript.delta',delta:'이전 답변이 다음 답변에 섞이면 안 됨'});assert.equal(f.live.answer,'');
  await f.engine.pulseFocused(f.live);assert.equal(f.live.turns.length,1);
  await f.questionEnds();assert(f.messages.some(e=>e.type==='session.input_audio.unmute'));
@@ -86,10 +87,10 @@ test('crossing the former twelve-minute target cannot skip remaining planned que
  f.speak('아직 설명하는 중입니다.');f.clock(f.live.startedAt+720000);await f.engine.pulseFocused(f.live);
  assert(!f.live.completed);assert(!f.live.finalAnswer);assert.equal(f.live.index,0);
  f.clock(f.now+10000);f.speak(' 마저 설명하겠습니다.');await f.engine.pulseFocused(f.live);
- assert(!f.live.completed);assert(!f.messages.some(e=>e.content==='수고하셨습니다.'));
+ assert(!f.live.completed);assert(!spokenCommands(f.messages).some(e=>e.content==='수고하셨습니다.'));
  complete=true;f.clock(f.now+5000);await f.engine.pulseFocused(f.live);await f.live.autoAdvancePromise;
  assert(!f.live.completed);assert.equal(f.live.index,1);assert.equal(f.live.turns[0].answer,'아직 설명하는 중입니다. 마저 설명하겠습니다.');
- assert(!f.messages.some(e=>e.content==='수고하셨습니다.'));
+ assert(!spokenCommands(f.messages).some(e=>e.content==='수고하셨습니다.'));
 });
 test('focused format requires explicit server opt-in, preserves old clients, and reserves within the shared monthly cap',async()=>{
  const secret='s'.repeat(40),sdp='v=0 test';
@@ -119,25 +120,25 @@ test('short answers finish the five mains and ten planned follow-ups without tim
   await f.engine.advance(f.live,null,true);
  }
  assert(f.live.completed);assert.equal(f.live.supplementIndex,0);assert.equal(f.live.turns.length,15);
- assert(f.now-f.live.startedAt<720000);assert.equal(f.messages.at(-1).content,'수고하셨습니다.');clearTimeout(f.live.timer);
+ assert(f.now-f.live.startedAt<720000);assert.equal(spokenCommands(f.messages).at(-1).content,'수고하셨습니다.');clearTimeout(f.live.timer);
 });
 test('the hard ceiling wins over slow final-answer validation and no late question is spoken afterwards',async t=>{
  let resolve;const f=await runtime(t,{followup:()=>new Promise(r=>{resolve=r;})});
  f.live.index=4;f.live.followups=2;f.live.current={question:'마지막 꼬리질문에 답변해 주시겠습니까?',kind:'followup',parentQuestionId:'q4'};
  f.clock(f.live.startedAt+899000);await f.questionEnds();
  f.speak('판단의 근거입니다.');
- const requestedBefore=f.messages.filter(e=>e.type==='session.commentary.append').length;
+ const requestedBefore=spokenCommands(f.messages).length;
  const pending=f.engine.advance(f.live,null,true);await new Promise(r=>setImmediate(r));
  f.clock(f.live.startedAt+900000);const ended=f.engine.pulseFocused(f.live);await new Promise(r=>setImmediate(r));
  resolve({turnComplete:true,ask:false,question:'',evidence:''});await Promise.all([pending,ended]);
- assert(f.live.ending);assert(!f.live.completed);assert.equal(f.messages.filter(e=>e.type==='session.commentary.append').length,requestedBefore);
+ assert(f.live.ending);assert(!f.live.completed);assert.equal(spokenCommands(f.messages).length,requestedBefore);
 });
 
 test('a database write crossing the former target still preserves and asks the next planned main question',async t=>{
  let f;f=await runtime(t,{followup:async()=>({turnComplete:true,ask:false,question:'',evidence:''}),onSave:async()=>f.clock(f.live.startedAt+721000)});
  f.clock(f.live.startedAt+718000);await f.questionEnds();f.clock(f.live.startedAt+719000);f.speak('제 답변을 마쳤습니다.');
  await f.engine.advance(f.live,null,true);assert(!f.live.completed);assert.equal(f.live.index,1);assert.equal(f.live.turns.length,1);
- assert(f.messages.some(e=>e.content?.includes('기본 질문 1')));assert(!f.messages.some(e=>e.content==='수고하셨습니다.'));
+ assert(f.messages.some(e=>e.content?.includes('기본 질문 1')));assert(!spokenCommands(f.messages).some(e=>e.content==='수고하셨습니다.'));
 });
 
 test('two-second pause countdown cancels on resumed speech, then advances without a completion button or delegation',async t=>{

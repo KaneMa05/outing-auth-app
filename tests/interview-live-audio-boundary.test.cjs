@@ -1,4 +1,5 @@
 'use strict';
+const {acknowledgeInput,spokenContent,spokenCommands}=require('./helpers/interview-live-transport.cjs');
 const test=require('node:test'),assert=require('node:assert/strict'),{randomUUID}=require('node:crypto');
 const {LiveEngine}=require(process.env.INTERVIEW_ENGINE_UNDER_TEST||'../lib/interview-live-engine');
 const fixed=require('../lib/interview-fixed-voice.cjs');
@@ -15,7 +16,7 @@ async function fixture(t,{fixedMode=true}={}){
   if(action==='begin_clock')return {startedAt:new Date(now).toISOString(),deadline:run.deadline};
   if(action==='save')saved.push(structuredClone(body));return {run};
  },provider:{create:async()=>({id:'live_synthetic',sdp:'answer'}),attach:async(_id,cb)=>{
-  event=cb;return {send:e=>{messages.push({...e,at:now});if(e.type==='session.close')event({type:'session.closed'});},destroy(){}};
+  event=cb;return {send:e=>{messages.push({...e,at:now});acknowledgeInput(e,event);if(e.type==='session.close')event({type:'session.closed'});},destroy(){}};
  },followup:async()=>fixedMode?assert.fail('Fixed tests must not call adaptive AI'):{turnComplete:true,ask:true,question:'그 판단의 근거를 더 설명해 주시겠습니까?',evidence:'판단'}},
  recorder:()=>({sizes:{input:0},append(channel,data){if(channel==='output')output.push(data);else this.sizes.input+=Buffer.byteLength(data,'base64');},close(){}}),storage:{upload:async()=>{}},cleanup(){}});
  engine.onState=(_id,e)=>states.push({...e,at:now});

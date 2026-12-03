@@ -1,4 +1,5 @@
 'use strict';
+const {acknowledgeInput,spokenContent,spokenCommands}=require('./helpers/interview-live-transport.cjs');
 const test=require('node:test'),assert=require('node:assert/strict'),{randomUUID}=require('node:crypto');
 const {LiveEngine}=require('../lib/interview-live-engine');
 const {heardQuestion}=require('../lib/interview-live-policy');
@@ -18,7 +19,7 @@ async function fixture(t,{marked=true,current={question:formal,kind:'followup',p
  const engine=new LiveEngine({now:()=>now,optimizeFollowups:false,invoke:async(action,_a,b)=>{
   if(action==='begin_clock')return {startedAt:new Date(now).toISOString(),deadline:new Date(now+900000).toISOString()};
   if(action==='save')saved.push(structuredClone(b));return {run};
- },provider:{create:async()=>({id:'live_synthetic',sdp:'answer'}),attach:async(_id,cb)=>{receive=cb;return {send:e=>{messages.push(e);if(e.type==='session.close')receive({type:'session.closed'});},destroy(){}};},
+ },provider:{create:async()=>({id:'live_synthetic',sdp:'answer'}),attach:async(_id,cb)=>{receive=cb;return {send:e=>{messages.push(e);acknowledgeInput(e,receive);if(e.type==='session.close')receive({type:'session.closed'});},destroy(){}};},
   followup:async()=>({turnComplete:true,ask:false,question:'',evidence:''})},
  recorder:()=>({sizes:{input:0},append(channel,data){if(channel==='input')this.sizes.input+=Buffer.byteLength(data,'base64');},close(){}}),storage:{upload:async()=>{}},cleanup(){}});
  engine.onState=(_id,e)=>states.push(e);await engine.start(actor,{requestKey:randomUUID(),sdp:'v=0'});
@@ -83,7 +84,7 @@ test('authorized random main asks the exact catalog speech while preserving its 
  const current={question:sourceQuestion.prompt,kind:'initial',parentQuestionId:sourceQuestion.id};
  const f=await fixture(t,{current,sourceQuestion}),expected=spokenMain(sourceQuestion);
  assert.equal(f.live.current.question,sourceQuestion.prompt);assert.equal(f.live.current.expectedQuestion,expected);
- assert.equal(f.messages.filter(x=>x.type==='session.commentary.append').at(-1).content,'네, 알겠습니다. '+expected);
+ assert.equal(spokenCommands(f.messages).at(-1).content,'네, 알겠습니다. '+expected);
  f.event({type:'session.output_transcript.delta',delta:priorTail,start_ms:0,end_ms:500});assert.equal(f.live.focus.deliveryConfirmed,false);
  f.event({type:'session.output_transcript.delta',delta:expected,start_ms:1000,end_ms:2500});
  assert.equal(f.engine.snapshot(f.live).sourceQuestion,sourceQuestion.prompt);assert.equal(f.engine.snapshot(f.live).question,expected);

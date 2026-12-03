@@ -1,4 +1,5 @@
 'use strict';
+const {acknowledgeInput,spokenContent,spokenCommands}=require('./helpers/interview-live-transport.cjs');
 const test=require('node:test'),assert=require('node:assert/strict'),{randomUUID}=require('node:crypto');
 const {LiveEngine}=require('../lib/interview-live-engine'),{createProvider}=require('../lib/interview-live-provider');
 const {sessionConfig}=require('../lib/interview-live-policy'),fixed=require('../lib/interview-fixed-voice.cjs');
@@ -15,7 +16,7 @@ async function fixture(t,{fixedMode=true,newPolicy=true,followup}={}){
   if(action==='save')saved.push(structuredClone(body));return {run};
  },provider:{create:async(_s,_v,o)=>{options.push(o);return {id:'live_synthetic',sdp:'answer'};},attach:async(_id,callback)=>{
   event=callback;return {send:e=>{
-   messages.push(e);if(e.delegation_id!==undefined&&e.delegation_id!==null)assert(known.has(e.delegation_id),'Only a known client delegation ID may be sent');
+   messages.push(e);acknowledgeInput(e,event);if(e.delegation_id!==undefined&&e.delegation_id!==null)assert(known.has(e.delegation_id),'Only a known client delegation ID may be sent');
    if(e.type==='session.thinking.append'&&e.content==='')quiet.set(e.delegation_id,(quiet.get(e.delegation_id)||0)+1);
    if(e.type==='session.close')event({type:'session.closed'});
   },destroy(){}};
@@ -32,7 +33,7 @@ async function fixture(t,{fixedMode=true,newPolicy=true,followup}={}){
   },
   speak(text){emit({type:'session.input_audio.append',audio:speech(100,220)});emit({type:'session.input_transcript.delta',delta:text,start_ms:now-epoch-100,end_ms:now-epoch});},
   transcribe(text,startMs=now-epoch-100,endMs=now-epoch){emit({type:'session.input_transcript.delta',delta:text,start_ms:startMs,end_ms:endMs});},
-  async question(){emit({type:'session.output_transcript.delta',delta:live.current.question,start_ms:now-epoch,end_ms:now-epoch+100});emit({type:'session.output_audio.delta',delta:speech(),start_ms:now-epoch});now+=700;await engine.pulseFocused(live);},
+  async question(){emit({type:'session.output_transcript.delta',delta:live.current.expectedQuestion||live.current.question,start_ms:now-epoch,end_ms:now-epoch+100});emit({type:'session.output_audio.delta',delta:speech(),start_ms:now-epoch});now+=700;await engine.pulseFocused(live);},
   async pulse(at=now){now=at;await engine.pulseFocused(live);await live.autoAdvancePromise;}
  };return f;
 }
@@ -58,16 +59,16 @@ test('an answerless and duplicate delegation is quietly acknowledged once, then 
  f.delegate('quiet-blank');f.delegate('quiet-blank');assert.equal(f.quiet.get('quiet-blank'),1);assert.equal(f.live.pending,null);
  assert(!f.messages.some(e=>e.type==='synthetic.automatic_ack'));assert.equal(f.live.turns.length,0);
  await f.pulse(f.live.focus.answerStartedAt+2000);assert.equal(f.live.fixedCursor,3);assert.equal(f.live.turns[0].completionReason,'no_answer');
- const next=f.messages.filter(e=>e.type==='session.commentary.append').at(-1);assert.equal(next.delegation_id,null);assert.match(next.content,/^답변이 없으면 다음 질문으로 넘어가겠습니다\./);
+ const next=spokenCommands(f.messages).at(-1);assert.equal(next.delegation_id,null);assert.match(next.content,/^답변이 없으면 다음 질문으로 넘어가겠습니다\./);
 });
 
 test('a valid answer delegation stays silent during its two-second quiet timer and the verified next question uses null ID',async t=>{
  const f=await fixture(t);await f.question();f.speak('위치와 식별 정보를 먼저 확인하겠습니다.');const answered=f.now;
  f.delegate('quiet-answer');assert.equal(f.quiet.get('quiet-answer'),1);assert.equal(f.live.pending.id,null);
- assert.equal(f.messages.filter(e=>e.type==='session.commentary.append').length,1);assert(!f.messages.some(e=>e.type==='synthetic.automatic_ack'));
+ assert.equal(spokenCommands(f.messages).length,1);assert(!f.messages.some(e=>e.type==='synthetic.automatic_ack'));
  f.clock(answered+1999);await f.engine.advance(f.live,null,false);assert.equal(f.live.turns.length,0);
  f.clock(answered+2000);await f.engine.advance(f.live,null,false);assert.equal(f.live.fixedCursor,1);assert.equal(f.live.turns.length,1);
- const next=f.messages.filter(e=>e.type==='session.commentary.append').at(-1);assert.equal(next.delegation_id,null);assert.match(next.content,/^네, 알겠습니다\./);
+ const next=spokenCommands(f.messages).at(-1);assert.equal(next.delegation_id,null);assert.match(next.content,/^네, 알겠습니다\./);
 });
 
 test('resumed answer audio cancels an old delegation timer without speaking its automatic acknowledgment',async t=>{
@@ -85,7 +86,7 @@ test('a delayed ASR correction reschedules only null session context and cannot 
  assert.equal(f.live.pending.id,null);assert.equal(f.quiet.get('before-asr-correction'),1);
  f.clock(first+2000);await f.engine.advance(f.live,null,false);assert.equal(f.live.turns.length,0,'Late transcript belongs to the same answer and gets a full quiet window');
  f.clock(first+3000);await f.engine.advance(f.live,null,false);assert.equal(f.live.turns.length,1);assert.match(f.live.turns[0].answer,/식별 정보도/);
- assert(!f.messages.some(e=>e.type==='synthetic.automatic_ack'));assert.equal(f.messages.filter(e=>e.type==='session.commentary.append').at(-1).delegation_id,null);
+ assert(!f.messages.some(e=>e.type==='synthetic.automatic_ack'));assert.equal(spokenCommands(f.messages).at(-1).delegation_id,null);
 });
 
 test('a quietly acknowledged delegation cannot restore a stale generated question after the ninety-second boundary',async t=>{
@@ -95,7 +96,7 @@ test('a quietly acknowledged delegation cannot restore a stale generated questio
  resolve({turnComplete:true,ask:true,question:'늦게 도착한 꼬리질문을 설명해 주시겠습니까?',evidence:'판단'});await pending;
  f.delegate('late-prior-delegation');assert.equal(f.quiet.get('late-prior-delegation'),1);assert.equal(f.live.turns.length,1);
  assert(!f.messages.some(e=>e.type==='synthetic.automatic_ack'||e.content?.includes('늦게 도착한 꼬리질문')));
- assert(f.messages.filter(e=>e.type==='session.commentary.append').every(e=>e.delegation_id===null));
+ assert(spokenCommands(f.messages).every(e=>e.delegation_id===null));
 });
 
 test('unmarked focused sessions retain their existing provider configuration and delegation path',async t=>{

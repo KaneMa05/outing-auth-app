@@ -1,4 +1,5 @@
 'use strict';
+const {acknowledgeInput,spokenContent,spokenCommands}=require('./helpers/interview-live-transport.cjs');
 const test=require('node:test'),assert=require('node:assert/strict'),{randomUUID}=require('node:crypto');
 const {LiveEngine}=require('../lib/interview-live-engine');
 const fixed=require('../lib/interview-fixed-voice.cjs');
@@ -16,7 +17,7 @@ async function fixture(t,{fixedMode=true,seconds=4,marked=true}={}){
   if(action==='begin_clock')return {startedAt:new Date(now).toISOString(),deadline:new Date(now+1200000).toISOString()};
   if(action==='save')saved.push(structuredClone(body));return {run};
  },provider:{create:async()=>({id:'live_synthetic',sdp:'answer'}),attach:async(_id,callback)=>{
-  receive=callback;return {send:event=>{messages.push({...event,at:now-epoch});if(event.type==='session.close')receive({type:'session.closed'});},destroy(){}};
+  receive=callback;return {send:event=>{messages.push({...event,at:now-epoch});acknowledgeInput(event,receive);if(event.type==='session.close')receive({type:'session.closed'});},destroy(){}};
  },followup:async context=>{generated.push(structuredClone(context));return {turnComplete:true,ask:true,question:'그 판단의 근거를 설명해 주시겠습니까?',evidence:'판단'};}},
  recorder:()=>({sizes:{input:0},append(channel,data){if(channel==='input')this.sizes.input+=Buffer.byteLength(data,'base64');},close(){}}),
  storage:{upload:async()=>{}},cleanup(){}});
@@ -61,7 +62,7 @@ for(const fixedMode of [true,false]){
   await f.pulse(asrAt+1999);assert.equal(f.live.turns.length,0);
   await f.pulse(asrAt+2000);assert.equal(f.live.turns.length,1);assert.equal(f.live.turns[0].answer,answer);
   assert.equal(f.live.current.kind,'followup');assert.equal(f.live.followups,1);
-  const spoken=f.messages.filter(e=>e.type==='session.commentary.append').at(-1);
+  const spoken=spokenCommands(f.messages).at(-1);
   assert.equal(spoken.content,'네, 알겠습니다. '+f.live.current.question);
   assert.equal(f.generated.length,fixedMode?0:1);
  });
