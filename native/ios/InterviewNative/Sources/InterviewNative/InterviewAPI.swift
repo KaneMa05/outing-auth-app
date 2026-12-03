@@ -12,6 +12,7 @@ enum InterviewStartFailure {
         case "daily_limit": return "오늘 실전 모의면접 이용 횟수(3회)를 모두 사용했습니다. 내일 다시 이용해주세요."
         case "admission_busy": return "이전 면접이 진행 중이거나 종료 확인 중입니다. 내 면접 기록을 확인한 뒤 다시 시도해주세요."
         case "queue_full": return "현재 면접 연결이 많습니다. 잠시 후 다시 시도해주세요."
+        case "first_question_unavailable": return "첫 질문을 시작하지 못했습니다. 연결 상태를 확인한 뒤 다시 시도해주세요."
         case "not_enrolled", "forbidden": return "실전 모의면접 수강 등록과 이용 권한을 확인해주세요."
         case "unauthorized", "session_expired": return "연결이 만료되었습니다. 돌아간 뒤 실전 모의면접을 다시 열어주세요."
         default: return "면접을 시작하지 못했습니다. 연결 상태를 확인하고 다시 시도해주세요."

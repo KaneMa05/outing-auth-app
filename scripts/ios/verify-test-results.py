@@ -71,12 +71,17 @@ def verify(summary, tests, selection='all'):
             'FocusedPracticeEntryUITests/testPersonalityEntryFromActualTestFlightRoot',
             'InterviewFinalFeedbackUITests/testDetailedFeedbackSeparatesMyAnswerFromThreeFeedbackSections',
             'InterviewFinalFeedbackUITests/testFinishedInterviewReturnsToTheExistingMockMenu',
+            'InterviewEnvironmentUITests/testMissingFirstQuestionReturnsToPreparationInsteadOfEmptyFeedback',
         )
         if total < len(required_ui) or passed < len(required_ui) or count('skippedTests', 0) != 0:
             raise ValueError('TestFlight requires all selected executed Release UI tests, none skipped')
         for required in required_ui:
             if not any(required in identity for identity in passed_identities):
                 raise ValueError('Required TestFlight Release UI regression did not pass: ' + required)
+    if selection == 'testflight-focused':
+        startup = [identity for identity in passed_identities if 'InterviewCallStartupTests/' in identity]
+        if len(startup) != 12:
+            raise ValueError('Expected all 12 first-question startup policy checks')
     return {'total': total, 'passed': passed, 'failed': failed, 'skipped': count('skippedTests', 0),
             'testCaseCount': len(cases), 'exampleTestsPassed': sorted(example_tests),
             'policyTestsPassed': len(policy_tests), 'selection': selection}

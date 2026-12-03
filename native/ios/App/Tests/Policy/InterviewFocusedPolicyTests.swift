@@ -262,3 +262,91 @@ final class InterviewFocusedPracticePolicyTests: XCTestCase {
     }
 
 }
+final class InterviewCallStartupTests: XCTestCase {
+    func testVerifiedProviderAndReadyMediaStartWithoutFrontendNotification() {
+        var state = InterviewCallStartup()
+        state.providerReady = true; state.transportReady = true
+        state.remoteApplied = true; state.recordingReady = true
+        XCTAssertFalse(state.sessionStarted)
+        XCTAssertTrue(state.requestBegin(), "Do not wait for a missing frontend notification when provider and media are ready")
+        XCTAssertFalse(state.requestBegin(), "A repeated transport callback must not consume another attempt")
+    }
+    func testMediaCannotStartBeforeRecordingAndRemoteDescription() {
+        var state = InterviewCallStartup()
+        state.providerReady = true; state.transportReady = true
+        XCTAssertFalse(state.requestBegin())
+        state.remoteApplied = true; XCTAssertFalse(state.requestBegin())
+        state.recordingReady = true; XCTAssertTrue(state.requestBegin())
+    }
+    func testOlderServerStillUsesTheSessionStartedEvent() {
+        var state = InterviewCallStartup()
+        state.remoteApplied = true; state.recordingReady = true; state.transportReady = true
+        XCTAssertFalse(state.requestBegin())
+        state.sessionStarted = true; XCTAssertTrue(state.requestBegin())
+    }
+    func testReadinessEventsInAnyOrderBeginExactlyOnce() {
+        let orders = [[0,1,2],[0,2,1],[1,0,2],[1,2,0],[2,0,1],[2,1,0]]
+        for order in orders {
+            var state = InterviewCallStartup(); state.providerReady = true; var begins = 0
+            for event in order {
+                if event == 0 { state.remoteApplied = true }
+                if event == 1 { state.recordingReady = true }
+                if event == 2 { state.transportReady = true }
+                if state.requestBegin() { begins += 1 }
+            }
+            state.sessionStarted = true; if state.requestBegin() { begins += 1 }
+            XCTAssertEqual(begins, 1)
+        }
+    }
+    func testClosingRejectsLateReadinessAndAcknowledgment() {
+        var state = InterviewCallStartup(); state.close()
+        state.providerReady = true; state.transportReady = true; state.remoteApplied = true; state.recordingReady = true
+        XCTAssertFalse(state.requestBegin()); XCTAssertFalse(state.acknowledgeBegin())
+    }
+    func testAcknowledgmentMustFollowTheBeginRequestAndIsIdempotent() {
+        var state = InterviewCallStartup(); XCTAssertFalse(state.acknowledgeBegin())
+        state.sessionStarted = true; state.remoteApplied = true; state.recordingReady = true
+        XCTAssertTrue(state.requestBegin()); XCTAssertFalse(state.beginAcknowledged)
+        XCTAssertTrue(state.acknowledgeBegin()); XCTAssertFalse(state.acknowledgeBegin())
+    }
+    @MainActor func testTheModelWaitsForActualQuestionAudioAfterTheBeginAcknowledgment() {
+        let model = InterviewModel(code: "", demo: true); defer { model.dispose() }
+        model.focused12 = true; model.applyCallReady(id: "synthetic-start", question: "첫 질문")
+        XCTAssertEqual(model.screen, .connecting); XCTAssertFalse(model.firstQuestionReceived)
+        model.applyCallEvent(["type": "interview.voice", "speaking": false])
+        model.applyCallEvent(["type": "session.output_transcript.delta", "delta": "첫 질문입니다."])
+        XCTAssertEqual(model.screen, .connecting); XCTAssertFalse(model.firstQuestionReceived)
+        model.applyCallEvent(["type": "interview.voice", "speaking": true])
+        XCTAssertEqual(model.screen, .live); XCTAssertTrue(model.firstQuestionReceived)
+    }
+    @MainActor func testFailureBeforeTheFirstQuestionReturnsToPreparationInsteadOfFeedback() {
+        let model = InterviewModel(code: "", demo: true); defer { model.dispose() }
+        model.applyCallReady(id: "synthetic-start", question: "첫 질문")
+        model.handleCallEnd(id: "synthetic-start", failed: true, error: InterviewError.server("first_question_unavailable"))
+        XCTAssertEqual(model.screen, .prep); XCTAssertNil(model.record); XCTAssertEqual(model.questionNumber, 0)
+        XCTAssertTrue(model.notice.contains("첫 질문"))
+    }
+    @MainActor func testARealQuestionKeepsTheNormalResultFlow() {
+        let model = InterviewModel(code: "", demo: true); defer { model.dispose() }
+        model.applyCallReady(id: "synthetic-start", question: "첫 질문")
+        model.applyCallEvent(["type": "interview.voice", "speaking": true])
+        model.handleCallEnd(id: "synthetic-start", failed: false, error: nil)
+        XCTAssertEqual(model.screen, .result)
+    }
+    @MainActor func testLateReadinessCannotReopenADisposedInterview() {
+        let model = InterviewModel(code: "", demo: true); model.dispose()
+        model.applyCallReady(id: "synthetic-start", question: "첫 질문")
+        XCTAssertNotEqual(model.screen, .connecting)
+    }
+    func testFirstQuestionFailureMessageDoesNotClaimAnInterviewWasCompleted() {
+        let message = InterviewStartFailure.message("first_question_unavailable")
+        XCTAssertTrue(message.contains("첫 질문")); XCTAssertTrue(message.contains("다시 시도")); XCTAssertFalse(message.contains("피드백"))
+    }
+    @MainActor func testStartFailureStillHonorsTheAttemptLimit() {
+        let model = InterviewModel(code: "", demo: true); defer { model.dispose() }
+        model.applyCallReady(id: "synthetic-start", question: "첫 질문")
+        model.handleCallEnd(id: "synthetic-start", failed: true, error: InterviewError.server("attempt_limit"))
+        XCTAssertEqual(model.screen, .prep); XCTAssertFalse(model.ready)
+        XCTAssertEqual(model.notice, "모의면접 총 10회를 모두 사용했습니다.")
+    }
+}

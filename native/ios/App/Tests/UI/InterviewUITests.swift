@@ -90,6 +90,16 @@ final class InterviewUITests: XCTestCase {
 }
 
 final class InterviewEnvironmentUITests: XCTestCase {
+    func testMissingFirstQuestionReturnsToPreparationInsteadOfEmptyFeedback() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--interview-native-preview", "--interview-legacy-fixture", "--interview-first-question-failure-fixture"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["첫 질문을 시작하지 못했습니다. 연결 상태를 확인한 뒤 다시 시도해주세요."].waitForExistence(timeout: 12))
+        XCTAssertTrue(app.buttons["interview.check.speaker.play"].exists)
+        XCTAssertFalse(app.staticTexts["interview.feedback.title"].exists)
+        XCTAssertFalse(app.buttons["interview.result.menu"].exists)
+        let capture = XCTAttachment(screenshot: app.screenshot()); capture.name = "첫 질문 실패 · 빈 피드백 대신 재시도 안내"; capture.lifetime = .keepAlways; add(capture)
+    }
     func testMicrophoneWaitsForConfirmationBeforeCamera() {
         let app = XCUIApplication()
         app.launchArguments = ["--interview-native-preview", "--interview-legacy-fixture", "--interview-microphone-layout-fixture"]

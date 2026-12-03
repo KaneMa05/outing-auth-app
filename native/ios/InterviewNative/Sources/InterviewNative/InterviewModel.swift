@@ -93,6 +93,8 @@ import AVFoundation
     @Published var questionNumber = 0
     @Published var sessionSeconds = 720
     @Published var interviewerSpeaking = false
+    @Published private(set) var firstQuestionReceived = false
+    @Published private(set) var startupFailureNotice: String?
     @Published var focused12 = false
     @Published private(set) var answerPhase = "listening"
     @Published private(set) var answerSilenceRemaining: Int?
@@ -194,6 +196,10 @@ import AVFoundation
             if recordsOnly { await loadRecords(); return }
             #if DEBUG || INTERVIEW_TEST_APP
             unlimited = false; remainingTotal = 10
+            if ProcessInfo.processInfo.arguments.contains("--interview-first-question-failure-fixture") {
+                applyCallReady(id: "synthetic-start", question: "첫 질문")
+                handleCallEnd(id: "synthetic-start", failed: true, error: InterviewError.server("first_question_unavailable")); return
+            }
             if ProcessInfo.processInfo.arguments.contains("--interview-fixed-test-layout-fixture") { fixedTestAvailable = true }
             #endif
             #if DEBUG || INTERVIEW_TEST_APP
@@ -294,10 +300,11 @@ import AVFoundation
     }
     private func beginCall() {
         runID = ""; resetAnswerState()
+        firstQuestionReceived = false; interviewerSpeaking = false; startupFailureNotice = nil
         mainIndex = 1; followupIndex = 0; supplementIndex = 0; questionCategory = "personality"
         questionNumber = 1; transcript = ""; spoken = ""; muted = false; answering = false; record = nil
         UIApplication.shared.isIdleTimerDisabled = true
-        if demo { demoTurns = []; question = samples[0]; runID = "demo"; startedAt = Date(); screen = .live; notice = "가상 질문입니다. 답변 완료를 누르면 다음 질문으로 이동합니다."; return }
+        if demo { demoTurns = []; question = samples[0]; runID = "demo"; startedAt = Date(); firstQuestionReceived = true; screen = .live; notice = "가상 질문입니다. 답변 완료를 누르면 다음 질문으로 이동합니다."; return }
         let session = InterviewCall(api: api); call = session
         #if DEBUG || INTERVIEW_TEST_APP
         session.interviewer = interviewerID
@@ -314,16 +321,32 @@ import AVFoundation
         #endif
         session.canBegin = { [weak self] in self?.media.cameraReady == true }
         session.onReady = { [weak self] id, question in
-            guard let self, !self.disposed else { return }
-            self.runID = id; self.question = question; self.startedAt = Date(); self.screen = .live
-            #if DEBUG || INTERVIEW_TEST_APP
-            self.refreshVerificationAudioOutput()
-            #endif
-            self.notice = "AI 면접관의 질문을 듣고 답해주세요."
+            self?.applyCallReady(id: id, question: question)
         }
         session.onEvent = { [weak self] event in
-            guard let self, !self.disposed, self.screen == .live else { return }
+            self?.applyCallEvent(event)
+        }
+        session.onEnd = { [weak self, weak session] id, failed in
+            self?.handleCallEnd(id: id, failed: failed, error: session?.failure)
+        }
+        session.start()
+    }
+    func applyCallReady(id: String, question: String) {
+        guard !disposed else { return }
+        runID = id; self.question = question; startedAt = Date(); firstQuestionReceived = false; interviewerSpeaking = false; screen = .connecting
+        notice = "첫 질문을 준비하고 있습니다."
+        #if DEBUG || INTERVIEW_TEST_APP
+        refreshVerificationAudioOutput()
+        #endif
+    }
+    func applyCallEvent(_ event: InterviewJSON) {
+            guard !disposed, [.connecting, .live, .closing].contains(screen) else { return }
             let type = event["type"] as? String
+            let hasQuestionAudio = type == "interview.voice" && event["speaking"] as? Bool == true
+            let hasLegacyQuestion = !focused12 && !fixedTestSelected && type == "session.output_transcript.delta" && !(event["delta"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            if screen == .connecting && (hasQuestionAudio || hasLegacyQuestion) {
+                firstQuestionReceived = true; screen = .live; notice = "AI 면접관의 질문을 듣고 답해주세요."
+            }
             if type == "interview.quota" { self.remainingTotal = event["remainingTotal"] as? Int; self.usedTotal = event["usedTotal"] as? Int ?? self.usedTotal }
             if type == "interview.answer_state" { self.applyAnswerState(event) }
             if type == "interview.voice" { self.interviewerSpeaking = event["speaking"] as? Bool == true; if self.interviewerSpeaking { self.resetAnswerState() } }
@@ -337,28 +360,26 @@ import AVFoundation
             }
             if type == "session.input_transcript.delta" { self.transcript = String((self.transcript + (event["delta"] as? String ?? "")).suffix(4000)) }
             if type == "session.output_transcript.delta" { self.spoken = String((self.spoken + (event["delta"] as? String ?? "")).suffix(2000)) }
-        }
-        session.onEnd = { [weak self, weak session] id, failed in
-            self?.handleCallEnd(id: id, failed: failed, error: session?.failure)
-        }
-        session.start()
     }
-    private func handleCallEnd(id: String, failed: Bool, error: Error?) {
-        let errorCode = InterviewStartFailure.code(error)
-        let hadStarted = !id.isEmpty && runID == id
+    func handleCallEnd(id: String, failed: Bool, error: Error?) {
+        let hadStarted = !id.isEmpty && runID == id && firstQuestionReceived
+        let errorCode = InterviewStartFailure.code(error) ?? (!hadStarted ? "first_question_unavailable" : nil)
         call = nil; media.stop(); UIApplication.shared.isIdleTimerDisabled = false
         if disposed { api.clear(); return }
-        #if DEBUG || INTERVIEW_TEST_APP
         if !hadStarted {
+            #if DEBUG || INTERVIEW_TEST_APP
             if let id = captureVideoID { try? videoStore?.delete(id); captureVideoID = nil }
             if errorCode == "daily_limit" {
                 dailyLimit = dailyLimit ?? 3; usedToday = max(usedToday ?? 0, dailyLimit ?? 3); remainingToday = 0
             }
+            #endif
             runID = ""; record = nil; questionNumber = 0; answering = false
             screen = .prep; ready = !["attempt_limit", "interview_budget_limit", "interview_budget_unavailable", "daily_limit", "admission_busy", "unauthorized", "session_expired"].contains(errorCode ?? "")
-            notice = InterviewStartFailure.message(errorCode); return
+            notice = InterviewStartFailure.message(errorCode)
+            startupFailureNotice = notice
+            if !demo { environmentCheck.begin(media: media) }
+            return
         }
-        #endif
         runID = id; screen = .result; answering = false
         notice = failed ? "연결이 종료되었습니다. 기록 저장 상태를 다시 확인해주세요." : "면접이 종료되었습니다. 기록을 확인해주세요."
         if !id.isEmpty { Task { @MainActor in await loadRecord(id) } }

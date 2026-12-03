@@ -140,6 +140,13 @@ import AVKit
     private var prep: some View {
         VStack(spacing: 0) {
             action("내 면접 기록") { Task { await model.loadRecords() } }.padding(.horizontal, 20)
+            if let failure = model.startupFailureNotice {
+                Text(failure).font(.subheadline).foregroundStyle(Color(red: 0.64, green: 0.18, blue: 0.14))
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(14)
+                    .background(Color.red.opacity(0.05), in: RoundedRectangle(cornerRadius: 14))
+                    .padding(.horizontal, 20).padding(.vertical, 8)
+                    .accessibilityIdentifier("interview.startup.failure")
+            }
             if model.fixedTestAvailable || model.fixedTestSelected {
                 VStack(alignment: .leading, spacing: 4) {
                     Toggle("고정 질문 음성 테스트", isOn: Binding(get: { model.fixedTestSelected }, set: { model.selectFixedTest($0) }))

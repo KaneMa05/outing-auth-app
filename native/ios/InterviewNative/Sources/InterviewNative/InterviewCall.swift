@@ -2,6 +2,31 @@ import Foundation
 import AVFoundation
 import WebRTC
 
+/// A provider session and a ready primary media transport are independent of
+/// the optional arrival order of the frontend's session.started notification.
+struct InterviewCallStartup {
+    var providerReady = false
+    var transportReady = false
+    var sessionStarted = false
+    var remoteApplied = false
+    var recordingReady = false
+    private(set) var beginRequested = false
+    private(set) var beginAcknowledged = false
+    private(set) var closed = false
+    var canBegin: Bool {
+        !closed && !beginRequested && remoteApplied && recordingReady &&
+            (sessionStarted || providerReady && transportReady)
+    }
+    mutating func requestBegin() -> Bool {
+        guard canBegin else { return false }; beginRequested = true; return true
+    }
+    mutating func acknowledgeBegin() -> Bool {
+        guard !closed, beginRequested, !beginAcknowledged else { return false }
+        beginAcknowledged = true; return true
+    }
+    mutating func close() { closed = true }
+}
+
 // All mutable call state is confined to the main queue. The server chooses and speaks questions.
 final class InterviewCall: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelegate {
     private static let initialized: Void = { RTCInitializeSSL() }()
@@ -21,7 +46,11 @@ final class InterviewCall: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDe
     private var channel: RTCDataChannel?
     private var socket: URLSessionWebSocketTask?
     private var runID = ""
-    private var sentOffer = false, sessionStarted = false, begun = false, closing = false, ended = false
+    private var sentOffer = false, closing = false, ended = false
+    private var startup = InterviewCallStartup()
+    private var startResult: InterviewJSON = [:]
+    private var bufferedEvents: [InterviewJSON] = []
+    private var receivedFirstQuestion = false
     private var counter = 0
     private var pending: [Int: (Result<InterviewJSON, Error>) -> Void] = [:]
     private var timers: [DispatchWorkItem] = []
@@ -106,25 +135,26 @@ final class InterviewCall: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDe
                     case .success(let value):
                         guard let id = value["runId"] as? String, let answer = value["sdp"] as? String else { self.stop(failed: true); return }
                         self.runID = id
+                        self.startResult = value
+                        self.startup.providerReady = value["providerReady"] as? Bool == true
                         guard !self.closing, !self.ended else { return }
                         self.peer?.setRemoteDescription(RTCSessionDescription(type: .answer, sdp: answer)) { error in DispatchQueue.main.async {
                             guard !self.closing, !self.ended else { return }
                             guard error == nil else { self.stop(failed: true); return }
+                            self.startup.remoteApplied = true
                             guard self.canBegin?() != false else { self.stop(failed: true); return }
                             let proceed: (Bool) -> Void = { [weak preparedCall = self] prepared in
                                 guard let self = preparedCall, !self.closing, !self.ended else { return }
                                 guard prepared else { self.stop(failed: true, error: InterviewVideoError.recording); return }
-                                self.begin(); self.onReady?(id, value["question"] as? String ?? "")
-                                self.onEvent?(["type": "interview.question", "question": value["question"] ?? "", "format": value["format"] ?? [:], "progress": value["progress"] ?? [:]])
-                                let format = value["format"] as? InterviewJSON
-                                let focused = format?["name"] as? String == "focused12" && format?["seconds"] as? Int == 900 && format?["targetSeconds"] as? Int == 720 && format?["answerSeconds"] as? Int == 90
-                                let seconds = focused ? 930.0 : format?["name"] as? String == "mixed15" && format?["seconds"] as? Int == 1200 && format?["minimumSeconds"] as? Int == 900 ? 1200.0 : 600.0
-                                self.heartbeat(); self.later(seconds) { [weak self] in self?.stop() }
+                                self.startup.recordingReady = true; self.begin()
                             }
                             if let prepare = self.prepareRecording {
                                 prepare(id, proceed)
-                                self.later(10) { [weak pendingCall = self] in if let pendingCall, !pendingCall.begun { pendingCall.stop(failed: true, error: InterviewVideoError.recording) } }
+                                self.later(10) { [weak pendingCall = self] in if let pendingCall, !pendingCall.startup.recordingReady { pendingCall.stop(failed: true, error: InterviewVideoError.recording) } }
                             } else { proceed(true) }
+                            self.later(10) { [weak pendingStart = self] in
+                                if let pendingStart, !pendingStart.startup.beginRequested { pendingStart.stop(failed: true, error: InterviewError.server("first_question_unavailable")) }
+                            }
 
                         }}
                     }
@@ -161,7 +191,7 @@ final class InterviewCall: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDe
                 let data: Data
                 switch message { case .string(let s): data = Data(s.utf8); case .data(let d): data = d; @unknown default: self.stop(failed: true); return }
                 guard let value = (try? JSONSerialization.jsonObject(with: data)) as? InterviewJSON else { self.stop(failed: true); return }
-                if let event = value["event"] as? InterviewJSON { if !self.closing { self.onEvent?(event) } }
+                if let event = value["event"] as? InterviewJSON { if !self.closing { self.deliver(event) } }
                 else if let id = value["id"] as? Int, let cb = self.pending.removeValue(forKey: id) {
                     if let response = value["result"] as? InterviewJSON, response["ok"] as? Bool == true { cb(.success(response)) }
                     else { cb(.failure(InterviewError.server(value["error"] as? String ?? "connection"))) }
@@ -171,17 +201,48 @@ final class InterviewCall: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDe
         }}
     }
     private func begin() {
-        guard sessionStarted, !runID.isEmpty, !begun, !closing, !ended else { return }
+        guard !runID.isEmpty, !closing, !ended, startup.canBegin else { return }
         guard canBegin?() != false else { stop(failed: true); return }
+        guard startup.requestBegin() else { return }
         let sentAt = ProcessInfo.processInfo.systemUptime
-        begun = true; send("begin") { [weak self] result in
+        send("begin") { [weak self] result in
+            guard let self, !self.closing, !self.ended else { return }
             switch result {
-            case .failure: self?.stop(failed: true)
+            case .failure(let error): self.stop(failed: true, error: error)
             case .success(let value):
-                if let clock = value["recordingClock"] as? InterviewJSON { self?.onRecordingClock?(clock, sentAt, ProcessInfo.processInfo.systemUptime) }
-                if value["remainingTotal"] != nil { self?.onEvent?(value.merging(["type":"interview.quota"]) { _, new in new }) }
+                guard value["startedAt"] as? String != nil else { self.stop(failed: true, error: InterviewError.invalidResponse); return }
+                guard self.startup.acknowledgeBegin() else { return }
+                self.onReady?(self.runID, self.startResult["question"] as? String ?? "")
+                self.onEvent?(["type": "interview.question", "question": self.startResult["question"] ?? "", "format": self.startResult["format"] ?? [:], "progress": self.startResult["progress"] ?? [:]])
+                let events = self.bufferedEvents; self.bufferedEvents.removeAll()
+                events.forEach { self.onEvent?($0) }
+                if let clock = value["recordingClock"] as? InterviewJSON { self.onRecordingClock?(clock, sentAt, ProcessInfo.processInfo.systemUptime) }
+                if value["remainingTotal"] != nil { self.onEvent?(value.merging(["type":"interview.quota"]) { _, new in new }) }
+                let format = self.startResult["format"] as? InterviewJSON
+                let focused = format?["name"] as? String == "focused12" && format?["seconds"] as? Int == 900 && format?["targetSeconds"] as? Int == 720 && format?["answerSeconds"] as? Int == 90
+                let seconds = focused ? 930.0 : format?["name"] as? String == "mixed15" && format?["seconds"] as? Int == 1200 && format?["minimumSeconds"] as? Int == 900 ? 1200.0 : 600.0
+                self.heartbeat(); self.later(seconds) { [weak self] in self?.stop() }
+                self.later(8) { [weak self] in
+                    if let self, !self.receivedFirstQuestion { self.stop(failed: true, error: InterviewError.server("first_question_unavailable")) }
+                }
             }
         }
+    }
+    private func deliver(_ event: InterviewJSON) {
+        guard !closing, !ended else { return }
+        let type = event["type"] as? String
+        if type == "session.started" { startup.sessionStarted = true; begin() }
+        if type == "session.closed" { stop(failed: !receivedFirstQuestion); return }
+        if type == "error" { stop(failed: true); return }
+        let format = startResult["format"] as? InterviewJSON
+        let controlled = format?["name"] as? String == "focused12" || startResult["testScenario"] != nil
+        if type == "interview.voice", event["speaking"] as? Bool == true { receivedFirstQuestion = true }
+        if !controlled, type == "session.output_transcript.delta", !(event["delta"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { receivedFirstQuestion = true }
+        guard startup.beginAcknowledged else {
+            guard bufferedEvents.count < 128 else { stop(failed: true, error: InterviewError.invalidResponse); return }
+            bufferedEvents.append(event); return
+        }
+        onEvent?(event)
     }
     private func heartbeat() {
         guard !closing, !ended else { return }
@@ -199,7 +260,7 @@ final class InterviewCall: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDe
     func mute(_ value: Bool) { audioTrack?.isEnabled = !value }
     func stop(failed: Bool = false, error: Error? = nil) {
         if let error, failure == nil { failure = error }
-        guard !closing, !ended else { return }; closing = true; finishing = self; audioTrack?.isEnabled = false
+        guard !closing, !ended else { return }; closing = true; startup.close(); finishing = self; audioTrack?.isEnabled = false
         if channel?.readyState == .open,
            let data = try? JSONSerialization.data(withJSONObject: ["type": "session.close", "event_id": UUID().uuidString]) {
             channel?.sendData(RTCDataBuffer(data: data, isBinary: false))
@@ -235,17 +296,16 @@ final class InterviewCall: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDe
         onEnd?(runID, failed)
         finishing = nil
     }
-    func dataChannelDidChangeState(_ dataChannel: RTCDataChannel) {}
+    func dataChannelDidChangeState(_ dataChannel: RTCDataChannel) {
+        guard dataChannel.readyState == .open else { return }
+        DispatchQueue.main.async { [weak self] in self?.startup.transportReady = true; self?.begin() }
+    }
     func dataChannel(_ dataChannel: RTCDataChannel, didReceiveMessageWith buffer: RTCDataBuffer) {
         guard !buffer.isBinary else { return }
         DispatchQueue.main.async { [weak self] in
             guard let self, !self.ended, !self.closing else { return }
             guard let event = (try? JSONSerialization.jsonObject(with: buffer.data)) as? InterviewJSON else { self.stop(failed: true); return }
-            let type = event["type"] as? String
-            if type == "session.started" { self.sessionStarted = true; self.begin() }
-            if type == "session.closed" { self.stop(); return }
-            if type == "error" { self.stop(failed: true); return }
-            self.onEvent?(event)
+            self.deliver(event)
         }
     }
     func peerConnection(_ peerConnection: RTCPeerConnection, didChange stateChanged: RTCSignalingState) {}
@@ -254,6 +314,7 @@ final class InterviewCall: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDe
     func peerConnectionShouldNegotiate(_ peerConnection: RTCPeerConnection) {}
     func peerConnection(_ peerConnection: RTCPeerConnection, didChange newState: RTCIceConnectionState) {
         DispatchQueue.main.async { [weak self] in
+            if newState == .connected || newState == .completed { self?.startup.transportReady = true; self?.begin() }
             if newState == .failed { self?.stop(failed: true) }
             if newState == .disconnected { self?.later(5) { [weak self] in
                 if self?.peer?.iceConnectionState == .disconnected { self?.stop(failed: true) }
@@ -265,5 +326,8 @@ final class InterviewCall: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDe
     }
     func peerConnection(_ peerConnection: RTCPeerConnection, didGenerate candidate: RTCIceCandidate) {}
     func peerConnection(_ peerConnection: RTCPeerConnection, didRemove candidates: [RTCIceCandidate]) {}
-    func peerConnection(_ peerConnection: RTCPeerConnection, didOpen dataChannel: RTCDataChannel) {}
+    func peerConnection(_ peerConnection: RTCPeerConnection, didOpen dataChannel: RTCDataChannel) {
+        dataChannel.delegate = self
+        if dataChannel.readyState == .open { dataChannelDidChangeState(dataChannel) }
+    }
 }
