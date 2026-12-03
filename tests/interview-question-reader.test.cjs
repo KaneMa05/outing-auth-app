@@ -5,23 +5,23 @@ const {speech}=require('./helpers/interview-pcm.cjs');
 const monthly=require('../lib/interview-monthly-budget.cjs');
 const {fixture}=require('./helpers/interview-monthly-budget-fixture.cjs');
 const usage={input_tokens:100,output_tokens:100,input_token_details:{text_tokens:100,audio_tokens:0},output_token_details:{text_tokens:20,audio_tokens:80}};
-function transport({mode='success',onRequest=()=>{}}={}){
+function transport({mode='success',modes=null,model=MODEL,providerUsage=usage,onRequest=()=>{}}={}){
  let calls=0,closes=0;
  class Socket extends EventEmitter{
-  constructor(url,options){super();assert.equal(url,'wss://api.openai.com/v1/realtime?model='+MODEL);assert.equal(options.headers.Authorization,'Bearer synthetic');queueMicrotask(()=>this.emit(mode==='handshake'?'error':'open'));}
-  send(raw){calls++;const event=JSON.parse(raw);assert.equal(event.type,'response.create');onRequest(event.response);
+  constructor(url,options){super();assert.equal(url,'wss://api.openai.com/v1/realtime?model='+model);assert.equal(options.headers.Authorization,'Bearer synthetic');queueMicrotask(()=>this.emit(mode==='handshake'?'error':'open'));}
+  send(raw){calls++;const currentMode=modes?.[calls-1]??mode,event=JSON.parse(raw);assert.equal(event.type,'response.create');onRequest(event.response);
    const text=event.response.input[0].content[0].text,id='resp_'+randomUUID(),emit=e=>this.emit('message',JSON.stringify({...e,event_id:randomUUID()}));
-   if(mode==='silent')return;
+   if(currentMode==='silent')return;
    queueMicrotask(()=>{
     emit({type:'response.created',response:{id}});
-    if(mode==='lost'){this.emit('close');return;}
-    const spoken=mode==='mismatch'?text+' 정답은 이렇습니다.':text;
-    emit({type:'response.output_audio.delta',response_id:mode==='foreign'?'other':id,delta:mode==='silent-pcm'?Buffer.alloc(19200).toString('base64'):speech(400)});
+    if(currentMode==='lost'){this.emit('close');return;}
+    const spoken=currentMode==='mismatch'?text+' 정답은 이렇습니다.':text;
+    emit({type:'response.output_audio.delta',response_id:currentMode==='foreign'?'other':id,delta:currentMode==='silent-pcm'?Buffer.alloc(19200).toString('base64'):speech(400)});
     emit({type:'response.output_audio.done',response_id:id});
     emit({type:'response.output_audio_transcript.done',response_id:id,transcript:spoken});
-    const output=[{type:'message',role:'assistant',content:[{type:mode==='wrong-content'?'audio':'output_audio',transcript:spoken}]}];
-    if(mode==='tool')output.push({type:'function_call'});
-    emit({type:'response.done',response:{id,status:'completed',output,usage}});
+    const output=[{type:'message',role:'assistant',content:[{type:currentMode==='wrong-content'?'audio':'output_audio',transcript:spoken}]}];
+    if(currentMode==='tool')output.push({type:'function_call'});
+    emit({type:'response.done',response:{id,status:'completed',output,usage:providerUsage}});
    });
   }
   close(){closes++;}
@@ -71,7 +71,7 @@ test('a prepared acknowledgment joins a question without hard PCM edges or chang
 test('unapproved words, multiple outputs, lost responses, foreign events and timeouts never produce a clip or retry a paid response',async()=>{
  for(const mode of ['mismatch','tool','lost','foreign','silent','silent-pcm','wrong-content']){
   const f=transport({mode}),s=createQuestionReader({key:'synthetic',WebSocket:f.Socket,timeoutMs:10}).createSession({runId:randomUUID(),authorize:async()=>{}});
-  await assert.rejects(s.read('실패 조건 검증 질문'),/question_reader_unavailable/);assert.equal(f.calls(),1);s.close();
+  await assert.rejects(s.read('실패 조건 검증 질문'),/question_reader_unavailable/);assert.equal(f.calls(),['mismatch','silent-pcm'].includes(mode)?2:1);s.close();
  }
 });
 test('Realtime cached text input uses its published discounted rate and impossible cache details stay unconfirmed',()=>{
@@ -112,11 +112,73 @@ test('omitted zero modality counters settle text-only narration without fabricat
  assert.equal(e.status,'reported');assert.equal(e.usage.outputTextTokens,0);assert.equal(e.usd,.00166);
  const unknown=usageEvent('backend:unknown','synthetic',100,{input_tokens:100,output_tokens:80,input_token_details:{text_tokens:100},output_token_details:{text_tokens:0}});
  assert.equal(unknown.status,'unconfirmed');assert.equal(unknown.usd,null);
- assert.deepEqual(unknown.usage.providerTokenUsage,{inputTokens:100,outputTokens:80,inputTextTokens:100,inputAudioTokens:null,inputImageTokens:null,cachedTokens:null,cachedTextTokens:null,outputTextTokens:0,outputAudioTokens:null});
+ assert.deepEqual(unknown.usage.providerTokenUsage,{inputTokens:100,outputTokens:80,inputTextTokens:100,inputAudioTokens:null,inputImageTokens:null,cachedTokens:null,cachedTextTokens:null,cachedAudioTokens:null,outputTextTokens:0,outputAudioTokens:null});
  assert.equal(unknown.usage.requestBytes,undefined);
 });
 test('inconsistent token totals retain only numeric diagnostics and cannot lower a paid charge to zero',()=>{
  const e=usageEvent('backend:inconsistent','synthetic',100,{...usage,output_tokens:101,audio:'private-provider-payload'});
  assert.equal(e.status,'unconfirmed');assert.equal(e.usd,null);assert.equal(e.usage.providerTokenUsage.outputTokens,101);
  assert(!JSON.stringify(e).includes('private-provider-payload'));
+});
+
+const actualProviderUsage={input_tokens:299,output_tokens:213,input_token_details:{text_tokens:139,audio_tokens:160,image_tokens:0,cached_tokens:128,cached_tokens_details:{text_tokens:0,audio_tokens:128,image_tokens:0}},output_token_details:{text_tokens:74,audio_tokens:139}};
+test('actual text-request provider counters include billed and cached audio input and reconcile both totals',()=>{
+ const e=usageEvent('backend:actual','synthetic',100,actualProviderUsage);
+ assert.equal(e.status,'reported');assert.equal(e.usage.inputAudioTokens,160);assert.equal(e.usage.cachedInputAudioTokens,128);assert.equal(e.usd,.0033994);
+ const ambiguous=structuredClone(actualProviderUsage);delete ambiguous.input_token_details.cached_tokens_details;
+ assert.equal(usageEvent('backend:ambiguous','synthetic',100,ambiguous).status,'unconfirmed');
+ const inconsistent=structuredClone(actualProviderUsage);inconsistent.input_token_details.cached_tokens_details.audio_tokens=129;
+ assert.equal(usageEvent('backend:inconsistent-cache','synthetic',100,inconsistent).status,'unconfirmed');
+});
+test('failed completed prewarming is reproduced and regenerated once on demand without replaying rejected audio',async()=>{
+ const f=transport({modes:['mismatch','success']}),events=[],diagnostics=[];
+ const s=createQuestionReader({key:'synthetic',WebSocket:f.Socket,onUsage:async e=>events.push(e),onDiagnostic:e=>diagnostics.push(e)}).createSession({runId:randomUUID(),authorize:async()=>{}});
+ await s.prepare(['준비 실패 후 다시 읽는 질문입니까?']);assert.equal(f.calls(),1);
+ const clip=await s.read('준비 실패 후 다시 읽는 질문입니까?');assert.equal(clip.durationMs,400);assert.equal(f.calls(),2);assert.equal(events.filter(e=>e.status==='reported').length,2);
+ assert.deepEqual(diagnostics,[{type:'interview.narration_recovery',model:MODEL,reason:'transcript_mismatch',chargeOutcome:'completed',attempt:1}]);
+ await s.read('준비 실패 후 다시 읽는 질문입니까?');assert.equal(f.calls(),2);s.close();
+});
+test('an uncertain paid prewarming outcome is retained and never automatically regenerated',async()=>{
+ const f=transport({modes:['lost','success']}),s=createQuestionReader({key:'synthetic',WebSocket:f.Socket}).createSession({runId:randomUUID(),authorize:async()=>{}});
+ await s.prepare(['결과를 모르는 유료 요청']);await assert.rejects(s.read('결과를 모르는 유료 요청'),e=>e.readerReason==='transport_closed'&&e.chargeOutcome==='unknown');assert.equal(f.calls(),1);s.close();
+});
+test('concurrent reads share one bounded recovery and the global fresh response cap still applies',async()=>{
+ const f=transport({modes:['mismatch','success']}),s=createQuestionReader({key:'synthetic',WebSocket:f.Socket}).createSession({runId:randomUUID(),authorize:async()=>{}});
+ await s.prepare(['같은 준비 질문입니까?']);const clips=await Promise.all([s.read('같은 준비 질문입니까?'),s.read('같은 준비 질문입니까?')]);assert.equal(f.calls(),2);assert.deepEqual(clips[0],clips[1]);s.close();
+ const limited=transport({mode:'mismatch'}),one=createQuestionReader({key:'synthetic',WebSocket:limited.Socket,maxResponses:1}).createSession({runId:randomUUID(),authorize:async()=>{}});
+ await one.prepare(['예산을 넘지 않는 복구']);await assert.rejects(one.read('예산을 넘지 않는 복구'),/question_reader_budget_limit/);assert.equal(limited.calls(),1);one.close();
+});
+test('actual reported audio-input pricing settles through the monthly DB contract without an extra report lease',async t=>{
+ const db=await fixture();t.after(()=>db.db.close());await db.migrate();await db.db.exec('delete from ip_live_openai_reports');
+ const f=transport({providerUsage:actualProviderUsage}),events=[],onUsage=monthly.createLiveUsage({invoke:db.invoke,record:async e=>events.push(e)});
+ const s=createQuestionReader({key:'synthetic',WebSocket:f.Socket,onUsage}).createSession({runId:db.runId,authorize:async()=>{}});
+ await s.read('실제 사용량 정산 질문입니까?');assert.equal(events.at(-1).status,'reported');assert.equal((await db.invoke('status')).usedAndReservedUsd,.0033994);s.close();
+});
+
+test('the explicitly selected higher narrator model changes only narration transport, access check and its own token pricing',async()=>{
+ const model='gpt-realtime-2.1',{modelFor}=require('../lib/interview-question-reader.cjs');
+ assert.equal(modelFor({INTERVIEW_QUESTION_NARRATION_MODEL:model}),model);assert.equal(modelFor({}),MODEL);assert.equal(modelFor({INTERVIEW_QUESTION_NARRATION_MODEL:'unreviewed'}),null);
+ const f=transport({model,providerUsage:actualProviderUsage,onRequest:b=>{assert.deepEqual(b.output_modalities,['audio']);assert.equal(b.conversation,'none');assert.equal(b.input.length,1);assert.equal(b.tools,undefined);}}),events=[];
+ const reader=createQuestionReader({key:'synthetic',model,WebSocket:f.Socket,onUsage:async e=>events.push(e)});
+ assert.equal(reader.model,model);const s=reader.createSession({runId:randomUUID(),authorize:async()=>{}});
+ await s.read('상위 낭독 모델의 질문입니까?');assert.equal(f.calls(),1);assert.equal(events.at(-1).model,model);assert.equal(events.at(-1).usd,.0123032);assert(monthly.reservation(events[0])>.0123032);s.close();
+});
+test('higher model access and cached public audio cannot be inherited from the mini model',async()=>{
+ const {available}=require('../lib/interview-question-reader.cjs'),key='model-access-'+randomUUID(),calls=[];
+ const fetchImpl=async url=>{calls.push(url);return{ok:true,json:async()=>({id:url.split('/').at(-1)})};};
+ await available({key,model:MODEL,fetchImpl});await available({key,model:'gpt-realtime-2.1',fetchImpl});assert.equal(calls.length,2);
+ assert.equal(await available({key,model:'unreviewed',fetchImpl}),false);assert.equal(calls.length,2);
+ const text='모델별로 독립된 공개 질문 '+randomUUID(),mini=transport(),higher=transport({model:'gpt-realtime-2.1'});
+ const first=createQuestionReader({key:'synthetic',WebSocket:mini.Socket}).createSession({runId:randomUUID(),authorize:async()=>{},publicTexts:[text]});
+ const second=createQuestionReader({key:'synthetic',model:'gpt-realtime-2.1',WebSocket:higher.Socket}).createSession({runId:randomUUID(),authorize:async()=>{},publicTexts:[text]});
+ await first.read(text);await second.read(text);assert.equal(mini.calls(),1);assert.equal(higher.calls(),1);first.close();second.close();
+});
+test('higher narrator price reserves and settles through the actual shared monthly DB without changing Live or report models',async t=>{
+ const db=await fixture();t.after(()=>db.db.close());await db.migrate();await db.db.exec('delete from ip_live_openai_reports');
+ const model='gpt-realtime-2.1',f=transport({model,providerUsage:actualProviderUsage}),events=[];
+ const onUsage=monthly.createLiveUsage({invoke:db.invoke,record:async e=>events.push(e)});
+ const s=createQuestionReader({key:'synthetic',model,WebSocket:f.Socket,onUsage}).createSession({runId:db.runId,authorize:async()=>{}});
+ await s.read('상위 모델의 월간 예산 질문입니까?');assert.equal((await db.invoke('status')).usedAndReservedUsd,.0123032);s.close();
+ assert.equal(require('../lib/interview-openai-config.cjs').DEFAULT_MODELS.live,'gpt-live-1');
+ assert.equal(require('../lib/interview-openai-config.cjs').DEFAULT_MODELS.followup,'gpt-6.1-sol');
 });

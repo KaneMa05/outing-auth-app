@@ -17,7 +17,7 @@ function configuration(env=process.env){
  return {url,secret,mixed15,focused12,configured:valid&&secret.length>=32,enabled:openai.feature('INTERVIEW_LIVE_ENABLED',env)&&valid&&secret.length>=32};
 }
 function defaults(){const auth=require('./teacher-auth-utils');return {
- narrationReady:actor=>{const reader=require('../lib/interview-question-reader.cjs');return reader.enabledFor({...actor,approvedPlayback:true})?reader.available({key:process.env.OPENAI_API_KEY}):Promise.resolve(true);},
+ narrationReady:actor=>{const reader=require('../lib/interview-question-reader.cjs');return reader.enabledFor({...actor,approvedPlayback:true})?reader.available({key:process.env.OPENAI_API_KEY,model:reader.modelFor() }):Promise.resolve(true);},
  budgetStatus:require('../lib/interview-monthly-budget.cjs').status,config:configuration(),cliEnabled:require('../lib/interview-mock-cli-queue.cjs').enabled('report'),queue:()=>require('../lib/interview-mock-cli-queue.cjs').createQueue(),authenticateWeb:require('../lib/interview-web-auth').authenticatePortal,
  openaiReportsEnabled:!!process.env.OPENAI_API_KEY&&require('../lib/interview-openai-config.cjs').feature('INTERVIEW_MOCK_REPORT_ENABLED')&&!!require('../lib/interview-openai-config.cjs').models().report,
  reports:()=>require('../lib/interview-openai-report.cjs').createReports({key:process.env.OPENAI_API_KEY,model:require('../lib/interview-openai-config.cjs').models().report,useQuoteCatalog:true,
