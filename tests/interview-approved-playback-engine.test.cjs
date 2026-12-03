@@ -5,7 +5,7 @@ const {speech}=require('./helpers/interview-pcm.cjs');
 const {acknowledgeInput}=require('./helpers/interview-live-transport.cjs');
 const offer='v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=sendrecv\r\n',answer=offer;
 let external=0;const originalFetch=global.fetch;test.before(()=>{global.fetch=async()=>{external++;throw Error('No external requests');};});test.after(()=>{global.fetch=originalFetch;assert.equal(external,0);});
-async function fixture(t,{autoUnmute=true,answerSdp=answer,approved=true,questions=null,fixedMode=false,verifySpeech=null,onGet=null}={}){
+async function fixture(t,{autoUnmute=true,answerSdp=answer,approved=true,questions=null,fixedMode=false,verifySpeech=null,onGet=null,autoBegin=true}={}){
  let now=1000000,receive,created=0;const epoch=now,states=[],messages=[],saved=[],closed=[];
  const run={id:randomUUID(),session_format:'focused12',completion_policy:'questions_complete',no_answer_seconds:4,recording_state:'pending',
   questions:questions||[{id:'job-1',category:'job',prompt:'집행유예에 대해 말씀해 주시겠습니까?'},{id:'p-2',category:'personality',prompt:'지원 동기를 말씀해 주시겠습니까?'}]};
@@ -24,7 +24,7 @@ async function fixture(t,{autoUnmute=true,answerSdp=answer,approved=true,questio
  recorder:()=>({sizes:{input:0},append(channel,data){if(channel==='input')this.sizes.input+=Buffer.byteLength(data,'base64');},close(){}}),storage:{upload:async()=>{}},cleanup(){}});
  engine.onState=(_id,event)=>states.push(event);
  const start=await engine.start(actor,{requestKey:randomUUID(),sdp:offer,...(approved?{playbackProtocol:'approved-pcm-v1'}:{})});
- const live=engine.sessions.get(run.id);await engine.command(actor,{action:'begin',runId:run.id});t.after(()=>engine.finish(live,'interrupted'));
+ const live=engine.sessions.get(run.id);if(autoBegin)await engine.command(actor,{action:'begin',runId:run.id});t.after(()=>engine.finish(live,'interrupted'));
  const f={engine,actor,run,live,start,states,messages,saved,closed,created:()=>created,clock:ms=>{now=epoch+ms;},event:e=>receive({...e,event_id:randomUUID()}),command:async(action,id=live.playback?.id)=>engine.command(actor,{action,runId:run.id,utteranceId:id}),async pulse(ms){now=epoch+ms;await engine.pulseFocused(live);await live.autoAdvancePromise;}};
  f.generate=async({text=live.playback.text,startMs=0,duration=1000,at=0,waitForVerification=true}={})=>{f.clock(at);f.event({type:'session.output_audio.delta',delta:speech(duration),start_ms:startMs,end_ms:startMs+duration});f.event({type:'session.output_transcript.delta',delta:text,start_ms:startMs,end_ms:startMs+duration});await f.pulse(at+800);if(waitForVerification)await live.playback?.verificationPromise;return live.playback;};
  return f;
@@ -99,7 +99,7 @@ test('a safe retry notice is approved through the same route, keeps the accepted
 test('a fully played approved question leaves four actual seconds before no-answer transition and adds one category bridge',async t=>{
  const f=await fixture(t);await heard(f);await f.pulse(5899);assert.equal(f.live.turns.length,0);await f.pulse(5900);
  assert.equal(f.live.turns.length,1);assert.equal(f.live.turns[0].completionReason,'no_answer');assert.equal(f.live.index,1);
- assert.equal(f.live.playback.text,'답변이 없으면 다음 질문으로 넘어가겠습니다. 이번에는 지원자님의 경험과 생각을 여쭙겠습니다. '+f.run.questions[1].prompt);
+ assert.equal(f.live.playback.text,'답변이 없어 다음 질문으로 넘어가겠습니다. 이번에는 지원자님의 경험과 생각을 여쭙겠습니다. '+f.run.questions[1].prompt);
 });
 test('a real post-playback answer retains its two-second quiet transition and approved next-question route',async t=>{
  const f=await fixture(t);await heard(f);f.clock(2300);f.event({type:'session.input_audio.append',audio:speech(300),start_ms:2000,end_ms:2300});f.event({type:'session.input_transcript.delta',delta:'조건을 지켜야 한다고 생각합니다.',start_ms:2000,end_ms:2300});
@@ -185,13 +185,46 @@ test('untimed PCM during an unacknowledged unmute cannot start or finish an answ
 });
 
 function deferred(){let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b;});return {promise,resolve,reject};}
+test('first question generation starts before begin without an introduction or premature playback/attempt clock',async t=>{
+ const f=await fixture(t,{autoBegin:false}),p=f.live.playback;
+ assert.equal(p.text,f.run.questions[0].prompt);assert(!f.live.started);assert(!f.live.startedAt);
+ assert.equal(f.messages.filter(e=>e.type==='session.instructions.append').length,1);
+ f.clock(100);f.event({type:'session.output_audio.delta',delta:speech(1000),start_ms:0,end_ms:1000});
+ f.event({type:'session.output_transcript.delta',delta:p.text,start_ms:0,end_ms:1000});
+ await f.pulse(900);assert.equal(p.phase,'generating');assert(!f.states.some(e=>e.type==='interview.playback.begin'));
+ await f.command('begin');await f.pulse(1000);await p.verificationPromise;
+ assert.equal(p.phase,'queued');assert.equal(f.messages.filter(e=>e.type==='session.instructions.append').length,1);
+});
+test('quiet background captions and question-time sound do not suppress the four-second no-answer notice',async t=>{
+ const f=await fixture(t),p=await f.generate();f.clock(900);await f.command('playback_started',p.id);
+ f.clock(1300);f.event({type:'session.input_audio.append',audio:speech(100)});
+ f.event({type:'session.input_transcript.delta',delta:'잘못 인식된 소리',start_ms:1200,end_ms:1300});
+ f.clock(1900);await f.command('playback_finished',p.id);assert.equal(f.live.answer,'');
+ for(let at=2000;at<=5800;at+=100){f.clock(at);f.event({type:'session.input_audio.append',audio:speech(100,70)});}
+ f.event({type:'session.input_transcript.delta',delta:'주변 잡음',start_ms:5700,end_ms:5800});
+ await f.pulse(5900);assert.equal(f.live.turns[0].completionReason,'no_answer');
+ assert.match(f.live.playback.text,/^답변이 없어 다음 질문으로 넘어가겠습니다\./);
+});
+test('a no-answer announcement survives one transcription mismatch and a second mismatch ends without unsafe playback',async t=>{
+ const f=await fixture(t);await heard(f);await f.pulse(5900);
+ const text=f.live.playback.text;f.engine.provider.verifySpeech=async()=>text+' 추가 발화';
+ const first=await f.generate({at:6000,startMs:2000});assert.equal(f.live.focus.deliveryRetries,1);assert.equal(first.text,text);assert(!f.live.ending);
+ await f.generate({at:8000,startMs:4000});assert(f.live.ending);
+});
+test('a mismatched no-answer read recovers with the complete notice and question on its single fresh attempt',async t=>{
+ const f=await fixture(t);await heard(f);await f.pulse(5900);const text=f.live.playback.text;let calls=0;
+ f.engine.provider.verifySpeech=async()=>++calls===1?'다른 음성':text;
+ await f.generate({at:6000,startMs:2000});const recovered=await f.generate({at:8000,startMs:4000});
+ assert.equal(calls,2);assert.equal(recovered.phase,'queued');assert.equal(recovered.text,text);assert(!f.live.ending);
+ assert.equal(f.live.turns.length,1);assert.equal(f.live.turns[0].completionReason,'no_answer');
+});
 test('late extra caption cannot release 900ms of unreviewed speech: immutable candidate ASR must match before any wire event',async t=>{
  let calls=0;const extra=Buffer.from(speech(900,4000),'base64');
  const f=await fixture(t,{verifySpeech:async(pcm,options)=>{calls++;assert(pcm.subarray(48000,91200).equals(extra));assert.deepEqual(Object.keys(options).sort(),['runId','signal']);return f.live.playback.text+' 정답은 다음과 같습니다.';}});
  const p=f.live.playback;f.clock(1000);f.event({type:'session.output_audio.delta',delta:speech(1000),start_ms:0,end_ms:1000});f.event({type:'session.output_transcript.delta',delta:p.text,start_ms:0,end_ms:1000});
  f.clock(1900);f.event({type:'session.output_audio.delta',delta:extra.toString('base64'),start_ms:1000,end_ms:1900});f.clock(2100);f.event({type:'session.output_audio.delta',delta:Buffer.alloc(9600).toString('base64'),start_ms:1900,end_ms:2100});
  await f.pulse(2700);await p.verificationPromise;
- assert(!f.states.some(e=>e.type==='interview.playback.begin'),'unverified 900ms of speech must not reach the phone');assert.equal(calls,1);assert.equal(f.live.ending,true);assert.equal(f.closed.at(-1).state,'interrupted');assert.equal(f.live.focus.deliveryRetries,0);
+ assert(!f.states.some(e=>e.type==='interview.playback.begin'),'unverified 900ms of speech must not reach the phone');assert.equal(calls,1);assert.equal(f.live.ending,false);assert.equal(f.live.focus.deliveryRetries,1);
 });
 test('late raw output cannot enter the immutable bytes sent to independent verification or the phone',async t=>{
  const gate=deferred();let sent;

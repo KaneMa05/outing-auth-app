@@ -151,7 +151,7 @@ test('a failed boundary save preserves the answer and cannot speak a prepared qu
 
 test('question display removes only known opening acknowledgments and preserves the original text',()=>{
  const question='당시 어떤 판단을 하셨습니까?';
- for(const prefix of ['네.감사합니다. ','네, 감사합니다. ','예. 감사합니다. ','네. 알겠습니다. ','감사합니다. ','면접을 시작하겠습니다. 네.감사합니다. ','답변이 없으면 다음 질문으로 넘어가겠습니다. ','네, 알겠습니다. 답변이 없으면 다음 질문으로 넘어가겠습니다. ']){
+ for(const prefix of ['답변이 없어 다음 질문으로 넘어가겠습니다. ','네.감사합니다. ','네, 감사합니다. ','예. 감사합니다. ','네. 알겠습니다. ','감사합니다. ','면접을 시작하겠습니다. 네.감사합니다. ','답변이 없으면 다음 질문으로 넘어가겠습니다. ','네, 알겠습니다. 답변이 없으면 다음 질문으로 넘어가겠습니다. ']){
   const raw=prefix+question;assert.equal(heardQuestion(raw),question);assert.equal(raw,prefix+question);
  }
  for(const text of ['네 가지 절차를 말씀해 주시겠습니까?','감사합니다라는 표현은 언제 사용합니까?'])assert.equal(heardQuestion(text),text);

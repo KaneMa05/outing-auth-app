@@ -9,7 +9,7 @@ const {acknowledgeInput}=require('./helpers/interview-live-transport.cjs');
 function deferred(){let resolve;const promise=new Promise(r=>{resolve=r;});return {promise,resolve};}
 async function until(check){for(let n=0;n<200;n++){if(check())return;await new Promise(r=>setImmediate(r));}assert.fail('local synchronization timeout');}
 async function fixture(t,{failFirstPut=false}={}){
- let now=1000000,receive,tick,next=1,blocked=true,putCalls=0,firstFailed=false,accessGate=null;
+ let now=1000000,receive,tick,playbackTick,next=1,blocked=true,putCalls=0,firstFailed=false,accessGate=null;
  const upload=deferred(),objects=new Map(),sent=[],closed=[],saved=[],timings=[],recorders=new Map();
  const run={id:randomUUID(),session_format:'focused12',completion_policy:'questions_complete',no_answer_seconds:4,recording_state:'pending',deadline:new Date(now+900000).toISOString(),
   questions:[{id:'j1',category:'job',prompt:'판단 기준을 설명해 주시겠습니까?'},{id:'p1',category:'personality',prompt:'지원 동기를 말씀해 주시겠습니까?'}]};
@@ -24,7 +24,7 @@ async function fixture(t,{failFirstPut=false}={}){
   recorder:()=>{const rec=createCloudRecorder(store,run.id);recorders.set(run.id,rec);return rec;},storage:{upload:async()=>recorders.get(run.id).finalize()},cleanup:()=>recorders.delete(run.id)});
  const ws=new EventEmitter();ws.readyState=1;ws.send=raw=>sent.push(JSON.parse(raw));ws.close=()=>{ws.readyState=3;ws.emit('close');};
  const secret='s'.repeat(64),oldInterval=global.setInterval;
- global.setInterval=fn=>{tick=fn;return oldInterval(()=>{},100000);};let binding;
+ global.setInterval=(fn,ms)=>{if(ms===100)playbackTick=fn;else tick=fn;return oldInterval(()=>{},100000);};let binding;
  try{binding=bindSocket(ws,{secret,now:()=>now,requireMockAccess:async()=>{if(accessGate)await accessGate.promise;},createRuntime:()=>({engine,recorders})});}finally{global.setInterval=oldInterval;}
  t.after(async()=>{blocked=false;upload.resolve();accessGate?.resolve();await binding.finish();});
  async function command(action,fields={}){
@@ -36,11 +36,19 @@ async function fixture(t,{failFirstPut=false}={}){
  const live=engine.sessions.get(run.id);
  const f={engine,live,run,sent,closed,saved,timings,objects,command,clock:ms=>{now=1000000+ms;},event:e=>receive(e),putCalls:()=>putCalls,
   releaseUpload:()=>{blocked=false;upload.resolve();},blockAccess:()=>{accessGate=deferred();},releaseAccess:()=>{const g=accessGate;accessGate=null;g?.resolve();},
+  async playbackPulse(ms){now=1000000+ms;playbackTick();await new Promise(r=>setImmediate(r));},
   async pulse(ms){now=1000000+ms;tick();await new Promise(r=>setImmediate(r));},
   async generate(ms=2000){now=1000000+ms;const p=live.playback;receive({type:'session.output_audio.delta',delta:speech(1000),start_ms:0,end_ms:1000});receive({type:'session.output_transcript.delta',delta:p.text,start_ms:0,end_ms:1000});await f.pulse(ms+800);await p.verificationPromise;assert.equal(p.phase,'queued');return p;}};
  return f;
 }
 const original=global.fetch;let external=0;
+test('verified playback uses its 100ms pulse without waiting for the storage and answer tick',async t=>{
+ const f=await fixture(t);f.releaseUpload();const p=f.live.playback;
+ f.event({type:'session.output_audio.delta',delta:speech(1000),start_ms:0,end_ms:1000});
+ f.event({type:'session.output_transcript.delta',delta:p.text,start_ms:0,end_ms:1000});
+ await f.playbackPulse(799);assert.equal(p.phase,'generating');
+ await f.playbackPulse(800);await p.verificationPromise;assert.equal(p.phase,'queued');assert.equal(f.putCalls(),0);
+});
 test.before(()=>{global.fetch=async()=>{external++;throw Error('external requests prohibited');};});test.after(()=>{global.fetch=original;assert.equal(external,0);});
 
 test('a pending storage upload cannot block first-question playback, heartbeat or the spoken-answer deadline pulse',async t=>{

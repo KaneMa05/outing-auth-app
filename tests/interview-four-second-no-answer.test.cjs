@@ -54,7 +54,7 @@ async function fixture(t,{fixedMode=true,noAnswerSeconds=4,marked=true}={}){
  };
  return f;
 }
-const notices=f=>spokenCommands(f.messages).filter(e=>e.content.startsWith('답변이 없으면 다음 질문으로 넘어가겠습니다.'));
+const notices=f=>spokenCommands(f.messages).filter(e=>e.content.startsWith('답변이 없어 다음 질문으로 넘어가겠습니다.'));
 function assertNoAnswerNextMain(f,wait){
  assert.equal(f.live.turns.length,1);const turn=f.live.turns[0];
  assert.equal(turn.answer,'');assert.equal(turn.complete,true);assert.equal(turn.completionReason,'no_answer');
