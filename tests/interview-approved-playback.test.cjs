@@ -59,3 +59,10 @@ test('generation silence is removed only by VAD with fixed lead/tail, never ASR 
  const result=b.poll(800);assert.equal(result.state,'approved');assert.equal(result.clip.durationMs,1160);assert.equal(result.clip.startMs,960);assert.equal(result.clip.endMs,2120);
  assert.deepEqual(result.clip.audio,original.subarray(960*48,2120*48));assert.equal(result.clip.capturedEndMs,3000);
 });
+
+ test('diagnostics distinguish missing evidence, text mismatch and PCM gaps without exposing speech',()=>{
+  const b=buffer();assert.deepEqual(b.diagnostics(),{bufferState:'pending',audioChunks:0,transcriptChunks:0,audioBytes:0,textMatches:false,textIsPrefix:true,audioHasGap:false});
+  b.addAudio(audio(speech(300),100,400),0);b.addAudio(audio(speech(300),1000,1300),1);b.addTranscript(transcript(),1);
+  assert.equal(b.diagnostics().audioHasGap,true);assert.equal(b.diagnostics().textMatches,true);
+  assert(!JSON.stringify(b.diagnostics()).includes(text));
+ });

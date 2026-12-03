@@ -106,3 +106,15 @@ test('the ninety-second answer limit starts at actual playback completion and st
 test('the existing hard ceiling interrupts an unfinished approved buffer even before its generation timeout',async t=>{
  const f=await fixture(t);f.live.startedAt=1000000-899500;await f.pulse(500);assert.equal(f.live.ending,true);assert.equal(f.closed.at(-1).state,'interrupted');assert(!f.states.some(e=>e.type==='interview.playback.begin'));
 });
+
+ test('first-question close preserves finite diagnostics before cancellation without content',async t=>{
+  const f=await fixture(t),events=[];f.engine.preparation.onTiming=e=>events.push(e);
+  await f.engine.finish(f.live,'interrupted');
+  const d=events.find(e=>e.type==='interview.playback_failure');
+  assert.equal(d.reason,'closed_before_first_playback');assert.equal(d.phase,'generating');assert.equal(d.audioChunks,0);
+  assert(!JSON.stringify(d).includes(f.run.id));assert(!JSON.stringify(d).includes(f.live.current.question));
+ });
+ test('nonapproved clients do not emit playback diagnostics',async t=>{
+  const f=await fixture(t,{approved:false}),events=[];f.engine.preparation.onTiming=e=>events.push(e);
+  await f.engine.finish(f.live,'interrupted');assert(!events.some(e=>e.type==='interview.playback_failure'));
+ });
