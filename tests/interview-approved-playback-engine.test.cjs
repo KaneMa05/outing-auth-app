@@ -185,6 +185,31 @@ test('untimed PCM during an unacknowledged unmute cannot start or finish an answ
 });
 
 function deferred(){let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b;});return {promise,resolve,reject};}
+test('two-second microphone silence owns a finished short answer even when semantic completion is false',async t=>{
+ const f=await fixture(t);await heard(f);let context;
+ f.engine.provider.followup=async c=>{context=c;return {turnComplete:false,ask:false,question:'',evidence:''};};
+ f.clock(2100);f.event({type:'session.input_audio.append',audio:speech(200)});f.event({type:'session.input_transcript.delta',delta:'네.',start_ms:2000,end_ms:2100});
+ await f.pulse(4099);assert.equal(f.live.index,0);assert.equal(f.live.turns.length,0);
+ await f.pulse(4100);assert.equal(context.answerCompletionPolicy,'application_silence_2s');
+ assert.equal(f.live.index,1);assert.equal(f.live.turns[0].answer,'네.');assert.equal(f.live.turns[0].complete,true);
+ assert.equal(f.live.turns[0].semanticCompletionAccepted,false);assert.equal(f.live.focus.waiting,true);
+ assert.equal(f.live.playback.kind,'question');assert.match(f.live.playback.text,/네, 알겠습니다\./);
+});
+test('speech resumed during a semantic decision still cancels a pending silence transition',async t=>{
+ const f=await fixture(t);await heard(f);const gate=deferred();
+ f.engine.provider.followup=()=>gate.promise;
+ f.clock(2100);f.event({type:'session.input_audio.append',audio:speech(200)});f.event({type:'session.input_transcript.delta',delta:'우선 기준은',start_ms:2000,end_ms:2100});
+ const pending=f.pulse(4100);await new Promise(r=>setImmediate(r));
+ f.clock(4300);f.event({type:'session.input_audio.append',audio:speech(200)});f.event({type:'session.input_transcript.delta',delta:'안전입니다.',start_ms:4200,end_ms:4300});
+ gate.resolve({turnComplete:false,ask:false,question:'',evidence:''});await pending;
+ assert.equal(f.live.index,0);assert.equal(f.live.turns.length,0);assert.match(f.live.answer,/안전입니다/);
+});
+test('an explicit repeat request repeats the same main instead of treating silence as a substantive answer',async t=>{
+ const f=await fixture(t);await heard(f);f.engine.provider.followup=async()=>({turnComplete:false,ask:false,question:'',evidence:''});
+ f.clock(2100);f.event({type:'session.input_audio.append',audio:speech(200)});f.event({type:'session.input_transcript.delta',delta:'질문을 다시 말씀해 주시겠습니까?',start_ms:2000,end_ms:2100});
+ await f.pulse(4100);assert.equal(f.live.index,0);assert.equal(f.live.turns.length,0);assert.equal(f.live.answer,'');
+ assert.equal(f.live.playback.text,f.run.questions[0].prompt);assert.equal(f.live.repeatCounts['0:0'],1);
+});
 test('first question generation starts before begin without an introduction or premature playback/attempt clock',async t=>{
  const f=await fixture(t,{autoBegin:false}),p=f.live.playback;
  assert.equal(p.text,f.run.questions[0].prompt);assert(!f.live.started);assert(!f.live.startedAt);
