@@ -9,6 +9,11 @@ final class NativePracticeNavigationTests: XCTestCase {
             XCTAssertTrue(app.staticTexts["베타"].exists)
             XCTAssertTrue(app.buttons["practice.quick-start"].exists)
             XCTAssertTrue(app.buttons["practice.question-catalog"].exists)
+            app.buttons["practice.question-catalog"].tap()
+            XCTAssertTrue(app.segmentedControls["practice.catalog-answer-filter"].waitForExistence(timeout: 10))
+            XCTAssertEqual(app.segmentedControls.matching(identifier: "practice.catalog-answer-filter").count, 1)
+            app.navigationBars["질문 골라 연습"].buttons.firstMatch.tap()
+            XCTAssertTrue(app.buttons["practice.quick-start"].waitForExistence(timeout: 8))
             let attachment = XCTAttachment(screenshot: app.screenshot()); attachment.name = "native-\(mode)-preparation"; attachment.lifetime = .keepAlways; add(attachment)
             app.buttons["practice.back"].tap(); XCTAssertTrue(menu.waitForExistence(timeout: 10))
         }
@@ -26,6 +31,8 @@ final class NativePracticeAnswerStatusUITests: XCTestCase {
         XCTAssertTrue(catalog.waitForExistence(timeout: 15)); catalog.tap()
         let filters = app.segmentedControls["practice.catalog-answer-filter"].firstMatch
         XCTAssertTrue(filters.waitForExistence(timeout: 10))
+        XCTAssertEqual(app.segmentedControls.matching(identifier: "practice.catalog-answer-filter").count, 1)
+        XCTAssertTrue(app.navigationBars["질문 골라 연습"].buttons.firstMatch.exists)
         XCTAssertEqual(app.staticTexts["practice.catalog-counts"].firstMatch.label, "질문 3개 · 완료 1 · 미완료 2")
         filters.buttons["답변 완료"].tap()
         XCTAssertTrue(app.buttons["practice.question-start.status-done"].firstMatch.exists)
@@ -46,6 +53,9 @@ final class NativePracticeAnswerStatusUITests: XCTestCase {
         XCTAssertEqual(app.staticTexts["practice.catalog-counts"].firstMatch.label, "질문 1개 · 완료 0 · 미완료 1")
         XCTAssertTrue(app.buttons["practice.question-start.status-other"].firstMatch.exists)
         let shot = XCTAttachment(screenshot: app.screenshot()); shot.name = "answer-filter-\(mode)"; shot.lifetime = .keepAlways; add(shot)
+        app.navigationBars["질문 골라 연습"].buttons.firstMatch.tap()
+        XCTAssertTrue(app.buttons["practice.quick-start"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.buttons["practice.quick-start"].isEnabled)
         app.terminate()
     }
     func testJobSavedAnswersFilterWithFavoritesAndFields() { verifyCatalog(mode: "job") }

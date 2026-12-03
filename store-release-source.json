@@ -1,10 +1,10 @@
 {
   "kind": "ronpark-focused-testflight",
-  "sourceCommit": "c2503b0480dbec2c7ba0ee066c33c8963c647a03",
+  "sourceCommit": "dcad71ed9af2024a30923899beae66c4556ff97a",
   "version": "1.1.3",
-  "buildNumber": 19,
+  "buildNumber": 20,
   "signingBranch": "codex/ios-signed-review-20261109-github",
-  "previousSnapshot": "b46d3ff67be7bb85b1b1146144222cc726e40fd8",
+  "previousSnapshot": "a08fb49f0b4deee6daf2816ef9dbe00fa3981222",
   "compilationCondition": "INTERVIEW_TEST_APP",
   "backendDeploymentRequired": false,
   "awaitingFinalUserApproval": false,
@@ -67,7 +67,7 @@
     },
     {
       "path": "docs/releases/20261202-interview-practice-entry-testflight19.txt",
-      "sha256": "c546f640ac18adcd977c6b6edc03a3cd5386ef7d603a94361a71a0f4aa7c91a5"
+      "sha256": "4e316fe6347b8080f5d1abfedc0981e9d2cee03931a2915c0bceca55461ca8ab"
     },
     {
       "path": "docs/releases/20261202-interview-preparation-records-testflight15.txt",
@@ -82,8 +82,12 @@
       "sha256": "61ea091305baabd429563907a81cdfb107f9137a7c08a9f5651dc7cbf6cfbc15"
     },
     {
+      "path": "docs/releases/20261203-interview-catalog-push-testflight20.txt",
+      "sha256": "b3843b066fd9736b2a23b9e196bb191e8c1bd36f64a15e0fcceb056372b6a3c7"
+    },
+    {
       "path": "docs/releases/testflight-20261202/executed-release-ui.json",
-      "sha256": "bfbeda95787d208776f866fd97161c1736b7121e18c430c725039881d967bd05"
+      "sha256": "b51ebbc48a4db027eb12f91a39e9127d94bda3b44073926b2e507a6bae03c13e"
     },
     {
       "path": "docs/testing/speaker-check-ko.json",
@@ -203,7 +207,7 @@
     },
     {
       "path": "native/ios/App/Tests/UI/InterviewUITests.swift",
-      "sha256": "90442ba072ca91d07190228ee227fe3c795d9a7d92932781b2d1d59444b35fe4"
+      "sha256": "bdb0bec3469b99b98c97b5c2931d2950daecf7f87ecf19879424e19262cdfa64"
     },
     {
       "path": "native/ios/App/Tests/UI/NativeCaptionEditorTests.swift",
@@ -215,7 +219,7 @@
     },
     {
       "path": "native/ios/App/Tests/UI/NativePracticeNavigationTests.swift",
-      "sha256": "d954f963e102da9912a93616139f39acc236e31ac2ba3eaf697680ef05d42d3d"
+      "sha256": "7e9ac9ab7482a95ad35b6e1c385c71d9dc5f11683c7aa9aa279ef51dd93f4d3a"
     },
     {
       "path": "native/ios/App/Tests/UI/ProductionNativePracticeTests.swift",
@@ -227,7 +231,7 @@
     },
     {
       "path": "native/ios/App/project.yml",
-      "sha256": "f9d55dbcda9a4ad3479f4895bac0473edb1f72e4bbd3baf3940b2ba049744623",
+      "sha256": "335587782109884b56c4d2a758c218a45c7a44cd8805ad32482b9b48b36d00f4",
       "sourceSha256": "16429c1967cd30c30244caa654b5fe31cfb2ad77e3038c6a6c5ebf8ca058892d"
     },
     {
@@ -304,7 +308,7 @@
     },
     {
       "path": "native/ios/InterviewNative/Sources/InterviewNative/InterviewPracticeView.swift",
-      "sha256": "cb3ff9a969fc35363b60da48e34f0aca73595cf0b5974782e2716a5e42c51c81"
+      "sha256": "af26efa1fbabdb180b64c10f90dfdd993cfe4fc52db15acdcd0c6448566ff706"
     },
     {
       "path": "native/ios/InterviewNative/Sources/InterviewNative/InterviewPreparationAudio.swift",
@@ -328,7 +332,7 @@
     },
     {
       "path": "native/ios/InterviewNative/Sources/InterviewNative/InterviewView.swift",
-      "sha256": "ceabfe0fead480e86ea4d2946f6623b3d841a06b0dc7457703656d975f353f78"
+      "sha256": "f55474c95cbc638aa6962d8a85d05a8c2e5d54b10cf6d1dd5c864489c612fbe4"
     },
     {
       "path": "native/ios/InterviewNative/Sources/InterviewNative/PracticeAnswerPlayback.swift",
@@ -426,7 +430,7 @@
   "releaseHarness": [
     {
       "path": ".github/workflows/ios-app-review-signed.yml",
-      "sha256": "a38531caab76ff7474c0b03ebfc0b770576fa82dca785672825c96ef0b43b00f"
+      "sha256": "6a2ea21afa206a0d63ebf07dfd31077d40f53f540d2454146593b5e9d56db91e"
     },
     {
       "path": "scripts/ios/assign-internal-testflight.cjs",
@@ -438,7 +442,7 @@
     },
     {
       "path": "scripts/ios/verify-store-source.cjs",
-      "sha256": "01d585efcfaa29aadfd38f3afd1b7d2416a97c3240186c41c8ca106359d25094"
+      "sha256": "8120a684da98f627a39f8612193ca01ea63d3cef4c1b95663a01a232db57b61e"
     },
     {
       "path": "scripts/ios/verify-test-results.py",
@@ -456,10 +460,12 @@
     "push",
     "existing-internal-testflight"
   ],
-  "nativeTestsExecutedOn": "fa0bc02349e588771fad10dc907aaeb326143ef3",
+  "nativeTestsExecutedOn": "dcad71ed9af2024a30923899beae66c4556ff97a",
   "includedCommits": [
     "fa0bc02349e588771fad10dc907aaeb326143ef3",
-    "402772fd5178d75bb9cc69f27ea612b21822cf65"
+    "402772fd5178d75bb9cc69f27ea612b21822cf65",
+    "02a746d092111cfe049bbbbbc213762e3c1a9589",
+    "dcad71ed9af2024a30923899beae66c4556ff97a"
   ],
   "databaseChangesPerformedForThisDelivery": false
 }

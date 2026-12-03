@@ -218,8 +218,12 @@ import AVKit
                 ProgressView(value: Double(seconds), total: 4).tint(teal).frame(maxWidth: 180)
                 Text("계속 말씀하시면 카운트다운이 멈춥니다.").font(.caption2).foregroundStyle(.secondary)
             }.accessibilityElement(children: .combine).accessibilityIdentifier("interview.answer-countdown")
+        } else if model.screen == .connecting {
+            Text("면접이 곧 시작됩니다")
+                .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                .accessibilityIdentifier("interview.starting-message")
         } else {
-            Text(model.screen == .connecting ? "AI 면접관을 연결하고 있어요." : model.screen == .closing ? "면접 기록을 저장하고 있어요." : model.interviewerSpeaking ? "면접관의 질문을 들어주세요." : model.awaitingNextQuestion ? "답변을 확인하고 다음 질문을 준비하고 있어요." : model.answerPhase == "retry" ? "질문을 준비하지 못했어요. 답변 마치기를 눌러 다시 확인해주세요." : "편안하게 답변해주세요.")
+            Text(model.screen == .closing ? "면접 기록을 저장하고 있어요." : model.interviewerSpeaking ? "면접관의 질문을 들어주세요." : model.awaitingNextQuestion ? "답변을 확인하고 다음 질문을 준비하고 있어요." : model.answerPhase == "retry" ? "질문을 준비하지 못했어요. 답변 마치기를 눌러 다시 확인해주세요." : "편안하게 답변해주세요.")
                 .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
         }
     }
