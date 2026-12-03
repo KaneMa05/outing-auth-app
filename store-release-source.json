@@ -8,18 +8,21 @@
   "previousSnapshot": "fb59456a408a0f40e5ae00b54487c07845919593",
   "compilationCondition": "INTERVIEW_TEST_APP",
   "backendDeploymentRequired": true,
-  "awaitingFinalUserApproval": true,
+  "awaitingFinalUserApproval": false,
   "backendSourceCommit": "56bf327e201ce051d2279a5267b658371d5c0194",
-  "backendDeployment": null,
-  "backendDeploymentState": "PENDING_APPROVAL",
-  "backendPublicDomainsVerified": false,
+  "backendDeployment": "dpl_8kF7RuNMkgJaTnjrP72urPb2E8ce",
+  "backendDeploymentState": "READY",
+  "backendPublicDomainsVerified": true,
   "requiredDatabaseMigrations": [
     "20261203110010_interview_job_first_order",
     "20261203110539_interview_feedback_failure_diagnostics"
   ],
-  "appliedDatabaseMigrations": [],
-  "databaseMigrationApplied": false,
-  "databaseChangesPerformedForThisDelivery": false,
+  "appliedDatabaseMigrations": [
+    "20261203110010_interview_job_first_order",
+    "20261203110539_interview_feedback_failure_diagnostics"
+  ],
+  "databaseMigrationApplied": true,
+  "databaseChangesPerformedForThisDelivery": true,
   "newTestersInvited": false,
   "submittedForReview": false,
   "publicReleaseApproved": false,
@@ -371,13 +374,15 @@
   "buildNumberProvisionalUntilASCPreflight": true,
   "correctionOfBuild": 25,
   "deliveryNativeOnly": true,
-  "currentlyDeployedBackendSource": "40ec456028c8d495fcabf90cfb65353b4d648e51",
-  "userApprovedActions": [],
+  "currentlyDeployedBackendSource": "56bf327e201ce051d2279a5267b658371d5c0194",
+  "userApprovedActions": [
+    "Push the reviewed backend and isolated internal TestFlight delivery branches",
+    "Apply the two reviewed DB migrations",
+    "Deploy the reviewed shared mock-interview server",
+    "Upload TestFlight 1.1.3 (26) to existing internal groups only"
+  ],
   "pendingUserApprovalActions": [
-    "Push separate backend and signed delivery branches",
-    "Apply two reviewed DB migrations and deploy the shared mock-interview server",
-    "Upload internally without public release or new testers",
-    "Run one explicit feedback reanalysis only after separate approval"
+    "Run one explicit paid feedback reanalysis only after separate approval"
   ],
   "deliveryScope": [
     "Block unapproved model speech in the new test build and play source-verified PCM only",
@@ -388,5 +393,38 @@
     "Public App Store review/submission/release",
     "New testers or separate backend project",
     "Historical interview or quota record deletion"
-  ]
+  ],
+  "internalTestFlightUploadApproved": true,
+  "paidFeedbackReanalysisApproved": false,
+  "appliedDatabaseMigrationReceipts": [
+    {
+      "source": "20261203110010_interview_job_first_order",
+      "version": "20261203120103",
+      "name": "interview_job_first_order"
+    },
+    {
+      "source": "20261203110539_interview_feedback_failure_diagnostics",
+      "version": "20261203120114",
+      "name": "interview_feedback_failure_diagnostics"
+    }
+  ],
+  "currentBackendReceipt": {
+    "id": "dpl_8kF7RuNMkgJaTnjrP72urPb2E8ce",
+    "state": "READY",
+    "source": "56bf327e201ce051d2279a5267b658371d5c0194",
+    "aliases": [
+      {
+        "domain": "app.ronparkpass.com",
+        "deploymentId": "dpl_8kF7RuNMkgJaTnjrP72urPb2E8ce",
+        "projectId": "prj_8UAb0IPc4gGmow5RZ4wEz8vcgVhi"
+      },
+      {
+        "domain": "outing-auth-app.vercel.app",
+        "deploymentId": "dpl_8kF7RuNMkgJaTnjrP72urPb2E8ce",
+        "projectId": "prj_8UAb0IPc4gGmow5RZ4wEz8vcgVhi"
+      }
+    ],
+    "verifiedAt": "2026-12-03T12:02:30.397Z",
+    "readOnly": true
+  }
 }
