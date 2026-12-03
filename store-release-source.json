@@ -329,7 +329,7 @@
     },
     {
       "path": "scripts/ios/assign-internal-testflight.cjs",
-      "sha256": "4604bce089988dc700978fa1d1ce1f75301d312b78659b513227a175e6a62a50"
+      "sha256": "d7dced8c273de5662e81368ce2783fcf572b947af2b1820e8b5b8716c6d87f57"
     },
     {
       "path": "scripts/ios/build-signed-review.sh",

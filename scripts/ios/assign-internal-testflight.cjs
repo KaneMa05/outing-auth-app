@@ -16,7 +16,7 @@ function createAPI({fetchImpl=fetch,getToken=token,approved=false}={}){
   const url=new URL(path,'https://api.appstoreconnect.apple.com');url.search=new URLSearchParams(query);
   const r=await fetchImpl(url,{method,headers:{Authorization:'Bearer '+getToken(),...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{}),redirect:'error',signal:AbortSignal.timeout(20000)});
   if(!r.ok){
-   let codes=[];try{codes=(await r.json()).errors?.map(e=>String(e.code||'').replace(/[^A-Z0-9_.-]/g,''))||[];}catch{}
+   let codes=[];try{codes=(await r.json()).errors?.map(e=>String(e.code||'').replace(/[^A-Z0-9_.-]/g,'')+' '+String(e.detail||'').slice(0,240))||[];}catch{}
    throw Error('App Store Connect HTTP '+r.status+' '+method+' '+path+(codes.length?' codes='+codes.join(','):''));
   }return r.status===204?{}:r.json();
  };
@@ -37,6 +37,8 @@ async function assign({api,version,number,wait=delay,attempts=16}){
  }
  const build=selected.build;
  console.log(JSON.stringify({phase:'apple_processing_complete',version,build:number,processingState:build.attributes.processingState,encryptionDeclarationRequired:build.attributes.usesNonExemptEncryption==null}));
+ const betaDetails=await api('/v1/buildBetaDetails',{query:{'filter[build]':build.id,'fields[buildBetaDetails]':'internalBuildState,externalBuildState,autoNotifyEnabled'}});
+ console.log(JSON.stringify({phase:'testflight_availability',details:betaDetails.data.map(r=>r.attributes)}));
  if(build.attributes.usesNonExemptEncryption==null){
   if(!selected.prior)throw Error('Prior reviewed encryption declaration unavailable');
   await api('/v1/builds/'+build.id,{method:'PATCH',body:{data:{id:build.id,type:'builds',attributes:{usesNonExemptEncryption:false}}}});
@@ -47,7 +49,7 @@ async function assign({api,version,number,wait=delay,attempts=16}){
  for(const group of groups){
   const list=()=>api('/v1/betaGroups/'+group.id+'/builds',{query:{limit:'200'}});
   let linked=await list();
-  console.log(JSON.stringify({phase:'internal_group_access',alreadyLinked:linked.data.some(r=>r.id===build.id),hasAccessToAllBuilds:group.attributes.hasAccessToAllBuilds??null}));
+  console.log(JSON.stringify({phase:'internal_group_access',name:group.attributes.name,alreadyLinked:linked.data.some(r=>r.id===build.id),hasAccessToAllBuilds:group.attributes.hasAccessToAllBuilds??null,recentBuilds:linked.data.slice(0,8).map(r=>r.attributes?.version)}));
   if(!linked.data.some(r=>r.id===build.id)){
    await api('/v1/builds/'+build.id+'/relationships/betaGroups',{method:'POST',body:{data:[{type:'betaGroups',id:group.id}]}});
    linked=await list();
