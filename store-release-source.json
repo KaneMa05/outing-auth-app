@@ -1,15 +1,15 @@
 {
   "kind": "ronpark-focused-testflight",
-  "sourceCommit": "28a4fe5523746245b97a375a7e0bb14121180df4",
+  "sourceCommit": "954d2ddff7ca774213201c862d4bd4149eac7425",
   "version": "1.1.3",
-  "buildNumber": 22,
+  "buildNumber": 23,
   "signingBranch": "codex/ios-signed-review-20261109-github",
-  "previousSnapshot": "453153bcb3210dd5e7d04443baa2d3f718adb8cb",
+  "previousSnapshot": "fc35507f18aa06fb3ec47a8b33e75c0884a54181",
   "compilationCondition": "INTERVIEW_TEST_APP",
-  "backendDeploymentRequired": false,
-  "awaitingFinalUserApproval": false,
-  "backendSourceCommit": "28a4fe5523746245b97a375a7e0bb14121180df4",
-  "backendDeployment": "dpl_Dqzm9TgByt6AZqpbc6RG2otFeSFg",
+  "backendDeploymentRequired": true,
+  "awaitingFinalUserApproval": true,
+  "backendSourceCommit": null,
+  "backendDeployment": null,
   "newTestersInvited": false,
   "submittedForReview": false,
   "files": [
@@ -23,7 +23,7 @@
     },
     {
       "path": "api/interview-live.js",
-      "sha256": "9a8ff2e17b6cbf9e51cf044c1923e67c02771ccc4b47fef7662063e10113037e"
+      "sha256": "e023c1efa3275adb49104d1c5312f79467337219044dc65523e947ac5cb06d68"
     },
     {
       "path": "api/interview-practice-records.js",
@@ -35,7 +35,7 @@
     },
     {
       "path": "client/interview-live-quota.js",
-      "sha256": "7ebfc96fedff396497186ab6a87d8fad80b3092d6c3e4e01a98fa62daed3e73b"
+      "sha256": "bdc7535768cc00c70b44a74ec3e5cc9f356638c13bc5d31a060d6aec1a066a94"
     },
     {
       "path": "client/interview-native-launcher.js",
@@ -82,12 +82,16 @@
       "sha256": "61ea091305baabd429563907a81cdfb107f9137a7c08a9f5651dc7cbf6cfbc15"
     },
     {
+      "path": "docs/releases/20261203-interview-answer-completion-feedback23.txt",
+      "sha256": "e56b2fcef015e923c1486b17af4686bc653fcd32f3d4f2ee6bff3e3a74241254"
+    },
+    {
       "path": "docs/releases/20261203-interview-catalog-push-testflight20.txt",
       "sha256": "8e6086101ce488a22ddad2d5f99306750f525c50addf50c62e0c8cdf5a00b251"
     },
     {
       "path": "docs/releases/20261203-interview-first-question-start.txt",
-      "sha256": "6d6b492418c2fecb5ad34d1678f17384cdc89cef173fbbb97120afe70fbcf9cc"
+      "sha256": "fde9865501a64c582ce694b117f29a3478ee13a1e49c627187f3a0086eee9ebd"
     },
     {
       "path": "docs/releases/20261203-interview-fixed-advance-hotfix.txt",
@@ -103,7 +107,15 @@
     },
     {
       "path": "docs/releases/testflight-20261202/executed-release-ui.json",
-      "sha256": "df4ac4ba5aa2c5b63eae96d5c7f312782e83c9c80d5267882631633ef536593c"
+      "sha256": "51818ed0ca3d80bab40ff48d8a0d17b12c3a8998a8d2b580db3345764edf51c8"
+    },
+    {
+      "path": "docs/testing/interview-fixed-voice-v1-script.json",
+      "sha256": "0321b20c099717b0c2c3e5f1889dd08a55a372f1252d0f8e924592e4bec5d7e4"
+    },
+    {
+      "path": "docs/testing/interview-fixed-voice-v1-script.txt",
+      "sha256": "61b91d1b1731a876c605d277f4c097e1f010229e55843de236a838482ae250d9"
     },
     {
       "path": "docs/testing/speaker-check-ko.json",
@@ -115,7 +127,7 @@
     },
     {
       "path": "interview-app-ui.js",
-      "sha256": "8a36223ef8b0f05e9148d0946ce3856d456bf8d741a84612b87c355679ef4b82"
+      "sha256": "ec9039bdeb9524990dbd77a79f2746e2093376f7e9ce1aa6d6c112c007f44e1b"
     },
     {
       "path": "interview-app.css",
@@ -142,32 +154,56 @@
       "sha256": "e5acefe79af15c313d7575cc3cc9ef47b6eee7b9f9bfbbf8e6c1f6282423f486"
     },
     {
+      "path": "lib/data/interview-fixed-voice-v1.json",
+      "sha256": "1c8a9ced43fdb67d1dc50dcba6165e67172534c08fe668838c4c68b84bc4af65"
+    },
+    {
       "path": "lib/interview-fixed-voice-testers.cjs",
       "sha256": "863fd6e5ccf31ff6d0ce67f3450e2c86da22a32cc71b9092b98cd1c25c1ede13"
     },
     {
+      "path": "lib/interview-fixed-voice.cjs",
+      "sha256": "e9b444c6c93b1e4a770f83becdfa871601dd49035970380b8284a4df421cbd50"
+    },
+    {
+      "path": "lib/interview-live-answer-window.cjs",
+      "sha256": "b81a5dbf8c3ec774ca5a71330b6c3fcc95b8558fa6123e798c280977df5081fd"
+    },
+    {
       "path": "lib/interview-live-audio.cjs",
-      "sha256": "841d5af3f5bfb0dc638ae01abb8bb11d23b55fd558d48ff4019cb92716558a86"
+      "sha256": "21c88d93e51c6dd995d4118b9b0360a58ff315decb85f3156e24f5bf9b307d27"
     },
     {
       "path": "lib/interview-live-engine.js",
-      "sha256": "eea4ae42233804f44ddf3b39d62e208737f95bce177eec35b5e16fa48028cd23"
+      "sha256": "a2303149feecc398602ecff6e46473548c7cd470026ec8bd075d0352676663bb"
+    },
+    {
+      "path": "lib/interview-live-format.cjs",
+      "sha256": "e2cfdff0c884aa64f2f94e286a21cc1084a39ac0671d36ce14a7690efe5b45f3"
+    },
+    {
+      "path": "lib/interview-live-job-feedback.cjs",
+      "sha256": "522705b637d33617349a7fe0eee5098537a035e1fb267073a1b0225de95b8681"
     },
     {
       "path": "lib/interview-live-policy.js",
-      "sha256": "105d2740191c677d0b371bc0e1293ae1a7c496c53b16ab9474e56c91fff0fe6e"
+      "sha256": "e5145d5d764c47e6dc67ae78e1956fa31de823b078b370278681ac57056a3739"
     },
     {
       "path": "lib/interview-live-preparation.cjs",
-      "sha256": "0e20474b09235a3dfb1fe8fbafbab3fa98ed27bf9435fb50d44f01d9de4c3e64"
+      "sha256": "050f0d8856ad00ade243413a0c77cc10311dc45a6f757b516307e7eac7ef3e55"
     },
     {
       "path": "lib/interview-live-provider.js",
-      "sha256": "7df7b6839cd8fc2be2201ae7e9371c2d78f42c0c4f44bf02e808ecb26ac1eeea"
+      "sha256": "bca66d04cb2ca991ef64fa505f381fff724bc6a8af0ff7bfce296d346eecf5a7"
     },
     {
       "path": "lib/interview-live-socket.js",
       "sha256": "71d3fcc62824eefa5b2f66f031ac3718ade6cc073c92df9d34e876184a40cafd"
+    },
+    {
+      "path": "lib/interview-openai-report.cjs",
+      "sha256": "10a9bbfd44f9d2472098c85c71f4da8e952d52e24355be8d101866cfee7bfe86"
     },
     {
       "path": "native/ios/App/Assets.xcassets/AppIcon.appiconset/AppIcon.png",
@@ -206,6 +242,10 @@
       "sha256": "fd1bb6fb5d9108d4c2074887cd700d6ef5f0e17242d6a882574d3bc10c190739"
     },
     {
+      "path": "native/ios/App/Tests/Policy/InterviewCompletionPolicyTests.swift",
+      "sha256": "d711184a67567113c8a54a9ef08eb85fe1a0fb31eecbf214929388145ad56c66"
+    },
+    {
       "path": "native/ios/App/Tests/Policy/InterviewFixedVoicePolicyTests.swift",
       "sha256": "d50b93e6384115f2325991ff2228c896a011d7d328f44395ee46b0a10a3d3ab5"
     },
@@ -242,6 +282,10 @@
       "sha256": "72f53ab4ae3173e9b5b2c43c0f6764e880119a9dc1494b2e3033f41cf5322f0f"
     },
     {
+      "path": "native/ios/App/Tests/UI/InterviewFeedbackProgressUITests.swift",
+      "sha256": "44b46a04ab4f20e5fb0678d1a8ada6ed451a4a5ac0a688f98fca9da8b35f2de5"
+    },
+    {
       "path": "native/ios/App/Tests/UI/InterviewUITests.swift",
       "sha256": "d16d7dafd1a365a1dcfcfa40228282541868dddeac905d1f2d09aabbde5b66fa"
     },
@@ -267,7 +311,7 @@
     },
     {
       "path": "native/ios/App/project.yml",
-      "sha256": "75bbb184d68cd79d7beb4055de9a3a7ed546f84d9260a4e91d120519fea23a62",
+      "sha256": "b1d93e57fafabf45dc24756c9d01b65add2efae56684eed7a614eeb2322ece86",
       "sourceSha256": "16429c1967cd30c30244caa654b5fe31cfb2ad77e3038c6a6c5ebf8ca058892d"
     },
     {
@@ -284,7 +328,7 @@
     },
     {
       "path": "native/ios/InterviewNative/Sources/InterviewNative/InterviewCall.swift",
-      "sha256": "6cfa877975dc8b5e1accef90b43335020505987fcf861606bf3ef923750fe427"
+      "sha256": "91bd98c4b8507cee55a1db1575a2b29590bd7efe02cbb9e4a4a05cb547bf6b8c"
     },
     {
       "path": "native/ios/InterviewNative/Sources/InterviewNative/InterviewEnvironmentCheck.swift",
@@ -312,7 +356,7 @@
     },
     {
       "path": "native/ios/InterviewNative/Sources/InterviewNative/InterviewModel.swift",
-      "sha256": "8539133f9c7ce3097e0ed8b8dc692052eabd9ba7c02d9483ef625330df4a2158"
+      "sha256": "643af8bd14560aa85aa1d5066d0e2fd1f7a29ac4ced141afdd11c87cdcb07583"
     },
     {
       "path": "native/ios/InterviewNative/Sources/InterviewNative/InterviewPracticeArchive.swift",
@@ -368,7 +412,7 @@
     },
     {
       "path": "native/ios/InterviewNative/Sources/InterviewNative/InterviewView.swift",
-      "sha256": "3d0c7bce7301c35a2292b7031eadebb89b71c1c8d8dbc7f5ce4bb285eeac2172"
+      "sha256": "7745a0c1cea7a4d267ec99f7a36e7b37fc98c43c12d30616435dddf131ea1956"
     },
     {
       "path": "native/ios/InterviewNative/Sources/InterviewNative/PracticeAnswerPlayback.swift",
@@ -424,7 +468,11 @@
     },
     {
       "path": "scripts/ios/verify-test-results.py",
-      "sha256": "b932fdedddf08d5b98bfa5ce01c79f94809f7cec00d8b2c3ae4ee2b7a837aea8"
+      "sha256": "82ae06785abf4a9bdf1d57c4e83c31c3ea66f65fcc71f5ae8915ba85349751a8"
+    },
+    {
+      "path": "scripts/testing/generate-fixed-voice-script.cjs",
+      "sha256": "6167b1347a66e062ddb503d512f956f5e6c521158336937f482d45a1610ad3a5"
     },
     {
       "path": "scripts/testing/interview-live-startup-qa.cjs",
@@ -439,6 +487,14 @@
       "sha256": "3e9ebf0f6a68a26b0ba5d102116c88ec7c7942212cfbc92c3918cec09800235d"
     },
     {
+      "path": "supabase/migrations/20261203020955_interview_questions_complete.sql",
+      "sha256": "dca8452822f5c4d5f11dbbeeb55faa1088e31b55468accee60cf86373d22babb"
+    },
+    {
+      "path": "supabase/migrations/20261203021633_interview_feedback_progress.sql",
+      "sha256": "edf186067ddfeacf881ed5f52db50772445f0f4d5f59c7ccf073714ea32aa76c"
+    },
+    {
       "path": "tests/helpers/interview-fixed-voice-db.cjs",
       "sha256": "0aebad91f8d3a71c36f8d0cdfe353a23ca136a78425e3beb4e9cf6018270a993"
     },
@@ -451,8 +507,20 @@
       "sha256": "abe9d5390adb86628079e9fd864a45b367981ccc942b7372c85890f8d27dadc6"
     },
     {
+      "path": "tests/interview-answer-gating-regression.test.cjs",
+      "sha256": "00879f691d5f517c8e4deda466d63268b014bb09f854bf5559654409f426992e"
+    },
+    {
+      "path": "tests/interview-feedback-progress.test.cjs",
+      "sha256": "37310ee166dbdd31cc17941825cea40da0799d51ccd6ac7cdc20cdb584aac210"
+    },
+    {
       "path": "tests/interview-first-question-start.test.cjs",
       "sha256": "68f6f889b4c8964d114a361fd9169fad90e15b0ce4f155d280d7b18ab60b5786"
+    },
+    {
+      "path": "tests/interview-fixed-voice-db.test.cjs",
+      "sha256": "fbaeccfc0fa7071bb63a18cf69c17c78c2b5511be44173fd3e607d89b136b33f"
     },
     {
       "path": "tests/interview-fixed-voice-testers.test.cjs",
@@ -460,15 +528,19 @@
     },
     {
       "path": "tests/interview-fixed-voice.test.cjs",
-      "sha256": "a4fa6213daa5b5bf146b5d1a51d670347149f8c701266752407d5838fef88f0b"
+      "sha256": "2d3df1bbf4be7c48389b182c0b5a780c4922d9cc321fbe321cfb9dc484098fc6"
     },
     {
       "path": "tests/interview-live-audio-boundary.test.cjs",
-      "sha256": "e2c8622bf8c04e5900d335385b364a636948063394a48ba5046079b43ef76c28"
+      "sha256": "b703f041d00f2b35c9a2f5427ea99390dbabb695a4f2dcf5ce0b6976a36fa1bf"
+    },
+    {
+      "path": "tests/interview-live-delegation-gating.test.cjs",
+      "sha256": "ecd1aad9290271c96b6027a44aa842013914205ef2cdb4c707dc5a984e29ff5d"
     },
     {
       "path": "tests/interview-live-focused.test.cjs",
-      "sha256": "7dff50b6d84531868d5d6f6e98706ddfaf291cbfc797664dc77b8a0c3d297d8d"
+      "sha256": "00a38d1a45167a8374634f79173362c353c9750ceadc68722e7cea2d31d5fd7c"
     },
     {
       "path": "tests/interview-live-followups.test.cjs",
@@ -480,7 +552,7 @@
     },
     {
       "path": "tests/interview-live-preparation.test.cjs",
-      "sha256": "ae44621aa4aee3953d0d5b6281319bfe694a6d534737e49b52fbf8656d418bff"
+      "sha256": "62f772f1025d12259bf14a35f798866788de5177d5b41afd77e53974e711a11f"
     },
     {
       "path": "tests/interview-practice-answer-filters-browser.cjs",
@@ -491,6 +563,10 @@
       "sha256": "ba8845b07ee795c6c9749e3e1bbbe5e55323432ff6440ca2dd41e194077a37e2"
     },
     {
+      "path": "tests/interview-question-completion-policy.test.cjs",
+      "sha256": "0e5f050b191a0539e44dd09a017fc4cd857c582b6ec2e397790ba0d31f8c682f"
+    },
+    {
       "path": "tests/interview-records-browser.cjs",
       "sha256": "394892d9eb2433266a15acceb408909e6fa0df610088ed153696f45b0a55d310"
     }
@@ -498,7 +574,7 @@
   "releaseHarness": [
     {
       "path": ".github/workflows/ios-app-review-signed.yml",
-      "sha256": "fe47ce88ef0bdae40e0307f2fbc2ccf9dfee473d599ba6d8d249ee73b33e6cd2"
+      "sha256": "024efb2b1b534f9170e62281a2b2c8cd25d5d34c77a56890fc4d67a9cf9b40b3"
     },
     {
       "path": "scripts/ios/assign-internal-testflight.cjs",
@@ -510,11 +586,11 @@
     },
     {
       "path": "scripts/ios/verify-store-source.cjs",
-      "sha256": "4f01beef4912fd58520f0a8a45fb37f193ca9d8ef41057e5d1ee83af9e6fb40b"
+      "sha256": "c341059e541ee2f21a74c4d95c7df637e807bd03df9c4f6c6dad53e28ba90857"
     },
     {
       "path": "scripts/ios/verify-test-results.py",
-      "sha256": "b932fdedddf08d5b98bfa5ce01c79f94809f7cec00d8b2c3ae4ee2b7a837aea8"
+      "sha256": "82ae06785abf4a9bdf1d57c4e83c31c3ea66f65fcc71f5ae8915ba85349751a8"
     },
     {
       "path": "vercel.json",
@@ -524,12 +600,8 @@
   "validation": "executed-local-release-evidence-and-cloud-device-archive",
   "remoteGUIRequired": false,
   "databaseMigrationApplied": "20261202145514_interview_account_records",
-  "userApprovedActions": [
-    "push",
-    "server-deployment",
-    "existing-internal-testflight"
-  ],
-  "nativeTestsExecutedOn": "548e76ad693f30659dc8fdaf751860cb3c1945eb",
+  "userApprovedActions": [],
+  "nativeTestsExecutedOn": "954d2ddff7ca774213201c862d4bd4149eac7425",
   "includedCommits": [
     "fa0bc02349e588771fad10dc907aaeb326143ef3",
     "402772fd5178d75bb9cc69f27ea612b21822cf65",
@@ -539,12 +611,25 @@
     "f35922f83f677ccffdf03fd4c3ce7330aea1f397",
     "07af222ab3c1022dc179723ab141b9fd76f941d7",
     "548e76ad693f30659dc8fdaf751860cb3c1945eb",
-    "28a4fe5523746245b97a375a7e0bb14121180df4"
+    "28a4fe5523746245b97a375a7e0bb14121180df4",
+    "954d2ddff7ca774213201c862d4bd4149eac7425"
   ],
   "databaseChangesPerformedForThisDelivery": false,
-  "backendDeploymentState": "READY",
-  "backendPublicDomainsVerified": true,
+  "backendDeploymentState": "PENDING",
+  "backendPublicDomainsVerified": false,
   "liveApiStartupVerificationExecuted": false,
   "deviceStartupVerificationRequired": true,
-  "liveApiVerificationSkippedByUser": true
+  "liveApiVerificationSkippedByUser": false,
+  "requiredDatabaseMigrations": [
+    "20261203020955_interview_questions_complete",
+    "20261203021633_interview_feedback_progress"
+  ],
+  "previousBackendEvidence": {
+    "sourceCommit": "28a4fe5523746245b97a375a7e0bb14121180df4",
+    "deployment": "dpl_Dqzm9TgByt6AZqpbc6RG2otFeSFg",
+    "state": "READY",
+    "publicDomainsVerified": true
+  },
+  "appliedDatabaseMigrations": [],
+  "databaseMigrationVerification": null
 }

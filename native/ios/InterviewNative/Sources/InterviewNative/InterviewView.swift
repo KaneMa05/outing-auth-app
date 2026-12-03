@@ -10,6 +10,7 @@ import AVKit
     @State private var deletingVideo: String?
     @State private var wasBackgrounded = false
     @State private var showPreparationInfo = false
+    @State private var showFeedbackRetry = false
     private var embedded = false
     private var recordsOnly = false
     private let teal = Color(red: 0.03, green: 0.49, blue: 0.45)
@@ -47,7 +48,7 @@ import AVKit
         for field in ["heardQuestion", "spokenQuestion", "question"] {
             guard let value = turn[field] as? String else { continue }
             let text = value.trimmingCharacters(in: .whitespacesAndNewlines)
-                .replacingOccurrences(of: #"^(?:(?:면접을\s*시작하겠습니다|(?:네|예)[\s,，.!。]*(?:감사합니다|알겠습니다)|감사합니다|알겠습니다)(?:[\s.!。,，:;…]+|$)|(?:네|예)\s*[,，.!。]+\s*)+"#, with: "", options: .regularExpression)
+                .replacingOccurrences(of: #"^(?:(?:면접을\s*시작하겠습니다|답변이\s*없으면\s*다음\s*질문으로\s*넘어가겠습니다|(?:네|예)[\s,，.!。]*(?:감사합니다|알겠습니다)|감사합니다|알겠습니다)(?:[\s.!。,，:;…]+|$)|(?:네|예)\s*[,，.!。]+\s*)+"#, with: "", options: .regularExpression)
                 .trimmingCharacters(in: .whitespacesAndNewlines)
             if !text.isEmpty { return feedbackText(text) }
         }
@@ -70,9 +71,13 @@ import AVKit
             Button("영상 삭제", role: .destructive) { if let id = deletingVideo { model.deleteLocalVideo(id) }; deletingVideo = nil }
             Button("취소", role: .cancel) { deletingVideo = nil }
         } message: { Text("이 기기의 영상만 삭제합니다. 서버의 녹음과 피드백은 유지됩니다.") }
+        .alert("피드백을 다시 만들까요?", isPresented: $showFeedbackRetry) {
+            Button("다시 만들기") { Task { await model.retryFeedback(); await model.monitorFeedback() } }
+            Button("취소", role: .cancel) { model.cancelFeedbackRetry() }
+        } message: { Text("이 면접의 저장된 녹음과 답변으로 피드백을 다시 만듭니다.") }
         .interactiveDismissDisabled(model.active)
         .task { await model.load(recordsOnly: recordsOnly) }
-        .task(id: model.screen) { if model.screen == .result { await model.monitorFeedback() } }
+        .task(id: model.feedbackMonitorKey) { if model.screen == .result { await model.monitorFeedback() } }
         .onChange(of: phase) { value in
             if value == .background { wasBackgrounded = true; model.background() }
             else if value == .active, wasBackgrounded {
@@ -154,7 +159,7 @@ import AVKit
                         .disabled(model.checkingReady || model.environmentCheck.countdown != nil)
                         .accessibilityIdentifier("interview.fixed-test.selector")
                     if model.fixedTestSelected {
-                        Text("테스트 전용 · 직무 3개 → 인성 2개 · 최소 15분, 최대 20분 · 이용 횟수 차감 적용")
+                        Text(model.completesAfterQuestions ? "테스트 전용 · 직무 3개 → 인성 2개 · 마지막 답변 후 종료 · 최대 20분 · 이용 횟수 차감 적용" : "테스트 전용 · 직무 3개 → 인성 2개 · 최소 15분, 최대 20분 · 이용 횟수 차감 적용")
                             .font(.caption2).foregroundStyle(.secondary)
                     }
                 }.padding(.horizontal, 20).padding(.vertical, 8)
@@ -185,10 +190,11 @@ import AVKit
     private var preparationInfo: some View {
         VStack(alignment: .leading, spacing: 18) {
             if model.demo { Text("무료 화면 테스트 · AI 음성과 실제 답변 인식은 사용하지 않습니다.").font(.subheadline) }
-            if model.fixedTestSelected { Text("고정 테스트는 직무 3개 후 인성 2개, 문항별 꼬리질문 2개와 정해진 보충 질문으로 진행합니다. 실제 경과 시간으로 최소 15분·최대 20분을 적용합니다.").font(.subheadline) }
+            if model.fixedTestSelected { Text(model.completesAfterQuestions ? "고정 테스트는 직무 3개 후 인성 2개와 문항별 꼬리질문 2개로 진행합니다. 마지막 답변을 들은 뒤 마무리 인사와 함께 종료합니다. 최대 20분을 적용합니다." : "고정 테스트는 직무 3개 후 인성 2개, 문항별 꼬리질문 2개와 정해진 보충 질문으로 진행합니다. 실제 경과 시간으로 최소 15분·최대 20분을 적용합니다.").font(.subheadline) }
             #if DEBUG || INTERVIEW_TEST_APP
-            Text(model.focused12 || model.demo ? "인성과 직무 질문을 음성으로 진행합니다." : model.mixed15 ? "인성 2개 · 직무 3개 · 최소 15분, 최대 20분" : "메인 질문 2개 · 질문마다 꼬리질문 2개 · 총 6문답 · 최대 10분").font(.subheadline)
-            if model.mixed15 { Text("기본 문항을 일찍 마치면 보충 질문을 이어갑니다. 15분 이후에는 진행 중인 답변을 마치고 종료합니다.").font(.caption).foregroundStyle(.secondary) }
+            Text(model.focused12 || model.demo ? "인성과 직무 질문을 음성으로 진행합니다." : model.mixed15 ? (model.completesAfterQuestions ? "인성 2개 · 직무 3개 · 마지막 답변 후 종료 · 최대 20분" : "인성 2개 · 직무 3개 · 최소 15분, 최대 20분") : "메인 질문 2개 · 질문마다 꼬리질문 2개 · 총 6문답 · 최대 10분").font(.subheadline)
+            if model.completesAfterQuestions { Text("예정된 질문을 마치면 마지막 답변을 듣고 ‘수고하셨습니다’라는 인사와 함께 종료합니다.").font(.caption).foregroundStyle(.secondary) }
+            else if model.mixed15 { Text("기본 문항을 일찍 마치면 보충 질문을 이어갑니다. 15분 이후에는 진행 중인 답변을 마치고 종료합니다.").font(.caption).foregroundStyle(.secondary) }
             #else
             Text(model.focused12 ? "인성과 직무 질문을 음성으로 진행합니다." : "기본 질문 3개 · 꼬리 질문 최대 2개씩 · 최대 10분").font(.subheadline)
             #endif
@@ -230,10 +236,13 @@ import AVKit
         }
     }
     @ViewBuilder private var answerStatus: some View {
-        if let seconds = model.answerSilenceRemaining, model.screen == .live, !model.interviewerSpeaking {
+        if let failure = model.deliveryFailureNotice {
+            Text(failure).font(.subheadline).foregroundStyle(Color(red: 0.64, green: 0.18, blue: 0.14))
+                .multilineTextAlignment(.center).accessibilityIdentifier("interview.delivery.failure")
+        } else if let seconds = model.answerSilenceRemaining, model.screen == .live, !model.interviewerSpeaking {
             VStack(spacing: 5) {
                 Text("다음 질문까지 \(seconds)초").font(.subheadline.weight(.semibold)).foregroundStyle(teal)
-                ProgressView(value: Double(seconds), total: 4).tint(teal).frame(maxWidth: 180)
+                ProgressView(value: Double(seconds), total: Double(model.answerSilenceTotal)).tint(teal).frame(maxWidth: 180)
                 Text("계속 말씀하시면 카운트다운이 멈춥니다.").font(.caption2).foregroundStyle(.secondary)
             }.accessibilityElement(children: .combine).accessibilityIdentifier("interview.answer-countdown")
         } else if model.screen == .connecting {
@@ -252,7 +261,13 @@ import AVKit
         let feedback = report?["analysis"] as? InterviewJSON
         let jobs = report?["jobFeedback"] as? [InterviewJSON] ?? []
         return VStack(alignment: .leading, spacing: 18) {
-            Text("면접 피드백").font(.largeTitle.bold()).accessibilityIdentifier("interview.feedback.title")
+            Text(model.deliveryFailureNotice == nil ? "면접 피드백" : "면접이 중단되었어요").font(.largeTitle.bold()).accessibilityIdentifier("interview.feedback.title")
+            if let failure = model.deliveryFailureNotice {
+                Text(failure).font(.subheadline).foregroundStyle(Color(red: 0.64, green: 0.18, blue: 0.14))
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(14)
+                    .background(Color.red.opacity(0.05), in: RoundedRectangle(cornerRadius: 14))
+                    .accessibilityIdentifier("interview.delivery.failure")
+            }
             if run["test_scenario_id"] as? String == "fixed-voice-v1" {
                 Text("고정 질문 음성 테스트 기록 · AI 꼬리질문 생성 검증 대상 아님").font(.caption).foregroundStyle(teal)
                     .accessibilityIdentifier("interview.fixed-test.result")
@@ -338,6 +353,7 @@ import AVKit
         let processing = model.record?["processing"] as? InterviewJSON
         let report = processing?["report"] as? InterviewJSON
         let feedback = report?["analysis"] as? InterviewJSON
+        let status = InterviewFeedbackStatus(processing: processing)
         Text("면접 종합 피드백").font(.headline)
         if let feedback {
             #if DEBUG || INTERVIEW_TEST_APP
@@ -347,14 +363,32 @@ import AVKit
             #else
             detailedFeedback(feedback)
             #endif
-        } else if processing?["state"] as? String == "running" {
-            Text("저장된 답변을 분석하고 있습니다. 기록 다시 확인으로 결과를 확인해주세요.").font(.subheadline)
-        } else if processing != nil {
-            Text("분석 완료 여부를 확인해야 합니다. 자동으로 다시 실행하지 않습니다.").font(.subheadline)
-        } else {
-            action(model.analysisLoading ? "분석 중…" : "종합 피드백 받기", enabled: !model.analysisLoading) { Task { await model.requestAnalysis() } }
+        }
+        if !status.complete, processing != nil || model.analysisLoading || model.feedbackMonitoring {
+            feedbackProgress(status)
+        } else if processing == nil, feedback == nil {
+            action("종합 피드백 받기", enabled: !model.analysisLoading) { Task { await model.requestAnalysis(); await model.monitorFeedback() } }
                 .accessibilityIdentifier("interview.analysis")
         }
+    }
+    private func feedbackProgress(_ status: InterviewFeedbackStatus) -> some View {
+        let monitoring = model.feedbackMonitoring || model.analysisLoading || model.feedbackRefreshing
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                if monitoring && status.shouldPoll && !status.retryAvailable { ProgressView().tint(teal) }
+                else { Image(systemName: status.needsAttention ? "exclamationmark.circle" : "clock").foregroundStyle(.secondary) }
+                Text(model.feedbackRetrying ? "피드백을 다시 준비하고 있어요" : status.title(monitoring: monitoring)).font(.subheadline.weight(.semibold))
+            }
+            Text(model.feedbackStatusNotice ?? status.detail(monitoring: monitoring)).font(.subheadline).foregroundStyle(.secondary)
+            action(model.feedbackRefreshing ? "결과 확인 중…" : "결과 다시 확인", enabled: !model.feedbackRefreshing && !model.analysisLoading) {
+                Task { await model.refreshFeedbackStatus(); await model.monitorFeedback() }
+            }.accessibilityIdentifier("interview.feedback.refresh")
+            if status.retryAvailable {
+                action(model.feedbackRetrying ? "피드백 요청 중…" : "피드백 다시 만들기", primary: true, enabled: !model.feedbackRetrying && !model.analysisLoading && !model.feedbackRefreshing) {
+                    if model.prepareFeedbackRetry() { showFeedbackRetry = true }
+                }.accessibilityIdentifier("interview.feedback.retry")
+            }
+        }.accessibilityElement(children: .contain).accessibilityIdentifier("interview.feedback.progress")
     }
     @ViewBuilder private func detailedFeedback(_ feedback: InterviewJSON, includeSummary: Bool = true) -> some View {
         if includeSummary { Text(Self.feedbackText(feedback["summary"] as? String ?? "")).font(.body).lineSpacing(4) }
