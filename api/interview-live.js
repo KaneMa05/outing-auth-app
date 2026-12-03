@@ -3,6 +3,7 @@ const {bodyOf,sameOrigin,postOnly,sendError}=require('../lib/interview-ai-http')
 const {UUID,fail}=require('../lib/interview-ai-validation');
 const {sign}=require('../lib/interview-live-policy');
 const fixedVoice=require('../lib/interview-fixed-voice.cjs');
+const {CURRENT_NO_ANSWER_SECONDS}=require('../lib/interview-live-format.cjs');
 function configuration(env=process.env){
  const openai=require('../lib/interview-openai-config.cjs'),models=openai.models(env);
  const mixed15=env.INTERVIEW_LIVE_MIXED_ENABLED==='true',focused12=env.INTERVIEW_LIVE_FOCUSED_ENABLED==='true';
@@ -59,9 +60,9 @@ function createHandler(deps){return async(req,res)=>{try{
  let fixedStatus;
  const fixedAvailability=async()=>{
   if(!canUseFixed)return null;
-  fixedStatus??=d.invoke('fixed_test_available',{...actor,mixed15:true,fixedVoiceTest:fixedVoice.plan.id,questionsComplete:true},{});
+  fixedStatus??=d.invoke('fixed_test_available',{...actor,mixed15:true,fixedVoiceTest:fixedVoice.plan.id,questionsComplete:true,noAnswerSeconds:CURRENT_NO_ANSWER_SECONDS},{});
   const status=await fixedStatus;
-  return status?.available===true&&status.testScenario?.versionHash===fixedVoice.versionHash?fixedVoice.metadata():null;
+  return status?.available===true&&status.testScenario?.versionHash===fixedVoice.versionHash&&status.testScenario?.noAnswerSeconds===CURRENT_NO_ANSWER_SECONDS?fixedVoice.metadata():null;
  };
  if(b.testScenario){
   if(!canUseFixed)fail('forbidden');
@@ -70,7 +71,7 @@ function createHandler(deps){return async(req,res)=>{try{
  }
  if(actor.testApp===true&&d.config.mixed15&&b.clientFormat==='mixed15')actor={...actor,mixed15:true};
  if(b.clientFormat==='focused12'){if(!d.config.focused12){if(b.action==='ready')return res.status(200).json({ok:true,ready:false,reason:'live_not_configured'});fail('automation_disabled');}actor={...actor,...(actor.testApp===true?{mixed15:true}:{}),focused12:true};}
- if(actor.focused12===true||actor.fixedVoiceTest)actor={...actor,questionsComplete:true};
+ if(actor.focused12===true||actor.fixedVoiceTest)actor={...actor,questionsComplete:true,noAnswerSeconds:CURRENT_NO_ANSWER_SECONDS};
  if(['analysis_request','analysis_get','analysis_retry'].includes(b.action)){
   if(!d.cliEnabled&&!d.openaiReportsEnabled)fail('automation_disabled');const data=await d.invoke('get',actor,{runId:b.runId});
   if(d.openaiReportsEnabled){const reports=d.reports();return res.status(200).json({ok:true,processing:b.action==='analysis_get'?await reports.get(actor,b.runId):await reports.request(actor,data.run,b.action==='analysis_retry'?{retryKey:b.requestKey}:undefined)});}
