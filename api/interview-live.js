@@ -17,7 +17,7 @@ function configuration(env=process.env){
  return {url,secret,mixed15,focused12,configured:valid&&secret.length>=32,enabled:openai.feature('INTERVIEW_LIVE_ENABLED',env)&&valid&&secret.length>=32};
 }
 function defaults(){const auth=require('./teacher-auth-utils');return {
- narrationReady:()=>process.env.INTERVIEW_QUESTION_NARRATION==='legacy'?Promise.resolve(true):require('../lib/interview-question-reader.cjs').available({key:process.env.OPENAI_API_KEY}),
+ narrationReady:actor=>{const reader=require('../lib/interview-question-reader.cjs');return reader.enabledFor({...actor,approvedPlayback:true})?reader.available({key:process.env.OPENAI_API_KEY}):Promise.resolve(true);},
  budgetStatus:require('../lib/interview-monthly-budget.cjs').status,config:configuration(),cliEnabled:require('../lib/interview-mock-cli-queue.cjs').enabled('report'),queue:()=>require('../lib/interview-mock-cli-queue.cjs').createQueue(),authenticateWeb:require('../lib/interview-web-auth').authenticatePortal,
  openaiReportsEnabled:!!process.env.OPENAI_API_KEY&&require('../lib/interview-openai-config.cjs').feature('INTERVIEW_MOCK_REPORT_ENABLED')&&!!require('../lib/interview-openai-config.cjs').models().report,
  reports:()=>require('../lib/interview-openai-report.cjs').createReports({key:process.env.OPENAI_API_KEY,model:require('../lib/interview-openai-config.cjs').models().report,useQuoteCatalog:true,
@@ -103,7 +103,7 @@ function createHandler(deps){return async(req,res)=>{try{
  const payload={...b};delete payload.studentId;delete payload.deviceToken;delete payload.clientFormat;delete payload.testScenario;
  async function readiness(){
   const data=await d.invoke('ready',actor,{});
-  if(data.ready&&b.action==='start'&&actor.approvedPlayback===true&&d.config.transport==='vercel'&&d.narrationReady&&!await d.narrationReady())return {...data,ready:false,reason:'automation_disabled'};
+  if(data.ready&&b.action==='start'&&actor.approvedPlayback===true&&d.config.transport==='vercel'&&d.narrationReady&&!await d.narrationReady(actor))return {...data,ready:false,reason:'automation_disabled'};
   if(data.ready&&d.budgetStatus){try{const budget=await d.budgetStatus();if(budget.blocked||budget.remainingUsd<(actor.focused12?1.7:actor.mixed15?2.2:require('../lib/interview-monthly-budget.cjs').VOICE_RESERVE_USD))return {...data,ready:false,reason:'interview_budget_limit'};}catch{return {...data,ready:false,reason:'interview_budget_unavailable'};}}
   if(actor.testApp!==true||!data.ready)return data;
   const history=await d.invoke('list',actor,{page:0}),runs=history.runs||[];
@@ -113,7 +113,7 @@ function createHandler(deps){return async(req,res)=>{try{
  }
  if(b.action==='ready'&&actor.testApp===true){
   const data=await readiness();let option;try{option=await fixedAvailability();}catch{}
-  const narrationAvailable=!d.narrationReady||await d.narrationReady();
+  const narrationAvailable=!d.narrationReady||await d.narrationReady(actor);
   return res.status(200).json({...data,...(option?{availableTestScenarios:[option]}:{}),...(data.ready&&actor.questionsComplete&&d.config.transport==='vercel'&&d.config.approvedPlaybackConfigured!==false&&narrationAvailable?{availablePlaybackProtocols:['approved-pcm-v1']}:{} )});
  }
  if(config.transport==='vercel'){

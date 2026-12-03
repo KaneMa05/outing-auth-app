@@ -185,6 +185,11 @@ test('untimed PCM during an unacknowledged unmute cannot start or finish an answ
 });
 
 function deferred(){let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b;});return {promise,resolve,reject};}
+test('a test-app actor outside the narration allowlist retains the deployed Live playback path',async t=>{
+ const narrator={enabledFor:()=>false,createSession:()=>{throw Error('Excluded actor reached narrator');}};
+ const f=await fixture(t,{narrator});assert.equal(f.live.narration,undefined);assert(f.messages.some(e=>e.type==='session.instructions.append'));
+ const p=await f.generate();assert.equal(p.phase,'queued');assert.equal(p.text,f.run.questions[0].prompt);
+});
 for(const fixedMode of [false,true])test(`${fixedMode?'fixed':'random'} isolated narration plays all questions, retains actual answers, records only heard PCM and closes on played closing`,async t=>{
  const reads=[],prepared=[],recorded=[];let stopped=0;
  const narrator={createSession:({authorize})=>({read:async text=>{

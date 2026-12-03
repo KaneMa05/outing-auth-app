@@ -1,6 +1,6 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),{EventEmitter}=require('node:events'),{randomUUID}=require('node:crypto');
-const {createQuestionReader,available,usageEvent,MODEL}=require('../lib/interview-question-reader.cjs');
+const {createQuestionReader,available,enabledFor,usageEvent,MODEL}=require('../lib/interview-question-reader.cjs');
 const {speech}=require('./helpers/interview-pcm.cjs');
 const monthly=require('../lib/interview-monthly-budget.cjs');
 const {fixture}=require('./helpers/interview-monthly-budget-fixture.cjs');
@@ -8,7 +8,7 @@ const usage={input_tokens:100,output_tokens:100,input_token_details:{text_tokens
 function transport({mode='success',onRequest=()=>{}}={}){
  let calls=0,closes=0;
  class Socket extends EventEmitter{
-  constructor(url,options){super();assert.equal(url,'wss://api.openai.com/v1/realtime?model='+MODEL);assert.equal(options.headers.Authorization,'Bearer synthetic');queueMicrotask(()=>this.emit('open'));}
+  constructor(url,options){super();assert.equal(url,'wss://api.openai.com/v1/realtime?model='+MODEL);assert.equal(options.headers.Authorization,'Bearer synthetic');queueMicrotask(()=>this.emit(mode==='handshake'?'error':'open'));}
   send(raw){calls++;const event=JSON.parse(raw);assert.equal(event.type,'response.create');onRequest(event.response);
    const text=event.response.input[0].content[0].text,id='resp_'+randomUUID(),emit=e=>this.emit('message',JSON.stringify({...e,event_id:randomUUID()}));
    if(mode==='silent')return;
@@ -19,7 +19,7 @@ function transport({mode='success',onRequest=()=>{}}={}){
     emit({type:'response.output_audio.delta',response_id:mode==='foreign'?'other':id,delta:mode==='silent-pcm'?Buffer.alloc(19200).toString('base64'):speech(400)});
     emit({type:'response.output_audio.done',response_id:id});
     emit({type:'response.output_audio_transcript.done',response_id:id,transcript:spoken});
-    const output=[{type:'message',role:'assistant',content:[{type:'audio',transcript:spoken}]}];
+    const output=[{type:'message',role:'assistant',content:[{type:mode==='wrong-content'?'audio':'output_audio',transcript:spoken}]}];
     if(mode==='tool')output.push({type:'function_call'});
     emit({type:'response.done',response:{id,status:'completed',output,usage}});
    });
@@ -33,6 +33,17 @@ test('model access is checked with a read-only request before a paid session and
  const fetchImpl=async(url,options)=>{calls++;assert.equal(url,'https://api.openai.com/v1/models/'+MODEL);assert.equal(options.method,'GET');return {ok:true,json:async()=>({id:MODEL})};};
  assert.equal(await available({key,fetchImpl}),true);assert.equal(await available({key,fetchImpl}),true);assert.equal(calls,1);
  assert.equal(await available({key:'denied-'+randomUUID(),fetchImpl:async()=>({ok:false})}),false);
+});
+test('narration is disabled by default and only the exact allowlisted approved test-app actor can opt in',()=>{
+ const actor={id:'test-one',testApp:true,approvedPlayback:true},env={INTERVIEW_QUESTION_NARRATION:'isolated',INTERVIEW_QUESTION_NARRATION_TESTERS:'test-one'};
+ assert.equal(enabledFor(actor,{}),false);assert.equal(enabledFor(actor,env),true);
+ for(const a of [{...actor,id:'test-two'},{...actor,id:'test-one-extra'},{...actor,testApp:false},{...actor,approvedPlayback:false}])assert.equal(enabledFor(a,env),false);
+ assert.equal(enabledFor(actor,{...env,INTERVIEW_QUESTION_NARRATION:'legacy'}),false);
+});
+test('a per-run hard response cap blocks new paid generations and still permits an already prepared read',async()=>{
+ const f=transport(),s=createQuestionReader({key:'synthetic',WebSocket:f.Socket,maxResponses:1}).createSession({runId:randomUUID(),authorize:async()=>{}});
+ const text='유료 횟수 한도 '+randomUUID();await s.read(text);await s.read(text);assert.equal(f.calls(),1);
+ await assert.rejects(s.read('새로운 유료 낭독'),/question_reader_budget_limit/);assert.equal(f.calls(),1);s.close();
 });
 test('isolated narrator receives only authored text with no student audio/history/tools and returns exact 24k PCM',async()=>{
  const events=[],f=transport({onRequest:b=>{
@@ -58,10 +69,15 @@ test('a prepared acknowledgment joins a question without hard PCM edges or chang
  assert.deepEqual((await s.read(question)).audio,source.audio);s.close();
 });
 test('unapproved words, multiple outputs, lost responses, foreign events and timeouts never produce a clip or retry a paid response',async()=>{
- for(const mode of ['mismatch','tool','lost','foreign','silent','silent-pcm']){
+ for(const mode of ['mismatch','tool','lost','foreign','silent','silent-pcm','wrong-content']){
   const f=transport({mode}),s=createQuestionReader({key:'synthetic',WebSocket:f.Socket,timeoutMs:10}).createSession({runId:randomUUID(),authorize:async()=>{}});
   await assert.rejects(s.read('실패 조건 검증 질문'),/question_reader_unavailable/);assert.equal(f.calls(),1);s.close();
  }
+});
+test('Realtime cached text input uses its published discounted rate and impossible cache details stay unconfirmed',()=>{
+ const e=usageEvent('backend:test','synthetic',100,{...usage,input_token_details:{text_tokens:100,audio_tokens:0,image_tokens:0,cached_tokens:80,cached_tokens_details:{text_tokens:80,audio_tokens:0,image_tokens:0}}});
+ assert.equal(e.status,'reported');assert.equal(e.usage.cachedInputTextTokens,80);assert.equal(e.usd,.0016648);
+ const invalid=usageEvent('backend:test','synthetic',100,{...usage,input_token_details:{text_tokens:100,audio_tokens:0,cached_tokens:101}});assert.equal(invalid.status,'unconfirmed');assert.equal(invalid.usd,null);
 });
 test('closing a read during authorization cannot start a late generation, and closing a dispatched response never retries it',async()=>{
  let release;const auth=new Promise(r=>{release=r;}),f=transport();
@@ -76,6 +92,11 @@ test('authorization and monthly budget block a read before any paid response; ca
  const s=reader.createSession({runId:randomUUID(),authorize:async()=>{}});await assert.rejects(s.read('예산 검사'));assert.equal(f.calls(),0);s.close();
  const denied=createQuestionReader({key:'synthetic',WebSocket:f.Socket}).createSession({runId:randomUUID(),authorize:async()=>{throw Error('not_enrolled');}});
  await assert.rejects(denied.read('등록 검사'));assert.equal(f.calls(),0);denied.close();
+});
+test('a failed connection before response dispatch settles a known zero cost instead of retaining a paid reservation',async()=>{
+ const f=transport({mode:'handshake'}),events=[];
+ const s=createQuestionReader({key:'synthetic',WebSocket:f.Socket,onUsage:async e=>events.push(e)}).createSession({runId:randomUUID(),authorize:async()=>{}});
+ await assert.rejects(s.read('연결 전 실패 검증'));assert.equal(f.calls(),0);assert.equal(events.length,2);assert.equal(events[1].status,'reported');assert.equal(events[1].usd,0);s.close();
 });
 test('narration uses the actual monthly DB reservation and settlement contract without a report lease',async t=>{
  const db=await fixture();t.after(()=>db.db.close());await db.migrate();await db.db.exec('delete from ip_live_openai_reports');
