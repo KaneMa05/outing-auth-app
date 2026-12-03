@@ -2,6 +2,7 @@
 const test=require('node:test'),assert=require('node:assert/strict'),{randomUUID,createHash}=require('node:crypto');
 const fixed=require('../lib/interview-fixed-voice.cjs'),script=require('../docs/testing/interview-fixed-voice-v1-script.json');
 const {LiveEngine}=require('../lib/interview-live-engine');
+const {speech}=require('./helpers/interview-pcm.cjs');
 const {createHandler,configuration}=require('../api/interview-live');
 const actor={type:'student',id:'ip-a',testApp:true,mixed15:true,fixedVoiceTest:fixed.plan.id};
 function run(){return {id:randomUUID(),session_format:'mixed15',test_scenario_id:fixed.plan.id,test_scenario_version:fixed.versionHash,questions:fixed.plan.questions.map(q=>({id:q.id,prompt:q.sourcePrompt,revision:q.revision,category:q.category}))};}
@@ -19,7 +20,7 @@ async function runtime(t,{onSave}={}){
  await engine.command(actor,{action:'begin',runId:start.runId});
  t.after(()=>engine.finish(live,live.completed?'completed':'interrupted'));
  return {engine,live,messages,states,saved,audio,event:e=>event(e),clock:value=>{now=value;},get now(){return now;},async answer(text='합성 테스트 답변입니다.'){
-  event({type:'session.output_transcript.delta',delta:live.current.question});event({type:'session.output_audio.delta',delta:Buffer.alloc(4800).toString('base64')});now+=700;await engine.pulseFocused(live);
+  event({type:'session.output_transcript.delta',delta:live.current.question});event({type:'session.output_audio.delta',delta:speech()});now+=700;await engine.pulseFocused(live);
   event({type:'session.input_transcript.delta',delta:text});event({type:'session.input_audio.append',audio:Buffer.alloc(480,9).toString('base64')});now+=6000;await engine.advance(live,null,true);
  }};
 }
@@ -45,14 +46,14 @@ test('fixed 15-step chain is answer-independent, supplements repeat until real m
 });
 test('actual 20-minute ceiling interrupts a long answer and preserves its audio/transcript; 15 minutes never skips remaining basic questions',async t=>{
  const f=await runtime(t);f.clock(f.live.startedAt+901000);await f.answer();assert.equal(f.live.current.fixedStepId,'J1-F1');assert(!f.live.completed);
- f.event({type:'session.output_audio.delta',delta:Buffer.alloc(4800).toString('base64')});f.clock(f.now+700);await f.engine.pulseFocused(f.live);
+ f.event({type:'session.output_audio.delta',delta:speech()});f.clock(f.now+700);await f.engine.pulseFocused(f.live);
  f.event({type:'session.input_transcript.delta',delta:'최대 시간에 저장할 미완료 답변'});
  f.clock(f.live.startedAt+1199999);await f.engine.pulseFocused(f.live);assert(!f.live.ending);
  f.clock(f.live.startedAt+1200000);await f.engine.pulseFocused(f.live);assert(f.live.ending);assert.equal(f.saved.at(-1).turns.at(-1).complete,false);assert.equal(f.saved.at(-1).turns.at(-1).testElapsedSeconds,1200);
 });
 test('silence countdown cancels on resumed speech and stale database boundary cannot lose a correction',async t=>{
  let resume;const f=await runtime(t,{onSave:async()=>{if(resume){const cb=resume;resume=null;cb();}}});
- f.event({type:'session.output_audio.delta',delta:Buffer.alloc(4800).toString('base64')});f.clock(f.now+700);await f.engine.pulseFocused(f.live);
+ f.event({type:'session.output_audio.delta',delta:speech()});f.clock(f.now+700);await f.engine.pulseFocused(f.live);
  f.event({type:'session.input_transcript.delta',delta:'첫 설명'});f.clock(f.now+2000);await f.engine.pulseFocused(f.live);assert.equal(f.states.at(-1).remainingSeconds,2);
  const pcm=Buffer.alloc(480);for(let i=0;i<pcm.length;i+=2)pcm.writeInt16LE(2000,i);
  f.event({type:'session.input_audio.append',audio:pcm.toString('base64')});assert.equal(f.states.at(-1).phase,'speaking');
