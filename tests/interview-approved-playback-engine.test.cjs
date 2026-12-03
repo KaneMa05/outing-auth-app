@@ -388,3 +388,26 @@ test('expired or canceled authorization cannot start a late paid verification',a
  blocked=true;const p=await f.generate({waitForVerification:false});await f.pulse(8800);assert(f.live.ending);
  blocked=false;gate.resolve();await p.verificationPromise;assert.equal(calls,0);assert(!f.states.some(e=>e.type==='interview.playback.begin'));
 });
+
+function immediateNarrator(){return {createSession:()=>({read:async text=>{const audio=Buffer.from(speech(400),'base64');return {text,audio,durationMs:400,sha256:require('node:crypto').createHash('sha256').update(audio).digest('hex')};},prepare:async()=>{},close(){}})};}
+test('isolated first question overlaps input preparation with native startup but releases no PCM or answer clock before begin',async t=>{
+ const f=await fixture(t,{narrator:immediateNarrator(),autoBegin:false,autoUnmute:false}),p=f.live.playback;
+ await p.narrationPromise;assert.equal(p.phase,'arming');
+ const request=f.messages.findLast(e=>e.type==='session.input_audio.unmute');assert(request);
+ f.clock(500);f.event({type:'session.input_audio.unmuted',client_event_id:request.event_id});
+ assert.equal(p.phase,'armed');assert.equal(f.live.focus.answerStartedAt,null);assert.equal(f.live.started,false);
+ assert(!f.states.some(e=>e.type==='interview.playback.begin'));
+ const controls=f.messages.filter(e=>e.type==='session.input_audio.unmute').length;
+ f.clock(1000);await f.command('begin');
+ assert.equal(p.phase,'queued');assert(f.states.some(e=>e.type==='interview.playback.begin'));
+ assert.equal(f.messages.filter(e=>e.type==='session.input_audio.unmute').length,controls);
+ assert.equal(f.live.focus.answerStartedAt,null);
+});
+test('begin cannot publish prepared first-question PCM when attempt consumption fails',async t=>{
+ const f=await fixture(t,{narrator:immediateNarrator(),autoBegin:false}),p=f.live.playback;
+ await p.narrationPromise;assert.equal(p.phase,'armed');
+ f.live.run.quotaVersion=1;const invoke=f.engine.invoke;
+ f.engine.invoke=(action,...args)=>{if(action==='consume_attempt')throw Error('attempt_limit');return invoke(action,...args);};
+ await assert.rejects(f.command('begin'),/attempt_limit/);
+ assert.equal(f.live.started,false);assert(!f.states.some(e=>e.type==='interview.playback.begin'));
+});

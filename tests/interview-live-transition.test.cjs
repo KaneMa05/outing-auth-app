@@ -20,3 +20,13 @@ test('no-answer skip retains its notice and bridges when crossing the block',()=
 test('opening does not invent a transition and raw question wording remains intact',()=>{
  assert.equal(transitionText(live('j1'),{...next('j1'),question:'AIS를 설명해보세요.'},{opening:true}),'면접을 시작하겠습니다. AIS를 설명해보세요.');
 });
+
+test('only isolated narration replaces the difficult no-answer phrase and preserves the actual question',()=>{
+ const model={...live('j3'),narration:{}};
+ const text=transitionText(model,next('p1'),{noAnswer:true});
+ assert.equal(text,'답변이 없어 이어서 질문드리겠습니다. 이번에는 지원자님의 경험과 생각을 여쭙겠습니다. 선택한 질문입니까?');
+ assert(!text.includes('다음'));
+ const {heardQuestion}=require('../lib/interview-live-policy');
+ assert.equal(heardQuestion('답변이 없어 이어서 질문드리겠습니다. 선택한 질문입니까?'),'선택한 질문입니까?');
+ assert.equal(heardQuestion('답변이 없어 다음 질문으로 넘어가겠습니다. 선택한 질문입니까?'),'선택한 질문입니까?');
+});

@@ -4,11 +4,11 @@ const {randomUUID}=require('node:crypto');
 const {createHandler,validate}=require('../api/interview-live');
 const {read}=require('../lib/interview-live-ticket');
 const secret='s'.repeat(64),offer='v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=sendrecv\r\nm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\n';
-function fixture({verificationReady=true,narrationReady}={}){
+function fixture({verificationReady=true,narrationReady,budgetStatus,onList}={}){
  const calls=[];
- const handler=createHandler({narrationReady,config:{enabled:true,configured:true,transport:'vercel',secret,focused12:true,fixedVoice:false,approvedPlaybackConfigured:verificationReady},
+ const handler=createHandler({narrationReady,budgetStatus,config:{enabled:true,configured:true,transport:'vercel',secret,focused12:true,fixedVoice:false,approvedPlaybackConfigured:verificationReady},
   authenticateWeb:async()=>({id:'ip-a'}),requireMockAccess:async()=>{},fixedVoiceAllowed:()=>false,
-  invoke:async(action,actor)=>{calls.push({action,actor});return action==='list'?{runs:[]}:{ok:true,ready:true,totalLimit:10,usedTotal:0,remainingTotal:10};}});
+  invoke:async(action,actor)=>{calls.push({action,actor});if(action==='list')await onList?.();return action==='list'?{runs:[]}:{ok:true,ready:true,totalLimit:10,usedTotal:0,remainingTotal:10};}});
  return {calls,async call(body,{testApp=true}={}){let status,data;await handler({method:'POST',headers:{host:'localhost',origin:'http://localhost',...(testApp?{'x-interview-test-app':'1'}:{})},body},{setHeader(){},status(n){status=n;return this;},json(v){data=v;}});return {status,data};}};
 }
 test('approved playback capability is owner-signed and negotiated only on test app scoped calls',async()=>{
@@ -54,4 +54,20 @@ test('unavailable narrator cannot start a paid approved call and preserves legac
  const start=await f.call({action:'start',requestKey:randomUUID(),sdp:offer,clientFormat:'focused12',playbackProtocol:'approved-pcm-v1'});
  assert.equal(start.data.error,'automation_disabled');assert(!f.calls.some(x=>x.action==='reserve'));
  const legacy=await f.call({action:'start',requestKey:randomUUID(),sdp:'v=0 legacy',clientFormat:'focused12'});assert.equal(legacy.status,200);
+});
+
+test('approved startup overlaps independent read checks and issues no ticket until all checks pass',async()=>{
+ const seen=[],releases={};
+ const gate=name=>new Promise(resolve=>{releases[name]=resolve;seen.push(name);});
+ const f=fixture({narrationReady:()=>gate('narration'),budgetStatus:()=>gate('budget'),onList:()=>gate('history')});
+ let settled=false;const work=f.call({action:'start',requestKey:randomUUID(),sdp:offer,clientFormat:'focused12',playbackProtocol:'approved-pcm-v1'}).then(v=>{settled=true;return v;});
+ await new Promise(resolve=>setImmediate(resolve));assert.deepEqual([...seen].sort(),['budget','history','narration']);assert.equal(settled,false);
+ releases.narration(true);releases.budget({blocked:false,remainingUsd:100});await new Promise(resolve=>setImmediate(resolve));assert.equal(settled,false);
+ releases.history();const result=await work;assert.equal(result.status,200);assert(result.data.ticket);assert(!f.calls.some(c=>['reserve','consume_attempt'].includes(c.action)));
+});
+test('overlapping read checks retain narrator and budget failure precedence without a paid start',async()=>{
+ const blocked=fixture({narrationReady:async()=>true,budgetStatus:async()=>({blocked:true,remainingUsd:0})});
+ const first=await blocked.call({action:'start',requestKey:randomUUID(),sdp:offer,clientFormat:'focused12',playbackProtocol:'approved-pcm-v1'});assert.equal(first.data.error,'interview_budget_limit');assert.equal(first.data.ticket,undefined);
+ const denied=fixture({narrationReady:async()=>false,budgetStatus:async()=>{throw Error('unavailable');}});
+ const second=await denied.call({action:'start',requestKey:randomUUID(),sdp:offer,clientFormat:'focused12',playbackProtocol:'approved-pcm-v1'});assert.equal(second.data.error,'automation_disabled');assert.equal(second.data.ticket,undefined);
 });

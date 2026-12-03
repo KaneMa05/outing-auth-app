@@ -103,6 +103,24 @@ function createHandler(deps){return async(req,res)=>{try{
  const payload={...b};delete payload.studentId;delete payload.deviceToken;delete payload.clientFormat;delete payload.testScenario;
  async function readiness(){
   const data=await d.invoke('ready',actor,{});
+  // Once the owner/enrollment ready check succeeds, these independent reads
+  // can overlap. They neither reserve a run nor consume an interview attempt.
+  if(data.ready&&b.action==='start'&&actor.testApp===true&&actor.approvedPlayback===true&&d.config.transport==='vercel'){
+   const [narration,budget,history]=await Promise.allSettled([
+    Promise.resolve().then(()=>d.narrationReady?d.narrationReady(actor):true),
+    Promise.resolve().then(()=>d.budgetStatus?d.budgetStatus():null),
+    Promise.resolve().then(()=>d.invoke('list',actor,{page:0}))
+   ]);
+   // Preserve the original failure precedence and fail closed before issuing
+   // a start ticket, even if another read finishes successfully first.
+   if(narration.status==='rejected')throw narration.reason;
+   if(!narration.value)return {...data,ready:false,reason:'automation_disabled'};
+   if(budget.status==='rejected')return {...data,ready:false,reason:'interview_budget_unavailable'};
+   if(budget.value&&(budget.value.blocked||budget.value.remainingUsd<(actor.focused12?1.7:actor.mixed15?2.2:require('../lib/interview-monthly-budget.cjs').VOICE_RESERVE_USD)))return {...data,ready:false,reason:'interview_budget_limit'};
+   if(history.status==='rejected')throw history.reason;
+   const quota=Number.isInteger(data.totalLimit)?{...data,unlimited:false}:{...data,unlimited:true,dailyLimit:null,remainingToday:null};
+   return (history.value.runs||[]).some(r=>['starting','active','closing','unknown'].includes(r.state))?{...quota,ready:false,reason:'admission_busy'}:quota;
+  }
   if(data.ready&&b.action==='start'&&actor.approvedPlayback===true&&d.config.transport==='vercel'&&d.narrationReady&&!await d.narrationReady(actor))return {...data,ready:false,reason:'automation_disabled'};
   if(data.ready&&d.budgetStatus){try{const budget=await d.budgetStatus();if(budget.blocked||budget.remainingUsd<(actor.focused12?1.7:actor.mixed15?2.2:require('../lib/interview-monthly-budget.cjs').VOICE_RESERVE_USD))return {...data,ready:false,reason:'interview_budget_limit'};}catch{return {...data,ready:false,reason:'interview_budget_unavailable'};}}
   if(actor.testApp!==true||!data.ready)return data;

@@ -106,3 +106,17 @@ test('narration uses the actual monthly DB reservation and settlement contract w
  assert.throws(()=>monthly.reservation({...usageEvent('backend:'+randomUUID(),db.runId,100),model:'unknown'}),/budget_unavailable/);
 });
 module.exports={transport};
+
+test('omitted zero modality counters settle text-only narration without fabricating missing audio usage',()=>{
+ const e=usageEvent('backend:optional','synthetic',100,{input_tokens:100,output_tokens:80,input_token_details:{text_tokens:100},output_token_details:{audio_tokens:80}});
+ assert.equal(e.status,'reported');assert.equal(e.usage.outputTextTokens,0);assert.equal(e.usd,.00166);
+ const unknown=usageEvent('backend:unknown','synthetic',100,{input_tokens:100,output_tokens:80,input_token_details:{text_tokens:100},output_token_details:{text_tokens:0}});
+ assert.equal(unknown.status,'unconfirmed');assert.equal(unknown.usd,null);
+ assert.deepEqual(unknown.usage.providerTokenUsage,{inputTokens:100,outputTokens:80,inputTextTokens:100,inputAudioTokens:null,inputImageTokens:null,cachedTokens:null,cachedTextTokens:null,outputTextTokens:0,outputAudioTokens:null});
+ assert.equal(unknown.usage.requestBytes,undefined);
+});
+test('inconsistent token totals retain only numeric diagnostics and cannot lower a paid charge to zero',()=>{
+ const e=usageEvent('backend:inconsistent','synthetic',100,{...usage,output_tokens:101,audio:'private-provider-payload'});
+ assert.equal(e.status,'unconfirmed');assert.equal(e.usd,null);assert.equal(e.usage.providerTokenUsage.outputTokens,101);
+ assert(!JSON.stringify(e).includes('private-provider-payload'));
+});
