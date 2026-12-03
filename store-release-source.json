@@ -329,7 +329,7 @@
     },
     {
       "path": "scripts/ios/assign-internal-testflight.cjs",
-      "sha256": "8b6fde25d7061c65d64e826708faa5a2aa4ee9b906779f968acce5db19f192d7"
+      "sha256": "b1cb2ff02c61fda70f9718374dd940d05d7deaa7268d740543e8f74208dd9b5b"
     },
     {
       "path": "scripts/ios/build-signed-review.sh",
@@ -354,6 +354,10 @@
     {
       "path": "vercel.json",
       "sha256": "d8209115a448d5e218f94369a0a9703c7213cf26d71c967565b341d104100ea7"
+    },
+    {
+      "path": ".github/workflows/ios-testflight-internal-verify.yml",
+      "sha256": "bb31a536562e76f8cc60ce972b0406b36ec7a63bbe1286823f9af06861bf855a"
     }
   ],
   "validation": [

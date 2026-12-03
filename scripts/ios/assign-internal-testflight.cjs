@@ -15,7 +15,7 @@ function createAPI({fetchImpl=fetch,getToken=token,approved=false}={}){
   if(!read&&!write)throw Error('Unapproved TestFlight operation');
   const url=new URL(path,'https://api.appstoreconnect.apple.com');url.search=new URLSearchParams(query);
   const r=await fetchImpl(url,{method,headers:{Authorization:'Bearer '+getToken(),...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{}),redirect:'error',signal:AbortSignal.timeout(20000)});
-  if(!r.ok)throw Error('App Store Connect HTTP '+r.status);return r.status===204?{}:r.json();
+  if(!r.ok)throw Error('App Store Connect HTTP '+r.status+' '+method+' '+path);return r.status===204?{}:r.json();
  };
 }
 async function candidate(api,version,number){
@@ -33,11 +33,13 @@ async function assign({api,version,number,wait=delay,attempts=16}){
   if(n===attempts-1)throw Error('Build processing is not complete');await wait(30000);
  }
  const build=selected.build;
+ console.log(JSON.stringify({phase:'apple_processing_complete',version,build:number,processingState:build.attributes.processingState,encryptionDeclarationRequired:build.attributes.usesNonExemptEncryption==null}));
  if(build.attributes.usesNonExemptEncryption==null){
   if(!selected.prior)throw Error('Prior reviewed encryption declaration unavailable');
   await api('/v1/builds/'+build.id,{method:'PATCH',body:{data:{id:build.id,type:'builds',attributes:{usesNonExemptEncryption:false}}}});
  }
  const groups=(await api('/v1/apps/'+APP+'/betaGroups')).data.filter(g=>g.attributes.isInternalGroup===true);
+ console.log(JSON.stringify({phase:'existing_internal_groups',count:groups.length}));
  if(!groups.length)throw Error('No existing internal TestFlight group');
  for(const group of groups){
   if(!group.attributes.hasAccessToAllBuilds)await api('/v1/betaGroups/'+group.id+'/relationships/builds',{method:'POST',body:{data:[{type:'builds',id:build.id}]}});
