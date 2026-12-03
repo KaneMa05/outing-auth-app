@@ -7,6 +7,7 @@
   "git": {
     "deploymentEnabled": {
       "main": false,
+      "codex/interview-live-latency-20261203": false,
       "codex/native-practice-beta-20261119": false
     }
   },
