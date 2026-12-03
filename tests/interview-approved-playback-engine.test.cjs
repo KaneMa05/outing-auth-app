@@ -5,11 +5,17 @@ const {speech}=require('./helpers/interview-pcm.cjs');
 const {acknowledgeInput}=require('./helpers/interview-live-transport.cjs');
 const offer='v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=sendrecv\r\n',answer=offer;
 let external=0;const originalFetch=global.fetch;test.before(()=>{global.fetch=async()=>{external++;throw Error('No external requests');};});test.after(()=>{global.fetch=originalFetch;assert.equal(external,0);});
-async function fixture(t,{autoUnmute=true,answerSdp=answer,approved=true}={}){
+async function fixture(t,{autoUnmute=true,answerSdp=answer,approved=true,questions=null,fixedMode=false}={}){
  let now=1000000,receive,created=0;const epoch=now,states=[],messages=[],saved=[],closed=[];
  const run={id:randomUUID(),session_format:'focused12',completion_policy:'questions_complete',no_answer_seconds:4,recording_state:'pending',
-  questions:[{id:'job-1',category:'job',prompt:'집행유예에 대해 말씀해 주시겠습니까?'},{id:'p-2',category:'personality',prompt:'지원 동기를 말씀해 주시겠습니까?'}]};
+  questions:questions||[{id:'job-1',category:'job',prompt:'집행유예에 대해 말씀해 주시겠습니까?'},{id:'p-2',category:'personality',prompt:'지원 동기를 말씀해 주시겠습니까?'}]};
  const actor={type:'student',id:'synthetic-approved',testApp:true,focused12:true,...(approved?{approvedPlayback:true}:{})};
+ if(fixedMode){
+  const fixed=require('../lib/interview-fixed-voice.cjs');
+  Object.assign(run,{session_format:'mixed15',test_scenario_id:fixed.plan.id,test_scenario_version:fixed.versionHash,
+   questions:fixed.plan.questions.map(q=>({id:q.id,prompt:q.sourcePrompt,revision:q.revision,category:q.category}))});
+  Object.assign(actor,{mixed15:true,fixedVoiceTest:fixed.plan.id});
+ }
  const engine=new LiveEngine({now:()=>now,optimizeFollowups:false,invoke:async(action,_a,b)=>{
   if(action==='begin_clock')return {startedAt:new Date(now).toISOString(),deadline:new Date(now+900000).toISOString()};
   if(action==='save')saved.push(structuredClone(b));if(action==='closed')closed.push(b);return {run};
@@ -118,3 +124,59 @@ test('the existing hard ceiling interrupts an unfinished approved buffer even be
   const f=await fixture(t,{approved:false}),events=[];f.engine.preparation.onTiming=e=>events.push(e);
   await f.engine.finish(f.live,'interrupted');assert(!events.some(e=>e.type==='interview.playback_failure'));
  });
+
+test('official untimed microphone PCM is accepted only after playback/unmute and timed fresh transcription',async t=>{
+ const f=await fixture(t);f.clock(100);f.event({type:'session.input_audio.append',audio:speech(100)});assert.equal(f.live.focus.pendingVoiceAt,null);
+ await heard(f);f.clock(2300);f.event({type:'session.input_audio.append',audio:speech(300)});
+ f.event({type:'session.input_transcript.delta',delta:'저는 규정과 현장 상황을 함께 검토했습니다.',start_ms:2000,end_ms:2300});
+ assert.match(f.live.answer,/현장/);await f.pulse(2600);assert.equal(f.live.turns.length,0);
+ await f.pulse(4300);assert.equal(f.live.turns.length,1);assert.equal(f.live.current.kind,'followup');
+});
+test('partial timing cannot bypass the independent microphone gate in the approved route',async t=>{
+ const f=await fixture(t);await heard(f);f.clock(2300);
+ for(const timing of [{start_ms:2000},{end_ms:2300},{start_ms:-1,end_ms:2300},{start_ms:2400,end_ms:2300}])f.event({type:'session.input_audio.append',audio:speech(300),...timing});
+ f.event({type:'session.input_transcript.delta',delta:'오래된 음성입니다.',start_ms:2000,end_ms:2300});assert.equal(f.live.answer,'');assert.equal(f.live.focus.pendingVoiceAt,null);
+});
+test('streamed first question with approximate text timing and persistent quiet PCM reaches playback instead of the 45-second shutdown',async t=>{
+ const f=await fixture(t),expected=f.live.playback.text;
+ for(let at=0;at<2000;at+=200){f.clock(at);f.event({type:'session.output_audio.delta',delta:speech(200),start_ms:at,end_ms:at+200});}
+ f.clock(2000);f.event({type:'session.output_transcript.delta',delta:expected,start_ms:500,end_ms:1800});
+ for(let at=2000;at<=3200;at+=200){
+  const bytes=Buffer.alloc(9600);for(let i=0;i<bytes.length;i+=2)bytes.writeInt16LE(60,i);
+  f.clock(at);f.event({type:'session.output_audio.delta',delta:bytes.toString('base64'),start_ms:at,end_ms:at+200});await f.pulse(at);
+ }
+ assert.equal(f.live.ending,false);assert.equal(f.live.playback.phase,'queued');assert.equal(f.live.focus.waiting,true);
+ const p=f.live.playback;f.clock(3300);await f.command('playback_started',p.id);f.clock(3300+p.clip.durationMs);await f.command('playback_finished',p.id);
+ assert.equal(f.live.focus.waiting,false);assert.equal(f.live.focus.muted,false);assert(f.live.firstAudibleAt);
+});
+test('random job-first five-main interview follows answers into bounded followups and closes after actual closing playback',async t=>{
+ const questions=Array.from({length:5},(_,i)=>({id:'main-'+i,category:i<3?'job':'personality',prompt:i<3?`직무 상황 ${i+1}의 판단 기준을 설명해 주시겠습니까?`:`지원자 경험 ${i+1}을 말씀해 주시겠습니까?`}));
+ const f=await fixture(t,{questions});let generated=0;
+ f.engine.provider.followup=async context=>({turnComplete:true,ask:context.remainingFollowups>0,question:context.remainingFollowups>0?`말씀하신 근거 ${++generated}을 확인하신 방법은 무엇입니까?`:'',evidence:context.remainingFollowups>0?context.answer.slice(0,4):''});
+ for(let turn=0;turn<15;turn++){
+  const at=turn*8000;await heard(f,{startMs:at,at});f.clock(at+2300);
+  f.event({type:'session.input_audio.append',audio:speech(300)});f.event({type:'session.input_transcript.delta',delta:'저는 자료를 확인하고 규정에 따라 판단했습니다.',start_ms:at+2000,end_ms:at+2300});
+  assert.match(f.live.answer,/규정/);await f.pulse(at+4300);assert.equal(f.live.turns.length,turn+1);assert.equal(f.live.lastError,null);
+ }
+ assert.equal(f.live.completed,true);assert.equal(f.live.playback.kind,'closing');assert.equal(f.live.playback.text,'수고하셨습니다.');assert.equal(f.closed.length,0);
+ assert.deepEqual(f.live.turns.filter(x=>x.kind==='initial').map(x=>questions.find(q=>q.id===x.parentQuestionId).category),['job','job','job','personality','personality']);
+ for(const q of questions)assert.equal(f.live.turns.filter(x=>x.parentQuestionId===q.id&&x.kind==='followup').length,2);
+ await heard(f,{startMs:120000,at:120000});assert.equal(f.closed.at(-1).state,'completed');assert.equal(f.closed.at(-1).recordingState,'ready');assert(f.saved.some(x=>x.turns.length===15));
+});
+
+test('fixed fifteen-question approved route records real untimed input and finishes without adaptive inference',async t=>{
+ const fixed=require('../lib/interview-fixed-voice.cjs'),f=await fixture(t,{fixedMode:true}),ids=[];
+ f.engine.provider.followup=async()=>assert.fail('Fixed mode cannot invoke adaptive followup generation');
+ for(let turn=0;turn<15;turn++){
+  ids.push(f.live.current.fixedStepId);const at=turn*8000;await heard(f,{startMs:at,at});f.clock(at+2300);
+  f.event({type:'session.input_audio.append',audio:speech(300)});f.event({type:'session.input_transcript.delta',delta:turn===1?'잘 모르겠습니다.':'저는 조건과 절차를 확인한 뒤 판단했습니다.',start_ms:at+2000,end_ms:at+2300});
+  await f.pulse(at+4300);assert.equal(f.live.turns.length,turn+1);
+ }
+ assert.deepEqual(ids,fixed.basics.map(s=>s.id));assert(f.live.completed);assert(f.live.turns.every(x=>x.fixedQuestionMatched));
+ assert.equal(f.live.playback.text,'수고하셨습니다.');await heard(f,{startMs:120000,at:120000});assert.equal(f.closed.at(-1).state,'completed');assert.equal(f.closed.at(-1).recordingState,'ready');
+});
+test('untimed PCM during an unacknowledged unmute cannot start or finish an answer',async t=>{
+ const f=await fixture(t,{autoUnmute:false});await heard(f);f.clock(2300);
+ f.event({type:'session.input_audio.append',audio:speech(300)});f.event({type:'session.input_transcript.delta',delta:'이 답변은 입력 허용 전입니다.',start_ms:2000,end_ms:2300});
+ assert.equal(f.live.answer,'');assert.equal(f.live.focus.pendingVoiceAt,null);await f.pulse(5000);assert.equal(f.live.turns.length,0);
+});
