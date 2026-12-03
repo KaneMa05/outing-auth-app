@@ -2,6 +2,7 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),{randomUUID}=require('node:crypto');
 const {createDb}=require('./helpers/interview-db.cjs');
 const {LiveEngine,SERVER}=require('../lib/interview-live-engine');
+const {speech}=require('./helpers/interview-pcm.cjs');
 const {createHandler,configuration}=require('../api/interview-live');
 const formats=require('../lib/interview-live-format.cjs');
 const monthly=require('../lib/interview-monthly-budget.cjs');
@@ -64,7 +65,7 @@ async function runtime(t,{followup,onSave}={}){
  engine.onState=(id,e)=>states.push(e);
  const start=await engine.start(student,{requestKey:randomUUID(),sdp:'v=0'}),live=engine.sessions.get(start.runId);
  await engine.command(student,{action:'begin',runId:start.runId});t.after(()=>engine.finish(live,'interrupted'));
- return {engine,live,messages,states,saved,event:e=>event(e),clock:value=>{now=value;},get now(){return now;},async questionEnds(){event({type:'session.output_audio.delta',delta:Buffer.alloc(4800).toString('base64'),start_ms:0,end_ms:100});now+=700;await engine.pulseFocused(live);}};
+ return {engine,live,messages,states,saved,event:e=>event(e),clock:value=>{now=value;},get now(){return now;},async questionEnds(){event({type:'session.output_audio.delta',delta:speech(),start_ms:now-live.startedAt,end_ms:now-live.startedAt+100});now+=700;await engine.pulseFocused(live);}};
 }
 test('90 seconds starts after spoken question, interrupts continuing speech once, mutes late text, and opens a fresh answer',async t=>{
  const f=await runtime(t);f.clock(f.now+20000);await f.engine.pulseFocused(f.live);assert.equal(f.live.index,0,'Question playback is not answer time');
@@ -120,7 +121,7 @@ test('a pause within the spoken question does not consume the answer window; bac
  const f=await runtime(t);await f.questionEnds();const first=f.live.focus.answerStartedAt;
  f.clock(f.now+1000);await f.questionEnds();assert(f.live.focus.answerStartedAt>first);
  f.event({type:'session.input_transcript.delta',delta:'제 답변의 근거입니다.'});const answerStart=f.live.focus.answerStartedAt;
- f.clock(f.now+1000);f.event({type:'session.output_audio.delta',delta:Buffer.alloc(4800).toString('base64')});
+ f.clock(f.now+1000);f.event({type:'session.output_audio.delta',delta:speech()});
  assert.equal(f.live.focus.answerStartedAt,answerStart);
 });
 test('short answers continue through the five main topics and supplements until the final phase',async t=>{
