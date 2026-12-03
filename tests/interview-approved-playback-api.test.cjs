@@ -3,7 +3,7 @@ const {test}=require('node:test'),assert=require('node:assert/strict');
 const {randomUUID}=require('node:crypto');
 const {createHandler,validate}=require('../api/interview-live');
 const {read}=require('../lib/interview-live-ticket');
-const secret='s'.repeat(64),offer='v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=sendonly\r\nm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\n';
+const secret='s'.repeat(64),offer='v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=sendrecv\r\nm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\n';
 function fixture(){
  const calls=[];
  const handler=createHandler({config:{enabled:true,configured:true,transport:'vercel',secret,focused12:true,fixedVoice:false},
@@ -24,7 +24,7 @@ test('approved playback capability is owner-signed and negotiated only on test a
 test('wrong or omitted capability never silently becomes a safe audio session',async()=>{
  const f=fixture();
  assert.equal((await f.call({action:'start',requestKey:randomUUID(),sdp:offer,clientFormat:'focused12',playbackProtocol:'approved-pcm-v1'},{testApp:false})).status,403);
- assert.equal((await f.call({action:'start',requestKey:randomUUID(),sdp:offer.replace('sendonly','sendrecv'),clientFormat:'focused12',playbackProtocol:'approved-pcm-v1'})).data.error,'approved_playback_media_unavailable');
+ assert.equal((await f.call({action:'start',requestKey:randomUUID(),sdp:offer.replace('sendrecv','sendonly'),clientFormat:'focused12',playbackProtocol:'approved-pcm-v1'})).data.error,'approved_playback_media_unavailable');
  assert.equal((await f.call({action:'start',requestKey:randomUUID(),sdp:offer,playbackProtocol:'approved-pcm-v1'})).status,403);
  assert.throws(()=>validate({action:'start',requestKey:randomUUID(),sdp:offer,playbackProtocol:'unknown'}),/invalid_request/);
 });

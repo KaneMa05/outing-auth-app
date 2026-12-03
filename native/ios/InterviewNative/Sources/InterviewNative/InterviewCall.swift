@@ -74,6 +74,12 @@ final class InterviewCall: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDe
     private var peer: RTCPeerConnection?
     private var audioTrack: RTCAudioTrack?
     private var studentTransceiver: RTCRtpTransceiver?
+    private let remoteGateLock = NSLock()
+    private var storedRemoteGate: InterviewRemoteAudioGate?
+    private var remoteAudioGate: InterviewRemoteAudioGate? {
+        get { remoteGateLock.lock(); defer { remoteGateLock.unlock() }; return storedRemoteGate }
+        set { remoteGateLock.lock(); storedRemoteGate = newValue; remoteGateLock.unlock() }
+    }
     private var approvedPlayback: InterviewApprovedPlayback?
     private var pendingClosingEvent: InterviewJSON?
     private var approvedQuestionPlaying = false
@@ -135,9 +141,11 @@ final class InterviewCall: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDe
             let track = f.audioTrack(with: source, trackId: "student-audio")
             audioTrack = track
             if usesApprovedPlayback {
-                let initial = RTCRtpTransceiverInit(); initial.direction = .sendOnly; initial.streamIds = ["interview"]
+                let initial = RTCRtpTransceiverInit(); initial.direction = .sendRecv; initial.streamIds = ["interview"]
                 guard let transceiver = p.addTransceiver(with: track, init: initial) else { throw InterviewError.server("approved_playback_unavailable") }
                 studentTransceiver = transceiver
+                let gate = try InterviewRemoteAudioGate(transceiver: transceiver, studentTrack: track)
+                remoteAudioGate = gate; try gate.validate(peer: p)
             } else { p.add(track, streamIds: ["interview"]) }
             channel = p.dataChannel(forLabel: "oai-events", configuration: RTCDataChannelConfiguration())
             channel?.delegate = self
@@ -145,13 +153,26 @@ final class InterviewCall: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDe
                 guard let self, !self.closing, !self.ended else { return }
                 guard error == nil, let offer else { self.stop(failed: true); return }
                 if self.usesApprovedPlayback {
-                    do { try InterviewApprovedSDP.validateOffer(offer.sdp) }
+                    do {
+                        try InterviewApprovedSDP.validateOffer(offer.sdp)
+                        guard let gate = self.remoteAudioGate else { throw InterviewError.invalidResponse }
+                        try gate.validate(peer: p)
+                    }
                     catch { self.stop(failed: true, error: InterviewError.server("approved_playback_unavailable")); return }
                 }
                 p.setLocalDescription(offer) { error in DispatchQueue.main.async {
                     guard !self.closing, !self.ended else { return }
                     if error != nil { self.stop(failed: true) }
-                    else if p.iceGatheringState == .complete { self.sendOffer() }
+                    else {
+                        if self.usesApprovedPlayback {
+                            do {
+                                guard let gate = self.remoteAudioGate else { throw InterviewError.invalidResponse }
+                                try gate.validate(peer: p, requireMID: true)
+                            }
+                            catch { self.stop(failed: true, error: InterviewError.server("approved_playback_media_unavailable")); return }
+                        }
+                        if p.iceGatheringState == .complete { self.sendOffer() }
+                    }
                 }}
             }}
             later(15) { [weak self] in if let self, !self.sentOffer { self.stop(failed: true) } }
@@ -164,6 +185,10 @@ final class InterviewCall: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDe
         if usesApprovedPlayback {
             do { try InterviewApprovedSDP.validateOffer(sdp) }
             catch { stop(failed: true, error: InterviewError.server("approved_playback_unavailable")); return }
+            do {
+                guard let peer, let gate = remoteAudioGate else { throw InterviewError.invalidResponse }
+                try gate.validate(peer: peer, requireMID: true)
+            } catch { stop(failed: true, error: InterviewError.server("approved_playback_media_unavailable")); return }
             fields["playbackProtocol"] = "approved-pcm-v1"
         }
         #if DEBUG || INTERVIEW_TEST_APP
@@ -195,6 +220,8 @@ final class InterviewCall: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDe
                                       InterviewSessionPolicy.completesAfterQuestions(format),
                                       InterviewSessionPolicy.focused(format) || InterviewSessionPolicy.mixed(format) else { throw InterviewError.invalidResponse }
                                 try InterviewApprovedSDP.validateAnswer(answer)
+                                guard let peer = self.peer, let gate = self.remoteAudioGate else { throw InterviewError.invalidResponse }
+                                try gate.validate(peer: peer, requireMID: true)
                             } catch { self.stop(failed: true, error: InterviewError.server("approved_playback_unavailable")); return }
                             self.prepareApprovedPlayback(runID: id)
                         }
@@ -203,11 +230,10 @@ final class InterviewCall: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDe
                             guard !self.closing, !self.ended else { return }
                             guard error == nil else { self.stop(failed: true); return }
                             if self.usesApprovedPlayback {
-                                var direction = RTCRtpTransceiverDirection.inactive
-                                guard self.studentTransceiver?.currentDirection(&direction) == true, direction == .sendOnly else {
-                                    self.stop(failed: true, error: InterviewError.server("approved_playback_unavailable")); return
-                                }
-                                self.peer?.receivers.forEach { ($0.track as? RTCAudioTrack)?.isEnabled = false }
+                                do {
+                                    guard let peer = self.peer, let gate = self.remoteAudioGate else { throw InterviewError.invalidResponse }
+                                    try gate.validate(peer: peer, requireMID: true, negotiated: true)
+                                } catch { self.stop(failed: true, error: InterviewError.server("approved_playback_media_unavailable")); return }
                             }
                             self.startup.remoteApplied = true
                             guard self.canBegin?() != false else { self.stop(failed: true); return }
@@ -397,6 +423,7 @@ final class InterviewCall: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDe
         if let error, failure == nil { failure = error }
         guard !closing, !ended else { return }; closing = true; startup.close(); finishing = self; audioTrack?.isEnabled = false
         approvedPlayback?.stop(); approvedPlayback = nil; pendingClosingEvent = nil; approvedQuestionPlaying = false
+        remoteAudioGate?.stop()
         approvedClosing.reset(); commands.beginClosing()
         if channel?.readyState == .open,
            let data = try? JSONSerialization.data(withJSONObject: ["type": "session.close", "event_id": UUID().uuidString]) {
@@ -419,6 +446,7 @@ final class InterviewCall: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDe
         socket?.cancel(with: .normalClosure, reason: nil); socket = nil
         channel?.delegate = nil; channel?.close(); channel = nil
         approvedPlayback?.stop(); approvedPlayback = nil; pendingClosingEvent = nil; approvedQuestionPlaying = false
+        remoteAudioGate?.stop(); remoteAudioGate = nil
         approvedClosing.reset()
         peer?.close(); peer = nil; audioTrack = nil; studentTransceiver = nil; factory = nil
         #if DEBUG || INTERVIEW_TEST_APP
@@ -450,10 +478,28 @@ final class InterviewCall: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDe
     }
     func peerConnection(_ peerConnection: RTCPeerConnection, didChange stateChanged: RTCSignalingState) {}
     func peerConnection(_ peerConnection: RTCPeerConnection, didAdd stream: RTCMediaStream) {
-        if usesApprovedPlayback { stream.audioTracks.forEach { $0.isEnabled = false } }
+        guard usesApprovedPlayback else { return }
+        for track in stream.audioTracks { checkRemoteAudio(tracks: [track]) { gate in try gate.observe(track: track) } }
     }
     func peerConnection(_ peerConnection: RTCPeerConnection, didAdd rtpReceiver: RTCRtpReceiver, streams: [RTCMediaStream]) {
-        if usesApprovedPlayback { (rtpReceiver.track as? RTCAudioTrack)?.isEnabled = false }
+        guard usesApprovedPlayback else { return }
+        checkRemoteAudio(tracks: [rtpReceiver.track as? RTCAudioTrack].compactMap { $0 }) { gate in try gate.observe(receiver: rtpReceiver) }
+    }
+    func peerConnection(_ peerConnection: RTCPeerConnection, didStartReceivingOn transceiver: RTCRtpTransceiver) {
+        guard usesApprovedPlayback else { return }
+        checkRemoteAudio(tracks: [transceiver.receiver.track as? RTCAudioTrack].compactMap { $0 }) { gate in try gate.observe(transceiver: transceiver) }
+    }
+    private func checkRemoteAudio(tracks: [RTCAudioTrack], _ verify: (InterviewRemoteAudioGate) throws -> Void) {
+        guard let gate = remoteAudioGate else {
+            for track in tracks where audioTrack?.isEqual(track) != true { InterviewRemoteAudioGate.silenceUnexpected(track) }
+            DispatchQueue.main.async { [weak self] in
+                guard let self, !self.ended, !self.closing, self.remoteAudioGate == nil else { return }
+                self.stop(failed: true, error: InterviewError.server("approved_playback_media_unavailable"))
+            }
+            return
+        }
+        do { try verify(gate) }
+        catch { DispatchQueue.main.async { [weak self] in self?.stop(failed: true, error: InterviewError.server("approved_playback_media_unavailable")) } }
     }
     func peerConnection(_ peerConnection: RTCPeerConnection, didRemove stream: RTCMediaStream) {}
     func peerConnectionShouldNegotiate(_ peerConnection: RTCPeerConnection) {}

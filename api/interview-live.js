@@ -76,7 +76,7 @@ function createHandler(deps){return async(req,res)=>{try{
  if(actor.focused12===true||actor.fixedVoiceTest)actor={...actor,questionsComplete:true,noAnswerSeconds:CURRENT_NO_ANSWER_SECONDS};
  if(b.playbackProtocol){
   if(actor.testApp!==true||!actor.questionsComplete||d.config.transport!=='vercel')fail('forbidden');
-  require('../lib/interview-approved-playback-sdp.cjs').requireInputOnlyOffer(b.sdp);
+  require('../lib/interview-approved-playback-sdp.cjs').requireMutedRtcOffer(b.sdp);
   actor={...actor,approvedPlayback:true};
  }
  // Playback acknowledgments belong to the authenticated owner control socket,

@@ -77,8 +77,8 @@ struct InterviewApprovedAudioAssembler {
 
 enum InterviewApprovedSDP {
     private static let directions = ["a=sendrecv", "a=sendonly", "a=recvonly", "a=inactive"]
-    static func validateOffer(_ sdp: String) throws { try validate(sdp, expected: "a=sendonly") }
-    static func validateAnswer(_ sdp: String) throws { try validate(sdp, expected: "a=recvonly") }
+    static func validateOffer(_ sdp: String) throws { try validate(sdp, expected: "a=sendrecv") }
+    static func validateAnswer(_ sdp: String) throws { try validate(sdp, expected: "a=sendrecv") }
     private struct Media { let audio: Bool, active: Bool; var direction: String? }
     private static func validate(_ sdp: String, expected: String) throws {
         guard !sdp.contains("\0"), sdp.utf8.count <= 240_000 else { throw InterviewError.invalidResponse }

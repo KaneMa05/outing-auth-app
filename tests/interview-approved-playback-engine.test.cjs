@@ -3,7 +3,7 @@ const test=require('node:test'),assert=require('node:assert/strict'),{randomUUID
 const {LiveEngine}=require('../lib/interview-live-engine');
 const {speech}=require('./helpers/interview-pcm.cjs');
 const {acknowledgeInput}=require('./helpers/interview-live-transport.cjs');
-const offer='v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=sendonly\r\n',answer=offer.replace('sendonly','recvonly');
+const offer='v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=sendrecv\r\n',answer=offer;
 let external=0;const originalFetch=global.fetch;test.before(()=>{global.fetch=async()=>{external++;throw Error('No external requests');};});test.after(()=>{global.fetch=originalFetch;assert.equal(external,0);});
 async function fixture(t,{autoUnmute=true,answerSdp=answer,approved=true}={}){
  let now=1000000,receive,created=0;const epoch=now,states=[],messages=[],saved=[],closed=[];
@@ -23,11 +23,15 @@ async function fixture(t,{autoUnmute=true,answerSdp=answer,approved=true}={}){
  return f;
 }
 async function heard(f,{startMs=0,at=0}={}){const p=await f.generate({startMs,at});f.clock(at+900);await f.command('playback_started',p.id);f.clock(at+1900);await f.command('playback_finished',p.id);return p;}
-test('opt-in start requires exact capability and negotiates input-only before attachment',async t=>{
+test('opt-in start requires exact capability and the retained-muted RTC transport before attachment',async t=>{
  const f=await fixture(t);assert.equal(f.start.playbackProtocol,'approved-pcm-v1');assert.equal(f.created(),1);
  await assert.rejects(f.engine.start(f.actor,{requestKey:randomUUID(),sdp:offer}),/invalid_request/);
- await assert.rejects(f.engine.start(f.actor,{requestKey:randomUUID(),sdp:offer.replace('sendonly','sendrecv'),playbackProtocol:'approved-pcm-v1'}),/approved_playback_media_unavailable/);
+ await assert.rejects(f.engine.start(f.actor,{requestKey:randomUUID(),sdp:offer.replace('sendrecv','sendonly'),playbackProtocol:'approved-pcm-v1'}),/approved_playback_media_unavailable/);
  await assert.rejects(f.engine.start({...f.actor,approvedPlayback:false},{requestKey:randomUUID(),sdp:offer,playbackProtocol:'approved-pcm-v1'}),/invalid_request/);
+});
+test('an unsupported provider answer is rejected after one synthetic create and before begin',async t=>{
+ await assert.rejects(fixture(t,{answerSdp:answer.replace('sendrecv','sendonly')}),/approved_playback_media_unavailable/);
+ await assert.rejects(fixture(t,{answerSdp:answer.replace('sendrecv','recvonly')}),/approved_playback_media_unavailable/);
 });
 test('provider PCM/transcript alone never starts voice UI, confirms delivery or starts an answer clock',async t=>{
  const f=await fixture(t);const p=await f.generate();

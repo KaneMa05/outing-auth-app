@@ -100,17 +100,19 @@ final class InterviewApprovedAudioPolicyTests: XCTestCase {
             (session ? "a=\(direction ?? "sendrecv")\r\n" : "") + "m=audio \(port) UDP/TLS/RTP/SAVPF 111\r\n" +
             (!session && direction != nil ? "a=\(direction!)\r\n" : "") + "m=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\n"
     }
-    func testSendOnlyOfferAndRecvOnlyAnswerAreTheOnlyAcceptedDirections() throws {
-        try InterviewApprovedSDP.validateOffer(sdp("sendonly")); try InterviewApprovedSDP.validateAnswer(sdp("recvonly"))
-        for direction in [nil, "sendrecv", "recvonly", "inactive"] { XCTAssertThrowsError(try InterviewApprovedSDP.validateOffer(sdp(direction))) }
-        for direction in [nil, "sendrecv", "sendonly", "inactive"] { XCTAssertThrowsError(try InterviewApprovedSDP.validateAnswer(sdp(direction))) }
+    func testBothOfferAndAnswerKeepThePremutedSendRecvTransport() throws {
+        for direction in [nil, "sendrecv"] { try InterviewApprovedSDP.validateOffer(sdp(direction)); try InterviewApprovedSDP.validateAnswer(sdp(direction)) }
+        for direction in ["sendonly", "recvonly", "inactive"] {
+            XCTAssertThrowsError(try InterviewApprovedSDP.validateOffer(sdp(direction)))
+            XCTAssertThrowsError(try InterviewApprovedSDP.validateAnswer(sdp(direction)))
+        }
     }
     func testSDPSessionInheritanceCannotHideReceivingAudioOrExtraActiveTracks() throws {
-        try InterviewApprovedSDP.validateOffer(sdp("sendonly", session: true)); try InterviewApprovedSDP.validateAnswer(sdp("recvonly", session: true))
-        XCTAssertThrowsError(try InterviewApprovedSDP.validateOffer(sdp("sendonly", session: true).replacingOccurrences(of: "m=application", with: "a=recvonly\r\nm=application")))
-        XCTAssertThrowsError(try InterviewApprovedSDP.validateOffer(sdp("sendonly") + "m=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=sendonly\r\n"))
-        for port in ["0", "-1", "65536", "9/2", "bad"] { XCTAssertThrowsError(try InterviewApprovedSDP.validateOffer(sdp("sendonly", port: port))) }
-        XCTAssertThrowsError(try InterviewApprovedSDP.validateOffer(sdp("sendonly").replacingOccurrences(of: "a=sendonly", with: "a=sendonly\r\na=recvonly")))
+        try InterviewApprovedSDP.validateOffer(sdp("sendrecv", session: true)); try InterviewApprovedSDP.validateAnswer(sdp("sendrecv", session: true))
+        XCTAssertThrowsError(try InterviewApprovedSDP.validateOffer(sdp("sendrecv", session: true).replacingOccurrences(of: "m=application", with: "a=recvonly\r\nm=application")))
+        XCTAssertThrowsError(try InterviewApprovedSDP.validateOffer(sdp("sendrecv") + "m=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=sendrecv\r\n"))
+        for port in ["0", "-1", "65536", "9/2", "bad"] { XCTAssertThrowsError(try InterviewApprovedSDP.validateOffer(sdp("sendrecv", port: port))) }
+        XCTAssertThrowsError(try InterviewApprovedSDP.validateOffer(sdp("sendrecv").replacingOccurrences(of: "a=sendrecv", with: "a=sendrecv\r\na=recvonly")))
     }
     private func playback(_ player: ApprovedPlayerStub, commands: @escaping (String, String) -> Void = { _, _ in }, voice: @escaping (Bool) -> Void = { _ in }, failure: @escaping () -> Void = {}) -> InterviewApprovedPlayback {
         InterviewApprovedPlayback(runID: run, player: player, send: { action, id, done in
