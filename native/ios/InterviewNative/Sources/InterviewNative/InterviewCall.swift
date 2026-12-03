@@ -2,6 +2,36 @@ import Foundation
 import AVFoundation
 import WebRTC
 
+enum InterviewQuestionDeliveryFailure {
+    static let code = "question_delivery_unavailable"
+    static let message = "질문 음성을 끝까지 전달하지 못했습니다. 연결 상태를 확인한 뒤 다시 시도해주세요."
+}
+
+enum InterviewSessionPolicy {
+    static func completesAfterQuestions(_ metadata: InterviewJSON?) -> Bool {
+        // Older installed apps still require the legacy wire minimum.
+        metadata?["completionPolicy"] as? String == "questions_complete" &&
+            (metadata?["minimumSeconds"] as? Int == 0 || metadata?["completionMinimumSeconds"] as? Int == 0)
+    }
+    static func focused(_ format: InterviewJSON?) -> Bool {
+        guard format?["name"] as? String == "focused12", format?["seconds"] as? Int == 900,
+              format?["targetSeconds"] as? Int == 720, format?["answerSeconds"] as? Int == 90 else { return false }
+        return format?["minimumSeconds"] as? Int != 0 || completesAfterQuestions(format)
+    }
+    static func mixed(_ format: InterviewJSON?) -> Bool {
+        format?["name"] as? String == "mixed15" && format?["seconds"] as? Int == 1200 &&
+            (format?["minimumSeconds"] as? Int == 900 || format?["minimumSeconds"] as? Int == 0 && completesAfterQuestions(format))
+    }
+    static func fixedScenarioAvailable(_ metadata: InterviewJSON) -> Bool {
+        metadata["id"] as? String == "fixed-voice-v1" && metadata["maximumSeconds"] as? Int == 1200 &&
+            (metadata["minimumSeconds"] as? Int == 900 || metadata["minimumSeconds"] as? Int == 0 && completesAfterQuestions(metadata))
+    }
+    static func callLimitSeconds(_ format: InterviewJSON?) -> Double {
+        if focused(format) { return 930 }
+        return mixed(format) ? 1200 : 600
+    }
+}
+
 /// A provider session and a ready primary media transport are independent of
 /// the optional arrival order of the frontend's session.started notification.
 struct InterviewCallStartup {
@@ -219,8 +249,7 @@ final class InterviewCall: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDe
                 if let clock = value["recordingClock"] as? InterviewJSON { self.onRecordingClock?(clock, sentAt, ProcessInfo.processInfo.systemUptime) }
                 if value["remainingTotal"] != nil { self.onEvent?(value.merging(["type":"interview.quota"]) { _, new in new }) }
                 let format = self.startResult["format"] as? InterviewJSON
-                let focused = format?["name"] as? String == "focused12" && format?["seconds"] as? Int == 900 && format?["targetSeconds"] as? Int == 720 && format?["answerSeconds"] as? Int == 90
-                let seconds = focused ? 930.0 : format?["name"] as? String == "mixed15" && format?["seconds"] as? Int == 1200 && format?["minimumSeconds"] as? Int == 900 ? 1200.0 : 600.0
+                let seconds = InterviewSessionPolicy.callLimitSeconds(format)
                 self.heartbeat(); self.later(seconds) { [weak self] in self?.stop() }
                 self.later(8) { [weak self] in
                     if let self, !self.receivedFirstQuestion { self.stop(failed: true, error: InterviewError.server("first_question_unavailable")) }
@@ -234,6 +263,12 @@ final class InterviewCall: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDe
         if type == "session.started" { startup.sessionStarted = true; begin() }
         if type == "session.closed" { stop(failed: !receivedFirstQuestion); return }
         if type == "error" { stop(failed: true); return }
+        if type == "interview.delivery_error" {
+            if startup.beginAcknowledged {
+                onEvent?(["type": "interview.delivery_error", "code": InterviewQuestionDeliveryFailure.code, "message": InterviewQuestionDeliveryFailure.message])
+            }
+            stop(failed: true, error: InterviewError.server(InterviewQuestionDeliveryFailure.code)); return
+        }
         let format = startResult["format"] as? InterviewJSON
         let controlled = format?["name"] as? String == "focused12" || startResult["testScenario"] != nil
         if type == "interview.voice", event["speaking"] as? Bool == true { receivedFirstQuestion = true }

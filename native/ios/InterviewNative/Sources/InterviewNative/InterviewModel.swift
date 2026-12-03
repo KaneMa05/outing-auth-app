@@ -1,6 +1,60 @@
 import SwiftUI
 import AVFoundation
 
+struct InterviewFeedbackStatus {
+    let processing: InterviewJSON?
+    var state: String { processing?["state"] as? String ?? "pending" }
+    var stage: String { processing?["stage"] as? String ?? "preparing" }
+    var hasFeedback: Bool { ((processing?["report"] as? InterviewJSON)?["analysis"] as? InterviewJSON) != nil }
+    var hasSavedReport: Bool { processing?["report"] as? InterviewJSON != nil }
+    var complete: Bool { state == "completed" && hasFeedback }
+    var shouldPoll: Bool { processing == nil || ["queued", "running", "unknown"].contains(state) }
+    var needsAttention: Bool { state == "unknown" || !shouldPoll && !complete }
+    var retryAvailable: Bool { state == "unknown" && !hasSavedReport && processing?["retryAvailable"] as? Bool == true }
+    static func mergingRecord(_ incoming: InterviewJSON, current: InterviewJSON?) -> InterviewJSON {
+        guard let current, let incomingID = (incoming["run"] as? InterviewJSON)?["id"] as? String,
+              let currentID = (current["run"] as? InterviewJSON)?["id"] as? String, incomingID == currentID,
+              let existing = current["processing"] as? InterviewJSON else { return incoming }
+        let fresh = incoming["processing"] as? InterviewJSON
+        func timestamp(_ processing: InterviewJSON?) -> Date? {
+            guard let raw = processing?["updatedAt"] as? String else { return nil }
+            let parser = ISO8601DateFormatter(); parser.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+            if let value = parser.date(from: raw) { return value }
+            parser.formatOptions = [.withInternetDateTime]; return parser.date(from: raw)
+        }
+        let existingTime = timestamp(existing), incomingTime = timestamp(fresh)
+        let incomingIsNewer = incomingTime.flatMap { incoming in existingTime.map { incoming > $0 } } ?? false
+        let existingIsNewer = existingTime.flatMap { existing in incomingTime.map { existing > $0 } } ?? false
+        let wouldDropCompleted = InterviewFeedbackStatus(processing: existing).complete && !InterviewFeedbackStatus(processing: fresh).complete && !incomingIsNewer
+        guard fresh == nil || existingIsNewer || wouldDropCompleted else { return incoming }
+        var merged = incoming; merged["processing"] = existing; return merged
+    }
+    func title(monitoring: Bool) -> String {
+        if state == "unknown" {
+            if retryAvailable { return "피드백을 완료하지 못했어요" }
+            return hasSavedReport ? "남은 피드백 준비가 지연되고 있어요" : "피드백 준비가 지연되고 있어요"
+        }
+        if needsAttention { return "피드백을 아직 불러오지 못했어요" }
+        switch stage {
+        case "analyzing": return "답변의 흐름을 살펴보고 있어요"
+        case "transcribing": return "직무 답변의 녹음을 확인하고 있어요"
+        case "grading": return "직무 답변의 내용을 검토하고 있어요"
+        case "saving": return "피드백을 정리하고 있어요"
+        default: return "피드백을 준비하고 있어요"
+        }
+    }
+    func detail(monitoring: Bool) -> String {
+        if state == "unknown" {
+            if retryAvailable { return "저장된 녹음과 답변으로 피드백을 다시 만들 수 있어요." }
+            if hasSavedReport { return monitoring ? "먼저 준비된 피드백을 확인할 수 있어요. 나머지 결과의 완료 상태를 자동으로 확인하고 있습니다." : "먼저 준비된 피드백을 확인할 수 있어요. 나머지 결과는 ‘결과 다시 확인’을 눌러 확인해주세요." }
+            return monitoring ? "완료 상태를 자동으로 확인하고 있어요. 녹음과 자막은 먼저 확인할 수 있습니다." : "결과가 아직 준비되지 않았어요. 잠시 후 ‘결과 다시 확인’을 눌러주세요."
+        }
+        if needsAttention { return "피드백을 표시할 수 없습니다. 저장된 녹음과 자막은 확인할 수 있어요." }
+        if !monitoring { return hasFeedback ? "나머지 피드백은 잠시 후 ‘결과 다시 확인’을 눌러 확인해주세요." : "결과가 아직 준비되지 않았어요. 잠시 후 ‘결과 다시 확인’을 눌러주세요." }
+        return hasFeedback ? "먼저 준비된 피드백을 확인할 수 있어요. 나머지 결과도 완료되면 자동으로 표시됩니다." : "완료되면 이 화면에 자동으로 표시됩니다. 녹음과 자막은 먼저 확인할 수 있어요."
+    }
+}
+
 @MainActor final class InterviewModel: ObservableObject {
     enum Screen: Hashable { case auth, prep, connecting, live, closing, result, records, error }
     @Published var localVideos: [InterviewLocalVideo] = []
@@ -95,22 +149,28 @@ import AVFoundation
     @Published var interviewerSpeaking = false
     @Published private(set) var firstQuestionReceived = false
     @Published private(set) var startupFailureNotice: String?
+    @Published private(set) var deliveryFailureNotice: String?
     @Published var focused12 = false
     @Published private(set) var answerPhase = "listening"
     @Published private(set) var answerSilenceRemaining: Int?
+    @Published private(set) var answerSilenceTotal = 2
     var awaitingNextQuestion: Bool { ["processing", "recognizing"].contains(answerPhase) }
     func applyAnswerState(_ event: InterviewJSON) {
         guard screen == .live, !interviewerSpeaking, !muted else { resetAnswerState(); return }
         let phase = event["phase"] as? String ?? "listening"
         guard ["listening", "speaking", "countdown", "processing", "recognizing", "continue", "retry"].contains(phase) else { resetAnswerState(); return }
+        let newCountdown = answerPhase != "countdown"
         answerPhase = phase
         answerSilenceRemaining = phase == "countdown" ? (event["remainingSeconds"] as? Int).flatMap { (1...4).contains($0) ? $0 : nil } : nil
+        if let remaining = answerSilenceRemaining { answerSilenceTotal = newCountdown ? max(2, remaining) : max(answerSilenceTotal, remaining) }
+        else { answerSilenceTotal = 2 }
     }
-    private func resetAnswerState() { answerPhase = "listening"; answerSilenceRemaining = nil }
+    private func resetAnswerState() { answerPhase = "listening"; answerSilenceRemaining = nil; answerSilenceTotal = 2 }
     @Published var totalLimit = 10
     @Published var remainingTotal: Int?
     @Published var usedTotal = 0
     @Published var mixed15 = false
+    @Published private(set) var completesAfterQuestions = false
     @Published private(set) var fixedTestAvailable = false
     @Published private(set) var fixedTestSelected = false
     @Published private(set) var fixedTestStep = ""
@@ -129,10 +189,11 @@ import AVFoundation
     @Published var questionCategory = ""
     func applyLiveMetadata(_ event: InterviewJSON, reset: Bool = false) {
         if let format = event["format"] as? InterviewJSON {
-            focused12 = format["name"] as? String == "focused12" && format["seconds"] as? Int == 900 && format["targetSeconds"] as? Int == 720 && format["answerSeconds"] as? Int == 90
-            mixed15 = format["name"] as? String == "mixed15" && format["seconds"] as? Int == 1200 && format["minimumSeconds"] as? Int == 900
+            focused12 = InterviewSessionPolicy.focused(format)
+            mixed15 = InterviewSessionPolicy.mixed(format)
+            completesAfterQuestions = (focused12 || mixed15) && InterviewSessionPolicy.completesAfterQuestions(format)
             sessionSeconds = focused12 ? 900 : mixed15 ? 1200 : 600
-        } else if reset { focused12 = false; mixed15 = false; sessionSeconds = 600 }
+        } else if reset { focused12 = false; mixed15 = false; completesAfterQuestions = false; sessionSeconds = 600 }
         if let progress = event["progress"] as? InterviewJSON {
             mainIndex = min(5, max(1, progress["mainIndex"] as? Int ?? 1))
             followupIndex = min(2, max(0, progress["followupIndex"] as? Int ?? 0))
@@ -159,6 +220,12 @@ import AVFoundation
     @Published var page = 0
     @Published var recordsLoading = false
     @Published var analysisLoading = false
+    @Published private(set) var feedbackMonitoring = false
+    @Published private(set) var feedbackRefreshing = false
+    @Published private(set) var feedbackRetrying = false
+    @Published private(set) var feedbackStatusNotice: String?
+    var feedbackCommand: ((String, InterviewJSON) async throws -> InterviewJSON)?
+    var feedbackMonitorKey: String { screen == .result ? "result:" + runID : "inactive" }
     let media = InterviewMedia()
     let environmentCheck = InterviewEnvironmentCheck()
     let api = InterviewAPI()
@@ -219,12 +286,42 @@ import AVFoundation
                     } else { screen = .result }; return
                 } catch { notice = "화면 테스트 영상을 준비하지 못했습니다." }
             }
-            if ProcessInfo.processInfo.arguments.contains("--interview-feedback-layout-fixture") { screen = .result; record = ProcessInfo.processInfo.arguments.contains("--interview-feedback-acronym-fixture") ? InterviewFeedbackFixture.acronymRecord() : InterviewFeedbackFixture.record(); return }
+            if ProcessInfo.processInfo.arguments.contains("--interview-delivery-error-fixture") {
+                applyCallReady(id: "demo-result", question: "질문")
+                applyCallEvent(["type": "interview.voice", "speaking": true])
+                applyCallEvent(["type": "interview.delivery_error", "code": InterviewQuestionDeliveryFailure.code])
+                handleCallEnd(id: "demo-result", failed: true, error: InterviewError.server(InterviewQuestionDeliveryFailure.code))
+                record = InterviewFeedbackFixture.record(); return
+            }
+            if ProcessInfo.processInfo.arguments.contains("--interview-feedback-layout-fixture") {
+                record = ProcessInfo.processInfo.arguments.contains("--interview-feedback-acronym-fixture") ? InterviewFeedbackFixture.acronymRecord() : InterviewFeedbackFixture.record()
+                let progressFixture = ProcessInfo.processInfo.arguments.contains("--interview-feedback-progress-fixture")
+                let unknownFixture = ProcessInfo.processInfo.arguments.contains("--interview-feedback-unknown-fixture")
+                if progressFixture || unknownFixture {
+                    runID = "demo-result"
+                    let completed = record?["processing"] as? InterviewJSON ?? [:]
+                    var report = completed["report"] as? InterviewJSON ?? [:]; report.removeValue(forKey: "jobFeedback")
+                    let retryFixture = ProcessInfo.processInfo.arguments.contains("--interview-feedback-retry-fixture")
+                    let pending: InterviewJSON = unknownFixture ? ["state": "unknown", "stage": "attention", "retryAvailable": retryFixture, "retryCount": 0] : ["state": "running", "stage": "grading", "report": report]
+                    record?["processing"] = pending
+                    feedbackCommand = { [weak self] action, _ in
+                        if retryFixture, action == "analysis_retry" {
+                            var recovered = completed, report = completed["report"] as? InterviewJSON ?? [:], analysis = report["analysis"] as? InterviewJSON ?? [:]
+                            analysis["summary"] = "저장된 답변으로 피드백을 다시 만들었습니다."
+                            report["analysis"] = analysis; recovered["report"] = report
+                            return ["processing": recovered]
+                        }
+                        guard action == "analysis_get" else { throw InterviewError.invalidResponse }
+                        return ["processing": unknownFixture && self?.feedbackRefreshing == true ? completed : pending]
+                    }
+                }
+                screen = .result; return
+            }
             #endif
             if ProcessInfo.processInfo.arguments.contains("--interview-connecting-layout-fixture") { screen = .connecting; return }
             if ProcessInfo.processInfo.arguments.contains("--interview-live-layout-fixture") {
                 ready = true; beginCall(); question = "화면에 표시되면 안 되는 질문"; transcript = "화면에 표시되면 안 되는 답변 자막"; spoken = "화면에 표시되면 안 되는 면접관 자막"
-                if ProcessInfo.processInfo.arguments.contains("--interview-live-countdown-fixture") { applyAnswerState(["phase": "countdown", "remainingSeconds": 3]) }; return
+                if ProcessInfo.processInfo.arguments.contains("--interview-live-countdown-fixture") { applyAnswerState(["phase": "countdown", "remainingSeconds": 2]) }; return
             }
             screen = .prep; ready = true; notice = "무료 화면 테스트입니다. AI 음성과 실제 답변 인식은 사용하지 않습니다."; return
         }
@@ -261,7 +358,7 @@ import AVFoundation
     }
     func applyReadiness(_ result: InterviewJSON) {
         applyLiveMetadata(result, reset: true)
-        fixedTestAvailable = (result["availableTestScenarios"] as? [InterviewJSON] ?? []).contains { $0["id"] as? String == "fixed-voice-v1" && $0["minimumSeconds"] as? Int == 900 && $0["maximumSeconds"] as? Int == 1200 }
+        fixedTestAvailable = (result["availableTestScenarios"] as? [InterviewJSON] ?? []).contains { InterviewSessionPolicy.fixedScenarioAvailable($0) }
         ready = result["ready"] as? Bool == true
         if fixedTestSelected {
             let scenario = result["testScenario"] as? InterviewJSON
@@ -300,7 +397,7 @@ import AVFoundation
     }
     private func beginCall() {
         runID = ""; resetAnswerState()
-        firstQuestionReceived = false; interviewerSpeaking = false; startupFailureNotice = nil
+        firstQuestionReceived = false; interviewerSpeaking = false; startupFailureNotice = nil; deliveryFailureNotice = nil
         mainIndex = 1; followupIndex = 0; supplementIndex = 0; questionCategory = "personality"
         questionNumber = 1; transcript = ""; spoken = ""; muted = false; answering = false; record = nil
         UIApplication.shared.isIdleTimerDisabled = true
@@ -333,7 +430,7 @@ import AVFoundation
     }
     func applyCallReady(id: String, question: String) {
         guard !disposed else { return }
-        runID = id; self.question = question; startedAt = Date(); firstQuestionReceived = false; interviewerSpeaking = false; screen = .connecting
+        runID = id; self.question = question; startedAt = Date(); firstQuestionReceived = false; interviewerSpeaking = false; deliveryFailureNotice = nil; screen = .connecting
         notice = "첫 질문을 준비하고 있습니다."
         #if DEBUG || INTERVIEW_TEST_APP
         refreshVerificationAudioOutput()
@@ -342,6 +439,11 @@ import AVFoundation
     func applyCallEvent(_ event: InterviewJSON) {
             guard !disposed, [.connecting, .live, .closing].contains(screen) else { return }
             let type = event["type"] as? String
+            if type == "interview.delivery_error" {
+                deliveryFailureNotice = InterviewQuestionDeliveryFailure.message
+                notice = InterviewQuestionDeliveryFailure.message
+                resetAnswerState(); interviewerSpeaking = false; screen = .closing; return
+            }
             let hasQuestionAudio = type == "interview.voice" && event["speaking"] as? Bool == true
             let hasLegacyQuestion = !focused12 && !fixedTestSelected && type == "session.output_transcript.delta" && !(event["delta"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             if screen == .connecting && (hasQuestionAudio || hasLegacyQuestion) {
@@ -364,6 +466,7 @@ import AVFoundation
     func handleCallEnd(id: String, failed: Bool, error: Error?) {
         let hadStarted = !id.isEmpty && runID == id && firstQuestionReceived
         let errorCode = InterviewStartFailure.code(error) ?? (!hadStarted ? "first_question_unavailable" : nil)
+        if errorCode == InterviewQuestionDeliveryFailure.code { deliveryFailureNotice = InterviewQuestionDeliveryFailure.message }
         call = nil; media.stop(); UIApplication.shared.isIdleTimerDisabled = false
         if disposed { api.clear(); return }
         if !hadStarted {
@@ -375,13 +478,13 @@ import AVFoundation
             #endif
             runID = ""; record = nil; questionNumber = 0; answering = false
             screen = .prep; ready = !["attempt_limit", "interview_budget_limit", "interview_budget_unavailable", "daily_limit", "admission_busy", "unauthorized", "session_expired"].contains(errorCode ?? "")
-            notice = InterviewStartFailure.message(errorCode)
+            notice = deliveryFailureNotice ?? InterviewStartFailure.message(errorCode)
             startupFailureNotice = notice
             if !demo { environmentCheck.begin(media: media) }
             return
         }
         runID = id; screen = .result; answering = false
-        notice = failed ? "연결이 종료되었습니다. 기록 저장 상태를 다시 확인해주세요." : "면접이 종료되었습니다. 기록을 확인해주세요."
+        notice = deliveryFailureNotice != nil ? "" : failed ? "연결이 종료되었습니다. 기록 저장 상태를 다시 확인해주세요." : "면접이 종료되었습니다. 기록을 확인해주세요."
         if !id.isEmpty { Task { @MainActor in await loadRecord(id) } }
     }
     func answer() {
@@ -411,10 +514,12 @@ import AVFoundation
         else { screen = .prep; UIApplication.shared.isIdleTimerDisabled = false }
     }
     func loadRecord(_ id: String? = nil) async {
-        stopPlayback(); if let id { runID = id }; let requestedID = runID
+        stopPlayback()
+        if let id, id != runID { record = nil; feedbackStatusNotice = nil; runID = id }
+        let requestedID = runID
         screen = .result
         if demo { return }
-        do { let data = try await api.command("get", ["runId": requestedID]); guard !disposed, screen == .result, runID == requestedID else { return }; record = data; refreshLocalVideos(); await finishLocalVideo(requestedID) }
+        do { let data = try await api.command("get", ["runId": requestedID]); guard !disposed, screen == .result, runID == requestedID else { return }; record = InterviewFeedbackStatus.mergingRecord(data, current: record); refreshLocalVideos(); await finishLocalVideo(requestedID) }
         catch { if !disposed { notice = "기록을 불러오지 못했습니다. 다시 확인해주세요." } }
     }
     func loadRecords(page: Int = 0) async {
@@ -426,39 +531,112 @@ import AVFoundation
             records = data["runs"] as? [InterviewJSON] ?? []; hasMore = data["hasMore"] as? Bool == true
         } catch { if !disposed { notice = "기록을 불러오지 못했습니다." } }
     }
-    private var monitoringFeedback = false
+    private var feedbackMonitorGeneration = 0
     private var automaticFeedbackRequests = Set<String>()
-    func monitorFeedback() async {
-        guard !demo, !monitoringFeedback else { return }
-        monitoringFeedback = true; defer { monitoringFeedback = false }
-        for _ in 0..<120 {
-            guard !Task.isCancelled, !disposed, screen == .result else { return }
+    private var feedbackRetryIntentRunID: String?
+    private var feedbackRetryAttempts: [String: (key: String, count: Int?)] = [:]
+    private func feedbackRequest(_ action: String, runID: String, requestKey: String? = nil) async throws -> InterviewJSON {
+        var fields: InterviewJSON = ["runId": runID]
+        if let requestKey { fields["requestKey"] = requestKey }
+        if let feedbackCommand { return try await feedbackCommand(action, fields) }
+        return try await api.command(action, fields)
+    }
+    private func currentFeedbackMonitor(_ generation: Int, runID: String) -> Bool {
+        !Task.isCancelled && !disposed && screen == .result && self.runID == runID && feedbackMonitorGeneration == generation
+    }
+    func monitorFeedback(attempts: Int = 120, pause: () async throws -> Void = { try await Task.sleep(nanoseconds: 3_000_000_000) }) async {
+        guard !demo || feedbackCommand != nil, !disposed, screen == .result, !runID.isEmpty else { return }
+        feedbackMonitorGeneration += 1
+        let generation = feedbackMonitorGeneration, requestedID = runID
+        feedbackMonitoring = true; feedbackStatusNotice = nil
+        defer { if generation == feedbackMonitorGeneration { feedbackMonitoring = false } }
+        for _ in 0..<attempts {
+            guard currentFeedbackMonitor(generation, runID: requestedID) else { return }
             if let record {
                 guard record["analysisEnabled"] as? Bool == true else { return }
                 let processing = record["processing"] as? InterviewJSON
-                if ["completed", "unknown"].contains(processing?["state"] as? String ?? "") { return }
-                if processing == nil, !automaticFeedbackRequests.contains(runID) {
-                    automaticFeedbackRequests.insert(runID); await requestAnalysis()
+                guard InterviewFeedbackStatus(processing: processing).shouldPoll else { return }
+                if processing == nil, !analysisLoading, !automaticFeedbackRequests.contains(requestedID) {
+                    automaticFeedbackRequests.insert(requestedID); await requestAnalysis()
                 }
-                let requested = runID
+                guard currentFeedbackMonitor(generation, runID: requestedID) else { return }
                 do {
-                    let fresh = try await api.command("get", ["runId": requested])
-                    guard !disposed, screen == .result, runID == requested else { return }; self.record = fresh
-                } catch { notice = "피드백 상태를 확인하지 못했습니다. 결과 새로고침으로 확인해주세요." }
+                    let fresh = try await feedbackRequest("analysis_get", runID: requestedID)
+                    guard currentFeedbackMonitor(generation, runID: requestedID) else { return }
+                    self.record?["processing"] = fresh["processing"]
+                    if fresh["processing"] as? InterviewJSON != nil { feedbackStatusNotice = nil }
+                    if !InterviewFeedbackStatus(processing: fresh["processing"] as? InterviewJSON).shouldPoll { return }
+                } catch {
+                    guard currentFeedbackMonitor(generation, runID: requestedID) else { return }
+                    feedbackStatusNotice = "연결이 원활하지 않아 피드백 상태를 다시 확인하고 있어요."
+                }
             }
-            do { try await Task.sleep(nanoseconds: 3_000_000_000) } catch { return }
+            do { try await pause() } catch { return }
+        }
+        if currentFeedbackMonitor(generation, runID: requestedID) {
+            feedbackStatusNotice = "피드백 준비가 지연되고 있어요. 잠시 후 ‘결과 다시 확인’을 눌러주세요."
+        }
+    }
+    func refreshFeedbackStatus() async {
+        guard !demo || feedbackCommand != nil, !disposed, screen == .result, !feedbackRefreshing,
+              record?["analysisEnabled"] as? Bool == true else { return }
+        feedbackMonitorGeneration += 1
+        let requestedID = runID, generation = feedbackMonitorGeneration
+        feedbackRefreshing = true; feedbackMonitoring = false
+        defer { feedbackRefreshing = false }
+        do {
+            let fresh = try await feedbackRequest("analysis_get", runID: requestedID)
+            guard !disposed, screen == .result, runID == requestedID, feedbackMonitorGeneration == generation else { return }
+            record?["processing"] = fresh["processing"]; feedbackStatusNotice = nil
+        } catch {
+            if !disposed, screen == .result, runID == requestedID, feedbackMonitorGeneration == generation {
+                feedbackStatusNotice = "피드백을 불러오지 못했어요. 연결 상태를 확인한 뒤 다시 눌러주세요."
+            }
         }
     }
     func requestAnalysis() async {
-        guard !demo, !disposed, !analysisLoading, record?["analysisEnabled"] as? Bool == true,
+        guard !demo || feedbackCommand != nil, !disposed, !analysisLoading, record?["analysisEnabled"] as? Bool == true,
               record?["processing"] as? InterviewJSON == nil else { return }
-        let requestedID = runID; analysisLoading = true
+        let requestedID = runID, generation = feedbackMonitorGeneration
+        automaticFeedbackRequests.insert(requestedID); analysisLoading = true
         defer { analysisLoading = false }
         do {
-            let data = try await api.command("analysis_request", ["runId": requestedID])
-            guard !disposed, runID == requestedID else { return }
-            record?["processing"] = data["processing"]
-        } catch { if !disposed { notice = "분석 상태를 확인하지 못했습니다. 기록 다시 확인을 눌러주세요." } }
+            let data = try await feedbackRequest("analysis_request", runID: requestedID)
+            guard !disposed, runID == requestedID, feedbackMonitorGeneration == generation else { return }
+            guard let processing = data["processing"] as? InterviewJSON else { throw InterviewError.invalidResponse }
+            record?["processing"] = processing
+        } catch { if !disposed, runID == requestedID, feedbackMonitorGeneration == generation { feedbackStatusNotice = "피드백을 불러오지 못했어요. 잠시 후 ‘결과 다시 확인’을 눌러주세요." } }
+    }
+    func prepareFeedbackRetry() -> Bool {
+        guard !disposed, screen == .result, !feedbackRetrying, !analysisLoading, !feedbackRefreshing,
+              InterviewFeedbackStatus(processing: record?["processing"] as? InterviewJSON).retryAvailable else { return false }
+        feedbackRetryIntentRunID = runID; return true
+    }
+    func cancelFeedbackRetry() { feedbackRetryIntentRunID = nil }
+    func retryFeedback() async {
+        guard !demo || feedbackCommand != nil, !disposed, screen == .result, !feedbackRetrying, !analysisLoading,
+              feedbackRetryIntentRunID == runID,
+              InterviewFeedbackStatus(processing: record?["processing"] as? InterviewJSON).retryAvailable else { return }
+        feedbackRetryIntentRunID = nil
+        let requestedID = runID, count = (record?["processing"] as? InterviewJSON)?["retryCount"] as? Int
+        let saved = feedbackRetryAttempts[requestedID]
+        let requestKey = saved?.count == count ? (saved?.key ?? UUID().uuidString) : UUID().uuidString
+        feedbackRetryAttempts[requestedID] = (requestKey, count)
+        feedbackMonitorGeneration += 1
+        let generation = feedbackMonitorGeneration
+        feedbackRetrying = true; analysisLoading = true; feedbackMonitoring = false; feedbackStatusNotice = nil
+        defer { feedbackRetrying = false; analysisLoading = false }
+        do {
+            let data = try await feedbackRequest("analysis_retry", runID: requestedID, requestKey: requestKey)
+            guard let processing = data["processing"] as? InterviewJSON else { throw InterviewError.invalidResponse }
+            feedbackRetryAttempts.removeValue(forKey: requestedID)
+            guard !disposed, screen == .result, runID == requestedID, feedbackMonitorGeneration == generation else { return }
+            record?["processing"] = processing
+        } catch {
+            if !disposed, screen == .result, runID == requestedID, feedbackMonitorGeneration == generation {
+                feedbackStatusNotice = "피드백을 다시 만들지 못했어요. 잠시 후 결과를 다시 확인해주세요."
+            }
+        }
     }
     func play(_ key: String) {
         #if DEBUG || INTERVIEW_TEST_APP

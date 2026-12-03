@@ -1,4 +1,4 @@
-import {liveQuota,confirmLiveAttempt} from './client/interview-live-quota.js?v=20261202-confirm-guide13';
+import {liveQuota,confirmLiveAttempt} from './client/interview-live-quota.js?v=20261203-question-completion';
 import {mountWorkspace} from './interview-workspace.js?v=20261127-release-ready';
 import {mountMyResources} from './client/interview-my-resources.mjs?v=20261109-db-copy';
 import {mountAptitude} from './client/interview-aptitude.mjs?v=20261127-aptitude-menu';
@@ -92,7 +92,7 @@ export async function mountInterviewApp(host,{request,aiRequest,aptitudeRequest,
    if(destroyed){quotaPrompt=null;return;}
    if(mockQuota.remainingTotal<=0){quotaPrompt=null;await render();return;}
    const counter=host.querySelector('[data-live-quota]');if(counter)counter.textContent='총 '+mockQuota.totalLimit+'회 · 가능 '+mockQuota.remainingTotal+'회';
-   const proceed=await confirmLiveAttempt(mockQuota,{signal:quotaPrompt.signal});quotaPrompt=null;
+   const proceed=await confirmLiveAttempt(mockQuota,{signal:quotaPrompt.signal,questionsComplete:mockTestApp});quotaPrompt=null;
    if(!proceed||destroyed)return;
    if(window.__ronparkOpenAIPractice===true&&window.webkit?.messageHandlers?.interviewNative){
     busy=true;

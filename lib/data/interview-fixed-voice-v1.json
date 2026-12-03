@@ -1,10 +1,12 @@
 {
   "id": "fixed-voice-v1",
-  "version": "20261202.1",
+  "version": "20261203.1",
   "label": "고정 질문 음성 테스트",
   "track": "공채",
   "minimumSeconds": 900,
+  "completionMinimumSeconds": 0,
   "maximumSeconds": 1200,
+  "completionPolicy": "questions_complete",
   "questions": [
     {
       "key": "J1",

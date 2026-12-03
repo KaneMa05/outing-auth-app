@@ -26,7 +26,7 @@ function defaults(){const auth=require('./teacher-auth-utils');return {
   transcribe:(run,audio,{pass})=>{
    const models=require('../lib/interview-openai-config.cjs').models();
    const usage=require('../lib/interview-monthly-budget.cjs').createLiveUsage();
-   const provider=require('../lib/interview-exam-provider').createProvider({config:{enabled:true,key:process.env.OPENAI_API_KEY,models:{transcriber:models.transcriber}},onTranscriptionUsage:event=>usage({...event,runId:run.id})});
+   const provider=require('../lib/interview-exam-provider').createProvider({config:{enabled:true,ready:true,key:process.env.OPENAI_API_KEY,models:{transcriber:models.transcriber}},onTranscriptionUsage:event=>usage({...event,runId:run.id})});
    return provider.transcribe(audio,pass);
   },
   onUsage:require('../lib/interview-monthly-budget.cjs').createLiveUsage(),
@@ -40,10 +40,11 @@ function defaults(){const auth=require('./teacher-auth-utils');return {
  usage:(actor,runId)=>require('./curriculum')._private.requestSupabase('POST','rpc/ip_live_usage_service',{p_action:'get',p_actor:actor,p_body:{runId}}),
  storage:()=>require('../lib/interview-live-cloud-storage').createCloudStorage({url:process.env.SUPABASE_URL,key:process.env.SUPABASE_SERVICE_ROLE_KEY})};}
 function validate(b){
- const fields={analysis_request:['runId'],analysis_get:['runId'],quota:[],ready:['clientFormat','testScenario'],start:['requestKey','sdp','interviewer','clientFormat','testScenario'],begin:['runId'],heartbeat:['runId'],answer_done:['runId'],finish:['runId'],list:['page'],get:['runId'],admin_list:['page'],admin_get:['runId']};
+ const fields={analysis_request:['runId'],analysis_get:['runId'],analysis_retry:['runId','requestKey'],quota:[],ready:['clientFormat','testScenario'],start:['requestKey','sdp','interviewer','clientFormat','testScenario'],begin:['runId'],heartbeat:['runId'],answer_done:['runId'],finish:['runId'],list:['page'],get:['runId'],admin_list:['page'],admin_get:['runId']};
  if(!fields[b.action])fail('unsupported_action');
  if(Object.keys(b).some(k=>!['action','studentId','deviceToken',...fields[b.action]].includes(k)))fail('invalid_request');
  if(fields[b.action].includes('runId')&&!UUID.test(b.runId||''))fail('invalid_request');
+ if(b.action==='analysis_retry'&&!UUID.test(b.requestKey||''))fail('invalid_request');
  if('clientFormat' in b&&!['mixed15','focused12'].includes(b.clientFormat))fail('invalid_request');
  if('testScenario' in b&&(b.testScenario!==fixedVoice.plan.id||b.clientFormat!=='mixed15'))fail('invalid_request');
  if('page' in b&&(!Number.isInteger(b.page)||b.page<0||b.page>10000))fail('invalid_request');
@@ -58,7 +59,7 @@ function createHandler(deps){return async(req,res)=>{try{
  let fixedStatus;
  const fixedAvailability=async()=>{
   if(!canUseFixed)return null;
-  fixedStatus??=d.invoke('fixed_test_available',{...actor,mixed15:true,fixedVoiceTest:fixedVoice.plan.id},{});
+  fixedStatus??=d.invoke('fixed_test_available',{...actor,mixed15:true,fixedVoiceTest:fixedVoice.plan.id,questionsComplete:true},{});
   const status=await fixedStatus;
   return status?.available===true&&status.testScenario?.versionHash===fixedVoice.versionHash?fixedVoice.metadata():null;
  };
@@ -69,9 +70,11 @@ function createHandler(deps){return async(req,res)=>{try{
  }
  if(actor.testApp===true&&d.config.mixed15&&b.clientFormat==='mixed15')actor={...actor,mixed15:true};
  if(b.clientFormat==='focused12'){if(!d.config.focused12){if(b.action==='ready')return res.status(200).json({ok:true,ready:false,reason:'live_not_configured'});fail('automation_disabled');}actor={...actor,...(actor.testApp===true?{mixed15:true}:{}),focused12:true};}
- if(['analysis_request','analysis_get'].includes(b.action)){
+ if(actor.focused12===true||actor.fixedVoiceTest)actor={...actor,questionsComplete:true};
+ if(['analysis_request','analysis_get','analysis_retry'].includes(b.action)){
   if(!d.cliEnabled&&!d.openaiReportsEnabled)fail('automation_disabled');const data=await d.invoke('get',actor,{runId:b.runId});
-  if(d.openaiReportsEnabled){const reports=d.reports();return res.status(200).json({ok:true,processing:b.action==='analysis_request'?await reports.request(actor,data.run):await reports.get(actor,b.runId)});}
+  if(d.openaiReportsEnabled){const reports=d.reports();return res.status(200).json({ok:true,processing:b.action==='analysis_get'?await reports.get(actor,b.runId):await reports.request(actor,data.run,b.action==='analysis_retry'?{retryKey:b.requestKey}:undefined)});}
+  if(b.action==='analysis_retry')fail('automation_disabled');
   if(b.action==='analysis_request')await d.queue().enqueue('report',b.runId,actor);
   return res.status(200).json({ok:true,processing:await d.queue().get('report',b.runId,actor)});
  }
@@ -116,6 +119,10 @@ function createHandler(deps){return async(req,res)=>{try{
  const r=await d.fetchImpl(config.url.replace(/\/$/,'')+'/command',{method:'POST',redirect:'error',signal:AbortSignal.timeout(55000),headers:{'Content-Type':'application/json','X-Live-Time':signed.timestamp,'X-Live-Signature':signed.signature},body:raw});
  const data=await r.json();if(!r.ok||!data.ok)throw Error(data.error||'automation_unavailable');
  res.status(200).json(await withAnalysis(data));
- }catch(e){sendError(res,e);}};}
+ }catch(e){
+  const retryCode=['report_retry_unavailable','report_retry_limit'].find(code=>e.message===code||e.message?.includes(`"message":"${code}"`));
+  if(retryCode)return res.status(409).json({ok:false,error:retryCode});
+  sendError(res,e);
+ }};}
 module.exports=createHandler();module.exports.createHandler=createHandler;module.exports.validate=validate;module.exports.configuration=configuration;
 module.exports.defaults=defaults;

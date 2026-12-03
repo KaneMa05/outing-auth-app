@@ -3,7 +3,8 @@ const test=require('node:test'),assert=require('node:assert/strict'),{randomUUID
 const fixed=require('../lib/interview-fixed-voice.cjs'),{fixture}=require('./helpers/interview-fixed-voice-db.cjs');
 const {LiveEngine,SERVER}=require('../lib/interview-live-engine');
 const {createCloudStorage,createCloudRecorder}=require('../lib/interview-live-cloud-storage');
-const actor={type:'student',id:'ip-a',testApp:true,mixed15:true,fixedVoiceTest:fixed.plan.id};
+const {speech}=require('./helpers/interview-pcm.cjs');
+const actor={type:'student',id:'ip-a',testApp:true,mixed15:true,fixedVoiceTest:fixed.plan.id,questionsComplete:true};
 test('full migration DB fixed gate, deterministic reservation, source invalidation, quota and private recording/result round trip',async t=>{
  const {db,invoke}=await fixture();t.after(()=>db.close());
  await t.test('ordinary mock-enabled account and forged flags cannot access fixed mode; real random order stays unchanged',async()=>{
@@ -25,13 +26,13 @@ test('full migration DB fixed gate, deterministic reservation, source invalidati
   await db.exec("update ip_members set mock_test_enabled=false where student_id='ip-a'");assert.equal((await invoke('fixed_test_available',actor)).available,false);await db.exec("update ip_members set mock_test_enabled=true where student_id='ip-a'");
  });
  let recordId;
- await t.test('fixed reservations repeat identically, charge once only at begin and reject completion before the real minimum',async()=>{
+ await t.test('fixed reservations repeat identically, charge once only at begin and reject completion before planned questions finish',async()=>{
   for(let i=0;i<2;i++){
    const {run}=await invoke('reserve',actor,{requestKey:randomUUID()});assert.equal(run.session_format,'mixed15');assert.equal(run.test_scenario_version,fixed.versionHash);assert.deepEqual(run.questions.map(q=>q.id),fixed.plan.questions.map(q=>q.id));
    assert.equal((await invoke('quota',actor)).remainingTotal,10-i);await invoke('activate',SERVER,{runId:run.id,providerId:'synthetic'});
    await invoke('begin_clock',SERVER,{runId:run.id});const first=await invoke('consume_attempt',SERVER,{runId:run.id}),again=await invoke('consume_attempt',SERVER,{runId:run.id});assert.deepEqual(first,again);assert.equal(first.remainingTotal,9-i);
    await invoke('fixed_test_authorize',actor,{runId:run.id});
-   await assert.rejects(invoke('closed',SERVER,{runId:run.id,state:'completed',recordingState:'missing'}),/minimum_duration_required/);
+   await assert.rejects(invoke('closed',SERVER,{runId:run.id,state:'completed',recordingState:'missing'}),/planned_questions_required/);
    await assert.rejects(db.query('update ip_live_runs set test_scenario_version=null where id=$1',[run.id]),/ip_live_test_scenario_pair/);
    await invoke('closed',SERVER,{runId:run.id,state:'interrupted',recordingState:'missing'});
   }
@@ -46,7 +47,7 @@ test('full migration DB fixed gate, deterministic reservation, source invalidati
   const engine=new LiveEngine({invoke,now:()=>now,provider:{create:async()=>({id:'synthetic',sdp:'v=0'}),attach:async(id,cb)=>{event=cb;return {send:e=>{if(e.type==='session.close')cb({type:'session.closed'});},destroy(){}};},followup:async()=>assert.fail('No adaptive inference')},recorder:(_,id)=>{const rec=createCloudRecorder(storage,id);recorders.set(id,rec);return rec;},cleanup(){},storage:{upload:async id=>recorders.get(id).finalize()}});
   const start=await engine.start(actor,{requestKey:randomUUID(),sdp:'v=0'});recordId=start.runId;await engine.command(actor,{action:'begin',runId:recordId});
   const live=engine.sessions.get(recordId),pcm=Buffer.alloc(48000,7);
-  event({type:'session.output_transcript.delta',delta:live.current.question});event({type:'session.output_audio.delta',delta:Buffer.alloc(4800).toString('base64')});now+=700;await engine.pulseFocused(live);
+  event({type:'session.output_transcript.delta',delta:live.current.question});event({type:'session.output_audio.delta',delta:speech()});now+=700;await engine.pulseFocused(live);
   event({type:'session.input_audio.append',audio:pcm.toString('base64')});event({type:'session.input_transcript.delta',delta:'합성 음성 저장 검증용 자막입니다.'});
   await engine.finish(live,'interrupted');
   const saved=(await invoke('get',actor,{runId:recordId})).run;assert.equal(saved.state,'interrupted');assert.equal(saved.recording_state,'ready');assert.equal(saved.turns[0].answer,'합성 음성 저장 검증용 자막입니다.');assert(saved.turns[0].fixedQuestionMatched);assert.equal(saved.turns[0].audioEndBytes,pcm.length);
@@ -54,10 +55,9 @@ test('full migration DB fixed gate, deterministic reservation, source invalidati
   assert.equal((await invoke('list',actor,{page:0})).runs.find(r=>r.id===recordId).test_scenario_id,fixed.plan.id);
   await assert.rejects(invoke('get',{...actor,id:'ip-b'},{runId:recordId}),/forbidden|not_found/);
  });
- await t.test('completed full scenario is read back only after actual DB clock minimum, with saved test metadata and result report',async()=>{
+ await t.test('a completed full scenario is read back before fifteen minutes with its saved test metadata and result report',async()=>{
   const {run}=await invoke('reserve',actor,{requestKey:randomUUID()});await invoke('activate',SERVER,{runId:run.id,providerId:'synthetic'});await invoke('begin_clock',SERVER,{runId:run.id});await invoke('consume_attempt',SERVER,{runId:run.id});
-  await invoke('save',SERVER,{runId:run.id,turns:fixed.basics.map(s=>({...fixed.current(s),answer:'합성 검증 답변',complete:true})),currentQuestion:'면접 종료'});
-  await db.query("update ip_live_runs set conversation_started_at=now()-interval '901 seconds' where id=$1",[run.id]);
+  await invoke('save',SERVER,{runId:run.id,turns:fixed.basics.map(s=>({...fixed.current(s),testScenarioVersion:fixed.versionHash,questionDelivered:true,answer:'합성 검증 답변',complete:true})),currentQuestion:'면접 종료'});
   await invoke('closed',SERVER,{runId:run.id,state:'completed',recordingState:'missing'});const saved=(await invoke('get',actor,{runId:run.id})).run;
   assert.equal(saved.state,'completed');assert.equal(saved.turns.length,15);assert.equal(saved.test_scenario_id,fixed.plan.id);assert(saved.result_report);
  });
