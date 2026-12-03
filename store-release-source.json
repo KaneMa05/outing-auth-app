@@ -1,15 +1,15 @@
 {
   "kind": "ronpark-focused-testflight",
-  "sourceCommit": "954d2ddff7ca774213201c862d4bd4149eac7425",
+  "sourceCommit": "b7255e2284fe579d87a59e0838a429d477416621",
   "version": "1.1.3",
-  "buildNumber": 23,
+  "buildNumber": 24,
   "signingBranch": "codex/ios-signed-review-20261109-github",
-  "previousSnapshot": "fc35507f18aa06fb3ec47a8b33e75c0884a54181",
+  "previousSnapshot": "0522bcb993bbddb20e9a077866f6c429fa4aebf7",
   "compilationCondition": "INTERVIEW_TEST_APP",
   "backendDeploymentRequired": false,
   "awaitingFinalUserApproval": false,
-  "backendSourceCommit": "954d2ddff7ca774213201c862d4bd4149eac7425",
-  "backendDeployment": "dpl_BBz7QBXDgzbcRtTQ3z8cpneSVnK2",
+  "backendSourceCommit": "fd58fab8bcf0e044a817320f0949bbd4c0069a14",
+  "backendDeployment": "dpl_F5EWRy7f5RP6r5BWbah8H6E8NxyS",
   "newTestersInvited": false,
   "submittedForReview": false,
   "files": [
@@ -23,7 +23,7 @@
     },
     {
       "path": "api/interview-live.js",
-      "sha256": "e023c1efa3275adb49104d1c5312f79467337219044dc65523e947ac5cb06d68"
+      "sha256": "f18f36fea401a85cb228e212ed2ac0f57cfca9d9a4a1fe4e64812f0259b64160"
     },
     {
       "path": "api/interview-practice-records.js",
@@ -106,16 +106,20 @@
       "sha256": "97a0610b0a792aee17552f0f5e58ab8c2fee08581c9d4cbf321faa394f051022"
     },
     {
+      "path": "docs/releases/20261203-interview-preparation-microphone-candidate.md",
+      "sha256": "3469b377cddc73df843ca430f64d67f916c5994c9b2909450d4a0d018c62d95e"
+    },
+    {
       "path": "docs/releases/testflight-20261202/executed-release-ui.json",
-      "sha256": "51818ed0ca3d80bab40ff48d8a0d17b12c3a8998a8d2b580db3345764edf51c8"
+      "sha256": "be4c4c3e60e4ba6db4cfb487eaf5fbef4eaab79352dc5110ae9d74a2beb82792"
     },
     {
       "path": "docs/testing/interview-fixed-voice-v1-script.json",
-      "sha256": "0321b20c099717b0c2c3e5f1889dd08a55a372f1252d0f8e924592e4bec5d7e4"
+      "sha256": "0b909cced596441cdf66b4341ad510bcfb2154fc713fb28b2ebcef9bfc43be66"
     },
     {
       "path": "docs/testing/interview-fixed-voice-v1-script.txt",
-      "sha256": "61b91d1b1731a876c605d277f4c097e1f010229e55843de236a838482ae250d9"
+      "sha256": "100726c6832ed3a0a9239530bf8f2f19cf049fb91e2a90bd7247cf644e8829ea"
     },
     {
       "path": "docs/testing/speaker-check-ko.json",
@@ -163,7 +167,7 @@
     },
     {
       "path": "lib/interview-fixed-voice.cjs",
-      "sha256": "e9b444c6c93b1e4a770f83becdfa871601dd49035970380b8284a4df421cbd50"
+      "sha256": "5d1cb4ad67623e6d0cd73d83b23a9ec8eedd609649e16c74b4f8845e6d356d3e"
     },
     {
       "path": "lib/interview-live-answer-window.cjs",
@@ -175,11 +179,11 @@
     },
     {
       "path": "lib/interview-live-engine.js",
-      "sha256": "a2303149feecc398602ecff6e46473548c7cd470026ec8bd075d0352676663bb"
+      "sha256": "94633b421bedba01198d24aba52262b4296d31dd64b3391b5a65aeda8e964e5c"
     },
     {
       "path": "lib/interview-live-format.cjs",
-      "sha256": "e2cfdff0c884aa64f2f94e286a21cc1084a39ac0671d36ce14a7690efe5b45f3"
+      "sha256": "7889be345b86f2a8041464fb3cb3bee67b577c4586703558a1feb79936571635"
     },
     {
       "path": "lib/interview-live-job-feedback.cjs",
@@ -262,6 +266,14 @@
       "sha256": "d83eed42f0fc2e20274c3042c9b947c004093673911298bd7e819367069fa28a"
     },
     {
+      "path": "native/ios/App/Tests/Policy/InterviewPreparationMicRecoveryTests.swift",
+      "sha256": "39dcec9545ca1c90c66621d054cd4ac1215bf7fbedada65821c235a1dbfda587"
+    },
+    {
+      "path": "native/ios/App/Tests/Policy/InterviewPreparationSkipTests.swift",
+      "sha256": "01d0fc4cefcfe17de0c25eed4376cd9e787682019ed1f89dc96d4e298ed062af"
+    },
+    {
       "path": "native/ios/App/Tests/Policy/InterviewRecordDisplayTests.swift",
       "sha256": "724eeeed879523990efe52fc5902d4e9173a406c6dd2c10924661476fa3f32d1"
     },
@@ -286,8 +298,12 @@
       "sha256": "44b46a04ab4f20e5fb0678d1a8ada6ed451a4a5ac0a688f98fca9da8b35f2de5"
     },
     {
+      "path": "native/ios/App/Tests/UI/InterviewPreparationSkipUITests.swift",
+      "sha256": "57b7b624cb2e0863c68749804417f7bf627f51c21abf28437444bfe997be3fcd"
+    },
+    {
       "path": "native/ios/App/Tests/UI/InterviewUITests.swift",
-      "sha256": "d16d7dafd1a365a1dcfcfa40228282541868dddeac905d1f2d09aabbde5b66fa"
+      "sha256": "1680f149f231217462130f7bad356b7ba9c709a6e19f6bbf65f4b72ca97bea38"
     },
     {
       "path": "native/ios/App/Tests/UI/NativeCaptionEditorTests.swift",
@@ -311,7 +327,7 @@
     },
     {
       "path": "native/ios/App/project.yml",
-      "sha256": "b1d93e57fafabf45dc24756c9d01b65add2efae56684eed7a614eeb2322ece86",
+      "sha256": "a88bebe5c86221238ac50aa7219c56ef69e722bdefc3c65de3cf54e444a12e54",
       "sourceSha256": "16429c1967cd30c30244caa654b5fe31cfb2ad77e3038c6a6c5ebf8ca058892d"
     },
     {
@@ -332,7 +348,7 @@
     },
     {
       "path": "native/ios/InterviewNative/Sources/InterviewNative/InterviewEnvironmentCheck.swift",
-      "sha256": "b5715846239b53a1781ba817ab006bc194fb16747cc32ce12442a4b6b1879c4d"
+      "sha256": "ab097e47f607a20e213619ec1894ce940d09ef1e1a60adfa7b48623fb374f3f0"
     },
     {
       "path": "native/ios/InterviewNative/Sources/InterviewNative/InterviewFeedbackFixture.swift",
@@ -348,15 +364,15 @@
     },
     {
       "path": "native/ios/InterviewNative/Sources/InterviewNative/InterviewMedia.swift",
-      "sha256": "b62c3c15866d22cd7097708efc08881f6953cb21f620cf4008db41fa13c85a18"
+      "sha256": "c071d63ef36cc377e292304ad789d507f78384fae8f95396546f09314f21dfc8"
     },
     {
       "path": "native/ios/InterviewNative/Sources/InterviewNative/InterviewMicMonitor.swift",
-      "sha256": "8a874e6a46cfcf00541fc34355efdcdf39f1fb56c0c89de75fde99b6b23a5ecc"
+      "sha256": "38553131edcce1090922fb8739ebcf95538ee84f056aa127ec406f5468e93894"
     },
     {
       "path": "native/ios/InterviewNative/Sources/InterviewNative/InterviewModel.swift",
-      "sha256": "643af8bd14560aa85aa1d5066d0e2fd1f7a29ac4ced141afdd11c87cdcb07583"
+      "sha256": "b48abaadd81ef0bfc22a5568bf5c3093f19a78660fdad3da20f9874486d9c1f0"
     },
     {
       "path": "native/ios/InterviewNative/Sources/InterviewNative/InterviewPracticeArchive.swift",
@@ -395,6 +411,10 @@
       "sha256": "def78d0580879de0f8003dc8ac2982424e8fb1e3afa054ddad3b8e54935cd720"
     },
     {
+      "path": "native/ios/InterviewNative/Sources/InterviewNative/InterviewPreparationMicSignal.swift",
+      "sha256": "f4e46458bcdcbc3b141d2660a6cabfb4869f2a82c2bd4393aabd6a30d8c3cd71"
+    },
+    {
       "path": "native/ios/InterviewNative/Sources/InterviewNative/InterviewQuestionVideo.swift",
       "sha256": "3298c8c80b3511d6341cf6680a1a9963600a00d5d2d9b0fa85941825acfeb24a"
     },
@@ -412,7 +432,7 @@
     },
     {
       "path": "native/ios/InterviewNative/Sources/InterviewNative/InterviewView.swift",
-      "sha256": "7745a0c1cea7a4d267ec99f7a36e7b37fc98c43c12d30616435dddf131ea1956"
+      "sha256": "1c7857c76ceb55cd51f3cb16525caf9973c6a9193ba9fd68eb5f683471f6651d"
     },
     {
       "path": "native/ios/InterviewNative/Sources/InterviewNative/PracticeAnswerPlayback.swift",
@@ -436,7 +456,7 @@
     },
     {
       "path": "scripts/ios/build-cloud.sh",
-      "sha256": "8699aa5ed0435a7327efff17a5796109c548a1bf1d5c6925fac44cde2b0e2701"
+      "sha256": "aa7a6ef376e8f7f06bd5af659b3901f4b21c4d6b121aa14df88006c1a592dfe9"
     },
     {
       "path": "scripts/ios/build-testflight-regression.sh",
@@ -468,11 +488,11 @@
     },
     {
       "path": "scripts/ios/verify-test-results.py",
-      "sha256": "82ae06785abf4a9bdf1d57c4e83c31c3ea66f65fcc71f5ae8915ba85349751a8"
+      "sha256": "8ba44027a8d9ba81a510505ec268a6307e3ad79c0d62c14522d422046c3be03a"
     },
     {
       "path": "scripts/testing/generate-fixed-voice-script.cjs",
-      "sha256": "6167b1347a66e062ddb503d512f956f5e6c521158336937f482d45a1610ad3a5"
+      "sha256": "169029205ba1ba783ba73eee40101e1b5552865cb96b59f025a101e8cf5f9a95"
     },
     {
       "path": "scripts/testing/interview-live-startup-qa.cjs",
@@ -493,6 +513,10 @@
     {
       "path": "supabase/migrations/20261203021633_interview_feedback_progress.sql",
       "sha256": "edf186067ddfeacf881ed5f52db50772445f0f4d5f59c7ccf073714ea32aa76c"
+    },
+    {
+      "path": "supabase/migrations/20261203061834_interview_four_second_answer_start.sql",
+      "sha256": "dcfcd169b89e376ea0fc5d525d50add1a7f177fa40292aa60315acd9e44ac5a0"
     },
     {
       "path": "tests/helpers/interview-fixed-voice-db.cjs",
@@ -564,7 +588,7 @@
     },
     {
       "path": "tests/interview-question-completion-policy.test.cjs",
-      "sha256": "0e5f050b191a0539e44dd09a017fc4cd857c582b6ec2e397790ba0d31f8c682f"
+      "sha256": "4fc19401e79c171aab417ab6d5dd518b0538db4df276f9f0e7aad4f9c0586b0b"
     },
     {
       "path": "tests/interview-records-browser.cjs",
@@ -574,7 +598,7 @@
   "releaseHarness": [
     {
       "path": ".github/workflows/ios-app-review-signed.yml",
-      "sha256": "024efb2b1b534f9170e62281a2b2c8cd25d5d34c77a56890fc4d67a9cf9b40b3"
+      "sha256": "acd76e6c81ac9c325a6ae5c7cce95257dfbcae52d5b99abf02355fdce04d39d7"
     },
     {
       "path": "scripts/ios/assign-internal-testflight.cjs",
@@ -586,27 +610,33 @@
     },
     {
       "path": "scripts/ios/verify-store-source.cjs",
-      "sha256": "dc8aa87c4b0f9a8dab2b3ba2d36822d52bdaa25abdbbff5f1636e933f0d99afc"
+      "sha256": "48d9902de3323bff672759f0f426eae94941ae41a08d9e9e966e33736c318c83"
     },
     {
       "path": "scripts/ios/verify-test-results.py",
-      "sha256": "82ae06785abf4a9bdf1d57c4e83c31c3ea66f65fcc71f5ae8915ba85349751a8"
+      "sha256": "8ba44027a8d9ba81a510505ec268a6307e3ad79c0d62c14522d422046c3be03a"
     },
     {
       "path": "vercel.json",
       "sha256": "d8209115a448d5e218f94369a0a9703c7213cf26d71c967565b341d104100ea7"
     }
   ],
-  "validation": "executed-local-release-evidence-and-cloud-device-archive",
-  "remoteGUIRequired": false,
-  "databaseMigrationApplied": "20261203043431",
-  "userApprovedActions": [
-    "push",
-    "database-two-migrations",
-    "server-deployment",
-    "existing-internal-testflight"
+  "validation": [
+    "142/142 executed Release tests passed in one successful run",
+    "115 policy + 27 UI checks; zero failures/skips",
+    "59 exact native input hashes match the clean native-only release source",
+    "Unsigned generic iOS arm64 Release archive passed",
+    "Public Release without test flag compiled"
   ],
-  "nativeTestsExecutedOn": "954d2ddff7ca774213201c862d4bd4149eac7425",
+  "remoteGUIRequired": false,
+  "databaseMigrationApplied": false,
+  "userApprovedActions": [
+    "User requested internal TestFlight upload for the prepared microphone fix and direct testing entry on 2026-12-03",
+    "Push isolated signed delivery branch as required for the upload",
+    "No server or database deployment",
+    "No public release or new testers"
+  ],
+  "nativeTestsExecutedOn": "b7255e2284fe579d87a59e0838a429d477416621",
   "includedCommits": [
     "fa0bc02349e588771fad10dc907aaeb326143ef3",
     "402772fd5178d75bb9cc69f27ea612b21822cf65",
@@ -617,56 +647,19 @@
     "07af222ab3c1022dc179723ab141b9fd76f941d7",
     "548e76ad693f30659dc8fdaf751860cb3c1945eb",
     "28a4fe5523746245b97a375a7e0bb14121180df4",
-    "954d2ddff7ca774213201c862d4bd4149eac7425"
+    "954d2ddff7ca774213201c862d4bd4149eac7425",
+    "fd58fab8bcf0e044a817320f0949bbd4c0069a14",
+    "dc17e8ee68743cffa81c58bbe80d719dc14ea742",
+    "b7255e2284fe579d87a59e0838a429d477416621"
   ],
-  "databaseChangesPerformedForThisDelivery": true,
+  "databaseChangesPerformedForThisDelivery": false,
   "backendDeploymentState": "READY",
   "backendPublicDomainsVerified": true,
   "liveApiStartupVerificationExecuted": false,
   "deviceStartupVerificationRequired": true,
-  "liveApiVerificationSkippedByUser": true,
-  "requiredDatabaseMigrations": [
-    "20261203020955_interview_questions_complete",
-    "20261203021633_interview_feedback_progress"
-  ],
-  "previousBackendEvidence": {
-    "sourceCommit": "28a4fe5523746245b97a375a7e0bb14121180df4",
-    "deployment": "dpl_Dqzm9TgByt6AZqpbc6RG2otFeSFg",
-    "state": "READY",
-    "publicDomainsVerified": true
-  },
-  "appliedDatabaseMigrations": [
-    "20261203020955_interview_questions_complete",
-    "20261203021633_interview_feedback_progress"
-  ],
-  "databaseMigrationVerification": {
-    "projectRef": "ehzrwkvuarertwvwoyus",
-    "verifiedAt": "2026-12-03T04:35:27.809558+00:00",
-    "sourceCommit": "954d2ddff7ca774213201c862d4bd4149eac7425",
-    "sourceMigrations": {
-      "20261203020955_interview_questions_complete": "dca8452822f5c4d5f11dbbeeb55faa1088e31b55468accee60cf86373d22babb",
-      "20261203021633_interview_feedback_progress": "edf186067ddfeacf881ed5f52db50772445f0f4d5f59c7ccf073714ea32aa76c"
-    },
-    "appliedHistory": [
-      {
-        "version": "20261203043314",
-        "name": "interview_questions_complete",
-        "sourceName": "20261203020955_interview_questions_complete"
-      },
-      {
-        "version": "20261203043431",
-        "name": "interview_feedback_progress",
-        "sourceName": "20261203021633_interview_feedback_progress"
-      }
-    ],
-    "schemaChecks": {
-      "completionPolicyColumn": true,
-      "reportProgressColumns": true,
-      "reportRetryAuditRls": true,
-      "serviceOnlyFunctions": true
-    },
-    "studentRecordsReadOrChanged": false
-  },
+  "liveApiVerificationSkippedByUser": false,
+  "requiredDatabaseMigrations": [],
+  "appliedDatabaseMigrations": [],
   "backendAliases": [
     {
       "domain": "app.ronparkpass.com",
@@ -681,28 +674,39 @@
       "projectId": "prj_8UAb0IPc4gGmow5RZ4wEz8vcgVhi"
     }
   ],
-  "backendPublicVerification": [
+  "publicReleaseApproved": false,
+  "buildNumberProvisionalUntilASCPreflight": true,
+  "currentBackendReceipt": {
+    "id": "dpl_F5EWRy7f5RP6r5BWbah8H6E8NxyS",
+    "state": "READY",
+    "source": "fd58fab8bcf0e044a817320f0949bbd4c0069a14",
+    "aliases": [
+      "app.ronparkpass.com",
+      "outing-auth-app.vercel.app",
+      "outing-auth-app-ronpark.vercel.app",
+      "outing-auth-app-git-fd58fab8bcf0e044a817320f0949-59de58-ronpark.vercel.app"
+    ],
+    "verifiedAt": "2026-12-03T08:20:08.837Z",
+    "readOnly": true
+  },
+  "deliveryScope": [
+    "Interview preparation microphone recalibration and permission/status text",
+    "Test-build and server-approved-account-only audio QA entry",
+    "Preserve fixed/random selection, actual microphone permission and existing Live recording/transcription/quota flow"
+  ],
+  "excludedWork": [
+    "New strict server question-delivery patch 3e37fa20",
+    "Deferred popup readability commit 86c458ab"
+  ],
+  "actualDeviceVoiceFlowVerified": false,
+  "previouslyAppliedDatabaseMigrations": [
+    "20261203020955_interview_questions_complete",
+    "20261203021633_interview_feedback_progress",
     {
-      "domain": "app.ronparkpass.com",
-      "publicFileHashesVerified": 3,
-      "files": [
-        "interview-app-ui.js",
-        "client/interview-live-quota.js",
-        "interview-portal.js"
-      ],
-      "unauthenticatedLiveStatus": 403
-    },
-    {
-      "domain": "outing-auth-app.vercel.app",
-      "publicFileHashesVerified": 3,
-      "files": [
-        "interview-app-ui.js",
-        "client/interview-live-quota.js",
-        "interview-portal.js"
-      ],
-      "unauthenticatedLiveStatus": 403
+      "source": "20261203061834_interview_four_second_answer_start",
+      "productionVersion": "20261203062957",
+      "name": "interview_four_second_answer_start"
     }
   ],
-  "publicReleaseApproved": false,
-  "previousDatabaseMigrationApplied": "20261202145514_interview_account_records"
+  "executedReleaseTests": 142
 }

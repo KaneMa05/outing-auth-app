@@ -1,30 +1,26 @@
 'use strict';
 const fs=require('node:fs'),crypto=require('node:crypto'),assert=require('node:assert/strict');
 const m=JSON.parse(fs.readFileSync('store-release-source.json'));
-assert.equal(m.awaitingFinalUserApproval,false);assert.equal(m.backendDeploymentRequired,false);assert.match(m.backendDeployment,/^dpl_[A-Za-z0-9]+$/);
-assert.equal(m.nativeTestsExecutedOn,'954d2ddff7ca774213201c862d4bd4149eac7425');assert(m.includedCommits.includes('402772fd5178d75bb9cc69f27ea612b21822cf65'));
-assert.equal(m.kind,'ronpark-focused-testflight');assert.equal(m.sourceCommit,"954d2ddff7ca774213201c862d4bd4149eac7425");assert.equal(m.version,'1.1.3');assert.equal(m.buildNumber,23);
+assert.equal(m.awaitingFinalUserApproval,false);
+assert.equal(m.backendDeploymentRequired,false);
+assert.equal(m.databaseChangesPerformedForThisDelivery,false);
+assert.deepEqual(m.requiredDatabaseMigrations,[]);
+assert.equal(m.kind,'ronpark-focused-testflight');
+assert.equal(m.version,'1.1.3');assert.equal(m.buildNumber,24);
+assert.equal(m.sourceCommit,'b7255e2284fe579d87a59e0838a429d477416621');assert.equal(m.nativeTestsExecutedOn,m.sourceCommit);
+assert(m.includedCommits.includes('402772fd5178d75bb9cc69f27ea612b21822cf65'));
+assert.equal(m.backendSourceCommit,'fd58fab8bcf0e044a817320f0949bbd4c0069a14');
+assert.equal(m.backendDeployment,'dpl_F5EWRy7f5RP6r5BWbah8H6E8NxyS');
+assert.equal(m.backendDeploymentState,'READY');assert.equal(m.backendPublicDomainsVerified,true);
+assert.equal(m.actualDeviceVoiceFlowVerified,false);assert.equal(m.deviceStartupVerificationRequired,true);
 for(const f of [...m.files,...m.releaseHarness])assert.equal(crypto.createHash('sha256').update(fs.readFileSync(f.path)).digest('hex'),f.sha256,f.path);
+assert.equal(m.files.filter(f=>f.path.startsWith('native/')).length,59);
 assert.equal(JSON.parse(fs.readFileSync('vercel.json')).git.deploymentEnabled,false);
-const project=fs.readFileSync('native/ios/App/project.yml','utf8');assert(project.includes('CURRENT_PROJECT_VERSION: 23'));assert(project.includes('MARKETING_VERSION: 1.1.3'));
+const project=fs.readFileSync('native/ios/App/project.yml','utf8');
+assert(project.includes('CURRENT_PROJECT_VERSION: 24'));assert(project.includes('MARKETING_VERSION: 1.1.3'));
 assert(fs.readFileSync('scripts/ios/build-signed-review.sh','utf8').includes('INTERVIEW_TEST_APP'));
 assert(fs.readFileSync('.github/workflows/ios-app-review-signed.yml','utf8').includes('verify-captured-release.py'));
-const voice=JSON.parse(fs.readFileSync('docs/testing/speaker-check-ko.json'));assert.equal(voice.voice,'onyx');assert.equal(voice.runtimeNetworkRequired,false);assert.equal(voice.sha256,crypto.createHash('sha256').update(fs.readFileSync('native/ios/InterviewNative/Sources/InterviewNative/Resources/speaker-check-ko.wav')).digest('hex'));
-console.log('PASS frozen 1.1.3 (23), fixed test mode, exact male news voice and executed Release proof; Vercel Git disabled');
-
-assert.equal(m.backendSourceCommit,'954d2ddff7ca774213201c862d4bd4149eac7425');assert.equal(m.backendDeployment,'dpl_BBz7QBXDgzbcRtTQ3z8cpneSVnK2');assert.equal(m.backendDeploymentState,'READY');assert.equal(m.backendPublicDomainsVerified,true);
-
-assert.equal(m.liveApiStartupVerificationExecuted,false);assert.equal(m.deviceStartupVerificationRequired,true);
-
-const requiredMigrations=['20261203020955_interview_questions_complete','20261203021633_interview_feedback_progress'];
-assert.deepEqual(m.requiredDatabaseMigrations,requiredMigrations);
-assert.equal(m.databaseChangesPerformedForThisDelivery,true);
-assert.deepEqual(m.appliedDatabaseMigrations,requiredMigrations);
-const database=m.databaseMigrationVerification;
-assert.equal(database?.projectRef,'ehzrwkvuarertwvwoyus');
-assert(Number.isFinite(Date.parse(database.verifiedAt)));
-for(const name of requiredMigrations){
- const sql='supabase/migrations/'+name+'.sql';
- assert.equal(database.sourceMigrations[name],crypto.createHash('sha256').update(fs.readFileSync(sql)).digest('hex'));
-}
-for(const key of ['completionPolicyColumn','reportProgressColumns','reportRetryAuditRls','serviceOnlyFunctions'])assert.equal(database.schemaChecks[key],true);
+const voice=JSON.parse(fs.readFileSync('docs/testing/speaker-check-ko.json'));
+assert.equal(voice.voice,'onyx');assert.equal(voice.runtimeNetworkRequired,false);
+assert.equal(voice.sha256,crypto.createHash('sha256').update(fs.readFileSync('native/ios/InterviewNative/Sources/InterviewNative/Resources/speaker-check-ko.wav')).digest('hex'));
+console.log('PASS frozen microphone 1.1.3 (24) native source; internal-only approval; Vercel Git disabled; server and DB unchanged');

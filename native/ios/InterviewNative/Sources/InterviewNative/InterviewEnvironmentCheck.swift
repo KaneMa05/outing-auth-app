@@ -91,6 +91,8 @@ struct InterviewEnvironmentPolicy {
     @Published private(set) var playing = false
     @Published private(set) var microphonePassed = false
     @Published private(set) var microphoneReady = false
+    @Published private(set) var microphoneReadyToRead = false
+    private var microphoneCheckStarted = false
     @Published private(set) var cameraPassed = false
     @Published private(set) var framingMessage = "카메라를 켜고 상반신을 테두리에 맞춰주세요."
     @Published private(set) var framingProgress: Double = 0
@@ -122,6 +124,7 @@ struct InterviewEnvironmentPolicy {
         end(); self.media = media; running = true
         policy = InterviewEnvironmentPolicy(); speakerPassed = false; speakerPlayed = false
         microphonePassed = false; microphoneReady = false; cameraPassed = false
+        microphoneReadyToRead = false; microphoneCheckStarted = false
         media.stop()
         media.framingObservation = { [weak self] faces, body in
             guard let self, self.running else { return }; self.policy.face(faces, body: body, at: self.now)
@@ -129,13 +132,14 @@ struct InterviewEnvironmentPolicy {
         media.micObservation = { [weak self] level, noise, calibrating in
             guard let self, self.running, self.stage == .microphone, !self.playing else { return }
             self.policy.voice(level: level, noise: noise, calibrating: calibrating, at: self.now)
+            self.microphoneReadyToRead = !calibrating && noise < -30
             self.microphoneReady = self.policy.microphonePassed
             if self.microphoneReady {
                 self.media?.stopMic()
                 self.microphoneStatus = "목소리를 확인했습니다. ‘마이크 확인’을 눌러 다음 단계로 이동해주세요."
             }
-            else if calibrating { self.microphoneStatus = "주변 소음을 확인하고 있어요. 잠시 후 문장을 읽어주세요." }
-            else if noise >= -30 { self.microphoneStatus = "주변 소음이 큽니다. 조용한 곳에서 다시 확인해주세요." }
+            else if calibrating { self.microphoneStatus = "1초간 조용히 기다려주세요. 준비되면 문장을 읽어주세요." }
+            else if noise >= -30 { self.microphoneStatus = "주변 소음이 큽니다. 잠시 조용히 기다리면 다시 측정합니다." }
             else if self.policy.hasReadSentence { self.microphoneStatus = level >= 0.12 ? "잘 들리고 있어요. 문장을 끝까지 읽어주세요." : "말씀을 마치셨는지 확인하고 있어요. 잠시 기다려주세요." }
             else { self.microphoneStatus = "아래 문장을 처음부터 끝까지 읽어주세요." }
         }
@@ -158,6 +162,7 @@ struct InterviewEnvironmentPolicy {
         if ProcessInfo.processInfo.arguments.contains("--interview-microphone-layout-fixture") {
             playback.stop(); playbackGeneration = nil; playing = false
             speakerPlayed = true; speakerPassed = true
+            microphoneReadyToRead = true
             if ProcessInfo.processInfo.arguments.contains("--interview-microphone-ready-fixture") {
                 for time in stride(from: 0.0, through: 3.0, by: 0.1) { policy.voice(level: 0.8, noise: -50, calibrating: false, at: time) }
                 policy.voice(level: 0, noise: -50, calibrating: false, at: 5.1)
@@ -171,6 +176,7 @@ struct InterviewEnvironmentPolicy {
         guard running else { return }
         playbackGeneration = nil; playback.stop(); playing = false; speakerPlayed = false; speakerPassed = false
         microphonePassed = false; microphoneReady = false; policy = InterviewEnvironmentPolicy(); cameraPassed = false
+        microphoneReadyToRead = false; microphoneCheckStarted = false
         media?.stopMic(); media?.stopCamera(); cancelCountdown(); message = text
     }
     func playSpeaker() {
@@ -202,8 +208,18 @@ struct InterviewEnvironmentPolicy {
         guard running, speakerPassed, !playing, countdown == nil, let media else { return }
         media.stopMic(); media.stopCamera(); microphonePassed = false; microphoneReady = false
         policy = InterviewEnvironmentPolicy(); cameraPassed = false
-        microphoneStatus = "마이크를 준비하고 있습니다."
-        media.toggleMic(checkDuration: 30)
+        microphoneReadyToRead = false; microphoneCheckStarted = true
+        microphoneStatus = "1초간 조용히 기다려주세요. 준비되면 문장을 읽어주세요."
+        media.toggleMic(checkDuration: 30, recoverPreparationCalibration: true)
+    }
+    func microphoneInstruction(isOn: Bool, permission: AVAudioSession.RecordPermission) -> String {
+        if microphoneReady || isOn { return microphoneStatus }
+        switch permission {
+        case .denied: return "설정에서 마이크 권한을 허용해주세요."
+        case .undetermined: return "마이크 접근을 허용하면 자동으로 점검합니다."
+        case .granted: return microphoneCheckStarted ? "점검 시간이 끝났습니다. ‘다시 읽기’를 눌러 확인해주세요." : "마이크를 준비하고 있습니다."
+        @unknown default: return "마이크 상태를 확인하지 못했습니다. 다시 확인해주세요."
+        }
     }
     func confirmMicrophone() {
         guard running, stage == .microphone, microphoneReady, policy.microphonePassed, !playing, countdown == nil else { return }
@@ -395,7 +411,7 @@ struct InterviewEnvironmentPolicy {
     private var instruction: String {
         if let problem { return problem }
         if step == 0 { return check.playing ? "AI 안내 음성이 자동으로 재생됩니다. 끝까지 듣고 ‘잘 들립니다’를 눌러주세요." : (check.audioOutput.isEmpty ? "소리가 작으면 아이폰 옆면의 음량 버튼으로 높여주세요." : "출력: \(check.audioOutput) · 음량 버튼으로 소리를 조절하세요.") }
-        if step == 1 { return check.microphoneReady || media.micOn ? check.microphoneStatus : "마이크 접근을 허용하면 자동으로 점검합니다." }
+        if step == 1 { return check.microphoneInstruction(isOn: media.micOn, permission: AVAudioSession.sharedInstance().recordPermission) }
         if check.cameraPassed { return "이 자세를 유지하고 면접을 시작해주세요." }
         #if targetEnvironment(simulator)
         return "카메라 점검은 실제 아이폰에서 할 수 있어요."
@@ -419,7 +435,7 @@ struct InterviewEnvironmentPolicy {
                 .accessibilityIdentifier("interview.check.notice")
             if step == 1 {
                 ProgressView(value: media.level).tint(teal).accessibilityLabel("마이크 입력 크기")
-                Text("“" + InterviewEnvironmentCheck.microphoneExample + "”").font(.title3.weight(.semibold))
+                Text(check.microphoneReadyToRead ? "“" + InterviewEnvironmentCheck.microphoneExample + "”" : "주변 소음을 확인한 뒤\n읽을 문장이 표시됩니다.").font(.title3.weight(.semibold))
                     .padding(12).frame(maxWidth: .infinity).background(teal.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
                     .multilineTextAlignment(.center).accessibilityIdentifier("interview.check.microphone.example")
             }

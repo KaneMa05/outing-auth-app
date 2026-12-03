@@ -253,14 +253,14 @@ final class InterviewMedia: NSObject, ObservableObject, AVCaptureVideoDataOutput
             self.capture.stopRunning()
         }
     }
-    func toggleMic(checkDuration: TimeInterval = 10) {
+    func toggleMic(checkDuration: TimeInterval = 10, recoverPreparationCalibration: Bool = false) {
         if micOn { stopMic(); return }
         micGeneration += 1; let generation = micGeneration
         micOn = true; level = 0; message = "마이크를 준비하고 있습니다."
         requestMicrophonePermission { [weak self] granted in DispatchQueue.main.async {
             guard let self, generation == self.micGeneration else { return }
             guard granted else { self.micOn = false; self.message = "설정에서 마이크 권한을 허용해주세요."; return }
-            self.micMonitor.start(sample: { [weak self] value, floor, calibrating in
+            self.micMonitor.start(recoverPreparationCalibration: recoverPreparationCalibration, sample: { [weak self] value, floor, calibrating in
                 guard let self, self.micGeneration == generation else { return }
                 self.level = value; self.noiseDb = floor
                 let text = calibrating ? "주변 소음 확인 중…" : ""

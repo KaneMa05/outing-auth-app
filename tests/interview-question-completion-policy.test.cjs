@@ -55,7 +55,7 @@ test('SQL closes scoped interviews only after saved planned coverage, preserving
 
  await t.test('new fixed metadata is hash-consistent and ready/reserve remain compatible with installed 22',async()=>{
   const available=await invoke('fixed_test_available',fixedActor);assert(available.available);
-  assert.deepEqual(available.testScenario,fixed.metadata());
+  assert.deepEqual(available.testScenario,fixed.metadata({completion_policy:'questions_complete',test_scenario_id:fixed.plan.id}));
   const ready=await invoke('ready',fixedActor);assert.equal(ready.format.minimumSeconds,900);assert.equal(ready.format.completionMinimumSeconds,0);
   assert.equal(ready.format.completionPolicy,'questions_complete');
  });

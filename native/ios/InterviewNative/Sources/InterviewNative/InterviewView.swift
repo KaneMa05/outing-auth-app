@@ -167,6 +167,15 @@ import AVKit
         #if DEBUG || INTERVIEW_TEST_APP
         if !model.demo { Text("면접 영상과 본인 답변 음성을 이 기기에 저장합니다.").font(.caption).foregroundStyle(.secondary).padding(.horizontal, 20).padding(.vertical, 4) }
         if !model.videoNotice.isEmpty { Text(model.videoNotice).font(.caption).foregroundStyle(.secondary).padding(.horizontal, 20) }
+        if model.preparationSkipAvailable {
+            VStack(spacing: 4) {
+                Button("환경점검 없이 음성 테스트") { model.startSkippingPreparationForTesting() }
+                    .font(.subheadline.weight(.semibold)).buttonStyle(.bordered)
+                    .accessibilityIdentifier("interview.preparation.skip")
+                Text("테스트 계정 전용 · 카메라 영상 없이 진행합니다.")
+                    .font(.caption2).foregroundStyle(.secondary)
+            }.padding(.horizontal, 20).padding(.vertical, 8)
+        }
         #endif
         InterviewEnvironmentPanel(check: model.environmentCheck, media: model.media, serverReady: model.ready, serverNotice: model.notice, checkingServer: model.checkingReady, retryServer: { Task { await model.checkReady() } }) { model.start() }
         }
@@ -206,6 +215,9 @@ import AVKit
     private var live: some View {
         GeometryReader { geometry in
             VStack(spacing: 16) {
+                #if DEBUG || INTERVIEW_TEST_APP
+                if model.preparationSkippedForTesting { preparationSkipNotice }
+                #endif
                 if model.fixedTestSelected {
                     Text("고정 질문 음성 테스트" + (model.fixedTestStep.isEmpty ? "" : " · " + model.fixedTestStep) + (model.fixedTestCycle > 0 ? " · 보충 \(model.fixedTestCycle)회차" : ""))
                         .font(.caption).foregroundStyle(teal).accessibilityIdentifier("interview.fixed-test.badge")
@@ -214,11 +226,11 @@ import AVKit
                     if model.screen == .connecting { InterviewInterviewerSkeleton() }
                     else { InterviewVoiceIndicator(speaking: model.interviewerSpeaking) }
                 }.frame(height: 44)
-                InterviewCenteredCamera(media: model.media)
+                liveCameraContent
                 .frame(width: min(geometry.size.width - 40, max(150, geometry.size.height - (model.fixedTestSelected ? 275 : 245)) * 0.75))
                 .aspectRatio(3.0 / 4.0, contentMode: .fit)
                 .clipShape(RoundedRectangle(cornerRadius: 24))
-                .accessibilityElement(children: .contain).accessibilityLabel("내 카메라 미리보기")
+                .accessibilityElement(children: .contain).accessibilityLabel(liveCameraAccessibilityLabel)
                 .accessibilityIdentifier("interview.live-camera")
                 answerStatus
                     .frame(height: 48)
@@ -235,6 +247,38 @@ import AVKit
                 .frame(width: geometry.size.width, height: geometry.size.height)
         }
     }
+    @ViewBuilder private var liveCameraContent: some View {
+        #if DEBUG || INTERVIEW_TEST_APP
+        if model.preparationSkippedForTesting {
+            VStack(spacing: 16) {
+                Image(systemName: "mic").font(.system(size: 48)).foregroundStyle(teal)
+                Text("카메라를 사용하지 않는\n음성 테스트입니다.")
+                    .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            }.frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.white)
+        } else { InterviewCenteredCamera(media: model.media) }
+        #else
+        InterviewCenteredCamera(media: model.media)
+        #endif
+    }
+    private var liveCameraAccessibilityLabel: String {
+        #if DEBUG || INTERVIEW_TEST_APP
+        return model.preparationSkippedForTesting ? "음성 테스트 · 카메라 미사용" : "내 카메라 미리보기"
+        #else
+        return "내 카메라 미리보기"
+        #endif
+    }
+    #if DEBUG || INTERVIEW_TEST_APP
+    private var preparationSkipNotice: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Label("환경점검 생략 · 테스트용", systemImage: "wrench.and.screwdriver")
+                .font(.caption.weight(.semibold))
+            Text("실제 음성·녹음·전사를 확인합니다. 카메라 영상은 저장하지 않습니다.")
+                .font(.caption2)
+        }.foregroundStyle(teal).frame(maxWidth: .infinity, alignment: .leading)
+            .padding(10).background(teal.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
+            .accessibilityElement(children: .combine).accessibilityIdentifier("interview.preparation.skipped")
+    }
+    #endif
     @ViewBuilder private var answerStatus: some View {
         if let failure = model.deliveryFailureNotice {
             Text(failure).font(.subheadline).foregroundStyle(Color(red: 0.64, green: 0.18, blue: 0.14))
@@ -262,6 +306,9 @@ import AVKit
         let jobs = report?["jobFeedback"] as? [InterviewJSON] ?? []
         return VStack(alignment: .leading, spacing: 18) {
             Text(model.deliveryFailureNotice == nil ? "면접 피드백" : "면접이 중단되었어요").font(.largeTitle.bold()).accessibilityIdentifier("interview.feedback.title")
+            #if DEBUG || INTERVIEW_TEST_APP
+            if model.preparationSkippedForTesting { preparationSkipNotice }
+            #endif
             if let failure = model.deliveryFailureNotice {
                 Text(failure).font(.subheadline).foregroundStyle(Color(red: 0.64, green: 0.18, blue: 0.14))
                     .frame(maxWidth: .infinity, alignment: .leading).padding(14)

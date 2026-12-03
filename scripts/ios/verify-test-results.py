@@ -77,6 +77,10 @@ def verify(summary, tests, selection='all'):
             'InterviewFeedbackProgressUITests/testFeedbackRetryRequiresConfirmationAndKeepsSavedAnswers',
             'InterviewFeedbackProgressUITests/testQuestionDeliveryFailureIsClearlyShownOnTheInterruptedResult',
             'InterviewFeedbackProgressUITests/testTwoSecondAnswerCountdownIsShownInTheLivePreview',
+            'InterviewPreparationSkipUITests/testOrdinaryPreparationHasNoSkipEntry',
+            'InterviewPreparationSkipUITests/testApprovedRandomEntryOpensAudioOnlyWithoutSpeakerMicOrCameraConfirmation',
+            'InterviewPreparationSkipUITests/testApprovedFixedEntryRetainsItsExplicitSelection',
+            'InterviewPreparationSkipUITests/testApprovedAccountCanLeaveTheBlockedMicrophonePreparation',
         )
         if total < len(required_ui) or passed < len(required_ui) or count('skippedTests', 0) != 0:
             raise ValueError('TestFlight requires all selected executed Release UI tests, none skipped')
@@ -88,12 +92,12 @@ def verify(summary, tests, selection='all'):
         if len(startup) != 12:
             raise ValueError('Expected all 12 first-question startup policy checks')
     if selection == 'testflight-focused':
-        for suite, expected in [('InterviewCompletionPolicyTests', 8), ('InterviewFeedbackMonitoringPolicyTests', 12), ('InterviewDeliveryPolicyTests', 4)]:
+        for suite, expected in [('InterviewCompletionPolicyTests', 8), ('InterviewFeedbackMonitoringPolicyTests', 12), ('InterviewDeliveryPolicyTests', 4), ('InterviewPreparationMicRecoveryTests', 8), ('InterviewPreparationSkipTests', 12)]:
             matching = [identity for identity in passed_identities if suite + '/' in identity]
             if len(matching) != expected:
                 raise ValueError('Missing final Release policy checks: ' + suite)
-        if total != 118 or passed != 118:
-            raise ValueError('Expected all 118 executed Release checks')
+        if total != 142 or passed != 142:
+            raise ValueError('Expected all 142 executed Release checks')
     return {'total': total, 'passed': passed, 'failed': failed, 'skipped': count('skippedTests', 0),
             'testCaseCount': len(cases), 'exampleTestsPassed': sorted(example_tests),
             'policyTestsPassed': len(policy_tests), 'selection': selection}

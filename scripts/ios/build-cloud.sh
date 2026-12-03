@@ -76,11 +76,20 @@ fi
 set --
 case "${RONPARK_IOS_TEST_SELECTION:-all}" in
   all) ;;
-  testflight-focused) set -- -only-testing:InterviewUITests/InterviewTestFlightStartupUITests \
+  testflight-focused) set -- -only-testing:InterviewPolicyTests \
+    -only-testing:InterviewUITests/InterviewTestFlightStartupUITests \
     -only-testing:InterviewUITests/InterviewEnvironmentUITests \
     -only-testing:InterviewUITests/InterviewFocusedLiveUITests \
     -only-testing:InterviewUITests/InterviewQuotaMenuUITests \
-    -only-testing:InterviewUITests/InterviewFinalFeedbackUITests -only-testing:InterviewUITests/InterviewFixedVoiceUITests ;;
+    -only-testing:InterviewUITests/InterviewFinalFeedbackUITests \
+    -only-testing:InterviewUITests/InterviewFixedVoiceUITests \
+    -only-testing:InterviewUITests/FocusedPracticeEntryUITests \
+    -only-testing:InterviewUITests/InterviewDatedRecordsUITests \
+    -only-testing:InterviewUITests/InterviewFeedbackProgressUITests \
+    -only-testing:InterviewUITests/InterviewLocalVideoUITests \
+    -only-testing:InterviewUITests/InterviewRecordsUITests \
+    -only-testing:InterviewUITests/NativePracticeAnswerStatusUITests \
+    -only-testing:InterviewUITests/InterviewPreparationSkipUITests ;;
   caption-editor) set -- -only-testing:InterviewUITests/NativeCaptionEditorTests ;;
   release-focused) set -- -only-testing:InterviewPolicyTests \
     -only-testing:InterviewUITests/NativePracticeNavigationTests \

@@ -2,7 +2,13 @@ import AVFoundation
 
 protocol PracticeMicrophoneChecking {
     func start(sample: @escaping (Float, Double, Bool) -> Void, completion: @escaping (Bool) -> Void)
+    func start(recoverPreparationCalibration: Bool, sample: @escaping (Float, Double, Bool) -> Void, completion: @escaping (Bool) -> Void)
     func stop()
+}
+extension PracticeMicrophoneChecking {
+    func start(recoverPreparationCalibration: Bool, sample: @escaping (Float, Double, Bool) -> Void, completion: @escaping (Bool) -> Void) {
+        start(sample: sample, completion: completion)
+    }
 }
 
 /// Device checks show actual input volume immediately, independent of speech recognition.
@@ -10,6 +16,9 @@ final class InterviewMicMonitor: PracticeMicrophoneChecking {
     private let queue = DispatchQueue(label: "interview.microphone.check", qos: .userInitiated)
     private var engine: AVAudioEngine?
     func start(sample: @escaping (Float, Double, Bool) -> Void, completion: @escaping (Bool) -> Void) {
+        start(recoverPreparationCalibration: false, sample: sample, completion: completion)
+    }
+    func start(recoverPreparationCalibration: Bool, sample: @escaping (Float, Double, Bool) -> Void, completion: @escaping (Bool) -> Void) {
         queue.async {
             self.stopOnQueue()
             do {
@@ -21,6 +30,7 @@ final class InterviewMicMonitor: PracticeMicrophoneChecking {
                 let input = engine.inputNode, format = input.outputFormat(forBus: 0)
                 guard format.sampleRate > 0, format.channelCount > 0 else { throw InterviewError.connection }
                 var signal = InterviewMicSignal(); signal.calibrate()
+                var preparation = InterviewPreparationMicSignal()
                 var lastUpdate = 0.0, smooth: Float = 0
                 var aboveNoiseDuration = 0.0
                 var receivedAudio = false
@@ -39,17 +49,24 @@ final class InterviewMicMonitor: PracticeMicrophoneChecking {
                     var sum = 0.0, squares = 0.0
                     for i in 0..<Int(buffer.frameLength) { let value = Double(channel[i]); sum += value; squares += value * value }
                     let rms = sqrt(max(0, squares / count - pow(sum / count, 2)))
-                    signal.sample(rms: rms, seconds: count / format.sampleRate)
-                    // Reject ambient input and short taps; sustained voice rises within about 60 ms.
-                    let db = 20 * log10(max(0.000001, rms))
-                    let threshold = max(-48, signal.noiseDb + 10)
-                    aboveNoiseDuration = !signal.calibrating && db >= threshold ? aboveNoiseDuration + count / format.sampleRate : 0
-                    let raw: Float = aboveNoiseDuration >= 0.06 ? Float(min(1, max(0, (db - threshold) / max(18, -12 - threshold)))) : 0
-                    let factor = Float(1 - exp(-(count / format.sampleRate) / (raw > smooth ? 0.025 : 0.12)))
-                    smooth += (raw - smooth) * factor
+                    let seconds = count / format.sampleRate
+                    let value: Float, floor: Double, calibrating: Bool
+                    if recoverPreparationCalibration {
+                        preparation.sample(rms: rms, seconds: seconds)
+                        value = preparation.level; floor = preparation.noiseDb; calibrating = preparation.calibrating
+                    } else {
+                        signal.sample(rms: rms, seconds: seconds)
+                        // Preserve the existing practice/recording detector unchanged.
+                        let db = 20 * log10(max(0.000001, rms))
+                        let threshold = max(-48, signal.noiseDb + 10)
+                        aboveNoiseDuration = !signal.calibrating && db >= threshold ? aboveNoiseDuration + count / format.sampleRate : 0
+                        let raw: Float = aboveNoiseDuration >= 0.06 ? Float(min(1, max(0, (db - threshold) / max(18, -12 - threshold)))) : 0
+                        let factor = Float(1 - exp(-(count / format.sampleRate) / (raw > smooth ? 0.025 : 0.12)))
+                        smooth += (raw - smooth) * factor
+                        value = smooth; floor = signal.noiseDb; calibrating = signal.calibrating
+                    }
                     let now = ProcessInfo.processInfo.systemUptime
                     guard now - lastUpdate >= 0.05 else { return }; lastUpdate = now
-                    let value = smooth, floor = signal.noiseDb, calibrating = signal.calibrating
                     DispatchQueue.main.async { sample(value, floor, calibrating) }
                 }
                 try engine.start()
