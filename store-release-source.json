@@ -6,10 +6,10 @@
   "signingBranch": "codex/ios-signed-review-20261109-github",
   "previousSnapshot": "fc35507f18aa06fb3ec47a8b33e75c0884a54181",
   "compilationCondition": "INTERVIEW_TEST_APP",
-  "backendDeploymentRequired": true,
-  "awaitingFinalUserApproval": true,
-  "backendSourceCommit": null,
-  "backendDeployment": null,
+  "backendDeploymentRequired": false,
+  "awaitingFinalUserApproval": false,
+  "backendSourceCommit": "954d2ddff7ca774213201c862d4bd4149eac7425",
+  "backendDeployment": "dpl_BBz7QBXDgzbcRtTQ3z8cpneSVnK2",
   "newTestersInvited": false,
   "submittedForReview": false,
   "files": [
@@ -586,7 +586,7 @@
     },
     {
       "path": "scripts/ios/verify-store-source.cjs",
-      "sha256": "c341059e541ee2f21a74c4d95c7df637e807bd03df9c4f6c6dad53e28ba90857"
+      "sha256": "dc8aa87c4b0f9a8dab2b3ba2d36822d52bdaa25abdbbff5f1636e933f0d99afc"
     },
     {
       "path": "scripts/ios/verify-test-results.py",
@@ -599,8 +599,13 @@
   ],
   "validation": "executed-local-release-evidence-and-cloud-device-archive",
   "remoteGUIRequired": false,
-  "databaseMigrationApplied": "20261202145514_interview_account_records",
-  "userApprovedActions": [],
+  "databaseMigrationApplied": "20261203043431",
+  "userApprovedActions": [
+    "push",
+    "database-two-migrations",
+    "server-deployment",
+    "existing-internal-testflight"
+  ],
   "nativeTestsExecutedOn": "954d2ddff7ca774213201c862d4bd4149eac7425",
   "includedCommits": [
     "fa0bc02349e588771fad10dc907aaeb326143ef3",
@@ -614,12 +619,12 @@
     "28a4fe5523746245b97a375a7e0bb14121180df4",
     "954d2ddff7ca774213201c862d4bd4149eac7425"
   ],
-  "databaseChangesPerformedForThisDelivery": false,
-  "backendDeploymentState": "PENDING",
-  "backendPublicDomainsVerified": false,
+  "databaseChangesPerformedForThisDelivery": true,
+  "backendDeploymentState": "READY",
+  "backendPublicDomainsVerified": true,
   "liveApiStartupVerificationExecuted": false,
   "deviceStartupVerificationRequired": true,
-  "liveApiVerificationSkippedByUser": false,
+  "liveApiVerificationSkippedByUser": true,
   "requiredDatabaseMigrations": [
     "20261203020955_interview_questions_complete",
     "20261203021633_interview_feedback_progress"
@@ -630,6 +635,74 @@
     "state": "READY",
     "publicDomainsVerified": true
   },
-  "appliedDatabaseMigrations": [],
-  "databaseMigrationVerification": null
+  "appliedDatabaseMigrations": [
+    "20261203020955_interview_questions_complete",
+    "20261203021633_interview_feedback_progress"
+  ],
+  "databaseMigrationVerification": {
+    "projectRef": "ehzrwkvuarertwvwoyus",
+    "verifiedAt": "2026-12-03T04:35:27.809558+00:00",
+    "sourceCommit": "954d2ddff7ca774213201c862d4bd4149eac7425",
+    "sourceMigrations": {
+      "20261203020955_interview_questions_complete": "dca8452822f5c4d5f11dbbeeb55faa1088e31b55468accee60cf86373d22babb",
+      "20261203021633_interview_feedback_progress": "edf186067ddfeacf881ed5f52db50772445f0f4d5f59c7ccf073714ea32aa76c"
+    },
+    "appliedHistory": [
+      {
+        "version": "20261203043314",
+        "name": "interview_questions_complete",
+        "sourceName": "20261203020955_interview_questions_complete"
+      },
+      {
+        "version": "20261203043431",
+        "name": "interview_feedback_progress",
+        "sourceName": "20261203021633_interview_feedback_progress"
+      }
+    ],
+    "schemaChecks": {
+      "completionPolicyColumn": true,
+      "reportProgressColumns": true,
+      "reportRetryAuditRls": true,
+      "serviceOnlyFunctions": true
+    },
+    "studentRecordsReadOrChanged": false
+  },
+  "backendAliases": [
+    {
+      "domain": "app.ronparkpass.com",
+      "deploymentId": "dpl_BBz7QBXDgzbcRtTQ3z8cpneSVnK2",
+      "url": "outing-auth-humywwe8b-ronpark.vercel.app",
+      "projectId": "prj_8UAb0IPc4gGmow5RZ4wEz8vcgVhi"
+    },
+    {
+      "domain": "outing-auth-app.vercel.app",
+      "deploymentId": "dpl_BBz7QBXDgzbcRtTQ3z8cpneSVnK2",
+      "url": "outing-auth-humywwe8b-ronpark.vercel.app",
+      "projectId": "prj_8UAb0IPc4gGmow5RZ4wEz8vcgVhi"
+    }
+  ],
+  "backendPublicVerification": [
+    {
+      "domain": "app.ronparkpass.com",
+      "publicFileHashesVerified": 3,
+      "files": [
+        "interview-app-ui.js",
+        "client/interview-live-quota.js",
+        "interview-portal.js"
+      ],
+      "unauthenticatedLiveStatus": 403
+    },
+    {
+      "domain": "outing-auth-app.vercel.app",
+      "publicFileHashesVerified": 3,
+      "files": [
+        "interview-app-ui.js",
+        "client/interview-live-quota.js",
+        "interview-portal.js"
+      ],
+      "unauthenticatedLiveStatus": 403
+    }
+  ],
+  "publicReleaseApproved": false,
+  "previousDatabaseMigrationApplied": "20261202145514_interview_account_records"
 }

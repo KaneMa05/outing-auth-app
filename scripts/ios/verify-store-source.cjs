@@ -12,7 +12,7 @@ assert(fs.readFileSync('.github/workflows/ios-app-review-signed.yml','utf8').inc
 const voice=JSON.parse(fs.readFileSync('docs/testing/speaker-check-ko.json'));assert.equal(voice.voice,'onyx');assert.equal(voice.runtimeNetworkRequired,false);assert.equal(voice.sha256,crypto.createHash('sha256').update(fs.readFileSync('native/ios/InterviewNative/Sources/InterviewNative/Resources/speaker-check-ko.wav')).digest('hex'));
 console.log('PASS frozen 1.1.3 (23), fixed test mode, exact male news voice and executed Release proof; Vercel Git disabled');
 
-assert.equal(m.backendSourceCommit,'954d2ddff7ca774213201c862d4bd4149eac7425');assert.equal(m.backendDeployment,'BACKEND_DEPLOYMENT_PENDING_FINAL_VERIFICATION');assert.equal(m.backendDeploymentState,'READY');assert.equal(m.backendPublicDomainsVerified,true);
+assert.equal(m.backendSourceCommit,'954d2ddff7ca774213201c862d4bd4149eac7425');assert.equal(m.backendDeployment,'dpl_BBz7QBXDgzbcRtTQ3z8cpneSVnK2');assert.equal(m.backendDeploymentState,'READY');assert.equal(m.backendPublicDomainsVerified,true);
 
 assert.equal(m.liveApiStartupVerificationExecuted,false);assert.equal(m.deviceStartupVerificationRequired,true);
 
