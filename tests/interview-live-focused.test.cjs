@@ -41,7 +41,7 @@ test('focused SQL completes after saved planned questions while preserving enrol
  for(const role of ['anon','authenticated']){await f.db.exec('set role '+role);await assert.rejects(f.invoke('ready',student),/permission denied/);await f.db.exec('reset role');}
 });
 async function runtime(t,{followup,onSave,newPolicy=true}={}){
- let now=1000000,event;const messages=[],states=[],saved=[],questions=Array.from({length:5},(_,i)=>({id:'q'+i,prompt:'기본 질문 '+i,category:i%2?'job':'personality'}));
+ let now=1000000,event;const messages=[],states=[],saved=[],questions=Array.from({length:5},(_,i)=>({id:'q'+i,prompt:'기본 질문 '+i+'에 답변해 주시겠습니까?',category:i%2?'job':'personality'}));
  const run={id:randomUUID(),session_format:'focused12',...(newPolicy?{completion_policy:'questions_complete'}:{}),questions,deadline:new Date(now+900000).toISOString()};
  const engine=new LiveEngine({now:()=>now,invoke:async(action,actor,body)=>{
   if(action==='reserve')return {run};if(action==='begin_clock')return {startedAt:new Date(now).toISOString(),deadline:new Date(now+900000).toISOString()};
@@ -53,7 +53,7 @@ async function runtime(t,{followup,onSave,newPolicy=true}={}){
  await engine.command(student,{action:'begin',runId:start.runId});t.after(()=>engine.finish(live,'interrupted'));
  const emit=e=>{const at=now-live.startedAt;event(['session.input_transcript.delta','session.output_transcript.delta'].includes(e.type)&&e.start_ms===undefined&&e.end_ms===undefined?{...e,start_ms:e.type==='session.input_transcript.delta'?Math.max(0,at-100):at,end_ms:e.type==='session.input_transcript.delta'?at:at+100}:e);};
  const speak=(text,amplitude=3000)=>{emit({type:'session.input_audio.append',audio:speech(100,amplitude)});emit({type:'session.input_transcript.delta',delta:text});};
- return {engine,live,messages,states,saved,speak,event:emit,rawEvent:e=>event(e),clock:value=>{now=value;},get now(){return now;},async questionEnds(){if(!live.questionSpoken)emit({type:'session.output_transcript.delta',delta:live.current.question});emit({type:'session.output_audio.delta',delta:speech(),start_ms:now-live.startedAt,end_ms:now-live.startedAt+100});now+=700;await engine.pulseFocused(live);}};
+ return {engine,live,messages,states,saved,speak,event:emit,rawEvent:e=>event(e),clock:value=>{now=value;},get now(){return now;},async questionEnds(){if(!live.questionSpoken)emit({type:'session.output_transcript.delta',delta:live.current.expectedQuestion||live.current.question});emit({type:'session.output_audio.delta',delta:speech(),start_ms:now-live.startedAt,end_ms:now-live.startedAt+100});now+=700;await engine.pulseFocused(live);}};
 }
 test('90 seconds starts after spoken question, interrupts continuing speech once, mutes late text, and opens a fresh answer',async t=>{
  const f=await runtime(t);f.clock(f.now+20000);await f.engine.pulseFocused(f.live);assert.equal(f.live.index,0,'Question playback is not answer time');
@@ -63,7 +63,7 @@ test('90 seconds starts after spoken question, interrupts continuing speech once
  f.clock(began+90000);f.speak(' 계속 말씀드리면');await f.engine.pulseFocused(f.live);
  assert.equal(f.live.index,1);assert.equal(f.live.turns.length,1);assert.equal(f.live.turns[0].completionReason,'answer_limit');
  assert(f.messages.some(e=>e.type==='session.input_audio.mute'));
- assert.equal(f.messages.filter(e=>e.content==='네, 알겠습니다. 기본 질문 1').length,1);
+ assert.equal(f.messages.filter(e=>e.content==='네, 알겠습니다. 기본 질문 1에 답변해 주시겠습니까?').length,1);
  f.event({type:'session.input_transcript.delta',delta:'이전 답변이 다음 답변에 섞이면 안 됨'});assert.equal(f.live.answer,'');
  await f.engine.pulseFocused(f.live);assert.equal(f.live.turns.length,1);
  await f.questionEnds();assert(f.messages.some(e=>e.type==='session.input_audio.unmute'));
@@ -113,7 +113,7 @@ test('a pause within the spoken question does not consume the answer window; bac
  assert.equal(f.live.focus.answerStartedAt,answerStart);
 });
 test('short answers finish the five mains and ten planned follow-ups without time-filling supplements',async t=>{
- let calls=0;const f=await runtime(t,{followup:async c=>({turnComplete:true,ask:c.remainingFollowups>0,question:'추가 질문의 판단을 설명해 주세요. '+(++calls),evidence:'근거'})});
+ let calls=0;const f=await runtime(t,{followup:async c=>({turnComplete:true,ask:c.remainingFollowups>0,question:'추가 질문 '+(++calls)+'의 판단을 설명해 주시겠습니까?',evidence:'근거'})});
  for(let i=0;i<15;i++){
   await f.questionEnds();f.clock(f.now+6000);f.speak('제 판단의 근거입니다.');
   await f.engine.advance(f.live,null,true);
@@ -123,7 +123,7 @@ test('short answers finish the five mains and ten planned follow-ups without tim
 });
 test('the hard ceiling wins over slow final-answer validation and no late question is spoken afterwards',async t=>{
  let resolve;const f=await runtime(t,{followup:()=>new Promise(r=>{resolve=r;})});
- f.live.index=4;f.live.followups=2;f.live.current={question:'마지막 꼬리질문',kind:'followup',parentQuestionId:'q4'};
+ f.live.index=4;f.live.followups=2;f.live.current={question:'마지막 꼬리질문에 답변해 주시겠습니까?',kind:'followup',parentQuestionId:'q4'};
  f.clock(f.live.startedAt+899000);await f.questionEnds();
  f.speak('판단의 근거입니다.');
  const requestedBefore=f.messages.filter(e=>e.type==='session.commentary.append').length;
@@ -168,7 +168,7 @@ test('speech resuming while the follow-up is being generated discards the old qu
 });
 
 test('feedback stores the actual spoken question separately from source wording and excludes later backchannels',async t=>{
- const f=await runtime(t);f.live.current.question='지원 동기를 짧게 말해보라';
+ const f=await runtime(t);f.live.current.question='지원 동기를 짧게 말해보라';f.live.current.expectedQuestion='지원 동기를 간략히 말씀해 주시겠습니까?';
  f.event({type:'session.output_transcript.delta',delta:'면접을 시작하겠습니다. 지원 동기를 간략히 '});
  f.event({type:'session.output_transcript.delta',delta:'말씀해 주시겠습니까?'});
  await f.questionEnds();f.speak('제 지원 동기는 다음과 같습니다.');

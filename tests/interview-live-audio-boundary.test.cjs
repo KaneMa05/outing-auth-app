@@ -24,7 +24,7 @@ async function fixture(t,{fixedMode=true}={}){
  t.after(()=>engine.finish(live,'interrupted'));
  return {engine,live,messages,states,saved,output,event:e=>event({...e,...(e.type==='session.input_transcript.delta'&&!Object.hasOwn(e,'start_ms')?{start_ms:now-live.startedAt-50,end_ms:now-live.startedAt}:{})}),clock:n=>{now=n;},get now(){return now;},
   audio(delta=silence,start=now-live.startedAt){
-   if(delta!==silence&&!live.spoken)event({type:'session.output_transcript.delta',delta:live.current.question,start_ms:start,end_ms:start+100});
+   if(delta!==silence&&!live.spoken)event({type:'session.output_transcript.delta',delta:live.current.expectedQuestion||live.current.question,start_ms:start,end_ms:start+100});
    event({type:'session.output_audio.delta',delta,start_ms:start,end_ms:start+100});
   },
   async pulse(n=now){now=n;await engine.pulseFocused(live);await live.autoAdvancePromise;}};

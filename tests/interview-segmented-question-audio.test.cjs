@@ -28,7 +28,7 @@ async function fixture(t,{fixedMode=true,seconds=4,marked=true}={}){
   async pulse(ms){now=epoch+ms;await engine.pulseFocused(live);await live.autoAdvancePromise;},
   pcm(ms=100,amplitude=220){f.event({type:'session.input_audio.append',audio:speech(ms,amplitude)});},
   transcript(answer,startMs,endMs){f.event({type:'session.input_transcript.delta',delta:answer,start_ms:startMs,end_ms:endMs});},
-  firstChunk(){f.event({type:'session.output_transcript.delta',delta:live.current.question,start_ms:0,end_ms:100});f.event({type:'session.output_audio.delta',delta:speech(100),start_ms:0});},
+  firstChunk(){f.event({type:'session.output_transcript.delta',delta:live.current.expectedQuestion||live.current.question,start_ms:0,end_ms:100});f.event({type:'session.output_audio.delta',delta:speech(100),start_ms:0});},
   remainingChunks(){for(let ms=1000;ms<=7000;ms+=1000){f.clock(ms);f.event({type:'session.output_audio.delta',delta:speech(1000),start_ms:ms});}}
  };
  return f;

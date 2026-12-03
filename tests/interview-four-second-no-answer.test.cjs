@@ -40,7 +40,7 @@ async function fixture(t,{fixedMode=true,noAnswerSeconds=4,marked=true}={}){
   async pulse(value=now){now=value;await engine.pulseFocused(live);await live.autoAdvancePromise;},
   question(duration=1500){
    const asked=now;
-   f.event({type:'session.output_transcript.delta',delta:live.current.question,start_ms:asked-epoch,end_ms:asked-epoch+duration});
+   f.event({type:'session.output_transcript.delta',delta:live.current.expectedQuestion||live.current.question,start_ms:asked-epoch,end_ms:asked-epoch+duration});
    f.event({type:'session.output_audio.delta',delta:speech(duration),start_ms:asked-epoch});
    assert(live.focus.audioEndAt>asked,'The deadline must follow real PCM duration');
    return {asked,audibleEnd:live.focus.audioEndAt};
@@ -61,7 +61,7 @@ function assertNoAnswerNextMain(f,wait){
  assert.equal(f.live.index,1);assert.equal(f.live.current.kind,'initial');assert.equal(f.live.followups,0);
  if(fixed.fixed(f.run))assert.equal(f.live.fixedCursor,3);
  assert.equal(notices(f).length,1);assert.equal(f.generated.length,0);
- assert(notices(f)[0].content.endsWith(f.live.current.question),'Notice and the next main question are one utterance');
+ assert(notices(f)[0].content.endsWith(f.live.current.expectedQuestion||f.live.current.question),'Notice and the next main question are one utterance');
 }
 
 for(const fixedMode of [true,false]){
@@ -104,7 +104,7 @@ for(const fixedMode of [true,false]){
   const f=await fixture(t,{fixedMode}),q=f.question();
   f.clock(q.asked+500);f.pcm();assert.equal(f.live.focus.pendingVoiceAt,null,'PCM during interviewer speech is not a candidate start');
   await f.pulse(q.audibleEnd+600);
-  f.clock(q.audibleEnd+900);f.pcm();f.transcript(f.live.current.question,q.audibleEnd+800,q.audibleEnd+900);
+  f.clock(q.audibleEnd+900);f.pcm();f.transcript(f.live.current.expectedQuestion||f.live.current.question,q.audibleEnd+800,q.audibleEnd+900);
   assert.equal(f.live.focus.pendingVoiceAt,null,'Canonical question echo cannot extend the ASR grace');assert.equal(f.live.answer,'');
   await f.pulse(q.audibleEnd+3999);assert.equal(f.live.turns.length,0);
   await f.pulse(q.audibleEnd+4000);assertNoAnswerNextMain(f,4);
