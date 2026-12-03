@@ -4,6 +4,7 @@ const fixed=require('../lib/interview-fixed-voice.cjs'),{fixture}=require('./hel
 const {LiveEngine,SERVER}=require('../lib/interview-live-engine');
 const {createCloudStorage,createCloudRecorder}=require('../lib/interview-live-cloud-storage');
 const {speech}=require('./helpers/interview-pcm.cjs');
+const {acknowledgeInput}=require('./helpers/interview-live-transport.cjs');
 const actor={type:'student',id:'ip-a',testApp:true,mixed15:true,fixedVoiceTest:fixed.plan.id,questionsComplete:true};
 test('full migration DB fixed gate, deterministic reservation, source invalidation, quota and private recording/result round trip',async t=>{
  const {db,invoke}=await fixture();t.after(()=>db.close());
@@ -44,10 +45,10 @@ test('full migration DB fixed gate, deterministic reservation, source invalidati
    return objects.has(key)?new Response(objects.get(key)):Response.json({},{status:404});
   }});
   let event,now=Date.now();const recorders=new Map();
-  const engine=new LiveEngine({invoke,now:()=>now,provider:{create:async()=>({id:'synthetic',sdp:'v=0'}),attach:async(id,cb)=>{event=cb;return {send:e=>{if(e.type==='session.close')cb({type:'session.closed'});},destroy(){}};},followup:async()=>assert.fail('No adaptive inference')},recorder:(_,id)=>{const rec=createCloudRecorder(storage,id);recorders.set(id,rec);return rec;},cleanup(){},storage:{upload:async id=>recorders.get(id).finalize()}});
+  const engine=new LiveEngine({invoke,now:()=>now,provider:{create:async()=>({id:'synthetic',sdp:'v=0'}),attach:async(id,cb)=>{event=cb;return {send:e=>{acknowledgeInput(e,cb);if(e.type==='session.close')cb({type:'session.closed'});},destroy(){}};},followup:async()=>assert.fail('No adaptive inference')},recorder:(_,id)=>{const rec=createCloudRecorder(storage,id);recorders.set(id,rec);return rec;},cleanup(){},storage:{upload:async id=>recorders.get(id).finalize()}});
   const start=await engine.start(actor,{requestKey:randomUUID(),sdp:'v=0'});recordId=start.runId;await engine.command(actor,{action:'begin',runId:recordId});
   const live=engine.sessions.get(recordId),pcm=Buffer.alloc(48000,7);
-  event({type:'session.output_transcript.delta',delta:live.current.question});event({type:'session.output_audio.delta',delta:speech()});now+=700;await engine.pulseFocused(live);
+  event({type:'session.output_transcript.delta',delta:live.current.expectedQuestion||live.current.question,start_ms:0,end_ms:100});event({type:'session.output_audio.delta',delta:speech(),start_ms:0,end_ms:100});now+=700;await engine.pulseFocused(live);
   event({type:'session.input_audio.append',audio:pcm.toString('base64')});event({type:'session.input_transcript.delta',delta:'합성 음성 저장 검증용 자막입니다.'});
   await engine.finish(live,'interrupted');
   const saved=(await invoke('get',actor,{runId:recordId})).run;assert.equal(saved.state,'interrupted');assert.equal(saved.recording_state,'ready');assert.equal(saved.turns[0].answer,'합성 음성 저장 검증용 자막입니다.');assert(saved.turns[0].fixedQuestionMatched);assert.equal(saved.turns[0].audioEndBytes,pcm.length);

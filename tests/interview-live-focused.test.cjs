@@ -64,7 +64,7 @@ test('90 seconds starts after spoken question, interrupts continuing speech once
  f.clock(began+90000);f.speak(' 계속 말씀드리면');await f.engine.pulseFocused(f.live);
  assert.equal(f.live.index,1);assert.equal(f.live.turns.length,1);assert.equal(f.live.turns[0].completionReason,'answer_limit');
  assert(f.messages.some(e=>e.type==='session.input_audio.mute'));
- assert.equal(spokenCommands(f.messages).filter(e=>e.content==='네, 알겠습니다. 기본 질문 1에 답변해 주시겠습니까?').length,1);
+ assert.equal(spokenCommands(f.messages).filter(e=>e.content==='네, 알겠습니다. 이어서 직무와 관련해 질문드리겠습니다. 기본 질문 1에 답변해 주시겠습니까?').length,1);
  f.event({type:'session.input_transcript.delta',delta:'이전 답변이 다음 답변에 섞이면 안 됨'});assert.equal(f.live.answer,'');
  await f.engine.pulseFocused(f.live);assert.equal(f.live.turns.length,1);
  await f.questionEnds();assert(f.messages.some(e=>e.type==='session.input_audio.unmute'));

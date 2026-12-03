@@ -67,22 +67,17 @@ final class InterviewEnvironmentPolicyTests: XCTestCase {
         let cropped = InterviewFramingGeometry.previewPoint(CGPoint(x: 0, y: 0.5), image: CGSize(width: 640, height: 480), preview: preview)
         XCTAssertLessThan(cropped.x, 0, "Points hidden by aspect-fill cropping must stay outside the guide")
     }
-    func testMicrophoneRejectsCalibrationNoiseAndShortSpikes() {
+    func testMicrophoneConfirmsInputWithoutSentenceLengthNoiseOrQuietRequirements() {
         var policy = InterviewEnvironmentPolicy()
-        policy.voice(level: 0.8, noise: -50, calibrating: true, at: 0)
+        policy.voice(level: 0, noise: -50, calibrating: false, at: 0)
+        XCTAssertFalse(policy.microphonePassed)
         policy.voice(level: 0.8, noise: -50, calibrating: true, at: 2)
         XCTAssertFalse(policy.microphonePassed)
-        policy.voice(level: 0.8, noise: -20, calibrating: false, at: 3)
-        policy.voice(level: 0.8, noise: -20, calibrating: false, at: 5)
+        policy.voice(level: .nan, noise: -50, calibrating: false, at: 2.01)
         XCTAssertFalse(policy.microphonePassed)
-        policy.voice(level: 0.8, noise: -50, calibrating: false, at: 6)
-        policy.voice(level: 0, noise: -50, calibrating: false, at: 6.1)
-        XCTAssertFalse(policy.microphonePassed)
-        for time in stride(from: 7.0, through: 10.0, by: 0.1) { policy.voice(level: 0.8, noise: -50, calibrating: false, at: time) }
-        XCTAssertFalse(policy.microphonePassed, "A sentence still being read must not advance")
-        policy.voice(level: 0, noise: -50, calibrating: false, at: 11.9)
-        XCTAssertFalse(policy.microphonePassed, "Allow a quiet tail after the sentence")
-        policy.voice(level: 0, noise: -50, calibrating: false, at: 12.1)
+        policy.voice(level: 0.2, noise: -20, calibrating: false, at: 2.02)
+        XCTAssertTrue(policy.microphonePassed, "Real input enables manual confirmation immediately")
+        policy.voice(level: 0, noise: -50, calibrating: false, at: 2.03)
         XCTAssertTrue(policy.microphonePassed)
     }
     func testFramingExplainsMissingShouldersAndHoldProgressWithoutRequiringHips() {
@@ -144,18 +139,17 @@ final class InterviewEnvironmentPolicyTests: XCTestCase {
         XCTAssertEqual(permissionRequests, 1, "Entering the microphone stage requests permission automatically")
         XCTAssertEqual(microphone.starts, 1)
         check.toggleCamera(); XCTAssertFalse(media.cameraOn)
-        for time in stride(from: 0.0, through: 3.0, by: 0.1) {
+        for time in stride(from: 0.0, through: 0.3, by: 0.1) {
             now = time; microphone.sample?(0.8, -50, false)
             XCTAssertEqual(check.stage, .microphone, "Do not advance in the middle of reading")
         }
-        now = 4.9; microphone.sample?(0, -50, false); XCTAssertEqual(check.stage, .microphone)
-        check.confirmMicrophone(); XCTAssertEqual(check.stage, .microphone, "Cannot confirm a sentence before its quiet tail")
-        now = 5.1; microphone.sample?(0, -50, false)
         XCTAssertTrue(check.microphoneReady); XCTAssertFalse(check.microphonePassed)
-        XCTAssertEqual(check.stage, .microphone, "Reading completion waits for explicit confirmation")
+        XCTAssertTrue(media.micOn, "Input meter stays live until the student confirms")
+        XCTAssertEqual(check.stage, .microphone, "Input detection never advances without explicit confirmation")
         XCTAssertFalse(media.cameraOn)
         check.confirmMicrophone()
         XCTAssertEqual(check.stage, .camera)
+        XCTAssertFalse(media.micOn)
         #if targetEnvironment(simulator)
         XCTAssertTrue(media.message.contains("시뮬레이터"), "Camera starts only after voice passes")
         #endif

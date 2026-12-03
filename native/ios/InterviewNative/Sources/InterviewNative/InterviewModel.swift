@@ -175,6 +175,22 @@ struct InterviewFeedbackStatus {
     @Published private(set) var fixedTestSelected = false
     @Published private(set) var fixedTestStep = ""
     @Published private(set) var fixedTestCycle = 0
+    #if DEBUG || INTERVIEW_TEST_APP
+    @Published private(set) var preparationSkippedForTesting = false
+    private var preparationSkippedRunIDs = Set<String>()
+    var preparationSkipAvailable: Bool {
+        !disposed && screen == .prep && ready && !checkingReady && fixedTestAvailable && !active
+    }
+    // Only the server-issued fixed-test capability authorizes this explicit QA
+    // entry. Selecting it never selects fixed questions or changes the quota.
+    func startSkippingPreparationForTesting() {
+        guard preparationSkipAvailable else { return }
+        startInterview(skippingPreparation: true)
+    }
+    #endif
+    var requestMicrophonePermission: (@escaping (Bool) -> Void) -> Void = {
+        AVAudioSession.sharedInstance().requestRecordPermission($0)
+    }
     func selectFixedTest(_ selected: Bool) {
         guard screen == .prep, !checkingReady, environmentCheck.countdown == nil, !selected || fixedTestAvailable else { return }
         guard selected != fixedTestSelected else { return }
@@ -344,6 +360,10 @@ struct InterviewFeedbackStatus {
     func checkReady() async {
         guard !checkingReady else { return }
         stopPlayback(); screen = .prep
+        #if DEBUG || INTERVIEW_TEST_APP
+        if preparationSkippedForTesting { videoNotice = "" }
+        preparationSkippedForTesting = false
+        #endif
         if demo {
             ready = true
             if fixedTestSelected { focused12 = false; mixed15 = true; sessionSeconds = 1200 }
@@ -374,11 +394,26 @@ struct InterviewFeedbackStatus {
     }
 
     func start() {
-        guard ready, screen == .prep, environmentCheck.ready else { return }
+        startInterview(skippingPreparation: false)
+    }
+    private func startInterview(skippingPreparation: Bool) {
+        guard !disposed, ready, screen == .prep else { return }
         #if DEBUG || INTERVIEW_TEST_APP
-        if !demo {
+        if skippingPreparation { guard preparationSkipAvailable else { return } }
+        else { guard environmentCheck.ready else { return } }
+        #else
+        guard !skippingPreparation, environmentCheck.ready else { return }
+        #endif
+        #if DEBUG || INTERVIEW_TEST_APP
+        if !demo && !skippingPreparation {
             do { guard let videoStore else { throw InterviewVideoError.unavailable }; try videoStore.preflight() }
             catch { videoNotice = "영상 저장 공간이 부족합니다. 지난 영상을 삭제한 뒤 다시 시작해주세요."; return }
+        }
+        if preparationSkippedForTesting { videoNotice = "" }
+        preparationSkippedForTesting = skippingPreparation
+        if skippingPreparation {
+            videoNotice = "환경점검을 생략한 음성 테스트입니다. 카메라 영상은 저장하지 않습니다."
+            media.stopCamera()
         }
         #endif
         environmentCheck.end()
@@ -389,13 +424,20 @@ struct InterviewFeedbackStatus {
             handleCallEnd(id: "", failed: true, error: InterviewError.server("queue_full")); return
         }
         #endif
-        if demo { beginCall(); return }
-        AVAudioSession.sharedInstance().requestRecordPermission { [weak self] allowed in DispatchQueue.main.async {
+        if demo { beginCall(skippingPreparation: skippingPreparation); return }
+        requestMicrophonePermission { [weak self] allowed in DispatchQueue.main.async {
             guard let self, !self.disposed, self.screen == .connecting else { return }
-            if allowed { self.beginCall() } else { self.screen = .prep; self.notice = "설정에서 마이크 권한을 허용해주세요." }
+            if allowed { self.beginCall(skippingPreparation: skippingPreparation) }
+            else {
+                #if DEBUG || INTERVIEW_TEST_APP
+                self.preparationSkippedForTesting = false
+                self.videoNotice = skippingPreparation ? "설정에서 마이크 권한을 허용한 뒤 음성 테스트를 시작해주세요." : ""
+                #endif
+                self.screen = .prep; self.notice = "설정에서 마이크 권한을 허용해주세요."
+            }
         }}
     }
-    private func beginCall() {
+    private func beginCall(skippingPreparation: Bool = false) {
         runID = ""; resetAnswerState()
         firstQuestionReceived = false; interviewerSpeaking = false; startupFailureNotice = nil; deliveryFailureNotice = nil
         mainIndex = 1; followupIndex = 0; supplementIndex = 0; questionCategory = "personality"
@@ -407,6 +449,7 @@ struct InterviewFeedbackStatus {
         session.interviewer = interviewerID
         session.prepareRecording = { [weak self] id, completion in
             guard let self, !self.disposed else { completion(false); return }
+            if skippingPreparation { completion(true); return }
             self.prepareLocalVideo(id, completion: completion)
         }
         session.onRecordingClock = { [weak self] clock, sent, received in
@@ -416,7 +459,14 @@ struct InterviewFeedbackStatus {
             catch { self.videoNotice = "영상과 답변 음성의 시간을 확인하지 못했습니다. 녹음 기록도 함께 확인해주세요." }
         }
         #endif
+        #if DEBUG || INTERVIEW_TEST_APP
+        session.canBegin = { [weak self] in
+            guard let self, !self.disposed else { return false }
+            return skippingPreparation || self.media.cameraReady
+        }
+        #else
         session.canBegin = { [weak self] in self?.media.cameraReady == true }
+        #endif
         session.onReady = { [weak self] id, question in
             self?.applyCallReady(id: id, question: question)
         }
@@ -431,6 +481,9 @@ struct InterviewFeedbackStatus {
     func applyCallReady(id: String, question: String) {
         guard !disposed else { return }
         runID = id; self.question = question; startedAt = Date(); firstQuestionReceived = false; interviewerSpeaking = false; deliveryFailureNotice = nil; screen = .connecting
+        #if DEBUG || INTERVIEW_TEST_APP
+        if preparationSkippedForTesting { preparationSkippedRunIDs.insert(id) }
+        #endif
         notice = "첫 질문을 준비하고 있습니다."
         #if DEBUG || INTERVIEW_TEST_APP
         refreshVerificationAudioOutput()
@@ -517,6 +570,9 @@ struct InterviewFeedbackStatus {
         stopPlayback()
         if let id, id != runID { record = nil; feedbackStatusNotice = nil; runID = id }
         let requestedID = runID
+        #if DEBUG || INTERVIEW_TEST_APP
+        preparationSkippedForTesting = preparationSkippedRunIDs.contains(requestedID)
+        #endif
         screen = .result
         if demo { return }
         do { let data = try await api.command("get", ["runId": requestedID]); guard !disposed, screen == .result, runID == requestedID else { return }; record = InterviewFeedbackStatus.mergingRecord(data, current: record); refreshLocalVideos(); await finishLocalVideo(requestedID) }

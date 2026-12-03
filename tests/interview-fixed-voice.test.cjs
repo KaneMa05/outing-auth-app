@@ -126,7 +126,7 @@ test('two seconds of actual no-answer skips only that branch and five unanswered
   assert.equal(f.live.turns.length,i+1);const turn=f.live.turns.at(-1);
   assert.equal(turn.fixedStepId,fixed.basics[i*3].id);assert.equal(turn.answer,'');assert.equal(turn.completionReason,'no_answer');
   assert.equal(turn.questionDelivered,true);assert(turn.noAnswerWaitSeconds>=2);
-  if(i<4){assert.equal(f.live.fixedCursor,(i+1)*3);assert.equal(spokenCommands(f.messages).at(-1).content,'답변이 없으면 다음 질문으로 넘어가겠습니다. '+f.live.current.question);}
+  if(i<4){assert.equal(f.live.fixedCursor,(i+1)*3);assert.equal(spokenCommands(f.messages).at(-1).content,'답변이 없으면 다음 질문으로 넘어가겠습니다. '+(i===2?'이번에는 지원자님의 경험과 생각을 여쭙겠습니다. ':'')+f.live.current.question);}
  }
  assert(f.live.completed);assert.equal(f.live.turns.length,5);assert.equal(spokenCommands(f.messages).at(-1).content,'답변이 없어 면접을 마치겠습니다. 수고하셨습니다.');clearTimeout(f.live.timer);
 });

@@ -19,7 +19,7 @@ function configuration(env=process.env){
 function defaults(){const auth=require('./teacher-auth-utils');return {
  budgetStatus:require('../lib/interview-monthly-budget.cjs').status,config:configuration(),cliEnabled:require('../lib/interview-mock-cli-queue.cjs').enabled('report'),queue:()=>require('../lib/interview-mock-cli-queue.cjs').createQueue(),authenticateWeb:require('../lib/interview-web-auth').authenticatePortal,
  openaiReportsEnabled:!!process.env.OPENAI_API_KEY&&require('../lib/interview-openai-config.cjs').feature('INTERVIEW_MOCK_REPORT_ENABLED')&&!!require('../lib/interview-openai-config.cjs').models().report,
- reports:()=>require('../lib/interview-openai-report.cjs').createReports({key:process.env.OPENAI_API_KEY,model:require('../lib/interview-openai-config.cjs').models().report,
+ reports:()=>require('../lib/interview-openai-report.cjs').createReports({key:process.env.OPENAI_API_KEY,model:require('../lib/interview-openai-config.cjs').models().report,useQuoteCatalog:true,
   schedule:require('@vercel/functions').waitUntil,
   loadContext:run=>require('./curriculum')._private.requestSupabase('POST','rpc/ip_live_feedback_context',{p_run:run.id}),
   loadAudio:run=>require('../lib/interview-live-cloud-storage').createCloudStorage({url:process.env.SUPABASE_URL,key:process.env.SUPABASE_SERVICE_ROLE_KEY}).get(run.id,'input.wav'),
@@ -41,12 +41,14 @@ function defaults(){const auth=require('./teacher-auth-utils');return {
  usage:(actor,runId)=>require('./curriculum')._private.requestSupabase('POST','rpc/ip_live_usage_service',{p_action:'get',p_actor:actor,p_body:{runId}}),
  storage:()=>require('../lib/interview-live-cloud-storage').createCloudStorage({url:process.env.SUPABASE_URL,key:process.env.SUPABASE_SERVICE_ROLE_KEY})};}
 function validate(b){
- const fields={analysis_request:['runId'],analysis_get:['runId'],analysis_retry:['runId','requestKey'],quota:[],ready:['clientFormat','testScenario'],start:['requestKey','sdp','interviewer','clientFormat','testScenario'],begin:['runId'],heartbeat:['runId'],answer_done:['runId'],finish:['runId'],list:['page'],get:['runId'],admin_list:['page'],admin_get:['runId']};
+ const fields={analysis_request:['runId'],analysis_get:['runId'],analysis_retry:['runId','requestKey'],quota:[],ready:['clientFormat','testScenario'],start:['requestKey','sdp','interviewer','clientFormat','testScenario','playbackProtocol'],begin:['runId'],heartbeat:['runId'],answer_done:['runId'],finish:['runId'],playback_started:['runId','utteranceId'],playback_finished:['runId','utteranceId'],playback_failed:['runId','utteranceId'],list:['page'],get:['runId'],admin_list:['page'],admin_get:['runId']};
  if(!fields[b.action])fail('unsupported_action');
  if(Object.keys(b).some(k=>!['action','studentId','deviceToken',...fields[b.action]].includes(k)))fail('invalid_request');
  if(fields[b.action].includes('runId')&&!UUID.test(b.runId||''))fail('invalid_request');
  if(b.action==='analysis_retry'&&!UUID.test(b.requestKey||''))fail('invalid_request');
  if('clientFormat' in b&&!['mixed15','focused12'].includes(b.clientFormat))fail('invalid_request');
+ if('playbackProtocol' in b&&b.playbackProtocol!=='approved-pcm-v1')fail('invalid_request');
+ if(b.action.startsWith('playback_')&&!UUID.test(b.utteranceId||''))fail('invalid_request');
  if('testScenario' in b&&(b.testScenario!==fixedVoice.plan.id||b.clientFormat!=='mixed15'))fail('invalid_request');
  if('page' in b&&(!Number.isInteger(b.page)||b.page<0||b.page>10000))fail('invalid_request');
  if(b.action==='start'&&(!UUID.test(b.requestKey||'')||typeof b.sdp!=='string'||b.sdp.length>60000||!b.sdp.startsWith('v=0')))fail('invalid_request');
@@ -72,6 +74,14 @@ function createHandler(deps){return async(req,res)=>{try{
  if(actor.testApp===true&&d.config.mixed15&&b.clientFormat==='mixed15')actor={...actor,mixed15:true};
  if(b.clientFormat==='focused12'){if(!d.config.focused12){if(b.action==='ready')return res.status(200).json({ok:true,ready:false,reason:'live_not_configured'});fail('automation_disabled');}actor={...actor,...(actor.testApp===true?{mixed15:true}:{}),focused12:true};}
  if(actor.focused12===true||actor.fixedVoiceTest)actor={...actor,questionsComplete:true,noAnswerSeconds:CURRENT_NO_ANSWER_SECONDS};
+ if(b.playbackProtocol){
+  if(actor.testApp!==true||!actor.questionsComplete||d.config.transport!=='vercel')fail('forbidden');
+  require('../lib/interview-approved-playback-sdp.cjs').requireInputOnlyOffer(b.sdp);
+  actor={...actor,approvedPlayback:true};
+ }
+ // Playback acknowledgments belong to the authenticated owner control socket,
+ // never to a stateless HTTP request that cannot own an active player.
+ if(b.action.startsWith('playback_'))fail('session_expired');
  if(['analysis_request','analysis_get','analysis_retry'].includes(b.action)){
   if(!d.cliEnabled&&!d.openaiReportsEnabled)fail('automation_disabled');const data=await d.invoke('get',actor,{runId:b.runId});
   if(d.openaiReportsEnabled){const reports=d.reports();return res.status(200).json({ok:true,processing:b.action==='analysis_get'?await reports.get(actor,b.runId):await reports.request(actor,data.run,b.action==='analysis_retry'?{retryKey:b.requestKey}:undefined)});}
@@ -100,12 +110,12 @@ function createHandler(deps){return async(req,res)=>{try{
  }
  if(b.action==='ready'&&actor.testApp===true){
   const data=await readiness();let option;try{option=await fixedAvailability();}catch{}
-  return res.status(200).json({...data,...(option?{availableTestScenarios:[option]}:{})});
+  return res.status(200).json({...data,...(option?{availableTestScenarios:[option]}:{}),...(data.ready&&actor.questionsComplete&&d.config.transport==='vercel'?{availablePlaybackProtocols:['approved-pcm-v1']}:{} )});
  }
  if(config.transport==='vercel'){
   if(b.action==='start'){
    const ready=await readiness();if(!ready.ready)fail(['interview_budget_limit','interview_budget_unavailable','attempt_limit','daily_limit','admission_busy','questions_unavailable','fixed_test_unavailable','fixed_test_source_changed'].includes(ready.reason)?ready.reason:'not_enrolled');
-   return res.status(200).json({ok:true,transport:'websocket',url:'/api/interview-live-socket',ticket:require('../lib/interview-live-ticket').issue(actor,b.requestKey,b.sdp,config.secret)});
+   return res.status(200).json({ok:true,transport:'websocket',url:'/api/interview-live-socket',ticket:require('../lib/interview-live-ticket').issue(actor,b.requestKey,b.sdp,config.secret),...(actor.approvedPlayback?{playbackProtocol:'approved-pcm-v1'}:{})});
   }
   if(['begin','answer_done','heartbeat'].includes(b.action))fail('session_expired');
   if(b.action==='finish'){

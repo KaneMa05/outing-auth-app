@@ -184,7 +184,7 @@ final class InterviewQuotaMenuUITests: XCTestCase {
         let menu = XCTAttachment(screenshot: app.screenshot()); menu.name = "모의면접 메뉴 - 총 횟수와 가능 횟수"; menu.lifetime = .keepAlways; add(menu)
         ai.tap()
         XCTAssertTrue(app.webViews.staticTexts["모의면접 횟수가 차감됩니다."].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.webViews.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "최소 12분")).firstMatch.exists)
+        XCTAssertTrue(app.webViews.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "질문과 답변에 따라 최대 20분")).firstMatch.exists)
         XCTAssertTrue(app.webViews.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "충분한 시간을 확보하고 조용한 장소")).firstMatch.exists)
         XCTAssertTrue(app.webViews.staticTexts["중간에 종료하더라도 모의면접 횟수가 차감됩니다."].exists)
         XCTAssertFalse(app.webViews.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "환경 점검만 하거나 닫으면")).firstMatch.exists)

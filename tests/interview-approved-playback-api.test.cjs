@@ -1,0 +1,44 @@
+'use strict';
+const {test}=require('node:test'),assert=require('node:assert/strict');
+const {randomUUID}=require('node:crypto');
+const {createHandler,validate}=require('../api/interview-live');
+const {read}=require('../lib/interview-live-ticket');
+const secret='s'.repeat(64),offer='v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=sendonly\r\nm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\n';
+function fixture(){
+ const calls=[];
+ const handler=createHandler({config:{enabled:true,configured:true,transport:'vercel',secret,focused12:true,fixedVoice:false},
+  authenticateWeb:async()=>({id:'ip-a'}),requireMockAccess:async()=>{},fixedVoiceAllowed:()=>false,
+  invoke:async(action,actor)=>{calls.push({action,actor});return action==='list'?{runs:[]}:{ok:true,ready:true,totalLimit:10,usedTotal:0,remainingTotal:10};}});
+ return {calls,async call(body,{testApp=true}={}){let status,data;await handler({method:'POST',headers:{host:'localhost',origin:'http://localhost',...(testApp?{'x-interview-test-app':'1'}:{})},body},{setHeader(){},status(n){status=n;return this;},json(v){data=v;}});return {status,data};}};
+}
+test('approved playback capability is owner-signed and negotiated only on test app scoped calls',async()=>{
+ const f=fixture(),requestKey=randomUUID();
+ const result=await f.call({action:'start',requestKey,sdp:offer,clientFormat:'focused12',playbackProtocol:'approved-pcm-v1'});
+ assert.equal(result.status,200);assert.equal(result.data.playbackProtocol,'approved-pcm-v1');
+ const ticket=read(result.data.ticket,offer,secret);
+ assert.equal(ticket.actor.id,'ip-a');assert.equal(ticket.actor.approvedPlayback,true);assert.equal(ticket.actor.questionsComplete,true);
+ const old=await f.call({action:'start',requestKey:randomUUID(),sdp:'v=0 legacy',clientFormat:'focused12'});
+ assert.equal(old.status,200);assert.equal(old.data.playbackProtocol,undefined);
+ assert.equal(read(old.data.ticket,'v=0 legacy',secret).actor.approvedPlayback,undefined);
+});
+test('wrong or omitted capability never silently becomes a safe audio session',async()=>{
+ const f=fixture();
+ assert.equal((await f.call({action:'start',requestKey:randomUUID(),sdp:offer,clientFormat:'focused12',playbackProtocol:'approved-pcm-v1'},{testApp:false})).status,403);
+ assert.equal((await f.call({action:'start',requestKey:randomUUID(),sdp:offer.replace('sendonly','sendrecv'),clientFormat:'focused12',playbackProtocol:'approved-pcm-v1'})).data.error,'approved_playback_media_unavailable');
+ assert.equal((await f.call({action:'start',requestKey:randomUUID(),sdp:offer,playbackProtocol:'approved-pcm-v1'})).status,403);
+ assert.throws(()=>validate({action:'start',requestKey:randomUUID(),sdp:offer,playbackProtocol:'unknown'}),/invalid_request/);
+});
+test('ready advertises approved playback only for eligible test-app focused sessions',async()=>{
+ const f=fixture();const ready=await f.call({action:'ready',clientFormat:'focused12'});
+ assert.deepEqual(ready.data.availablePlaybackProtocols,['approved-pcm-v1']);
+ const normal=await f.call({action:'ready',clientFormat:'focused12'},{testApp:false});
+ assert.equal(normal.data.availablePlaybackProtocols,undefined);
+});
+test('playback acknowledgments validate ids and cannot be replayed through stateless HTTP',async()=>{
+ const f=fixture(),runId=randomUUID(),utteranceId=randomUUID();
+ for(const action of ['playback_started','playback_finished','playback_failed']){
+  assert.doesNotThrow(()=>validate({action,runId,utteranceId}));
+  assert.throws(()=>validate({action,runId,utteranceId:'stale'}),/invalid_request/);
+  assert.equal((await f.call({action,runId,utteranceId})).data.error,'session_expired');
+ }
+});

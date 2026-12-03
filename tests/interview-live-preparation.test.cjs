@@ -138,7 +138,7 @@ test('the ninety-second answer boundary wins over an early request that finishes
   f.clock(f.live.focus.answerStartedAt+88000);f.answer();await f.pulse(f.now+1000);assert.equal(f.calls.length,1);
   await f.pulse(f.live.focus.answerStartedAt+90000);assert.equal(f.live.index,1);assert.equal(f.live.turns[0].completionReason,'answer_limit');
   pending.resolve();await flush();assert(!f.sent.some(e=>e.content?.includes('추가 판단')));
-  assert.equal(f.sent.filter(e=>e.content?.includes('네, 알겠습니다. 기본 질문 1')).length,1);
+  assert.equal(f.sent.filter(e=>e.content?.includes('네, 알겠습니다. 이어서 직무와 관련해 질문드리겠습니다. 기본 질문 1')).length,1);
  }finally{pending.resolve();}
 });
 

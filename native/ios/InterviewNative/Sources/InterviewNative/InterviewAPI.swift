@@ -13,6 +13,7 @@ enum InterviewStartFailure {
         case "admission_busy": return "이전 면접이 진행 중이거나 종료 확인 중입니다. 내 면접 기록을 확인한 뒤 다시 시도해주세요."
         case "queue_full": return "현재 면접 연결이 많습니다. 잠시 후 다시 시도해주세요."
         case "first_question_unavailable": return "첫 질문을 시작하지 못했습니다. 연결 상태를 확인한 뒤 다시 시도해주세요."
+        case "approved_playback_unavailable", "approved_playback_failed", "approved_playback_media_unavailable": return "질문 음성을 준비하지 못했습니다. 잠시 후 다시 시도해주세요."
         case "not_enrolled", "forbidden": return "실전 모의면접 수강 등록과 이용 권한을 확인해주세요."
         case "unauthorized", "session_expired": return "연결이 만료되었습니다. 돌아간 뒤 실전 모의면접을 다시 열어주세요."
         default: return "면접을 시작하지 못했습니다. 연결 상태를 확인하고 다시 시도해주세요."
@@ -48,6 +49,13 @@ final class InterviewAPI: NSObject, URLSessionTaskDelegate {
     private(set) var token = ""
     private(set) var accountID = ""
     var fixedVoiceTest = false
+    var requestsApprovedPlayback: Bool {
+        #if DEBUG || INTERVIEW_TEST_APP
+        return !ProcessInfo.processInfo.arguments.contains("--ordinary-app-verification")
+        #else
+        return false
+        #endif
+    }
     lazy var session: URLSession = {
         let config = URLSessionConfiguration.ephemeral
         config.timeoutIntervalForRequest = 60
@@ -81,6 +89,7 @@ final class InterviewAPI: NSObject, URLSessionTaskDelegate {
             fields["clientFormat"] = fixedVoiceTest ? "mixed15" : "focused12"
             if fixedVoiceTest { fields["testScenario"] = "fixed-voice-v1" }
         }
+        if action == "start", requestsApprovedPlayback { fields["playbackProtocol"] = "approved-pcm-v1" }
         return try await post(["action": "command", "command": fields])
     }
     private func post(_ body: InterviewJSON) async throws -> InterviewJSON {
