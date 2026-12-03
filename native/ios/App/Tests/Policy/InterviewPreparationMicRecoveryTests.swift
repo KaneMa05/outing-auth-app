@@ -6,107 +6,125 @@ private struct PreparationPCMFixture {
     var detector = InterviewPreparationMicSignal()
     var policy = InterviewEnvironmentPolicy()
     var now = 0.0
+    private var lastPublishAt = 0.0
 
     mutating func feed(db: Double, seconds: Double) {
-        for _ in 0..<Int((seconds / 0.02).rounded()) {
-            // Real PCM16 blocks: use the same DC-free RMS as the capture tap.
+        let frames = 1024, sampleRate = 48000.0
+        let duration = Double(frames) / sampleRate
+        for _ in 0..<Int((seconds / duration).rounded()) {
             let amplitude = sqrt(2) * pow(10, db / 20)
-            let pcm = (0..<480).map { Int16((sin(Double($0) * 2 * .pi * 200 / 24000) * amplitude * 32767).rounded()) }
-            let samples = pcm.map { Double($0) / 32768 }
-            let mean = samples.reduce(0, +) / Double(samples.count)
-            let rms = sqrt(max(0, samples.reduce(0) { $0 + $1 * $1 } / Double(samples.count) - mean * mean))
-            detector.sample(rms: rms, seconds: 0.02)
-            now += 0.02
+            let samples = (0..<frames).map { Double(Int16((sin(Double($0) * 2 * .pi * 200 / sampleRate) * amplitude * 32767).rounded())) / 32768 }
+            let mean = samples.reduce(0, +) / Double(frames)
+            let rms = sqrt(max(0, samples.reduce(0) { $0 + $1 * $1 } / Double(frames) - mean * mean))
+            detector.sample(rms: rms, seconds: duration)
+            now += duration
+            guard now - lastPublishAt >= 0.05 else { continue }
+            lastPublishAt = now
             policy.voice(level: detector.level, noise: detector.noiseDb, calibrating: detector.calibrating, at: now)
         }
     }
 }
 
-private final class RecoveryMicrophoneStub: PracticeMicrophoneChecking {
-    var recoverySelections: [Bool] = []
+private final class PreparationMicrophoneStub: PracticeMicrophoneChecking {
+    var inputOnlySelections: [Bool] = []
     var sample: ((Float, Double, Bool) -> Void)?
     func start(sample: @escaping (Float, Double, Bool) -> Void, completion: @escaping (Bool) -> Void) {
-        recoverySelections.append(false); self.sample = sample; completion(true)
+        inputOnlySelections.append(false); self.sample = sample; completion(true)
     }
-    func start(recoverPreparationCalibration: Bool, sample: @escaping (Float, Double, Bool) -> Void, completion: @escaping (Bool) -> Void) {
-        recoverySelections.append(recoverPreparationCalibration); self.sample = sample; completion(true)
+    func start(preparationInputOnly: Bool, sample: @escaping (Float, Double, Bool) -> Void, completion: @escaping (Bool) -> Void) {
+        inputOnlySelections.append(preparationInputOnly); self.sample = sample; completion(true)
     }
     func stop() { sample = nil }
 }
 
-@MainActor private final class RecoverySpeakerStub: InterviewPreparationAudioPlaying {
+@MainActor private final class PreparationSpeakerStub: InterviewPreparationAudioPlaying {
     var finish: ((Bool) -> Void)?
     func play(completion: @escaping (Bool) -> Void) throws { finish = completion }
     func stop() {}
 }
 
 final class InterviewPreparationMicRecoveryTests: XCTestCase {
-    func testEarlySpeechBaselineRecoversAfterQuietWithoutWeakeningSentenceOrQuietGuard() {
+    func testFirstInputMovesMeterAndEnablesManualConfirmationWithoutCalibrationDelay() {
+        var detector = InterviewPreparationMicSignal()
+        var policy = InterviewEnvironmentPolicy()
+        XCTAssertFalse(detector.calibrating)
+        detector.sample(rms: pow(10, -25 / 20.0), seconds: 0.02)
+        XCTAssertGreaterThan(detector.level, 0.3)
+        XCTAssertFalse(detector.calibrating)
+        policy.voice(level: detector.level, noise: detector.noiseDb, calibrating: false, at: 0)
+        XCTAssertTrue(policy.microphonePassed, "A real input sample needs no sentence-length or silence timer")
+    }
+
+    func testSilentAndInvalidPCMNeverCreatesAnInputLevel() {
+        var detector = InterviewPreparationMicSignal()
+        for rms in [0, Double.nan, Double.infinity, -0.1] {
+            detector.sample(rms: rms, seconds: 0.02)
+            XCTAssertEqual(detector.level, 0)
+            XCTAssertFalse(detector.calibrating)
+        }
+        for seconds in [0, -1, Double.nan, Double.infinity] {
+            detector.sample(rms: 0.1, seconds: seconds)
+            XCTAssertEqual(detector.level, 0)
+        }
         var f = PreparationPCMFixture()
-        f.feed(db: -22, seconds: 1.2)
-        XCTAssertGreaterThan(f.detector.noiseDb, -30)
+        f.feed(db: -90, seconds: 3)
         XCTAssertFalse(f.policy.microphonePassed)
-        f.feed(db: -65, seconds: 1.2)
-        XCTAssertLessThan(f.detector.noiseDb, -60)
-        XCTAssertFalse(f.policy.microphonePassed, "Calibration and recovery are never candidate speech")
-        f.feed(db: -22, seconds: 3.3)
-        XCTAssertTrue(f.policy.hasReadSentence)
-        XCTAssertFalse(f.policy.microphonePassed, "Reading itself cannot pass or advance")
-        f.feed(db: -65, seconds: 1.9)
-        XCTAssertFalse(f.policy.microphonePassed, "The two-second quiet confirmation remains mandatory")
-        f.feed(db: -65, seconds: 0.6)
-        XCTAssertTrue(f.policy.microphonePassed)
+        detector.sample(rms: 0.1, seconds: 0.1)
+        detector.sample(rms: .nan, seconds: 0.02)
+        XCTAssertEqual(detector.level, 0, "Invalid audio cannot republish a stale positive level")
     }
 
-    func testQuietEarlyVoiceContaminationAlsoRecoversBeforeAUsableSentence() {
-        var f = PreparationPCMFixture()
-        f.feed(db: -40, seconds: 1.2)
-        f.feed(db: -70, seconds: 1.2)
-        XCTAssertLessThan(f.detector.noiseDb, -65)
-        f.feed(db: -36, seconds: 3.3)
-        f.feed(db: -70, seconds: 2.5)
-        XCTAssertTrue(f.policy.microphonePassed)
+    func testQuietMinus36AndMinus50InputCanBeConfirmedWithoutSentenceLengthOrQuietTail() {
+        for db in [-36.0, -50.0] {
+            var f = PreparationPCMFixture()
+            f.feed(db: db, seconds: 0.4)
+            XCTAssertGreaterThan(f.detector.level, 0.12)
+            XCTAssertTrue(f.policy.microphonePassed)
+            XCTAssertFalse(f.detector.calibrating)
+        }
     }
 
-    func testContinuousLoudNoiseDoesNotBecomeAConfirmedSentence() {
+    func testNaturalShortWordsAndPausesKeepInputReadyWithoutReturningToCalibration() {
         var f = PreparationPCMFixture()
-        f.feed(db: -22, seconds: 8)
-        XCTAssertGreaterThan(f.detector.noiseDb, -30)
-        XCTAssertFalse(f.policy.hasReadSentence)
+        for _ in 0..<8 {
+            f.feed(db: -36, seconds: 0.2)
+            f.feed(db: -75, seconds: 0.15)
+            XCTAssertFalse(f.detector.calibrating)
+        }
+        XCTAssertTrue(f.policy.microphonePassed)
+        f.feed(db: -90, seconds: 3)
+        XCTAssertTrue(f.policy.microphonePassed, "A pause does not revoke input already confirmed")
+    }
+
+    func testInputStillRegistersAfterThirtySecondsOfSilence() {
+        var f = PreparationPCMFixture()
+        f.feed(db: -90, seconds: 31)
         XCTAssertFalse(f.policy.microphonePassed)
-    }
-
-    func testSubthresholdSpeechDoesNotLockAnUnusableBaseline() {
-        var f = PreparationPCMFixture()
-        f.feed(db: -40, seconds: 1.2)
-        f.feed(db: -29, seconds: 1)
-        XCTAssertLessThan(f.detector.level, 0.12)
-        XCTAssertFalse(f.policy.hasReadSentence)
-        f.feed(db: -70, seconds: 1.2)
-        XCTAssertLessThan(f.detector.noiseDb, -65)
-        f.feed(db: -36, seconds: 3.3)
-        f.feed(db: -70, seconds: 2.5)
+        f.feed(db: -50, seconds: 0.4)
         XCTAssertTrue(f.policy.microphonePassed)
+        XCTAssertFalse(f.detector.calibrating)
     }
 
-    func testShortTapCannotPassAfterRecalibration() {
-        var f = PreparationPCMFixture()
-        f.feed(db: -22, seconds: 1.2)
-        f.feed(db: -65, seconds: 1.2)
-        f.feed(db: -15, seconds: 0.08)
-        f.feed(db: -65, seconds: 4)
-        XCTAssertFalse(f.policy.hasReadSentence)
-        XCTAssertFalse(f.policy.microphonePassed)
+    func testAmbientNoiseValueDoesNotGateAStudentConfirmedInputCheck() {
+        for noise in [-20.0, -30.0, -60.0] {
+            var policy = InterviewEnvironmentPolicy()
+            for time in stride(from: 0.0, through: 0.4, by: 0.05) {
+                policy.voice(level: 0.4, noise: noise, calibrating: false, at: time)
+            }
+            XCTAssertTrue(policy.microphonePassed)
+        }
     }
 
-    func testSuccessfulCleanSentenceKeepsItsBaselineDuringTheFinalQuietTail() {
-        var f = PreparationPCMFixture()
-        f.feed(db: -55, seconds: 1.2)
-        let baseline = f.detector.noiseDb
-        f.feed(db: -22, seconds: 3.3)
-        f.feed(db: -75, seconds: 2.5)
-        XCTAssertEqual(f.detector.noiseDb, baseline, accuracy: 0.01)
-        XCTAssertTrue(f.policy.microphonePassed, "Recovery must not reset a completed sentence during its quiet tail")
+    func testMeterHasFastAttackAndReleasesBackToSilence() {
+        var detector = InterviewPreparationMicSignal()
+        detector.sample(rms: pow(10, -25 / 20.0), seconds: 0.04)
+        let peak = detector.level
+        XCTAssertGreaterThan(peak, 0.6)
+        detector.sample(rms: 0, seconds: 0.04)
+        XCTAssertLessThan(detector.level, peak)
+        XCTAssertGreaterThan(detector.level, 0)
+        detector.sample(rms: 0, seconds: 1)
+        XCTAssertEqual(detector.level, 0)
     }
 
     func testExistingSharedPracticeCalibrationRemainsUnchanged() {
@@ -114,39 +132,64 @@ final class InterviewPreparationMicRecoveryTests: XCTestCase {
         for _ in 0..<60 { detector.sample(rms: pow(10, -22 / 20.0), seconds: 0.02) }
         let baseline = detector.noiseDb
         for _ in 0..<100 { detector.sample(rms: pow(10, -65 / 20.0), seconds: 0.02) }
-        XCTAssertEqual(detector.noiseDb, baseline, accuracy: 0.001, "Practice and recording do not opt into mock preparation recovery")
+        XCTAssertEqual(detector.noiseDb, baseline, accuracy: 0.001)
     }
 
-    @MainActor func testOnlyMockPreparationOptsInAndTimeoutDoesNotImplyDeniedPermission() async {
+    @MainActor func testOnlyPreparationOptsIntoInputMeterAndWaitsForManualConfirmation() async {
         let audio = AVAudioSession.sharedInstance()
         let category = audio.category, mode = audio.mode, options = audio.categoryOptions
         defer { try? audio.setActive(false); try? audio.setCategory(category, mode: mode, options: options) }
-        let speaker = RecoverySpeakerStub(), microphone = RecoveryMicrophoneStub()
+        let speaker = PreparationSpeakerStub(), microphone = PreparationMicrophoneStub()
         let media = InterviewMedia(micMonitor: microphone, requestMicrophonePermission: { $0(true) })
+        var now = 0.0
+        let check = InterviewEnvironmentCheck(playback: speaker, uptime: { now })
+        check.begin(media: media); defer { check.end() }
+        speaker.finish?(true)
+        for _ in 0..<10 { await Task.yield() }
+        check.confirmSpeaker()
+        for _ in 0..<10 { await Task.yield() }
+        XCTAssertEqual(microphone.inputOnlySelections, [true])
+        microphone.sample?(0.4, -20, false)
+        XCTAssertTrue(check.microphoneReady)
+        XCTAssertEqual(check.stage, .microphone)
+        for time in stride(from: 0.0, through: 0.4, by: 0.05) {
+            now = time; microphone.sample?(0.4, -20, false)
+        }
+        XCTAssertTrue(check.microphoneReady)
+        XCTAssertFalse(check.microphonePassed)
+        XCTAssertEqual(check.stage, .microphone)
+        XCTAssertTrue(media.micOn, "Keep showing actual input until the student confirms")
+        now = 4; microphone.sample?(0, -20, false)
+        XCTAssertTrue(check.microphoneReady)
+        XCTAssertTrue(media.micOn)
+        XCTAssertEqual(check.stage, .microphone)
+
+        let defaultMonitor = PreparationMicrophoneStub()
+        let defaultMedia = InterviewMedia(micMonitor: defaultMonitor, requestMicrophonePermission: { $0(true) })
+        defaultMedia.toggleMic()
+        for _ in 0..<10 { await Task.yield() }
+        XCTAssertEqual(defaultMonitor.inputOnlySelections, [false])
+        defaultMedia.stop()
+    }
+
+    @MainActor func testDeniedPermissionKeepsConfirmationDisabledAndProvidesPermissionHint() async {
+        let audio = AVAudioSession.sharedInstance()
+        let category = audio.category, mode = audio.mode, options = audio.categoryOptions
+        defer { try? audio.setActive(false); try? audio.setCategory(category, mode: mode, options: options) }
+        let speaker = PreparationSpeakerStub(), microphone = PreparationMicrophoneStub()
+        let media = InterviewMedia(micMonitor: microphone, requestMicrophonePermission: { $0(false) })
         let check = InterviewEnvironmentCheck(playback: speaker)
         check.begin(media: media); defer { check.end() }
         speaker.finish?(true)
         for _ in 0..<10 { await Task.yield() }
         check.confirmSpeaker()
         for _ in 0..<10 { await Task.yield() }
-        XCTAssertEqual(microphone.recoverySelections, [true])
-        XCTAssertFalse(check.microphoneReadyToRead)
-        microphone.sample?(0, -60, true)
-        XCTAssertFalse(check.microphoneReadyToRead)
-        microphone.sample?(0, -60, false)
-        XCTAssertTrue(check.microphoneReadyToRead)
-        media.stopMic()
-        let timeout = check.microphoneInstruction(isOn: false, permission: .granted)
-        XCTAssertTrue(timeout.contains("시간이 끝났습니다"))
-        XCTAssertFalse(timeout.contains("권한"))
+        XCTAssertFalse(media.micOn)
+        XCTAssertTrue(microphone.inputOnlySelections.isEmpty)
+        XCTAssertFalse(check.microphoneReady)
+        check.confirmMicrophone()
+        XCTAssertEqual(check.stage, .microphone)
         XCTAssertTrue(check.microphoneInstruction(isOn: false, permission: .denied).contains("권한"))
         XCTAssertTrue(check.microphoneInstruction(isOn: false, permission: .undetermined).contains("허용"))
-
-        let defaultMonitor = RecoveryMicrophoneStub()
-        let defaultMedia = InterviewMedia(micMonitor: defaultMonitor, requestMicrophonePermission: { $0(true) })
-        defaultMedia.toggleMic()
-        for _ in 0..<10 { await Task.yield() }
-        XCTAssertEqual(defaultMonitor.recoverySelections, [false])
-        defaultMedia.stop()
     }
 }

@@ -2,11 +2,11 @@ import AVFoundation
 
 protocol PracticeMicrophoneChecking {
     func start(sample: @escaping (Float, Double, Bool) -> Void, completion: @escaping (Bool) -> Void)
-    func start(recoverPreparationCalibration: Bool, sample: @escaping (Float, Double, Bool) -> Void, completion: @escaping (Bool) -> Void)
+    func start(preparationInputOnly: Bool, sample: @escaping (Float, Double, Bool) -> Void, completion: @escaping (Bool) -> Void)
     func stop()
 }
 extension PracticeMicrophoneChecking {
-    func start(recoverPreparationCalibration: Bool, sample: @escaping (Float, Double, Bool) -> Void, completion: @escaping (Bool) -> Void) {
+    func start(preparationInputOnly: Bool, sample: @escaping (Float, Double, Bool) -> Void, completion: @escaping (Bool) -> Void) {
         start(sample: sample, completion: completion)
     }
 }
@@ -16,9 +16,9 @@ final class InterviewMicMonitor: PracticeMicrophoneChecking {
     private let queue = DispatchQueue(label: "interview.microphone.check", qos: .userInitiated)
     private var engine: AVAudioEngine?
     func start(sample: @escaping (Float, Double, Bool) -> Void, completion: @escaping (Bool) -> Void) {
-        start(recoverPreparationCalibration: false, sample: sample, completion: completion)
+        start(preparationInputOnly: false, sample: sample, completion: completion)
     }
-    func start(recoverPreparationCalibration: Bool, sample: @escaping (Float, Double, Bool) -> Void, completion: @escaping (Bool) -> Void) {
+    func start(preparationInputOnly: Bool, sample: @escaping (Float, Double, Bool) -> Void, completion: @escaping (Bool) -> Void) {
         queue.async {
             self.stopOnQueue()
             do {
@@ -51,7 +51,7 @@ final class InterviewMicMonitor: PracticeMicrophoneChecking {
                     let rms = sqrt(max(0, squares / count - pow(sum / count, 2)))
                     let seconds = count / format.sampleRate
                     let value: Float, floor: Double, calibrating: Bool
-                    if recoverPreparationCalibration {
+                    if preparationInputOnly {
                         preparation.sample(rms: rms, seconds: seconds)
                         value = preparation.level; floor = preparation.noiseDb; calibrating = preparation.calibrating
                     } else {

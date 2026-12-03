@@ -26,12 +26,6 @@ struct InterviewEnvironmentPolicy {
     static let torsoGuide = CGRect(x: 0.08, y: 0.34, width: 0.84, height: 0.63)
     private(set) var faceSince: TimeInterval?
     private(set) var lastFaceAt: TimeInterval?
-    private var lastVoiceAt: TimeInterval?
-    private var lastVoiceSampleAt: TimeInterval?
-    private var voicedSeconds: TimeInterval = 0
-    static let minimumVoiceSeconds: TimeInterval = 2.5
-    static let microphoneQuietSeconds: TimeInterval = 2
-    var hasReadSentence: Bool { voicedSeconds >= Self.minimumVoiceSeconds }
     private(set) var microphonePassed = false
     private(set) var framingHint = "얼굴과 양쪽 어깨, 허리까지 화면에 보여주세요."
     mutating func face(_ faces: [CGRect], body: InterviewBodyFrame?, at now: TimeInterval) {
@@ -68,18 +62,12 @@ struct InterviewEnvironmentPolicy {
         guard let faceSince, let lastFaceAt else { return false }
         return now - faceSince >= 2 && now - lastFaceAt < 0.75
     }
-    mutating func voice(level: Float, noise: Double, calibrating: Bool, at now: TimeInterval) {
-        let delta = lastVoiceSampleAt.map { max(0, min(0.25, now - $0)) } ?? 0
-        lastVoiceSampleAt = now
-        guard !calibrating, noise < -30 else {
-            lastVoiceAt = nil; voicedSeconds = 0; microphonePassed = false; return
-        }
-        if level >= 0.12 {
-            voicedSeconds += delta; lastVoiceAt = now
-            microphonePassed = false
-        } else if hasReadSentence, let lastVoiceAt, now - lastVoiceAt >= Self.microphoneQuietSeconds {
-            microphonePassed = true
-        }
+    mutating func voice(level: Float, noise _: Double, calibrating: Bool, at _: TimeInterval) {
+        // This checks that the microphone receives sound. The student decides
+        // when to finish by pressing the confirmation button; it is not a
+        // sentence-recognition, room-noise or end-of-speech test.
+        guard !microphonePassed, !calibrating, level.isFinite else { return }
+        if level >= 0.12 { microphonePassed = true }
     }
 }
 
@@ -132,16 +120,12 @@ struct InterviewEnvironmentPolicy {
         media.micObservation = { [weak self] level, noise, calibrating in
             guard let self, self.running, self.stage == .microphone, !self.playing else { return }
             self.policy.voice(level: level, noise: noise, calibrating: calibrating, at: self.now)
-            self.microphoneReadyToRead = !calibrating && noise < -30
+            if !calibrating { self.microphoneReadyToRead = true }
             self.microphoneReady = self.policy.microphonePassed
             if self.microphoneReady {
-                self.media?.stopMic()
-                self.microphoneStatus = "목소리를 확인했습니다. ‘마이크 확인’을 눌러 다음 단계로 이동해주세요."
+                self.microphoneStatus = "마이크 입력이 확인됐습니다. 다 읽으셨으면 ‘마이크 확인’을 눌러주세요."
             }
-            else if calibrating { self.microphoneStatus = "1초간 조용히 기다려주세요. 준비되면 문장을 읽어주세요." }
-            else if noise >= -30 { self.microphoneStatus = "주변 소음이 큽니다. 잠시 조용히 기다리면 다시 측정합니다." }
-            else if self.policy.hasReadSentence { self.microphoneStatus = level >= 0.12 ? "잘 들리고 있어요. 문장을 끝까지 읽어주세요." : "말씀을 마치셨는지 확인하고 있어요. 잠시 기다려주세요." }
-            else { self.microphoneStatus = "아래 문장을 처음부터 끝까지 읽어주세요." }
+            else { self.microphoneStatus = "아래 문장을 읽으며 입력 표시가 움직이는지 확인해주세요." }
         }
         timer = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.tick() }
@@ -167,7 +151,7 @@ struct InterviewEnvironmentPolicy {
                 for time in stride(from: 0.0, through: 3.0, by: 0.1) { policy.voice(level: 0.8, noise: -50, calibrating: false, at: time) }
                 policy.voice(level: 0, noise: -50, calibrating: false, at: 5.1)
                 microphoneReady = policy.microphonePassed
-                microphoneStatus = "목소리를 확인했습니다. ‘마이크 확인’을 눌러 다음 단계로 이동해주세요."
+                microphoneStatus = "마이크 입력이 확인됐습니다. 다 읽으셨으면 ‘마이크 확인’을 눌러주세요."
             }
         }
         #endif
@@ -209,15 +193,15 @@ struct InterviewEnvironmentPolicy {
         media.stopMic(); media.stopCamera(); microphonePassed = false; microphoneReady = false
         policy = InterviewEnvironmentPolicy(); cameraPassed = false
         microphoneReadyToRead = false; microphoneCheckStarted = true
-        microphoneStatus = "1초간 조용히 기다려주세요. 준비되면 문장을 읽어주세요."
-        media.toggleMic(checkDuration: 30, recoverPreparationCalibration: true)
+        microphoneStatus = "마이크를 켜고 있습니다. 아래 문장을 읽어주세요."
+        media.toggleMic(preparationInputOnly: true)
     }
     func microphoneInstruction(isOn: Bool, permission: AVAudioSession.RecordPermission) -> String {
         if microphoneReady || isOn { return microphoneStatus }
         switch permission {
         case .denied: return "설정에서 마이크 권한을 허용해주세요."
         case .undetermined: return "마이크 접근을 허용하면 자동으로 점검합니다."
-        case .granted: return microphoneCheckStarted ? "점검 시간이 끝났습니다. ‘다시 읽기’를 눌러 확인해주세요." : "마이크를 준비하고 있습니다."
+        case .granted: return microphoneCheckStarted ? "마이크가 중지됐습니다. ‘다시 읽기’를 눌러 확인해주세요." : "마이크를 준비하고 있습니다."
         @unknown default: return "마이크 상태를 확인하지 못했습니다. 다시 확인해주세요."
         }
     }
@@ -435,7 +419,7 @@ struct InterviewEnvironmentPolicy {
                 .accessibilityIdentifier("interview.check.notice")
             if step == 1 {
                 ProgressView(value: media.level).tint(teal).accessibilityLabel("마이크 입력 크기")
-                Text(check.microphoneReadyToRead ? "“" + InterviewEnvironmentCheck.microphoneExample + "”" : "주변 소음을 확인한 뒤\n읽을 문장이 표시됩니다.").font(.title3.weight(.semibold))
+                Text("“" + InterviewEnvironmentCheck.microphoneExample + "”").font(.title3.weight(.semibold))
                     .padding(12).frame(maxWidth: .infinity).background(teal.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
                     .multilineTextAlignment(.center).accessibilityIdentifier("interview.check.microphone.example")
             }

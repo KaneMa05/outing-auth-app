@@ -1,10 +1,10 @@
 {
   "kind": "ronpark-focused-testflight",
-  "sourceCommit": "b7255e2284fe579d87a59e0838a429d477416621",
+  "sourceCommit": "370d740a43e42356bd4147a3f97311e882b0c01c",
   "version": "1.1.3",
-  "buildNumber": 24,
+  "buildNumber": 25,
   "signingBranch": "codex/ios-signed-review-20261109-github",
-  "previousSnapshot": "0522bcb993bbddb20e9a077866f6c429fa4aebf7",
+  "previousSnapshot": "d0464bd68659ac2e448197d1f8ca3a8049b51100",
   "compilationCondition": "INTERVIEW_TEST_APP",
   "backendDeploymentRequired": false,
   "awaitingFinalUserApproval": false,
@@ -106,12 +106,20 @@
       "sha256": "97a0610b0a792aee17552f0f5e58ab8c2fee08581c9d4cbf321faa394f051022"
     },
     {
+      "path": "docs/releases/20261203-interview-microphone-input-check.md",
+      "sha256": "f32cdf4224e5109e63673fc1898346e2d10f8c6c94f3411b272fdf5bc013f2ec"
+    },
+    {
+      "path": "docs/releases/20261203-interview-microphone-testflight24-delivery.md",
+      "sha256": "4c5063a20689e18129ce8e0449b899800653500a760f52e69e35cf627b95e651"
+    },
+    {
       "path": "docs/releases/20261203-interview-preparation-microphone-candidate.md",
-      "sha256": "3469b377cddc73df843ca430f64d67f916c5994c9b2909450d4a0d018c62d95e"
+      "sha256": "d6aa4c517a38aa4aebf93047a0f63bfda1539e56f82f37cf5a3c42c6fd639962"
     },
     {
       "path": "docs/releases/testflight-20261202/executed-release-ui.json",
-      "sha256": "be4c4c3e60e4ba6db4cfb487eaf5fbef4eaab79352dc5110ae9d74a2beb82792"
+      "sha256": "870d68ce873b7df12204415f3fec4e8f6aaa3ada80061c16731f91fd9f38317e"
     },
     {
       "path": "docs/testing/interview-fixed-voice-v1-script.json",
@@ -255,7 +263,7 @@
     },
     {
       "path": "native/ios/App/Tests/Policy/InterviewFocusedPolicyTests.swift",
-      "sha256": "e980e68e366023116f24112c6cc36ed130403cf195380da9be203d9d905993fb"
+      "sha256": "9debb2d369fdb03ee906818d0bbdfced0e6c0c097ee1b7f892177d50894f5bfc"
     },
     {
       "path": "native/ios/App/Tests/Policy/InterviewLaunchPolicyTests.swift",
@@ -267,7 +275,7 @@
     },
     {
       "path": "native/ios/App/Tests/Policy/InterviewPreparationMicRecoveryTests.swift",
-      "sha256": "39dcec9545ca1c90c66621d054cd4ac1215bf7fbedada65821c235a1dbfda587"
+      "sha256": "64e2e5db819e1c35489a45576d403497495b97e5488837a6489009bee19f8626"
     },
     {
       "path": "native/ios/App/Tests/Policy/InterviewPreparationSkipTests.swift",
@@ -327,7 +335,7 @@
     },
     {
       "path": "native/ios/App/project.yml",
-      "sha256": "a88bebe5c86221238ac50aa7219c56ef69e722bdefc3c65de3cf54e444a12e54",
+      "sha256": "bb1f0682787fdc9fab4710d721d1854a0dac5b50eaf8ba20e6e84c79d13c58bb",
       "sourceSha256": "16429c1967cd30c30244caa654b5fe31cfb2ad77e3038c6a6c5ebf8ca058892d"
     },
     {
@@ -348,7 +356,7 @@
     },
     {
       "path": "native/ios/InterviewNative/Sources/InterviewNative/InterviewEnvironmentCheck.swift",
-      "sha256": "ab097e47f607a20e213619ec1894ce940d09ef1e1a60adfa7b48623fb374f3f0"
+      "sha256": "53e3fea663f0089e6a45d0efcf1888f3eea414df9c5c83b11c3f2eac2f8b47f5"
     },
     {
       "path": "native/ios/InterviewNative/Sources/InterviewNative/InterviewFeedbackFixture.swift",
@@ -364,11 +372,11 @@
     },
     {
       "path": "native/ios/InterviewNative/Sources/InterviewNative/InterviewMedia.swift",
-      "sha256": "c071d63ef36cc377e292304ad789d507f78384fae8f95396546f09314f21dfc8"
+      "sha256": "d2a8d2fd688078c3e98e4d9265117afafcb274c464c264ab6295f39fb85632fa"
     },
     {
       "path": "native/ios/InterviewNative/Sources/InterviewNative/InterviewMicMonitor.swift",
-      "sha256": "38553131edcce1090922fb8739ebcf95538ee84f056aa127ec406f5468e93894"
+      "sha256": "0ff3da986248e8356b169dea278f9be5faad6efd707e44dd063038b4f043e4f4"
     },
     {
       "path": "native/ios/InterviewNative/Sources/InterviewNative/InterviewModel.swift",
@@ -412,7 +420,7 @@
     },
     {
       "path": "native/ios/InterviewNative/Sources/InterviewNative/InterviewPreparationMicSignal.swift",
-      "sha256": "f4e46458bcdcbc3b141d2660a6cabfb4869f2a82c2bd4393aabd6a30d8c3cd71"
+      "sha256": "c1e76ad310333083beba661d9dc65670a59b3878a3b425d324cc5435443536bb"
     },
     {
       "path": "native/ios/InterviewNative/Sources/InterviewNative/InterviewQuestionVideo.swift",
@@ -488,7 +496,7 @@
     },
     {
       "path": "scripts/ios/verify-test-results.py",
-      "sha256": "8ba44027a8d9ba81a510505ec268a6307e3ad79c0d62c14522d422046c3be03a"
+      "sha256": "c2fd47420e6d0e4ab803f470e776d28ea2199fb3036e5ae880977adb53d8603c"
     },
     {
       "path": "scripts/testing/generate-fixed-voice-script.cjs",
@@ -598,7 +606,7 @@
   "releaseHarness": [
     {
       "path": ".github/workflows/ios-app-review-signed.yml",
-      "sha256": "acd76e6c81ac9c325a6ae5c7cce95257dfbcae52d5b99abf02355fdce04d39d7"
+      "sha256": "7763d0ffa17e0fdc7394ce8e4085f063a36b2be77885f61b91d2e45590f5c463"
     },
     {
       "path": "scripts/ios/assign-internal-testflight.cjs",
@@ -610,11 +618,11 @@
     },
     {
       "path": "scripts/ios/verify-store-source.cjs",
-      "sha256": "48d9902de3323bff672759f0f426eae94941ae41a08d9e9e966e33736c318c83"
+      "sha256": "277f5221e3dff723b6fea5bddd8c2591f6c8e298514836a23cc98caa966e48e1"
     },
     {
       "path": "scripts/ios/verify-test-results.py",
-      "sha256": "8ba44027a8d9ba81a510505ec268a6307e3ad79c0d62c14522d422046c3be03a"
+      "sha256": "c2fd47420e6d0e4ab803f470e776d28ea2199fb3036e5ae880977adb53d8603c"
     },
     {
       "path": "vercel.json",
@@ -622,21 +630,22 @@
     }
   ],
   "validation": [
-    "142/142 executed Release tests passed in one successful run",
-    "115 policy + 27 UI checks; zero failures/skips",
-    "59 exact native input hashes match the clean native-only release source",
-    "Unsigned generic iOS arm64 Release archive passed",
-    "Public Release without test flag compiled"
+    "144/144 executed Release tests passed in one successful run",
+    "117 policy + 27 UI checks; zero failures/skips",
+    "59 exact native input hashes match the checkpointed input-only source",
+    "Natural Korean WAV with pauses and soft input passes local source replay",
+    "Physical iPhone microphone validation remains pending",
+    "Public Release without INTERVIEW_TEST_APP compiled successfully"
   ],
   "remoteGUIRequired": false,
   "databaseMigrationApplied": false,
   "userApprovedActions": [
-    "User requested internal TestFlight upload for the prepared microphone fix and direct testing entry on 2026-12-03",
+    "User requested ongoing TestFlight delivery and correction of the remaining microphone bug; actual input plus manual confirmation on 2026-12-03",
     "Push isolated signed delivery branch as required for the upload",
     "No server or database deployment",
     "No public release or new testers"
   ],
-  "nativeTestsExecutedOn": "b7255e2284fe579d87a59e0838a429d477416621",
+  "nativeTestsExecutedOn": "370d740a43e42356bd4147a3f97311e882b0c01c",
   "includedCommits": [
     "fa0bc02349e588771fad10dc907aaeb326143ef3",
     "402772fd5178d75bb9cc69f27ea612b21822cf65",
@@ -650,7 +659,8 @@
     "954d2ddff7ca774213201c862d4bd4149eac7425",
     "fd58fab8bcf0e044a817320f0949bbd4c0069a14",
     "dc17e8ee68743cffa81c58bbe80d719dc14ea742",
-    "b7255e2284fe579d87a59e0838a429d477416621"
+    "b7255e2284fe579d87a59e0838a429d477416621",
+    "370d740a43e42356bd4147a3f97311e882b0c01c"
   ],
   "databaseChangesPerformedForThisDelivery": false,
   "backendDeploymentState": "READY",
@@ -690,7 +700,7 @@
     "readOnly": true
   },
   "deliveryScope": [
-    "Interview preparation microphone recalibration and permission/status text",
+    "Interview preparation actual input meter without calibration, sentence duration or quiet waiting",
     "Test-build and server-approved-account-only audio QA entry",
     "Preserve fixed/random selection, actual microphone permission and existing Live recording/transcription/quota flow"
   ],
@@ -708,5 +718,7 @@
       "name": "interview_four_second_answer_start"
     }
   ],
-  "executedReleaseTests": 142
+  "executedReleaseTests": 144,
+  "correctionOfBuild": 24,
+  "actualDeviceMicrophoneVerified": false
 }
