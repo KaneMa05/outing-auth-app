@@ -1,0 +1,56 @@
+{
+  "baseline": "b1574a73585e3a66ecac68cd48e8de9a8ea97245",
+  "userApprovedArchitecture": "Separate question narration from Live microphone processing; prepare selected mains and notices; retain grounded AI followup selection",
+  "implementation": {
+    "readerModel": "gpt-realtime-2.1-mini",
+    "readerInput": "One authored text item, no microphone, student answer or conversation history; one isolated out-of-band audio response",
+    "voices": {
+      "male": "cedar",
+      "female": "marin"
+    },
+    "output": "24kHz mono PCM16 compatible with installed approved-pcm-v1",
+    "validation": "Require completed response, audio done, transcript done, exactly one audio message and exact normalized authored wording; reject silence and invalid bytes",
+    "mainPreparation": "First main overlaps Live connection; bounded remaining selected mains and five fixed phrases after playback begins",
+    "reuse": "Only public authored mains and fixed phrases share a bounded in-memory 8MB/1h cache; student-dependent followups stay per run",
+    "recording": "Only client-started narrator PCM is written to output; raw Live model audio is ignored",
+    "inputAndQuota": "Existing Live mic, actual playback completion boundary, two-second quiet, four-second no-answer, quota and ownership rules retained",
+    "inferenceRecovery": "An unavailable/invalid followup preserves the answer and selects the next authorized main without inventing a question or retrying uncertain paid inference",
+    "budget": "Existing backend events and DB monthly cap reserve before each response and settle actual text/audio usage; no DB migration",
+    "access": "Model read-access preflight before a paid approved start, legacy readiness preserved",
+    "scope": "Signed approved test-app actors only; other student types and teacher/admin UI untouched",
+    "rollback": "INTERVIEW_QUESTION_NARRATION=legacy"
+  },
+  "verification": {
+    "tests": 322,
+    "passed": 322,
+    "failed": 0,
+    "skipped": 0,
+    "randomAndFixed15TurnMockFlows": true,
+    "actualVoiceApiCalls": 0,
+    "physicalAudioTest": false,
+    "syntaxAndDiffCheck": true,
+    "localConfigGenerationBuild": true
+  },
+  "remaining": [
+    "Actual account model/voice generation must be verified in the deployed test app",
+    "Voice identity and Korean pronunciation need listening review",
+    "Startup latency improvement is not yet measured; complete clip buffering remains",
+    "A mismatched/incomplete narrator response still fails closed; no perfect-ASR claim"
+  ],
+  "sources": [
+    "https://developers.openai.com/api/docs/guides/text-to-speech",
+    "https://developers.openai.com/api/docs/models/gpt-realtime-2.1-mini",
+    "https://developers.openai.com/api/docs/guides/realtime-conversations"
+  ],
+  "hashes": {
+    "api/interview-live.js": "8c253ff9a56d7dbbb9b083c5ea2988f23f1c24b1c51a1f6cf9cf1cf142f4b7d5",
+    "lib/interview-live-engine.js": "9c29b1da8e217dd697c1e048db3afccf3bee18df46696284b4568f1c36b348ef",
+    "lib/interview-live-socket.js": "d69e69db4a6a875e6dec01c4f5de07313071783fbc574e54e888deb12829673c",
+    "lib/interview-monthly-budget.cjs": "1d63cae6963a9a55b2572cbc77c1df8d1230fc0851c46b3bd4891dfba7e06b62",
+    "tests/interview-approved-playback-api.test.cjs": "1b1f663702b7ccdfb207962eab806d4d71c3c06a2045be7fcc41923b600bcd2f",
+    "tests/interview-approved-playback-engine.test.cjs": "5fa694d8a198e215be1802d1bf8f8822477add9fc8f80d69d715a712171b8f11",
+    "vercel.json": "22760a4377b7583e7ba3045312be95cf2e9cfea3b7b3d0b28eb1104c5e1a4983",
+    "lib/interview-question-reader.cjs": "c55b0940436b8234e7dccb76918903272e761a2e02f66f9cdc9a799b8bd251e9",
+    "tests/interview-question-reader.test.cjs": "0f3b1140aa87f8f04ec7fa0cb72d4f8a9729e7217a3f499db33b2639b7174fac"
+  }
+}

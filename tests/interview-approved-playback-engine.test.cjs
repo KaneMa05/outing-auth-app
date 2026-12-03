@@ -5,7 +5,7 @@ const {speech}=require('./helpers/interview-pcm.cjs');
 const {acknowledgeInput}=require('./helpers/interview-live-transport.cjs');
 const offer='v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=sendrecv\r\n',answer=offer;
 let external=0;const originalFetch=global.fetch;test.before(()=>{global.fetch=async()=>{external++;throw Error('No external requests');};});test.after(()=>{global.fetch=originalFetch;assert.equal(external,0);});
-async function fixture(t,{autoUnmute=true,answerSdp=answer,approved=true,questions=null,fixedMode=false,verifySpeech=null,onGet=null,autoBegin=true}={}){
+async function fixture(t,{autoUnmute=true,answerSdp=answer,approved=true,questions=null,fixedMode=false,verifySpeech=null,onGet=null,autoBegin=true,narrator=null}={}){
  let now=1000000,receive,created=0;const epoch=now,states=[],messages=[],saved=[],closed=[];
  const run={id:randomUUID(),session_format:'focused12',completion_policy:'questions_complete',no_answer_seconds:4,recording_state:'pending',
   questions:questions||[{id:'job-1',category:'job',prompt:'집행유예에 대해 말씀해 주시겠습니까?'},{id:'p-2',category:'personality',prompt:'지원 동기를 말씀해 주시겠습니까?'}]};
@@ -16,7 +16,7 @@ async function fixture(t,{autoUnmute=true,answerSdp=answer,approved=true,questio
    questions:fixed.plan.questions.map(q=>({id:q.id,prompt:q.sourcePrompt,revision:q.revision,category:q.category}))});
   Object.assign(actor,{mixed15:true,fixedVoiceTest:fixed.plan.id});
  }
- const engine=new LiveEngine({now:()=>now,optimizeFollowups:false,invoke:async(action,_a,b)=>{
+ const engine=new LiveEngine({narrator,now:()=>now,optimizeFollowups:false,invoke:async(action,_a,b)=>{
   if(action==='begin_clock')return {startedAt:new Date(now).toISOString(),deadline:new Date(now+900000).toISOString()};
   if(action==='get')await onGet?.(b);
   if(action==='save')saved.push(structuredClone(b));if(action==='closed')closed.push(b);return {run};
@@ -185,6 +185,41 @@ test('untimed PCM during an unacknowledged unmute cannot start or finish an answ
 });
 
 function deferred(){let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b;});return {promise,resolve,reject};}
+for(const fixedMode of [false,true])test(`${fixedMode?'fixed':'random'} isolated narration plays all questions, retains actual answers, records only heard PCM and closes on played closing`,async t=>{
+ const reads=[],prepared=[],recorded=[];let stopped=0;
+ const narrator={createSession:({authorize})=>({read:async text=>{
+  await authorize();reads.push(text);const audio=Buffer.from(speech(400),'base64');
+  return {audio,text,durationMs:400,sha256:require('node:crypto').createHash('sha256').update(audio).digest('hex')};
+ },prepare:async texts=>prepared.push(...texts),close:()=>stopped++})};
+ const f=await fixture(t,{narrator,fixedMode,questions:[0,1,2,3,4].map(i=>({id:'narration-'+i,category:i<3?'job':'personality',prompt:`업무 기준 ${i+1}에 대해 말씀해 주시겠습니까?`}))});
+ f.engine.provider.verifySpeech=()=>{throw Error('Independent transcription must not be called for isolated narration');};
+ let inferences=0;
+ f.engine.provider.followup=async c=>{inferences++;return c.remainingFollowups?{turnComplete:true,ask:true,question:`판단 근거 ${c.asked.length}에 대해 말씀해 주시겠습니까?`,evidence:c.answer.slice(0,4)}:{turnComplete:true,ask:false,question:'',evidence:''};};
+ const append=f.live.recorder.append.bind(f.live.recorder);f.live.recorder.append=(channel,audio,at)=>{if(channel==='output')recorded.push({audio,at});append(channel,audio,at);};
+ f.event({type:'session.output_audio.delta',delta:speech(500),start_ms:0,end_ms:500});assert.equal(recorded.length,0);
+ for(let n=0;n<20&&!f.live.ending;n++){
+  const p=f.live.playback;await p.narrationPromise;await f.pulse(n*5000);assert.equal(p.phase,'queued');
+  f.clock(n*5000+100);await f.command('playback_started',p.id);const count=recorded.length;await f.command('playback_started',p.id);assert.equal(recorded.length,count);
+  f.clock(n*5000+500);await f.command('playback_finished',p.id);
+  if(p.kind==='closing')break;
+  f.clock(n*5000+700);f.event({type:'session.input_audio.append',audio:speech(200)});f.event({type:'session.input_transcript.delta',delta:'기준을 확인하고 안전하게 처리했습니다.',start_ms:n*5000+500,end_ms:n*5000+700});
+  await f.pulse(n*5000+2700);
+ }
+ assert(f.live.ending);await f.live.finishPromise;assert.equal(f.closed.at(-1).state,'completed',JSON.stringify({turns:f.live.turns.length,error:f.live.lastError}));assert.equal(f.live.turns.length,15);
+ assert(f.live.turns.every(t=>t.answer==='기준을 확인하고 안전하게 처리했습니다.'));assert.equal(inferences,fixedMode?0:15);
+ assert.equal(recorded.length,16);assert(prepared.includes('네, 알겠습니다.'));assert(stopped>=1);
+ assert(!f.messages.some(e=>e.type==='session.instructions.append'),'Live must never be asked to narrate');
+});
+test('isolated narration preserves an answer and continues to the selected main when a paid followup response is unavailable',async t=>{
+ const narrator={createSession:()=>({read:async text=>{const audio=Buffer.from(speech(400),'base64');return {text,audio,durationMs:400,sha256:require('node:crypto').createHash('sha256').update(audio).digest('hex')};},prepare:async()=>{},close(){}})};
+ const f=await fixture(t,{narrator});await f.live.playback.narrationPromise;await f.pulse(0);const p=f.live.playback;
+ f.clock(100);await f.command('playback_started',p.id);f.clock(500);await f.command('playback_finished',p.id);
+ let calls=0;f.engine.provider.followup=async()=>{calls++;throw Error('provider_unavailable');};
+ f.clock(700);f.event({type:'session.input_audio.append',audio:speech(200)});f.event({type:'session.input_transcript.delta',delta:'제가 기준을 확인했습니다.',start_ms:500,end_ms:700});
+ await f.pulse(2700);await f.live.playback.narrationPromise;
+ assert.equal(calls,1);assert.equal(f.live.index,1);assert.equal(f.live.turns[0].completionReason,'followup_unavailable');assert.equal(f.live.turns[0].answer,'제가 기준을 확인했습니다.');
+ assert.equal(f.live.current.kind,'initial');assert(!f.live.playback.text.includes('답변 완료'));assert(!f.live.ending);
+});
 test('two-second microphone silence owns a finished short answer even when semantic completion is false',async t=>{
  const f=await fixture(t);await heard(f);let context;
  f.engine.provider.followup=async c=>{context=c;return {turnComplete:false,ask:false,question:'',evidence:''};};
