@@ -1,0 +1,186 @@
+{
+  "kind": "mock-interview-three-races-code-validation",
+  "createdAt": "2026-12-03T13:24:13.745123+00:00",
+  "baselineSource": "66df9a1b8903bab529adc59df442d2fea5552a40",
+  "branch": "codex/interview-three-races-20261203",
+  "scope": "local code fixes and offline validation only",
+  "pushed": false,
+  "deployed": false,
+  "databaseChanged": false,
+  "nativeChanged": false,
+  "studentMediaDownloaded": false,
+  "actualVoiceApiCalls": 0,
+  "actualDeviceVoiceVerification": false,
+  "fixes": {
+    "lateOutputTranscript": {
+      "frozenCandidateIndependentlyTranscribed": true,
+      "expectedQuestionAndLiveCaptionNeverUsedAsPrompt": true,
+      "wirePlaybackOnlyAfterExactNormalizedMatch": true,
+      "candidateBytesAndHashRechecked": true,
+      "laterRawAudioCannotEnterFrozenClip": true,
+      "uncertainPaidVerificationNeverAutomaticallyRepeated": true
+    },
+    "immediateAnswer": {
+      "providerInputUnmuteAcknowledgedBeforeSendingClipToPhone": true,
+      "armedReadInputQuarantinedUntilAuthorizedPlaybackCompletion": true,
+      "captureBoundaryFrozenBeforeAsyncAccessChecks": true,
+      "originalMicrophoneReceiptTimesRetained": true,
+      "reflectedPcmNeverResubmittedToLiveApi": true,
+      "bufferedPcmNotRecordedTwice": true,
+      "lateControlMarkersAndEchoCovered": true,
+      "quarantineBeforeCompletionMarkerMilliseconds": 10000,
+      "maxQuarantineBytes": 2880000,
+      "overflowFailsVisiblyInsteadOfClaimingNoAnswer": true
+    },
+    "recordingUpload": {
+      "storageCheckpointOutsidePlaybackPulse": true,
+      "singleFlightFlush": true,
+      "transientCheckpointFailureDoesNotInterruptQuestion": true,
+      "finishStillWaitsForDurableFinalization": true
+    }
+  },
+  "validation": {
+    "regression": {
+      "exitCode": 0,
+      "files": 35,
+      "sourceUnchanged": true,
+      "summary": [
+        "ℹ tests 264",
+        "ℹ suites 0",
+        "ℹ pass 264",
+        "ℹ fail 0",
+        "ℹ cancelled 0",
+        "ℹ skipped 0",
+        "ℹ todo 0",
+        "ℹ duration_ms 6311.170666"
+      ]
+    },
+    "beforeAfter": {
+      "baselineSource": "66df9a1b8903bab529adc59df442d2fea5552a40",
+      "sameRegressionFilesAndInputs": true,
+      "cases": [
+        {
+          "case": "extra-speech",
+          "before": {
+            "exitCode": 1,
+            "summary": [
+              "ℹ tests 1",
+              "ℹ suites 0",
+              "ℹ pass 0",
+              "ℹ fail 1",
+              "ℹ cancelled 0",
+              "ℹ skipped 0",
+              "ℹ todo 0",
+              "ℹ duration_ms 54.313041"
+            ]
+          },
+          "after": {
+            "exitCode": 0,
+            "summary": [
+              "ℹ tests 1",
+              "ℹ suites 0",
+              "ℹ pass 1",
+              "ℹ fail 0",
+              "ℹ cancelled 0",
+              "ℹ skipped 0",
+              "ℹ todo 0",
+              "ℹ duration_ms 51.327125"
+            ]
+          }
+        },
+        {
+          "case": "immediate-reply",
+          "before": {
+            "exitCode": 1,
+            "summary": [
+              "ℹ tests 1",
+              "ℹ suites 0",
+              "ℹ pass 0",
+              "ℹ fail 1",
+              "ℹ cancelled 0",
+              "ℹ skipped 0",
+              "ℹ todo 0",
+              "ℹ duration_ms 50.879375"
+            ]
+          },
+          "after": {
+            "exitCode": 0,
+            "summary": [
+              "ℹ tests 1",
+              "ℹ suites 0",
+              "ℹ pass 1",
+              "ℹ fail 0",
+              "ℹ cancelled 0",
+              "ℹ skipped 0",
+              "ℹ todo 0",
+              "ℹ duration_ms 47.011333"
+            ]
+          }
+        },
+        {
+          "case": "storage-delay",
+          "before": {
+            "exitCode": 1,
+            "summary": [
+              "ℹ tests 1",
+              "ℹ suites 0",
+              "ℹ pass 0",
+              "ℹ fail 1",
+              "ℹ cancelled 0",
+              "ℹ skipped 0",
+              "ℹ todo 0",
+              "ℹ duration_ms 54.426583"
+            ]
+          },
+          "after": {
+            "exitCode": 0,
+            "summary": [
+              "ℹ tests 1",
+              "ℹ suites 0",
+              "ℹ pass 1",
+              "ℹ fail 0",
+              "ℹ cancelled 0",
+              "ℹ skipped 0",
+              "ℹ todo 0",
+              "ℹ duration_ms 58.793667"
+            ]
+          }
+        }
+      ],
+      "actualApiCalls": 0,
+      "studentMediaUsed": false
+    },
+    "syntaxPassed": true,
+    "localConfigGenerationBuildPassed": true,
+    "localBuildUsedNoProductionEnvironment": true,
+    "actualApiOrMicrophoneTests": false,
+    "legacyFixedRandomQuotaRecordingFeedbackAndReleaseChecksIncluded": true
+  },
+  "operationalImpact": {
+    "liveVoiceModelUnchanged": true,
+    "existingTranscriptionModelUsed": true,
+    "additionalTranscriptionRequestPerCandidateVerification": true,
+    "verificationTimeoutMilliseconds": 8000,
+    "verificationAddsApiCostAndLatencyOnFutureDeployment": true,
+    "speechVerifierReservesAndSettlesExistingMonthlyBudgetLedger": true,
+    "noFrontendScreenChanges": true,
+    "existingTestflight26ProtocolRetained": true
+  },
+  "remainingVerification": [
+    "Real transcription accuracy, latency, microphone AEC and physical playback are not proven by offline mocks",
+    "Independent ASR remains fallible; no claim of mathematically perfect speech-content verification",
+    "A future deployment needs final user approval and must account for added transcription calls"
+  ],
+  "files": {
+    "api/interview-live.js": "f0ac279c213556fbfc491c45162e44a36844813dd253d24bd6b5e6c9fdc309c6",
+    "lib/interview-live-answer-window.cjs": "a21aeb6b4a145e81b98b7d1d1113adda7889ef9f4b5224c09f8fa9bf68b60a21",
+    "lib/interview-live-engine.js": "66fc42e8c689f80210f1605cc663ad827e4c87ec2dd350cb56a09a09527e91b7",
+    "lib/interview-live-provider.js": "8b5bf15622618b8608e4dc33564d53ab07b86ed8c2402dc4fd7dd36f534dde12",
+    "lib/interview-live-socket.js": "c30b9ec1518bb07057c9b940b64222ce366c532773e998a7256c130d0b8bb807",
+    "lib/interview-speech-verifier.cjs": "58078f881076a2d486231e62acaf8b85f46f0ed52f130ec7c427c52ddc37635c",
+    "tests/interview-approved-playback-api.test.cjs": "92f046c3f2ddb16464487f667f6c36260ae4aaef7b51c2959f350e1336a29957",
+    "tests/interview-approved-playback-engine.test.cjs": "f25cd04d1eb01b35a0925914c9c9a7f2281ecfaa469bf10c0e3b5f5cb7f90f7f",
+    "tests/interview-live-checkpoint-nonblocking.test.cjs": "e4b88aaeb2a21c5fa2d5413bea9878a642329cee1232d516d8c2ac3215cb7473",
+    "tests/interview-speech-verifier.test.cjs": "d6090f7cf1e6196b5b3431fdcfb158129754b416e764a922af977cc869c44109"
+  }
+}

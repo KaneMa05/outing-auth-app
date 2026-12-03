@@ -4,9 +4,9 @@ const {randomUUID}=require('node:crypto');
 const {createHandler,validate}=require('../api/interview-live');
 const {read}=require('../lib/interview-live-ticket');
 const secret='s'.repeat(64),offer='v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=sendrecv\r\nm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\n';
-function fixture(){
+function fixture({verificationReady=true}={}){
  const calls=[];
- const handler=createHandler({config:{enabled:true,configured:true,transport:'vercel',secret,focused12:true,fixedVoice:false},
+ const handler=createHandler({config:{enabled:true,configured:true,transport:'vercel',secret,focused12:true,fixedVoice:false,approvedPlaybackConfigured:verificationReady},
   authenticateWeb:async()=>({id:'ip-a'}),requireMockAccess:async()=>{},fixedVoiceAllowed:()=>false,
   invoke:async(action,actor)=>{calls.push({action,actor});return action==='list'?{runs:[]}:{ok:true,ready:true,totalLimit:10,usedTotal:0,remainingTotal:10};}});
  return {calls,async call(body,{testApp=true}={}){let status,data;await handler({method:'POST',headers:{host:'localhost',origin:'http://localhost',...(testApp?{'x-interview-test-app':'1'}:{})},body},{setHeader(){},status(n){status=n;return this;},json(v){data=v;}});return {status,data};}};
@@ -41,4 +41,10 @@ test('playback acknowledgments validate ids and cannot be replayed through state
   assert.throws(()=>validate({action,runId,utteranceId:'stale'}),/invalid_request/);
   assert.equal((await f.call({action,runId,utteranceId})).data.error,'session_expired');
  }
+});
+
+test('missing verification configuration is advertised before start and cannot create a paid voice session',async()=>{
+ const f=fixture({verificationReady:false}),ready=await f.call({action:'ready',clientFormat:'focused12'});assert.equal(ready.data.availablePlaybackProtocols,undefined);
+ const start=await f.call({action:'start',requestKey:randomUUID(),sdp:offer,clientFormat:'focused12',playbackProtocol:'approved-pcm-v1'});
+ assert.equal(start.data.error,'automation_disabled');assert(!f.calls.some(x=>x.action==='reserve'));
 });

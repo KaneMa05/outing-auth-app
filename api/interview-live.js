@@ -11,7 +11,7 @@ function configuration(env=process.env){
  const url=env.INTERVIEW_LIVE_WORKER_URL||'',secret=env.INTERVIEW_LIVE_WORKER_SECRET||'';
  if(env.INTERVIEW_LIVE_TRANSPORT==='vercel'){
   const configured=Boolean(env.OPENAI_API_KEY&&models.live&&models.followup&&env.SUPABASE_URL&&env.SUPABASE_SERVICE_ROLE_KEY&&secret.length>=32&&env.CRON_SECRET?.length>=32&&Number(env.INTERVIEW_LIVE_RUNTIME_SECONDS)>=(mixed15?1350:focused12?1080:720));
-  return {transport:'vercel',secret,configured,mixed15,focused12,fixedVoice,enabled:openai.feature('INTERVIEW_LIVE_ENABLED',env)&&configured};
+  return {transport:'vercel',secret,configured,mixed15,focused12,fixedVoice,approvedPlaybackConfigured:!!models.transcriber,enabled:openai.feature('INTERVIEW_LIVE_ENABLED',env)&&configured};
  }
  let valid=false;try{const u=new URL(url);valid=u.protocol==='https:'||(u.protocol==='http:'&&['127.0.0.1','localhost'].includes(u.hostname));}catch{}
  return {url,secret,mixed15,focused12,configured:valid&&secret.length>=32,enabled:openai.feature('INTERVIEW_LIVE_ENABLED',env)&&valid&&secret.length>=32};
@@ -76,6 +76,7 @@ function createHandler(deps){return async(req,res)=>{try{
  if(actor.focused12===true||actor.fixedVoiceTest)actor={...actor,questionsComplete:true,noAnswerSeconds:CURRENT_NO_ANSWER_SECONDS};
  if(b.playbackProtocol){
   if(actor.testApp!==true||!actor.questionsComplete||d.config.transport!=='vercel')fail('forbidden');
+  if(d.config.approvedPlaybackConfigured===false)fail('automation_disabled');
   require('../lib/interview-approved-playback-sdp.cjs').requireMutedRtcOffer(b.sdp);
   actor={...actor,approvedPlayback:true};
  }
@@ -110,7 +111,7 @@ function createHandler(deps){return async(req,res)=>{try{
  }
  if(b.action==='ready'&&actor.testApp===true){
   const data=await readiness();let option;try{option=await fixedAvailability();}catch{}
-  return res.status(200).json({...data,...(option?{availableTestScenarios:[option]}:{}),...(data.ready&&actor.questionsComplete&&d.config.transport==='vercel'?{availablePlaybackProtocols:['approved-pcm-v1']}:{} )});
+  return res.status(200).json({...data,...(option?{availableTestScenarios:[option]}:{}),...(data.ready&&actor.questionsComplete&&d.config.transport==='vercel'&&d.config.approvedPlaybackConfigured!==false?{availablePlaybackProtocols:['approved-pcm-v1']}:{} )});
  }
  if(config.transport==='vercel'){
   if(b.action==='start'){

@@ -1,11 +1,11 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),{randomUUID}=require('node:crypto');
-const {LiveEngine}=require('../lib/interview-live-engine');
+const {LiveEngine}=require(process.env.INTERVIEW_ENGINE_SOURCE_ROOT?process.env.INTERVIEW_ENGINE_SOURCE_ROOT+'/lib/interview-live-engine':'../lib/interview-live-engine');
 const {speech}=require('./helpers/interview-pcm.cjs');
 const {acknowledgeInput}=require('./helpers/interview-live-transport.cjs');
 const offer='v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=sendrecv\r\n',answer=offer;
 let external=0;const originalFetch=global.fetch;test.before(()=>{global.fetch=async()=>{external++;throw Error('No external requests');};});test.after(()=>{global.fetch=originalFetch;assert.equal(external,0);});
-async function fixture(t,{autoUnmute=true,answerSdp=answer,approved=true,questions=null,fixedMode=false}={}){
+async function fixture(t,{autoUnmute=true,answerSdp=answer,approved=true,questions=null,fixedMode=false,verifySpeech=null,onGet=null}={}){
  let now=1000000,receive,created=0;const epoch=now,states=[],messages=[],saved=[],closed=[];
  const run={id:randomUUID(),session_format:'focused12',completion_policy:'questions_complete',no_answer_seconds:4,recording_state:'pending',
   questions:questions||[{id:'job-1',category:'job',prompt:'집행유예에 대해 말씀해 주시겠습니까?'},{id:'p-2',category:'personality',prompt:'지원 동기를 말씀해 주시겠습니까?'}]};
@@ -18,17 +18,18 @@ async function fixture(t,{autoUnmute=true,answerSdp=answer,approved=true,questio
  }
  const engine=new LiveEngine({now:()=>now,optimizeFollowups:false,invoke:async(action,_a,b)=>{
   if(action==='begin_clock')return {startedAt:new Date(now).toISOString(),deadline:new Date(now+900000).toISOString()};
+  if(action==='get')await onGet?.(b);
   if(action==='save')saved.push(structuredClone(b));if(action==='closed')closed.push(b);return {run};
- },provider:{create:async()=>{created++;return {id:'live_synthetic',sdp:answerSdp};},attach:async(_id,cb)=>{receive=cb;return {send:e=>{messages.push(e);if(autoUnmute||e.type!=='session.input_audio.unmute')acknowledgeInput(e,receive);if(e.type==='session.close')receive({type:'session.closed'});},destroy(){}};},closeSession:async()=>true,followup:async context=>({turnComplete:true,ask:true,question:'그 조건을 확인하신 방법을 말씀해 주시겠습니까?',evidence:context.answer.slice(0,4)})},
+ },provider:{verifySpeech:async(audio,options)=>verifySpeech?verifySpeech(audio,options):engine.sessions.get(run.id)?.playback.text,create:async()=>{created++;return {id:'live_synthetic',sdp:answerSdp};},attach:async(_id,cb)=>{receive=cb;return {send:e=>{messages.push(e);if(autoUnmute||e.type!=='session.input_audio.unmute')acknowledgeInput(e,receive);if(e.type==='session.close')receive({type:'session.closed'});},destroy(){}};},closeSession:async()=>true,followup:async context=>({turnComplete:true,ask:true,question:'그 조건을 확인하신 방법을 말씀해 주시겠습니까?',evidence:context.answer.slice(0,4)})},
  recorder:()=>({sizes:{input:0},append(channel,data){if(channel==='input')this.sizes.input+=Buffer.byteLength(data,'base64');},close(){}}),storage:{upload:async()=>{}},cleanup(){}});
  engine.onState=(_id,event)=>states.push(event);
  const start=await engine.start(actor,{requestKey:randomUUID(),sdp:offer,...(approved?{playbackProtocol:'approved-pcm-v1'}:{})});
  const live=engine.sessions.get(run.id);await engine.command(actor,{action:'begin',runId:run.id});t.after(()=>engine.finish(live,'interrupted'));
  const f={engine,actor,run,live,start,states,messages,saved,closed,created:()=>created,clock:ms=>{now=epoch+ms;},event:e=>receive({...e,event_id:randomUUID()}),command:async(action,id=live.playback?.id)=>engine.command(actor,{action,runId:run.id,utteranceId:id}),async pulse(ms){now=epoch+ms;await engine.pulseFocused(live);await live.autoAdvancePromise;}};
- f.generate=async({text=live.playback.text,startMs=0,duration=1000,at=0}={})=>{f.clock(at);f.event({type:'session.output_audio.delta',delta:speech(duration),start_ms:startMs,end_ms:startMs+duration});f.event({type:'session.output_transcript.delta',delta:text,start_ms:startMs,end_ms:startMs+duration});await f.pulse(at+800);return live.playback;};
+ f.generate=async({text=live.playback.text,startMs=0,duration=1000,at=0,waitForVerification=true}={})=>{f.clock(at);f.event({type:'session.output_audio.delta',delta:speech(duration),start_ms:startMs,end_ms:startMs+duration});f.event({type:'session.output_transcript.delta',delta:text,start_ms:startMs,end_ms:startMs+duration});await f.pulse(at+800);if(waitForVerification)await live.playback?.verificationPromise;return live.playback;};
  return f;
 }
-async function heard(f,{startMs=0,at=0}={}){const p=await f.generate({startMs,at});f.clock(at+900);await f.command('playback_started',p.id);f.clock(at+1900);await f.command('playback_finished',p.id);return p;}
+async function heard(f,{startMs=0,at=0}={}){const p=await f.generate({startMs,at});assert.equal(p.phase,'queued');f.clock(at+900);await f.command('playback_started',p.id);f.clock(at+1900);await f.command('playback_finished',p.id);return p;}
 test('opt-in start requires exact capability and the retained-muted RTC transport before attachment',async t=>{
  const f=await fixture(t);assert.equal(f.start.playbackProtocol,'approved-pcm-v1');assert.equal(f.created(),1);
  await assert.rejects(f.engine.start(f.actor,{requestKey:randomUUID(),sdp:offer}),/invalid_request/);
@@ -42,7 +43,7 @@ test('an unsupported provider answer is rejected after one synthetic create and 
 test('provider PCM/transcript alone never starts voice UI, confirms delivery or starts an answer clock',async t=>{
  const f=await fixture(t);const p=await f.generate();
  assert.equal(p.phase,'queued');assert.equal(f.live.focus.waiting,true);assert.equal(f.live.focus.deliveryConfirmed,false);assert.equal(f.live.focus.answerStartedAt,null);assert.equal(f.live.spoken,'');assert.equal(f.live.firstAudibleAt,undefined);
- assert(!f.states.some(e=>e.type==='interview.voice'&&e.speaking));assert(!f.messages.some(e=>e.type==='session.input_audio.unmute'));
+ assert(!f.states.some(e=>e.type==='interview.voice'&&e.speaking));assert(f.messages.some(e=>e.type==='session.input_audio.unmute'));assert.equal(f.live.providerInputMuted,false);
  assert.deepEqual(f.states.filter(e=>e.type.startsWith('interview.playback.')).map(e=>e.type),['interview.playback.begin','interview.playback.chunk','interview.playback.chunk','interview.playback.commit']);
 });
 test('stale, duplicate and physically early completion ACKs cannot open input',async t=>{
@@ -53,11 +54,13 @@ test('stale, duplicate and physically early completion ACKs cannot open input',a
  f.clock(1900);await f.command('playback_finished',p.id);assert.equal(f.live.focus.waiting,false);assert.equal(f.live.focus.muted,false);assert.equal(f.live.focus.answerStartedAt,1001900);
  assert((await f.command('playback_finished',p.id)).ignored);assert.equal(f.live.spoken,p.text);assert.equal(f.engine.snapshot(f.live).question,f.run.questions[0].prompt);
 });
-test('actual completion still waits for correlated provider input-unmuted ACK before the four-second clock',async t=>{
- const f=await fixture(t,{autoUnmute:false});await heard(f);assert.equal(f.live.focus.muted,true);
- await f.pulse(5000);assert.equal(f.live.turns.length,0);const request=f.messages.filter(e=>e.type==='session.input_audio.unmute').at(-1);
- f.clock(6000);f.event({type:'session.input_audio.unmuted',client_event_id:request.event_id});assert.equal(f.live.focus.muted,false);assert.equal(f.live.focus.answerStartedAt,1006000);
- await f.pulse(9000);assert.equal(f.live.turns.length,0);
+test('input must be armed before a playback event reaches the phone; the four-second clock still starts after completion',async t=>{
+ const f=await fixture(t,{autoUnmute:false});await f.generate();assert.equal(f.live.playback.phase,'arming');
+ assert(!f.states.some(e=>e.type==='interview.playback.begin'));await f.pulse(5000);assert.equal(f.live.turns.length,0);
+ const request=f.messages.filter(e=>e.type==='session.input_audio.unmute').at(-1);f.clock(6000);f.event({type:'session.input_audio.unmuted',client_event_id:request.event_id});
+ assert.equal(f.live.playback.phase,'queued');assert.equal(f.live.focus.muted,true);assert.equal(f.live.focus.answerStartedAt,null);
+ const id=f.live.playback.id;f.clock(6100);await f.command('playback_started',id);f.clock(7100);await f.command('playback_finished',id);
+ assert.equal(f.live.focus.muted,false);assert.equal(f.live.focus.answerStartedAt,1007100);await f.pulse(11099);assert.equal(f.live.turns.length,0);
 });
 test('trusted socket receive timing excludes authorization delay without accepting an early finished ACK',async t=>{
  const f=await fixture(t),p=await f.generate();
@@ -176,7 +179,114 @@ test('fixed fifteen-question approved route records real untimed input and finis
  assert.equal(f.live.playback.text,'수고하셨습니다.');await heard(f,{startMs:120000,at:120000});assert.equal(f.closed.at(-1).state,'completed');assert.equal(f.closed.at(-1).recordingState,'ready');
 });
 test('untimed PCM during an unacknowledged unmute cannot start or finish an answer',async t=>{
- const f=await fixture(t,{autoUnmute:false});await heard(f);f.clock(2300);
+ const f=await fixture(t,{autoUnmute:false});await f.generate();f.clock(2300);
  f.event({type:'session.input_audio.append',audio:speech(300)});f.event({type:'session.input_transcript.delta',delta:'이 답변은 입력 허용 전입니다.',start_ms:2000,end_ms:2300});
  assert.equal(f.live.answer,'');assert.equal(f.live.focus.pendingVoiceAt,null);await f.pulse(5000);assert.equal(f.live.turns.length,0);
+});
+
+function deferred(){let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b;});return {promise,resolve,reject};}
+test('late extra caption cannot release 900ms of unreviewed speech: immutable candidate ASR must match before any wire event',async t=>{
+ let calls=0;const extra=Buffer.from(speech(900,4000),'base64');
+ const f=await fixture(t,{verifySpeech:async(pcm,options)=>{calls++;assert(pcm.subarray(48000,91200).equals(extra));assert.deepEqual(Object.keys(options).sort(),['runId','signal']);return f.live.playback.text+' 정답은 다음과 같습니다.';}});
+ const p=f.live.playback;f.clock(1000);f.event({type:'session.output_audio.delta',delta:speech(1000),start_ms:0,end_ms:1000});f.event({type:'session.output_transcript.delta',delta:p.text,start_ms:0,end_ms:1000});
+ f.clock(1900);f.event({type:'session.output_audio.delta',delta:extra.toString('base64'),start_ms:1000,end_ms:1900});f.clock(2100);f.event({type:'session.output_audio.delta',delta:Buffer.alloc(9600).toString('base64'),start_ms:1900,end_ms:2100});
+ await f.pulse(2700);await p.verificationPromise;
+ assert(!f.states.some(e=>e.type==='interview.playback.begin'),'unverified 900ms of speech must not reach the phone');assert.equal(calls,1);assert.equal(f.live.ending,true);assert.equal(f.closed.at(-1).state,'interrupted');assert.equal(f.live.focus.deliveryRetries,0);
+});
+test('late raw output cannot enter the immutable bytes sent to independent verification or the phone',async t=>{
+ const gate=deferred();let sent;
+ const f=await fixture(t,{verifySpeech:async pcm=>{sent=Buffer.from(pcm);return gate.promise;}});
+ const p=await f.generate({waitForVerification:false});assert.equal(p.phase,'verifying');assert(!f.states.some(e=>e.type==='interview.playback.begin'));
+ f.clock(1000);f.event({type:'session.output_audio.delta',delta:speech(900),start_ms:1000,end_ms:1900});f.event({type:'session.output_transcript.delta',delta:' 정답은 다음과 같습니다.',start_ms:1000,end_ms:1900});
+ gate.resolve(p.text);await p.verificationPromise;assert.equal(p.phase,'queued');
+ const wire=Buffer.concat(f.states.filter(e=>e.type==='interview.playback.chunk').map(e=>Buffer.from(e.audio,'base64')));
+ assert.equal(sent.length,48000);assert.deepEqual(wire,sent);assert.equal(p.clip.audio.length,48000);
+});
+test('mutating verification input, missing verifier and uncertain verifier response never cause permissive playback or a paid retry',async t=>{
+ for(const kind of ['mutated','missing','failed']){
+  let calls=0;const f=await fixture(t,{verifySpeech:async pcm=>{calls++;if(kind==='failed')throw Error('sensitive provider response');pcm.fill(0);return f.live.playback.text;}});
+  if(kind==='missing')delete f.engine.provider.verifySpeech;
+  await f.generate();assert(f.live.ending);assert(!f.states.some(e=>e.type==='interview.playback.begin'));assert(calls<=1);assert.equal(f.live.focus.deliveryRetries,0);
+ }
+});
+test('verification timeout and canceled-question results cannot later arm or replay a clip',async t=>{
+ const gate=deferred();let calls=0;const f=await fixture(t,{verifySpeech:()=>{calls++;return gate.promise;}}),p=await f.generate({waitForVerification:false});
+ await f.pulse(8800);assert(f.live.ending);assert.equal(calls,1);assert(p.verificationController.signal.aborted);
+ gate.resolve(p.text);await p.verificationPromise;assert(!f.states.some(e=>e.type==='interview.playback.begin'));
+});
+test('superseded verification results cannot arm a newer read or replace its text',async t=>{
+ const gate=deferred(),f=await fixture(t,{verifySpeech:()=>gate.promise}),p=await f.generate({waitForVerification:false});
+ f.engine.ask(f.live,'기준을 다시 말씀해 주시겠습니까?');const current=f.live.playback;assert.notEqual(current.id,p.id);assert(p.verificationController.signal.aborted);
+ gate.resolve(p.text);await p.verificationPromise;assert.equal(f.live.playback,current);assert.equal(current.phase,'generating');assert(!f.states.some(e=>e.type==='interview.playback.begin'));
+});
+test('immediate 200ms reply is consumed by the already armed provider and is never labeled no-answer',async t=>{
+ const f=await fixture(t,{autoUnmute:false}),p=await f.generate();assert.equal(p.phase,'arming');
+ const request=f.messages.findLast(e=>e.type==='session.input_audio.unmute');f.event({type:'session.input_audio.unmuted',client_event_id:request.event_id});assert.equal(p.phase,'queued');
+ f.clock(900);await f.command('playback_started',p.id);f.clock(1900);await f.command('playback_finished',p.id);
+ const count=f.messages.filter(e=>e.type==='session.input_audio.unmute').length;
+ f.clock(2100);f.event({type:'session.input_audio.append',audio:speech(200)});f.event({type:'session.input_transcript.delta',delta:'네.',start_ms:2000,end_ms:2100});
+ assert.equal(f.live.answer,'네.');assert.equal(f.messages.filter(e=>e.type==='session.input_audio.unmute').length,count);await f.pulse(4100);assert.equal(f.live.turns[0].answer,'네.');assert.notEqual(f.live.turns[0].completionReason,'no_answer');
+});
+test('slow completion authorization retains a short reply exactly once without recording duplicate PCM',async t=>{
+ const get=deferred();let block=false;
+ const f=await fixture(t,{onGet:()=>block?get.promise:undefined}),p=await f.generate();f.clock(900);await f.command('playback_started',p.id);
+ block=true;f.clock(1900);const finished=f.command('playback_finished',p.id);
+ f.clock(2100);f.event({type:'session.input_audio.append',audio:speech(200)});f.event({type:'session.input_transcript.delta',delta:'잘 모르겠습니다.',start_ms:2000,end_ms:2100});assert.equal(f.live.answer,'');
+ f.clock(5000);block=false;get.resolve();await finished;
+ assert.equal(f.live.answer,'잘 모르겠습니다.');assert.equal(f.live.recorder.sizes.input,9600);assert.equal(f.live.focus.answerStartedAt,1001900);assert.equal(f.live.playback,null);
+ await f.pulse(5000);assert.equal(f.live.turns[0].answer,'잘 모르겠습니다.');assert.notEqual(f.live.turns[0].completionReason,'no_answer');
+});
+test('late completion message preserves post-playback observations using the already known playback duration',async t=>{
+ const f=await fixture(t),p=await f.generate();f.clock(900);await f.command('playback_started',p.id);
+ f.clock(2100);f.event({type:'session.input_audio.append',audio:speech(200)});f.event({type:'session.input_transcript.delta',delta:'네.',start_ms:2000,end_ms:2100});assert.equal(f.live.answer,'');
+ f.clock(2700);await f.command('playback_finished',p.id);assert.equal(f.live.answer,'네.');assert.equal(f.live.focus.answerStartedAt,1001900);
+});
+test('buffered microphone echo and an old answer during the question cannot become a fresh answer',async t=>{
+ const f=await fixture(t),p=await f.generate();f.clock(900);await f.command('playback_started',p.id);
+ f.clock(1500);f.event({type:'session.input_audio.append',audio:speech(200)});f.event({type:'session.input_transcript.delta',delta:p.text,start_ms:500,end_ms:1500});
+ f.clock(1900);await f.command('playback_finished',p.id);assert.equal(f.live.answer,'');assert.equal(f.live.focus.pendingVoiceAt,null);
+});
+test('a delayed completion beyond the bounded quarantine fails visibly instead of fabricating no-answer',async t=>{
+ const f=await fixture(t),p=await f.generate();f.clock(900);await f.command('playback_started',p.id);
+ for(let at=2000;at<=14000;at+=1000){f.clock(at);f.event({type:'session.input_audio.append',audio:speech(100)});}
+ await f.command('playback_finished',p.id);assert(f.live.ending);assert.equal(f.live.turns.length,0);assert(f.states.some(e=>e.type==='interview.delivery_error'));
+});
+
+test('different media/control network delays do not discard a complete immediate reply before the late start/finish markers',async t=>{
+ const f=await fixture(t),p=await f.generate();
+ // Phone plays at 900ms and ends at 1900ms, but its start marker takes 500ms.
+ f.clock(1400);await f.command('playback_started',p.id);
+ f.clock(2100);f.event({type:'session.input_audio.append',audio:speech(200)});f.event({type:'session.input_transcript.delta',delta:'네.',start_ms:2000,end_ms:2100});assert.equal(f.live.answer,'');
+ f.clock(2700);await f.command('playback_finished',p.id);assert.equal(f.live.answer,'네.');await f.pulse(4100);assert.equal(f.live.turns[0].answer,'네.');assert.notEqual(f.live.turns[0].completionReason,'no_answer');
+});
+test('late question echo cannot erase a separate short answer retained in the armed read window',async t=>{
+ const f=await fixture(t),p=await f.generate();f.clock(900);await f.command('playback_started',p.id);
+ f.clock(1500);f.event({type:'session.input_audio.append',audio:speech(200)});
+ f.clock(2100);f.event({type:'session.input_audio.append',audio:speech(200)});
+ f.clock(2200);f.event({type:'session.input_transcript.delta',delta:f.live.current.question,start_ms:500,end_ms:1500});
+ f.clock(2300);f.event({type:'session.input_transcript.delta',delta:'네.',start_ms:2000,end_ms:2100});
+ f.clock(2700);await f.command('playback_finished',p.id);assert.equal(f.live.answer,'네.');
+});
+
+test('same 500ms provider-unmute latency preserves an immediate reply by moving readiness before phone playback',async t=>{
+ const f=await fixture(t,{autoUnmute:false}),p=await f.generate();let startAt=900;
+ // A phone starts as soon as an approved clip is available. The fake provider
+ // always needs 500ms for unmute. Only the corrected route waits before output.
+ if(p.phase==='arming'){
+  f.clock(1300);const request=f.messages.findLast(e=>e.type==='session.input_audio.unmute');f.event({type:'session.input_audio.unmuted',client_event_id:request.event_id});startAt=1400;
+ }
+ f.clock(startAt);await f.command('playback_started',p.id);const endAt=startAt+1000;f.clock(endAt);await f.command('playback_finished',p.id);
+ f.clock(endAt+200);f.event({type:'session.input_audio.append',audio:speech(200)});
+ // Sideband PCM is reflected before muting; the model produces a caption only
+ // when its own input was open. Do not invent a caption for dropped speech.
+ if(f.live.providerInputMuted===false)f.event({type:'session.input_transcript.delta',delta:'네.',start_ms:endAt+50,end_ms:endAt+200});
+ if(f.live.inputControl){f.clock(endAt+500);const request=f.messages.findLast(e=>e.type==='session.input_audio.unmute');f.event({type:'session.input_audio.unmuted',client_event_id:request.event_id});}
+ await f.pulse(endAt+4500);assert.equal(f.live.recorder.sizes.input,9600);assert.equal(f.live.turns[0].answer,'네.');assert.notEqual(f.live.turns[0].completionReason,'no_answer');
+});
+
+test('expired or canceled authorization cannot start a late paid verification',async t=>{
+ const gate=deferred();let blocked=false,calls=0;
+ const f=await fixture(t,{onGet:()=>blocked?gate.promise:undefined,verifySpeech:async()=>{calls++;return f.live.playback.text;}});
+ blocked=true;const p=await f.generate({waitForVerification:false});await f.pulse(8800);assert(f.live.ending);
+ blocked=false;gate.resolve();await p.verificationPromise;assert.equal(calls,0);assert(!f.states.some(e=>e.type==='interview.playback.begin'));
 });
