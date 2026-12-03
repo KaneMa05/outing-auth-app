@@ -69,6 +69,8 @@ def verify(summary, tests, selection='all'):
             'FocusedPracticeEntryUITests/testAIEntryKeepsItsExistingTypedNavigationPath',
             'FocusedPracticeEntryUITests/testJobEntryFromActualTestFlightRoot',
             'FocusedPracticeEntryUITests/testPersonalityEntryFromActualTestFlightRoot',
+            'InterviewFinalFeedbackUITests/testDetailedFeedbackSeparatesMyAnswerFromThreeFeedbackSections',
+            'InterviewFinalFeedbackUITests/testFinishedInterviewReturnsToTheExistingMockMenu',
         )
         if total < len(required_ui) or passed < len(required_ui) or count('skippedTests', 0) != 0:
             raise ValueError('TestFlight requires all selected executed Release UI tests, none skipped')

@@ -44,14 +44,14 @@ import AVKit
             .replacingOccurrences(of: #"에이\s*아이\s*에스|(?i)\bAIS\b"#, with: "AIS", options: .regularExpression)
     }
     nonisolated static func feedbackQuestion(_ turn: InterviewJSON) -> String {
-        for field in ["heardQuestion", "spokenQuestion"] {
+        for field in ["heardQuestion", "spokenQuestion", "question"] {
             guard let value = turn[field] as? String else { continue }
             let text = value.trimmingCharacters(in: .whitespacesAndNewlines)
-                .replacingOccurrences(of: #"^(?:(?:면접을 시작하겠습니다|네\s*,?\s*(?:감사합니다|알겠습니다))\s*[.!。]\s*)+"#, with: "", options: .regularExpression)
+                .replacingOccurrences(of: #"^(?:(?:면접을\s*시작하겠습니다|(?:네|예)[\s,，.!。]*(?:감사합니다|알겠습니다)|감사합니다|알겠습니다)(?:[\s.!。,，:;…]+|$)|(?:네|예)\s*[,，.!。]+\s*)+"#, with: "", options: .regularExpression)
                 .trimmingCharacters(in: .whitespacesAndNewlines)
             if !text.isEmpty { return feedbackText(text) }
         }
-        return feedbackText(turn["question"] as? String ?? "질문 음성 자막을 확인할 수 없습니다.")
+        return "질문 음성 자막을 확인할 수 없습니다."
     }
     public var body: some View {
         Group {
@@ -101,6 +101,17 @@ import AVKit
             }
             .id(model.screen)
             .background(Color(red: 0.965, green: 0.973, blue: 0.98))
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if model.screen == .result {
+                    Button { dismiss() } label: {
+                        Label("모의면접 목록으로", systemImage: "list.bullet")
+                            .font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity).padding(.vertical, 15)
+                    }.buttonStyle(.plain).foregroundStyle(.white)
+                        .background(teal, in: RoundedRectangle(cornerRadius: 14))
+                        .accessibilityIdentifier("interview.result.menu")
+                        .padding(.horizontal, 24).padding(.vertical, 12).background(.ultraThinMaterial)
+                }
+            }
             .foregroundStyle(ink).navigationTitle(embedded ? "실전 모의면접 (AI)" : "모의면접").navigationBarTitleDisplayMode(.inline)
             .navigationBarBackButtonHidden(embedded && model.active)
             .toolbar { if !embedded || model.active { ToolbarItem(placement: .cancellationAction) { Button("돌아가기") { if model.active { showExit = true } else { dismiss() } } } } }
@@ -258,7 +269,8 @@ import AVKit
                             if turn["kind"] as? String == "followup" { Text("꼬리질문").font(.caption).foregroundStyle(.secondary) }
                         }
                         Text(Self.feedbackQuestion(turn)).font(.headline)
-                        if run["test_scenario_id"] as? String == "fixed-voice-v1", turn["fixedQuestionMatched"] as? Bool == false { Text("질문 음성 자막과 고정 대본의 표현이 다릅니다. 녹음과 함께 확인해주세요.").font(.caption).foregroundStyle(.secondary) }
+                        VStack(alignment: .leading, spacing: 12) {
+                        Label("내 답변", systemImage: "person.fill").font(.subheadline.bold())
                         Text("본인 녹음").font(.subheadline.weight(.medium))
                         #if DEBUG || INTERVIEW_TEST_APP
                         if let segment = RecordingSegment(startBytes: turn["audioStartBytes"], endBytes: turn["audioEndBytes"]), model.record?["recordings"] != nil {
@@ -271,7 +283,9 @@ import AVKit
                             Text(Self.feedbackText(turn["answer"] as? String ?? "인식한 자막 없음")).font(.subheadline).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8)
                             Text("자동 변환한 글입니다. 녹음과 함께 확인해주세요.").font(.caption).foregroundStyle(.secondary)
                         }.accessibilityIdentifier("interview.feedback.transcript.\(index)")
-                        DisclosureGroup("면접 피드백") {
+                        }.padding(14).frame(maxWidth: .infinity, alignment: .leading)
+                            .background(Color.gray.opacity(0.06), in: RoundedRectangle(cornerRadius: 14))
+                        DisclosureGroup("AI 면접 피드백") {
                             VStack(alignment: .leading, spacing: 12) {
                                 turnFeedback(feedback, id: id)
                                 if let group {
@@ -293,9 +307,9 @@ import AVKit
         if let feedback {
             let rows = ["strengths", "improvements", "nextPractice"].flatMap { feedback[$0] as? [InterviewJSON] ?? [] }.filter { $0["turnId"] as? String == id }
             if rows.isEmpty { Text("이 답변은 종합 피드백과 함께 확인해주세요.").font(.subheadline).foregroundStyle(.secondary) }
-            ForEach(rows.indices, id: \.self) { index in
-                Text("“" + Self.feedbackText(rows[index]["quote"] as? String ?? "") + "”").font(.caption).foregroundStyle(.secondary)
-                Text(Self.feedbackText(rows[index]["feedback"] as? String ?? "")).font(.subheadline)
+            ForEach(["strengths", "improvements", "nextPractice"], id: \.self) { key in
+                let matching = (feedback[key] as? [InterviewJSON] ?? []).filter { $0["turnId"] as? String == id }
+                if !matching.isEmpty { feedbackCategory(key, rows: matching) }
             }
         } else { Text("피드백을 준비하고 있어요. 녹음과 자막은 먼저 확인할 수 있습니다.").font(.subheadline).foregroundStyle(.secondary) }
     }
@@ -307,8 +321,7 @@ import AVKit
         ForEach(rows.indices, id: \.self) { index in
             let row = rows[index], status = row["status"] as? String ?? "uncertain"
             Text((row["label"] as? String ?? "검토 항목") + " · " + (status == "O" ? "충족" : status == "partial" ? "보완 필요" : status == "X" ? "내용 확인 필요" : "판정 보류")).font(.subheadline.weight(.medium))
-            if let quote = row["quote"] as? String, !quote.isEmpty { Text("“" + Self.feedbackText(quote) + "”").font(.caption).foregroundStyle(.secondary) }
-            Text(Self.feedbackText(row["reason"] as? String ?? "")).font(.subheadline)
+            feedbackEvidence(["quote": row["quote"] as? String ?? "", "feedback": row["reason"] as? String ?? ""])
         }
         if let transcript = group["transcript"] as? String, !transcript.isEmpty {
             DisclosureGroup("직무 검토에 사용한 녹음 자막") { Text(Self.feedbackText(transcript)).font(.caption) }
@@ -322,13 +335,8 @@ import AVKit
         if let feedback {
             #if DEBUG || INTERVIEW_TEST_APP
             Text(Self.feedbackText(feedback["summary"] as? String ?? "")).font(.subheadline)
-            ForEach(["strengths", "nextPractice"], id: \.self) { key in
-                if let row = (feedback[key] as? [InterviewJSON])?.first {
-                    Text(key == "strengths" ? "잘한 점" : "다음 연습").font(.subheadline.bold())
-                    Text(Self.feedbackText(row["feedback"] as? String ?? "")).font(.subheadline).lineLimit(2)
-                }
-            }
-            DisclosureGroup("상세 피드백 보기") { detailedFeedback(feedback) }
+            DisclosureGroup("상세 피드백 보기") { detailedFeedback(feedback, includeSummary: false) }
+                .accessibilityIdentifier("interview.feedback.details")
             #else
             detailedFeedback(feedback)
             #endif
@@ -341,19 +349,45 @@ import AVKit
                 .accessibilityIdentifier("interview.analysis")
         }
     }
-    @ViewBuilder private func detailedFeedback(_ feedback: InterviewJSON) -> some View {
-        Text(Self.feedbackText(feedback["summary"] as? String ?? "")).font(.subheadline)
+    @ViewBuilder private func detailedFeedback(_ feedback: InterviewJSON, includeSummary: Bool = true) -> some View {
+        if includeSummary { Text(Self.feedbackText(feedback["summary"] as? String ?? "")).font(.body).lineSpacing(4) }
+        VStack(alignment: .leading, spacing: 18) {
         ForEach(["strengths", "improvements", "nextPractice"], id: \.self) { key in
                 let rows = feedback[key] as? [InterviewJSON] ?? []
-                if !rows.isEmpty {
-                    Text(key == "strengths" ? "잘한 점" : key == "improvements" ? "보완할 점" : "다음 연습").font(.subheadline.bold())
-                    ForEach(rows.indices, id: \.self) { index in
-                        Text(Self.feedbackText(rows[index]["quote"] as? String ?? "")).font(.caption).foregroundStyle(.secondary)
-                        Text(Self.feedbackText(rows[index]["feedback"] as? String ?? "")).font(.subheadline)
-                    }
-                }
+                if !rows.isEmpty { feedbackCategory(key, rows: rows) }
             }
             Text("저장된 전사에 근거한 연습 피드백이며 확정 성적이 아닙니다.").font(.caption).foregroundStyle(.secondary)
+        }.padding(.top, 12)
+    }
+    private func feedbackCategory(_ key: String, rows: [InterviewJSON]) -> some View {
+        let title = key == "strengths" ? "잘한 점" : key == "improvements" ? "보완할 점" : "다음 연습"
+        let symbol = key == "strengths" ? "checkmark.circle.fill" : key == "improvements" ? "pencil.circle.fill" : "arrow.right.circle.fill"
+        let color: Color = key == "strengths" ? teal : key == "improvements" ? Color(red: 0.64, green: 0.35, blue: 0.07) : .indigo
+        return VStack(alignment: .leading, spacing: 14) {
+            Label(title, systemImage: symbol).font(.headline).foregroundStyle(color)
+            ForEach(rows.indices, id: \.self) { index in
+                if index > 0 { Divider().padding(.vertical, 2) }
+                feedbackEvidence(rows[index])
+            }
+        }.padding(16).frame(maxWidth: .infinity, alignment: .leading)
+            .background(color.opacity(0.05), in: RoundedRectangle(cornerRadius: 16))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(color.opacity(0.18)))
+    }
+    private func feedbackEvidence(_ row: InterviewJSON) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if let quote = row["quote"] as? String, !quote.isEmpty {
+                VStack(alignment: .leading, spacing: 7) {
+                    Text("내 답변에서").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    Text("“" + Self.feedbackText(quote) + "”").font(.subheadline).lineSpacing(4).fixedSize(horizontal: false, vertical: true)
+                }.padding(12).frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color.gray.opacity(0.07), in: RoundedRectangle(cornerRadius: 12))
+            }
+            VStack(alignment: .leading, spacing: 7) {
+                Text("AI 피드백").font(.caption.weight(.semibold)).foregroundStyle(teal)
+                Text(Self.feedbackText(row["feedback"] as? String ?? "")).font(.body).lineSpacing(5).fixedSize(horizontal: false, vertical: true)
+            }.padding(12).frame(maxWidth: .infinity, alignment: .leading)
+                .background(.white, in: RoundedRectangle(cornerRadius: 12))
+        }
     }
     @ViewBuilder private func localVideoControls(_ id: String) -> some View {
         if let item = model.localVideo(id) {

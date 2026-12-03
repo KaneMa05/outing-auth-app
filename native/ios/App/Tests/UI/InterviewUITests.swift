@@ -197,6 +197,8 @@ final class InterviewFinalFeedbackUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["interview.feedback.title"].waitForExistence(timeout: 15))
         XCTAssertTrue(app.staticTexts["동료와 의견이 달랐던 경험을 말씀해 주시겠습니까?"].exists)
         XCTAssertFalse(app.staticTexts["동료와 의견이 달랐던 경험을 말해보라"].exists)
+        XCTAssertFalse(app.staticTexts["네.감사합니다. 동료와 의견이 달랐던 경험을 말씀해 주시겠습니까?"].exists)
+        XCTAssertFalse(app.staticTexts["질문 음성 자막과 고정 대본의 표현이 다릅니다. 녹음과 함께 확인해주세요."].exists)
         app.descendants(matching: .any).matching(identifier: "interview.feedback.transcript.0").firstMatch.tap()
         XCTAssertTrue(app.staticTexts["서로의 근거를 확인한 뒤 역할을 나누었습니다."].exists)
         let attachment = XCTAttachment(screenshot: app.screenshot());attachment.name="최종 면접 피드백";attachment.lifetime = .keepAlways;add(attachment)
@@ -208,6 +210,39 @@ final class InterviewFinalFeedbackUITests: XCTestCase {
         let acronym = XCTAttachment(screenshot: app.screenshot()); acronym.name = "피드백 영어 표기 V-PASS AIS"; acronym.lifetime = .keepAlways; add(acronym)
 
     }
+    func testDetailedFeedbackSeparatesMyAnswerFromThreeFeedbackSections() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--interview-native-preview", "--interview-legacy-fixture", "--interview-feedback-layout-fixture"]
+        app.launch()
+        let details = app.descendants(matching: .any).matching(identifier: "interview.feedback.details").firstMatch
+        XCTAssertTrue(details.waitForExistence(timeout: 12)); details.tap()
+        XCTAssertTrue(app.staticTexts["잘한 점"].exists)
+        XCTAssertTrue(app.staticTexts["내 답변에서"].firstMatch.exists)
+        XCTAssertTrue(app.staticTexts["AI 피드백"].firstMatch.exists)
+        XCTAssertTrue(app.staticTexts["상대의 판단 근거를 먼저 확인한 행동이 드러납니다."].exists)
+        let first = XCTAttachment(screenshot: app.screenshot()); first.name = "상세 피드백 · 내 답변과 AI 피드백 구분"; first.lifetime = .keepAlways; add(first)
+        for _ in 0..<4 where !app.staticTexts["보완할 점"].isHittable { app.swipeUp() }
+        XCTAssertTrue(app.staticTexts["보완할 점"].isHittable)
+        XCTAssertTrue(app.staticTexts["역할을 나눈 기준과 본인의 구체적인 기여를 덧붙여 주세요."].exists)
+        for _ in 0..<4 where !app.staticTexts["다음 연습"].isHittable { app.swipeUp() }
+        XCTAssertTrue(app.staticTexts["다음 연습"].isHittable)
+        XCTAssertTrue(app.staticTexts["판단 근거와 결과를 연결해 한 번 더 답변해 보세요."].exists)
+        let next = XCTAttachment(screenshot: app.screenshot()); next.name = "상세 피드백 · 보완할 점과 다음 연습"; next.lifetime = .keepAlways; add(next)
+        XCTAssertTrue(app.buttons["interview.result.menu"].isHittable)
+    }
+    #if INTERVIEW_TEST_APP
+    func testFinishedInterviewReturnsToTheExistingMockMenu() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--focused-practice-entry-fixture", "--interview-feedback-layout-fixture"]
+        app.launch()
+        let menu = app.buttons["focused.practice.menu.ai"]
+        XCTAssertTrue(menu.waitForExistence(timeout: 12)); menu.tap()
+        let back = app.buttons["interview.result.menu"]
+        XCTAssertTrue(back.waitForExistence(timeout: 12)); XCTAssertTrue(back.isHittable); back.tap()
+        XCTAssertTrue(menu.waitForExistence(timeout: 10)); XCTAssertTrue(menu.isHittable)
+        menu.tap(); XCTAssertTrue(back.waitForExistence(timeout: 12))
+    }
+    #endif
 }
 
 #if INTERVIEW_TEST_APP

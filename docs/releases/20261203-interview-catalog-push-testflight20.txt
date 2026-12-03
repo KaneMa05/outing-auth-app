@@ -36,6 +36,13 @@
 전달 상태
 - 사용자가 우측 전환 수정과 시작 안내를 포함한 푸시·내부 TestFlight 20 업로드 진행을 최종 승인.
 - 추가된 시작 안내까지 최종 검증 완료. 서버·DB 추가 배포 불필요.
+- 소스 푸시 완료: codex/interview-catalog-push-20261203 / dcad71ed9af2024a30923899beae66c4556ff97a.
+- 서명 스냅샷: 4705609d339a19ce7965adb0768695771c309832. native 입력 53개와 실행된 Release 74개 증빙 대조 통과.
+- GitHub Actions run 46999742219 (24) 전체 성공. 서명/업로드 5분 32초, Apple/내부 그룹 확인 2분 11초.
+- 2026-12-03 09:09:06 KST: Apple processingState VALID, 기존 내부 그룹 1개에서 1.1.3 (20) 접근 확인.
+- 새 테스터 초대·App Review 제출·공개 출시 없음.
+- 실행: https://github.com/KaneMa05/outing-auth-app/actions/runs/46999742219
+- 영수증: /private/tmp/interview-testflight20-delivery/internal-testflight-receipt.json
 
 증빙
 - Release: /private/tmp/interview-catalog-starting-message-release.xcresult
