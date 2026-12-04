@@ -54,14 +54,27 @@ final class InterviewParityChecks {
             main(test,()->{try{set(activity,"screen","prep");activity.finish();if(store[0]!=null&&savedId[0]!=null)method(store[0].getClass(),"delete",String.class).invoke(store[0],savedId[0]);}catch(Exception error){throw new RuntimeException(error);}});
         }
         liveScreens(test);
+        preparationScreens(test);
         Activity catalog=test.startActivitySync(new Intent(test.getTargetContext(),InterviewBetaPracticeActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         try{main(test,()->{try{set(catalog,"loading",false);set(catalog,"page","catalog");for(String mode:new String[]{"job","personality"})for(String status:new String[]{"all","completed","incomplete"}){set(catalog,"mode",mode);set(catalog,"answerStatus",status);invoke(catalog,"render");String label=status.equals("completed")?"답변 완료":status.equals("incomplete")?"답변 미완료":"답변 전체";check(text(catalog.getWindow().getDecorView()).contains(label),"Both native practice modes retain answer-status filters");}}catch(Exception e){throw new RuntimeException(e);}});}finally{test.runOnMainSync(catalog::finish);}
     }
     private static void liveScreens(Instrumentation test)throws Throwable{
         Activity activity=test.startActivitySync(new Intent(test.getTargetContext(),InterviewTestLiveActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-        try{main(test,()->{try{set(activity,"screen","prep");set(activity,"ready",true);invoke(activity,"render");String prep=text(activity.getWindow().getDecorView());check(prep.contains("스피커 확인 음성 듣기"),"Speaker is the first preparation stage");check(!prep.contains("카메라 확인"),"Camera remains closed until its stage");set(activity,"screen","live");set(activity,"questionNo",2);set(activity,"question","검증용 질문");set(activity,"transcript","검증용 답변");invoke(activity,"render");String live=text(activity.getWindow().getDecorView());check(live.contains("검증용 질문")&&live.contains("검증용 답변"),"Current question and answer remain visible");check(!live.contains("/ 10:00"),"No legacy time limit");}catch(Exception e){throw new RuntimeException(e);}});}finally{test.runOnMainSync(activity::finish);}
+        try{main(test,()->{try{set(activity,"speakerAutoStarted",true);set(activity,"screen","prep");set(activity,"ready",true);invoke(activity,"render");String prep=text(activity.getWindow().getDecorView());check(prep.contains("스피커 소리를 확인해주세요")&&prep.contains("잘 들립니다"),"Speaker card matches iOS");check(!prep.contains("카메라 켜기"),"Camera remains closed until its stage");set(activity,"preparationStage",1);invoke(activity,"render");String mic=text(activity.getWindow().getDecorView());check(mic.contains("안녕하세요. 차분하고 또렷한 목소리로 면접에 참여하겠습니다.")&&mic.contains("마이크 확인"),"Microphone card uses the iOS phrase and confirmation");set(activity,"preparationStage",2);invoke(activity,"render");check(text(activity.getWindow().getDecorView()).contains("상반신을 테두리에 맞춰주세요"),"Single body guide camera step matches iOS");set(activity,"screen","live");set(activity,"questionNo",2);set(activity,"question","검증용 질문");set(activity,"transcript","검증용 답변");invoke(activity,"render");String live=text(activity.getWindow().getDecorView());check(live.contains("검증용 질문")&&live.contains("검증용 답변"),"Current question and answer remain visible");check(!live.contains("/ 10:00"),"No legacy time limit");}catch(Exception e){throw new RuntimeException(e);}});}finally{test.runOnMainSync(activity::finish);}
     }
 
+    private static void preparationScreens(Instrumentation test)throws Throwable{
+        Activity activity=test.startActivitySync(new Intent(test.getTargetContext(),InterviewTestLiveActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        try{
+            main(test,()->{try{set(activity,"speakerAutoStarted",true);set(activity,"screen","prep");set(activity,"ready",true);set(activity,"remainingTotal",7);set(activity,"notice","스피커, 마이크, 카메라를 차례로 확인해주세요.");set(activity,"speakerPlayed",true);invoke(activity,"render");}catch(Exception e){throw new RuntimeException(e);}});test.waitForIdleSync();captureView(test,activity,"prep-speaker-parity-v6");
+            main(test,()->{try{set(activity,"preparationStage",1);set(activity,"micDetected",true);set(activity,"preparationMicLevel",35);invoke(activity,"render");}catch(Exception e){throw new RuntimeException(e);}});test.waitForIdleSync();captureView(test,activity,"prep-microphone-parity-v6");
+            main(test,()->{try{set(activity,"preparationStage",2);set(activity,"micConfirmed",true);invoke(activity,"render");}catch(Exception e){throw new RuntimeException(e);}});test.waitForIdleSync();captureView(test,activity,"prep-camera-parity-v6");
+        }finally{test.runOnMainSync(activity::finish);}
+    }
+    private static void captureView(Instrumentation test,Activity activity,String name)throws Exception{
+        final Bitmap[] bitmap=new Bitmap[1];test.runOnMainSync(()->{View view=activity.getWindow().getDecorView();bitmap[0]=Bitmap.createBitmap(view.getWidth(),view.getHeight(),Bitmap.Config.ARGB_8888);view.draw(new android.graphics.Canvas(bitmap[0]));});
+        try(FileOutputStream out=new FileOutputStream(new File(test.getTargetContext().getCacheDir(),"parity-"+name+".png"))){bitmap[0].compress(Bitmap.CompressFormat.PNG,100,out);}finally{bitmap[0].recycle();}
+    }
     static String audio(Instrumentation test)throws Throwable{
         JSONObject manifest;try(InputStream in=test.getTargetContext().getAssets().open("interview-test-question-audio.json")){manifest=new JSONObject(new String(read(in),java.nio.charset.StandardCharsets.UTF_8));}
         JSONArray rows=manifest.getJSONArray("questions");check(rows.length()==6,"All six current practice recordings must be packaged");
