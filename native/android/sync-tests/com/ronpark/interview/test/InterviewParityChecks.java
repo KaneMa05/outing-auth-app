@@ -57,6 +57,7 @@ final class InterviewParityChecks {
         liveScreens(test);
         resultScreens(test);
         preparationScreens(test);
+        preparationSkipScreens(test);
         Activity catalog=test.startActivitySync(new Intent(test.getTargetContext(),InterviewBetaPracticeActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         try{main(test,()->{try{set(catalog,"loading",false);set(catalog,"page","catalog");for(String mode:new String[]{"job","personality"})for(String status:new String[]{"all","completed","incomplete"}){set(catalog,"mode",mode);set(catalog,"answerStatus",status);invoke(catalog,"render");String label=status.equals("completed")?"답변 완료":status.equals("incomplete")?"답변 미완료":"답변 전체";check(text(catalog.getWindow().getDecorView()).contains(label),"Both native practice modes retain answer-status filters");}}catch(Exception e){throw new RuntimeException(e);}});}finally{test.runOnMainSync(catalog::finish);}
     }
@@ -122,6 +123,16 @@ final class InterviewParityChecks {
         }finally{test.runOnMainSync(activity::finish);}
     }
 
+    private static void preparationSkipScreens(Instrumentation test)throws Throwable{
+        Activity activity=test.startActivitySync(new Intent(test.getTargetContext(),InterviewTestLiveActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        try{main(test,()->{try{
+            activity.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);if(android.os.Build.VERSION.SDK_INT>=27){activity.setShowWhenLocked(true);activity.setTurnScreenOn(true);}set(activity,"speakerAutoStarted",true);set(activity,"screen","prep");set(activity,"ready",true);set(activity,"remainingTotal",6);invoke(activity,"render");check(activity.getWindow().getDecorView().findViewWithTag("interview.test.skip-preparation")==null,"Test marker without server-issued capability cannot expose bypass");
+            set(activity,"testSkipAuthorized",true);invoke(activity,"render");View choice=activity.getWindow().getDecorView().findViewWithTag("interview.test.skip-preparation");check(choice!=null,"Server-authorized Debug account has explicit skip choice");choice.performClick();String skipped=text(activity.getWindow().getDecorView());check(skipped.contains("테스트 면접 시작")&&!skipped.contains("면접 준비 ·")&&!skipped.contains("상반신을 테두리에"),"Explicit skip omits staged checks without starting a run");check(get(activity,"call")==null,"Selecting skip never starts or debits a session");
+            int generation=(Integer)get(activity,"testSkipGeneration");set(activity,"testSkipStarting",true);invoke(activity,"cancelTestSkipStart");method(activity.getClass(),"awaitTestSkipCamera",int.class,long.class).invoke(activity,generation,android.os.SystemClock.elapsedRealtime()+1000);check(get(activity,"call")==null&&!((Boolean)get(activity,"testSkipStarting")),"Late camera-ready callback after cancellation cannot start a session");
+        }catch(Exception e){throw new RuntimeException(e);}});test.waitForIdleSync();captureView(test,activity,"qa-preparation-skipped-v13");
+            main(test,()->{try{set(activity,"testSkipAuthorized",false);invoke(activity,"render");check(activity.getWindow().getDecorView().findViewWithTag("interview.test.skip-start")==null,"Revoked capability immediately removes skipped-start UI");}catch(Exception e){throw new RuntimeException(e);}});
+        }finally{main(test,()->{try{String key=(String)method(activity.getClass(),"testSkipPreferenceKey").invoke(activity);activity.getSharedPreferences("interview-qa-preparation",Context.MODE_PRIVATE).edit().remove(key).apply();activity.finish();}catch(Exception e){throw new RuntimeException(e);}});}
+    }
     private static void preparationScreens(Instrumentation test)throws Throwable{
         Activity activity=test.startActivitySync(new Intent(test.getTargetContext(),InterviewTestLiveActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         try{
