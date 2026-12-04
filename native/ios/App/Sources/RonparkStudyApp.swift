@@ -106,6 +106,14 @@ struct StudentWebApp: UIViewRepresentable {
             }
             """, injectionTime: .atDocumentStart, forMainFrameOnly: true)
         config.userContentController.addUserScript(installedApp)
+        #if INTERVIEW_PRODUCTION
+        config.userContentController.addUserScript(WKUserScript(source: """
+            if (location.protocol === 'https:' && ['\(Self.host)', 'app.ronparkpass.com'].includes(location.hostname)) {
+                window.__ronparkLiveInterviewNative = true;
+                window.__ronparkInterviewRecords = true;
+            }
+            """, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        #endif
         #if DEBUG
         // Screenshot-only login uses ephemeral runner environment values. Never
         // compile credentials into the app or include them in test activity logs.

@@ -23,7 +23,9 @@ function homeNotices(data={}){
 }
 export async function mountInterviewApp(host,{request,aiRequest,aptitudeRequest,account={},onExit,onLogout}){
  const mockTestApp=window.__ronparkMockTestApp===true;
- const meteredLive=mockTestApp&&(window.__ronparkOpenAIPractice===true||window.__ronparkWindowsPractice!==true);
+ const publicLiveNative=window.__ronparkLiveInterviewNative===true&&!!window.webkit?.messageHandlers?.interviewNative;
+ const liveEnabled=mockTestApp||publicLiveNative;
+ const meteredLive=liveEnabled&&(window.__ronparkOpenAIPractice===true||window.__ronparkWindowsPractice!==true);
  const nativePractice=!mockTestApp&&window.__ronparkBetaPracticeNative===true&&typeof window.webkit?.messageHandlers?.interviewPractice?.postMessage==='function';
  const androidPractice=!mockTestApp&&typeof navigator!=='undefined'&&/Android/i.test(navigator.userAgent)&&new URLSearchParams(location.search||'').get('nativePractice')==='1';
  let practiceGateway;
@@ -44,7 +46,7 @@ export async function mountInterviewApp(host,{request,aiRequest,aptitudeRequest,
  let destroyed=false,busy=false,child=null,feedbackDialog=null,generation=0,route,enrollmentAccess=account.enrollmentAccess||{};
  let mockAllowed=false,liveAllowed=true,mockQuota=null,quotaPrompt=null;
  const hasMockAccess=access=>access?.allowed===true||access?.betaAllowed===true;
- function applyMockAccess(access){mockAllowed=hasMockAccess(access);liveAllowed=access?.liveAllowed!==false;}
+ function applyMockAccess(access){mockAllowed=hasMockAccess(access);liveAllowed=publicLiveNative?access?.productionLiveAllowed===true:access?.liveAllowed!==false;}
  function syncFooter(){
   if(destroyed||!route)return;
   const footer=host.querySelector('.ip-app-footer');if(!footer)return;
@@ -77,7 +79,7 @@ export async function mountInterviewApp(host,{request,aiRequest,aptitudeRequest,
   const p=new URLSearchParams(location.hash.split('?')[1]||'');
   if(p.get('tab')==='preassignments')return {tab:'writing',page:'core',area:'life:basic',mockMode:''};
   const tab=availableTabs().some(([id])=>id===p.get('tab'))?p.get('tab'):'home';
-  return {tab,notice:tab==='home'&&p.get('notice')==='preassignments'?'preassignments':'',page:Object.hasOwn(pages,p.get('page'))?p.get('page'):'introduction',area:p.get('area')||'life:basic',mockMode:Object.hasOwn(mockModes,p.get('mockMode'))&&(mockTestApp||['job','personality','records'].includes(p.get('mockMode')))?p.get('mockMode'):'',...(p.get('legacyRecords')==='1'?{legacyRecords:'1'}:{})};
+  return {tab,notice:tab==='home'&&p.get('notice')==='preassignments'?'preassignments':'',page:Object.hasOwn(pages,p.get('page'))?p.get('page'):'introduction',area:p.get('area')||'life:basic',mockMode:Object.hasOwn(mockModes,p.get('mockMode'))&&(liveEnabled||['job','personality','records'].includes(p.get('mockMode')))?p.get('mockMode'):'',...(p.get('legacyRecords')==='1'?{legacyRecords:'1'}:{})};
  }
  function url(){return '#interview-prep?'+new URLSearchParams(route);}
  function remember(){saveResume();}
@@ -87,16 +89,16 @@ export async function mountInterviewApp(host,{request,aiRequest,aptitudeRequest,
   if(next.tab==='aptitude'&&!menuVisible())return;
   if(next.tab==='mock'&&!mockAllowed&&!aptitudeOnly)return;
   if(next.tab==='mock'&&next.mockMode==='ai'&&!liveAllowed)return;
-  if(!mockTestApp&&next.mockMode&&!['job','personality','records'].includes(next.mockMode))return;
+  if(!mockTestApp&&next.mockMode&&!['job','personality','records',...(publicLiveNative?['ai']:[])].includes(next.mockMode))return;
   if(meteredLive&&next.tab==='mock'&&next.mockMode==='ai'&&route.mockMode!=='ai'){
    quotaPrompt=new AbortController();
    try{mockQuota=liveQuota(await liveQuotaRequest());}catch{quotaPrompt=null;return;}
    if(destroyed){quotaPrompt=null;return;}
    if(mockQuota.remainingTotal<=0){quotaPrompt=null;await render();return;}
    const counter=host.querySelector('[data-live-quota]');if(counter)counter.textContent='총 '+mockQuota.totalLimit+'회 · 가능 '+mockQuota.remainingTotal+'회';
-   const proceed=await confirmLiveAttempt(mockQuota,{signal:quotaPrompt.signal,questionsComplete:mockTestApp});quotaPrompt=null;
+   const proceed=await confirmLiveAttempt(mockQuota,{signal:quotaPrompt.signal,questionsComplete:liveEnabled});quotaPrompt=null;
    if(!proceed||destroyed)return;
-   if(window.__ronparkOpenAIPractice===true&&window.webkit?.messageHandlers?.interviewNative){
+   if((window.__ronparkOpenAIPractice===true||publicLiveNative)&&window.webkit?.messageHandlers?.interviewNative){
     busy=true;
     try{
      const {openNativeInterview}=await import('./client/interview-native-launcher.js?v=20261202-direct-prep');
@@ -140,7 +142,7 @@ export async function mountInterviewApp(host,{request,aiRequest,aptitudeRequest,
    const extra=['job','personality'].includes(route.mockMode)&&!nativePractice&&mockTestApp?`<section class="ip-panel ip-mock-extra"><h2>질문별 연습</h2><button type="button" class="ip-app-link" data-app-mock="${route.mockMode}_questions">질문 골라 연습 · 즐겨찾기<span aria-hidden="true">›</span></button></section>`:'';
    return `${backButton}<section class="ip-panel ip-mock-coming-soon" data-mock-mode="${route.mockMode}"><span class="ip-badge">${mode.title}</span><h2>준비 중입니다.</h2><p role="status">서비스를 준비하고 있습니다.<br>조금만 기다려주세요.</p></section>${extra}`;
   }
-  return `<nav class="ip-mock-menu" aria-label="모의면접 모드 선택">${Object.entries(mockModes).filter(([id,mode])=>id!=='records'&&!mode.practiceMode&&(id!=='ai'||mockTestApp&&liveAllowed)).map(([id,mode])=>`<button type="button" class="ip-app-link ip-mock-button" data-app-mock="${id}" ${id==='ai'&&meteredLive&&(!mockQuota||mockQuota.remainingTotal<=0)?'disabled':''}>${id==='ai'&&meteredLive?`<span class="ip-mock-ai-copy">${mode.title}<small data-live-quota>${mockQuota?'총 '+mockQuota.totalLimit+'회 · 가능 '+mockQuota.remainingTotal+'회':'이용 횟수를 확인하지 못했습니다. 다시 열어주세요.'}</small></span>`:mode.title}<span aria-hidden="true">›</span></button>`).join('')}</nav>${mockAllowed?`<div class="ip-mock-records">${recordsLink()}</div>`:''}`;
+  return `<nav class="ip-mock-menu" aria-label="모의면접 모드 선택">${Object.entries(mockModes).filter(([id,mode])=>id!=='records'&&!mode.practiceMode&&(id!=='ai'||liveEnabled&&liveAllowed)).map(([id,mode])=>`<button type="button" class="ip-app-link ip-mock-button" data-app-mock="${id}" ${id==='ai'&&meteredLive&&(!mockQuota||mockQuota.remainingTotal<=0)?'disabled':''}>${id==='ai'&&meteredLive?`<span class="ip-mock-ai-copy">${mode.title}<small data-live-quota>${mockQuota?'총 '+mockQuota.totalLimit+'회 · 가능 '+mockQuota.remainingTotal+'회':'이용 횟수를 확인하지 못했습니다. 다시 열어주세요.'}</small></span>`:mode.title}<span aria-hidden="true">›</span></button>`).join('')}</nav>${mockAllowed?`<div class="ip-mock-records">${recordsLink()}</div>`:''}`;
  }
  async function render(){
   busy=true;const ticket=++generation;child?.destroy();child=null;
@@ -244,7 +246,7 @@ export async function mountInterviewApp(host,{request,aiRequest,aptitudeRequest,
       window.webkit.messageHandlers.interviewPractice.postMessage({mode});
       return;
      }
-     if(mockTestApp&&route.mockMode==='ai'&&window.__ronparkOpenAIPractice===true&&window.webkit?.messageHandlers?.interviewNative){
+     if(liveEnabled&&route.mockMode==='ai'&&(window.__ronparkOpenAIPractice===true||publicLiveNative)&&window.webkit?.messageHandlers?.interviewNative){
       box.innerHTML='<section class="ip-panel"><p role="status">면접 준비 화면을 불러오고 있습니다.</p></section>';
       let launch;
       if(aiRequest)launch=await aiRequest('/api/interview-native',{action:'launch'});
@@ -317,7 +319,7 @@ export async function mountInterviewApp(host,{request,aiRequest,aptitudeRequest,
       }});
      }
      if(route.mockMode==='ai'){
-      if(window.__ronparkOpenAIPractice===true&&window.webkit?.messageHandlers?.interviewNative){
+      if((window.__ronparkOpenAIPractice===true||publicLiveNative)&&window.webkit?.messageHandlers?.interviewNative){
        const {mountNativeInterview}=await import('./client/interview-native-launcher.js?v=20261111-interview-preparation');
        if(destroyed||ticket!==generation)return;
        const slot=document.createElement('div');box.querySelector('[data-mock-mode="ai"]').replaceWith(slot);

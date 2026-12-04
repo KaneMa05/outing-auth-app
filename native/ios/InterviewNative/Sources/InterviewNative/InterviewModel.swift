@@ -139,7 +139,7 @@ struct InterviewFeedbackStatus {
     @Published var question = ""
     @Published var transcript = ""
     @Published var spoken = ""
-    #if DEBUG || INTERVIEW_TEST_APP
+    #if DEBUG || INTERVIEW_TEST_APP || INTERVIEW_PRODUCTION
     @Published var notice = "면접 준비 화면을 불러오고 있습니다."
     #else
     @Published var notice = "앱 연결을 확인하고 있습니다."
@@ -172,10 +172,18 @@ struct InterviewFeedbackStatus {
     @Published var mixed15 = false
     @Published private(set) var completesAfterQuestions = false
     @Published private(set) var fixedTestAvailable = false
+    @Published var aiDataConsent = false { didSet { api.aiDataConsent = aiDataConsent } }
+    var dataSharingReady: Bool {
+        #if INTERVIEW_PRODUCTION
+        return aiDataConsent || demo
+        #else
+        return true
+        #endif
+    }
     @Published private(set) var fixedTestSelected = false
     @Published private(set) var fixedTestStep = ""
     @Published private(set) var fixedTestCycle = 0
-    #if DEBUG || INTERVIEW_TEST_APP
+    #if DEBUG || INTERVIEW_TEST_APP || INTERVIEW_PRODUCTION
     @Published private(set) var preparationSkippedForTesting = false
     private var preparationSkippedRunIDs = Set<String>()
     var preparationSkipAvailable: Bool {
@@ -219,7 +227,7 @@ struct InterviewFeedbackStatus {
             fixedTestCycle = progress["testCycle"] as? Int ?? 0
         }
     }
-    #if DEBUG || INTERVIEW_TEST_APP
+    #if DEBUG || INTERVIEW_TEST_APP || INTERVIEW_PRODUCTION
     @Published var verificationAudioOutput = ""
     @Published var unlimited = false
     @Published var dailyLimit: Int?
@@ -245,7 +253,7 @@ struct InterviewFeedbackStatus {
     let media = InterviewMedia()
     let environmentCheck = InterviewEnvironmentCheck()
     let api = InterviewAPI()
-    #if DEBUG || INTERVIEW_TEST_APP
+    #if DEBUG || INTERVIEW_TEST_APP || INTERVIEW_PRODUCTION
     let interviewerID: String = {
         let approved = ["interviewer-woman", "interviewer-man-1"]
         let chosen = ProcessInfo.processInfo.environment["INTERVIEW_VERIFICATION_AVATAR"] ?? ""
@@ -258,7 +266,7 @@ struct InterviewFeedbackStatus {
     private var runID = "", code: String
     private var loaded = false, disposed = false
     private var requestGeneration = 0
-    #if DEBUG || INTERVIEW_TEST_APP
+    #if DEBUG || INTERVIEW_TEST_APP || INTERVIEW_PRODUCTION
     let answerPlayback = RemoteAnswerPlayback()
     #endif
     private var playback: AVPlayer?
@@ -267,7 +275,9 @@ struct InterviewFeedbackStatus {
     var active: Bool { [.connecting, .live, .closing].contains(screen) }
     init(code: String, demo: Bool) {
         self.code = code
-        #if DEBUG || INTERVIEW_TEST_APP
+        #if INTERVIEW_PRODUCTION
+        self.demo = false
+        #elseif DEBUG || INTERVIEW_TEST_APP
         self.demo = demo
         #else
         self.demo = false
@@ -277,7 +287,7 @@ struct InterviewFeedbackStatus {
         guard !loaded else { return }; loaded = true
         if demo {
             if recordsOnly { await loadRecords(); return }
-            #if DEBUG || INTERVIEW_TEST_APP
+            #if DEBUG || INTERVIEW_TEST_APP || INTERVIEW_PRODUCTION
             unlimited = false; remainingTotal = 10
             if ProcessInfo.processInfo.arguments.contains("--interview-first-question-failure-fixture") {
                 applyCallReady(id: "synthetic-start", question: "첫 질문")
@@ -285,7 +295,7 @@ struct InterviewFeedbackStatus {
             }
             if ProcessInfo.processInfo.arguments.contains("--interview-fixed-test-layout-fixture") { fixedTestAvailable = true }
             #endif
-            #if DEBUG || INTERVIEW_TEST_APP
+            #if DEBUG || INTERVIEW_TEST_APP || INTERVIEW_PRODUCTION
             if ProcessInfo.processInfo.arguments.contains("--interview-video-pending-fixture") || ProcessInfo.processInfo.arguments.contains("--interview-records-list-fixture") {
                 let id = "a1111111-1111-4111-8111-111111111111"
                 do {
@@ -343,11 +353,11 @@ struct InterviewFeedbackStatus {
         }
         do {
             try await api.exchange(code); code = ""; guard !disposed else { return }
-            #if DEBUG || INTERVIEW_TEST_APP
+            #if DEBUG || INTERVIEW_TEST_APP || INTERVIEW_PRODUCTION
             videoStore = try? InterviewVideoStore(account: api.accountID); refreshLocalVideos()
             #endif
             if recordsOnly { await loadRecords(); return }; screen = .prep; await checkReady()
-            #if DEBUG || INTERVIEW_TEST_APP
+            #if DEBUG || INTERVIEW_TEST_APP || INTERVIEW_PRODUCTION
             // A read-only developer launch can leave the saved result visible after XCTest exits.
             if ProcessInfo.processInfo.environment["INTERVIEW_LIVE_VERIFICATION_CODE"] != nil,
                let savedID = ProcessInfo.processInfo.environment["INTERVIEW_VERIFICATION_RESULT"], UUID(uuidString: savedID) != nil {
@@ -360,7 +370,7 @@ struct InterviewFeedbackStatus {
     func checkReady() async {
         guard !checkingReady else { return }
         stopPlayback(); screen = .prep
-        #if DEBUG || INTERVIEW_TEST_APP
+        #if DEBUG || INTERVIEW_TEST_APP || INTERVIEW_PRODUCTION
         if preparationSkippedForTesting { videoNotice = "" }
         preparationSkippedForTesting = false
         #endif
@@ -378,7 +388,11 @@ struct InterviewFeedbackStatus {
     }
     func applyReadiness(_ result: InterviewJSON) {
         applyLiveMetadata(result, reset: true)
+        #if INTERVIEW_PRODUCTION
+        fixedTestAvailable = false
+        #else
         fixedTestAvailable = (result["availableTestScenarios"] as? [InterviewJSON] ?? []).contains { InterviewSessionPolicy.fixedScenarioAvailable($0) }
+        #endif
         ready = result["ready"] as? Bool == true
         if fixedTestSelected {
             let scenario = result["testScenario"] as? InterviewJSON
@@ -398,13 +412,14 @@ struct InterviewFeedbackStatus {
     }
     private func startInterview(skippingPreparation: Bool) {
         guard !disposed, ready, screen == .prep else { return }
-        #if DEBUG || INTERVIEW_TEST_APP
+        guard dataSharingReady else { notice = "답변 음성·자막의 AI 분석 동의를 확인해주세요."; return }
+        #if DEBUG || INTERVIEW_TEST_APP || INTERVIEW_PRODUCTION
         if skippingPreparation { guard preparationSkipAvailable else { return } }
         else { guard environmentCheck.ready else { return } }
         #else
         guard !skippingPreparation, environmentCheck.ready else { return }
         #endif
-        #if DEBUG || INTERVIEW_TEST_APP
+        #if DEBUG || INTERVIEW_TEST_APP || INTERVIEW_PRODUCTION
         if !demo && !skippingPreparation {
             do { guard let videoStore else { throw InterviewVideoError.unavailable }; try videoStore.preflight() }
             catch { videoNotice = "영상 저장 공간이 부족합니다. 지난 영상을 삭제한 뒤 다시 시작해주세요."; return }
@@ -419,7 +434,7 @@ struct InterviewFeedbackStatus {
         environmentCheck.end()
         media.stopMic(); stopPlayback()
         screen = .connecting; notice = "마이크와 AI 면접관을 연결하고 있습니다."
-        #if DEBUG || INTERVIEW_TEST_APP
+        #if DEBUG || INTERVIEW_TEST_APP || INTERVIEW_PRODUCTION
         if demo && ProcessInfo.processInfo.arguments.contains("--interview-start-failure-fixture") {
             handleCallEnd(id: "", failed: true, error: InterviewError.server("queue_full")); return
         }
@@ -429,7 +444,7 @@ struct InterviewFeedbackStatus {
             guard let self, !self.disposed, self.screen == .connecting else { return }
             if allowed { self.beginCall(skippingPreparation: skippingPreparation) }
             else {
-                #if DEBUG || INTERVIEW_TEST_APP
+                #if DEBUG || INTERVIEW_TEST_APP || INTERVIEW_PRODUCTION
                 self.preparationSkippedForTesting = false
                 self.videoNotice = skippingPreparation ? "설정에서 마이크 권한을 허용한 뒤 음성 테스트를 시작해주세요." : ""
                 #endif
@@ -445,7 +460,7 @@ struct InterviewFeedbackStatus {
         UIApplication.shared.isIdleTimerDisabled = true
         if demo { demoTurns = []; question = samples[0]; runID = "demo"; startedAt = Date(); firstQuestionReceived = true; screen = .live; notice = "가상 질문입니다. 답변 완료를 누르면 다음 질문으로 이동합니다."; return }
         let session = InterviewCall(api: api); call = session
-        #if DEBUG || INTERVIEW_TEST_APP
+        #if DEBUG || INTERVIEW_TEST_APP || INTERVIEW_PRODUCTION
         session.interviewer = interviewerID
         session.prepareRecording = { [weak self] id, completion in
             guard let self, !self.disposed else { completion(false); return }
@@ -459,7 +474,7 @@ struct InterviewFeedbackStatus {
             catch { self.videoNotice = "영상과 답변 음성의 시간을 확인하지 못했습니다. 녹음 기록도 함께 확인해주세요." }
         }
         #endif
-        #if DEBUG || INTERVIEW_TEST_APP
+        #if DEBUG || INTERVIEW_TEST_APP || INTERVIEW_PRODUCTION
         session.canBegin = { [weak self] in
             guard let self, !self.disposed else { return false }
             return skippingPreparation || self.media.cameraReady
@@ -481,11 +496,11 @@ struct InterviewFeedbackStatus {
     func applyCallReady(id: String, question: String) {
         guard !disposed else { return }
         runID = id; self.question = question; startedAt = Date(); firstQuestionReceived = false; interviewerSpeaking = false; deliveryFailureNotice = nil; screen = .connecting
-        #if DEBUG || INTERVIEW_TEST_APP
+        #if DEBUG || INTERVIEW_TEST_APP || INTERVIEW_PRODUCTION
         if preparationSkippedForTesting { preparationSkippedRunIDs.insert(id) }
         #endif
         notice = "첫 질문을 준비하고 있습니다."
-        #if DEBUG || INTERVIEW_TEST_APP
+        #if DEBUG || INTERVIEW_TEST_APP || INTERVIEW_PRODUCTION
         refreshVerificationAudioOutput()
         #endif
     }
@@ -506,7 +521,7 @@ struct InterviewFeedbackStatus {
             if type == "interview.answer_state" { self.applyAnswerState(event) }
             if type == "interview.voice" { self.interviewerSpeaking = event["speaking"] as? Bool == true; if self.interviewerSpeaking { self.resetAnswerState() } }
             if type == "interview.closing" { self.resetAnswerState(); self.screen = .closing; self.interviewerSpeaking = true }
-            #if DEBUG || INTERVIEW_TEST_APP
+            #if DEBUG || INTERVIEW_TEST_APP || INTERVIEW_PRODUCTION
             self.refreshVerificationAudioOutput()
             #endif
             if type == "interview.question" { self.resetAnswerState(); self.applyLiveMetadata(event) }
@@ -523,7 +538,7 @@ struct InterviewFeedbackStatus {
         call = nil; media.stop(); UIApplication.shared.isIdleTimerDisabled = false
         if disposed { api.clear(); return }
         if !hadStarted {
-            #if DEBUG || INTERVIEW_TEST_APP
+            #if DEBUG || INTERVIEW_TEST_APP || INTERVIEW_PRODUCTION
             if let id = captureVideoID { try? videoStore?.delete(id); captureVideoID = nil }
             if errorCode == "daily_limit" {
                 dailyLimit = dailyLimit ?? 3; usedToday = max(usedToday ?? 0, dailyLimit ?? 3); remainingToday = 0
@@ -570,7 +585,7 @@ struct InterviewFeedbackStatus {
         stopPlayback()
         if let id, id != runID { record = nil; feedbackStatusNotice = nil; runID = id }
         let requestedID = runID
-        #if DEBUG || INTERVIEW_TEST_APP
+        #if DEBUG || INTERVIEW_TEST_APP || INTERVIEW_PRODUCTION
         preparationSkippedForTesting = preparationSkippedRunIDs.contains(requestedID)
         #endif
         screen = .result
@@ -695,7 +710,7 @@ struct InterviewFeedbackStatus {
         }
     }
     func play(_ key: String) {
-        #if DEBUG || INTERVIEW_TEST_APP
+        #if DEBUG || INTERVIEW_TEST_APP || INTERVIEW_PRODUCTION
         answerPlayback.pause(); stopOtherPlayback()
         #else
         stopPlayback()
@@ -705,7 +720,7 @@ struct InterviewFeedbackStatus {
             playback = AVPlayer(url: url); playback?.play()
         } catch { notice = "음성을 재생하지 못했습니다." }
     }
-    #if DEBUG || INTERVIEW_TEST_APP
+    #if DEBUG || INTERVIEW_TEST_APP || INTERVIEW_PRODUCTION
     func recordingURL(_ channel: String, for requestedID: String) async throws -> String {
         guard !disposed, screen == .result, runID == requestedID else { throw CancellationError() }
         let data = try await api.command("get", ["runId": requestedID])
@@ -719,14 +734,14 @@ struct InterviewFeedbackStatus {
     #endif
     func stopPlayback() {
         closeLocalVideo()
-        #if DEBUG || INTERVIEW_TEST_APP
+        #if DEBUG || INTERVIEW_TEST_APP || INTERVIEW_PRODUCTION
         answerPlayback.stop()
         #endif
         if playback != nil { playback?.pause(); playback = nil; try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) } }
     func background() {
         environmentCheck.end()
         media.stop()
-        #if DEBUG || INTERVIEW_TEST_APP
+        #if DEBUG || INTERVIEW_TEST_APP || INTERVIEW_PRODUCTION
         if screen == .result { answerPlayback.pause(); stopOtherPlayback() } else { stopPlayback() }
         #else
         stopPlayback()

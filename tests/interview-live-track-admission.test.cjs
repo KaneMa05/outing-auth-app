@@ -16,7 +16,7 @@ test('기타 is excluded only from new Live admission; named tracks, practice gr
   const access=await mock('mock_status');assert.equal(access.allowed,true);assert.equal(access.betaAllowed,true);assert.equal(access.liveAllowed,false);assert.equal(access.liveUnavailableReason,'track_not_supported');
   const beta=await mock('beta_status');assert.equal(beta.allowed,true);assert.equal(beta.liveAllowed,undefined);
   const previous=(await db.query('select ip_mock_access_service_before_live_tracks($1,$2::jsonb,\'{}\') result',['mock_status',JSON.stringify(actor)])).rows[0].result;
-  const {liveAllowed,liveUnavailableReason,...rest}=access;assert.deepEqual(rest,previous);
+  const {liveAllowed,liveUnavailableReason,productionLiveAllowed,...rest}=access;assert.equal(productionLiveAllowed,false);assert.deepEqual(rest,previous);
   assert.equal((await db.query("select ip_track_matches('기타',array['구조']) allowed")).rows[0].allowed,true,'Question tagging and practice compatibility are not changed');
  });
  await t.test('ordinary and test-app legacy/mixed/focused reservations all fail before creating a run or charging an attempt',async()=>{

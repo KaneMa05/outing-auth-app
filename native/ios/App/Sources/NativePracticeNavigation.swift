@@ -30,7 +30,13 @@ struct NativePracticeNavigation: UIViewControllerRepresentable {
         }
         #endif
         let root = UIHostingController(rootView: StudentBrowserLayout(
-            onAppearance: { context.coordinator.updateAppearance($0) }, onInterview: onInterview,
+            onAppearance: { context.coordinator.updateAppearance($0) }, onInterview: { code, recordsOnly in
+                #if INTERVIEW_PRODUCTION
+                context.coordinator.openInterview(code: code, recordsOnly: recordsOnly)
+                #else
+                onInterview(code, recordsOnly)
+                #endif
+            },
             onPractice: { web, mode, id in context.coordinator.open(web: web, mode: mode, id: id) },
             onFooterExtension: { context.coordinator.updateFooterExtension($0) }))
         root.view.backgroundColor = .clear
@@ -78,6 +84,13 @@ struct NativePracticeNavigation: UIViewControllerRepresentable {
             navigation?.pushViewController(UIHostingController(rootView: view), animated: true)
         }
         func close() { session?.close(); session = nil; navigation?.popToRootViewController(animated: true) }
+        #if INTERVIEW_PRODUCTION
+        func openInterview(code: String, recordsOnly: Bool) {
+            guard session == nil, let navigation, navigation.viewControllers.count == 1 else { return }
+            let view = InterviewView(launchCode: code, recordsOnly: recordsOnly, onClose: { [weak self] in self?.close() })
+            navigation.pushViewController(UIHostingController(rootView: view), animated: true)
+        }
+        #endif
         func showWebRecords() { session?.showWebRecords(); close() }
         #if DEBUG
         func openFixture(_ mode: String) {

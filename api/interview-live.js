@@ -36,13 +36,14 @@ function defaults(){const auth=require('./teacher-auth-utils');return {
  authenticateDevice:require('./criminal-law-ox')._private.authenticateStudent,
  previewAllowed:require('../lib/interview-preview-access').isPreviewStudent,
  fixedVoiceAllowed:require('../lib/interview-fixed-voice-testers.cjs').isFixedVoiceTester,
+ requirePublicAccess:id=>require('../lib/interview-mock-access').requireMockAccess(id,{practiceOnly:true}),
  authenticateAdmin:async req=>{const s=auth.readSessionToken(auth.readCookie(req,auth.COOKIE_NAME),auth.getConfig().secret);
   if(!s)fail('unauthorized');if(s.role!=='admin'||!auth.hasPermission(s,'interview.read'))fail('forbidden');return {id:s.username};},fetchImpl:fetch,
  invoke:(action,actor,body)=>require('./curriculum')._private.requestSupabase('POST','rpc/ip_live_service',{p_action:action,p_actor:actor,p_body:body}),
  usage:(actor,runId)=>require('./curriculum')._private.requestSupabase('POST','rpc/ip_live_usage_service',{p_action:'get',p_actor:actor,p_body:{runId}}),
  storage:()=>require('../lib/interview-live-cloud-storage').createCloudStorage({url:process.env.SUPABASE_URL,key:process.env.SUPABASE_SERVICE_ROLE_KEY})};}
 function validate(b){
- const fields={analysis_request:['runId'],analysis_get:['runId'],analysis_retry:['runId','requestKey'],quota:[],ready:['clientFormat','testScenario'],start:['requestKey','sdp','interviewer','clientFormat','testScenario','playbackProtocol'],begin:['runId'],heartbeat:['runId'],answer_done:['runId'],finish:['runId'],playback_started:['runId','utteranceId'],playback_finished:['runId','utteranceId'],playback_failed:['runId','utteranceId'],list:['page'],get:['runId'],admin_list:['page'],admin_get:['runId']};
+ const fields={analysis_request:['runId'],analysis_get:['runId'],analysis_retry:['runId','requestKey'],quota:[],ready:['clientFormat','testScenario'],start:['requestKey','sdp','interviewer','clientFormat','testScenario','playbackProtocol','aiDataConsent'],begin:['runId'],heartbeat:['runId'],answer_done:['runId'],finish:['runId'],playback_started:['runId','utteranceId'],playback_finished:['runId','utteranceId'],playback_failed:['runId','utteranceId'],list:['page'],get:['runId'],admin_list:['page'],admin_get:['runId']};
  if(!fields[b.action])fail('unsupported_action');
  if(Object.keys(b).some(k=>!['action','studentId','deviceToken',...fields[b.action]].includes(k)))fail('invalid_request');
  if(fields[b.action].includes('runId')&&!UUID.test(b.runId||''))fail('invalid_request');
@@ -58,8 +59,8 @@ function validate(b){
 function createHandler(deps){return async(req,res)=>{try{
  postOnly(req,res);sameOrigin(req);const b=await bodyOf(req,66000);validate(b);const d=deps||defaults();let actor;
  if(b.action.startsWith('admin_'))actor={type:'admin',id:(await d.authenticateAdmin(req)).id};
- else{let student=await d.authenticateWeb(req);if(!student){if(!d.previewAllowed(b.studentId))fail('forbidden');student=await d.authenticateDevice({studentId:b.studentId,deviceToken:b.deviceToken});if(!student)fail('unauthorized');if(!d.previewAllowed(student.id))fail('forbidden');}await (d.requireMockAccess||require('../lib/interview-mock-access').requireMockAccess)(student.id);actor={type:'student',id:student.id,...require('../lib/interview-test-app.cjs').testAppFields(req)};}
- const canUseFixed=fixedVoice.availableFor(actor,d.config,d.fixedVoiceAllowed||d.previewAllowed||(()=>false));
+ else{const client=require('../lib/interview-test-app.cjs').testAppFields(req);let student=await d.authenticateWeb(req);if(!student){if(!client.publicLive&&!d.previewAllowed(b.studentId))fail('forbidden');student=await d.authenticateDevice({studentId:b.studentId,deviceToken:b.deviceToken});if(!student)fail('unauthorized');if(!client.publicLive&&!d.previewAllowed(student.id))fail('forbidden');}await (client.publicLive?(d.requirePublicAccess||(id=>require('../lib/interview-mock-access').requireMockAccess(id,{practiceOnly:true}))):(d.requireMockAccess||require('../lib/interview-mock-access').requireMockAccess))(student.id);actor={type:'student',id:student.id,...client};}
+ const canUseFixed=actor.publicLive!==true&&fixedVoice.availableFor(actor,d.config,d.fixedVoiceAllowed||d.previewAllowed||(()=>false));
  let fixedStatus;
  const fixedAvailability=async()=>{
   if(!canUseFixed)return null;
@@ -75,6 +76,7 @@ function createHandler(deps){return async(req,res)=>{try{
  if(actor.testApp===true&&d.config.mixed15&&b.clientFormat==='mixed15')actor={...actor,mixed15:true};
  if(b.clientFormat==='focused12'){if(!d.config.focused12){if(b.action==='ready')return res.status(200).json({ok:true,ready:false,reason:'live_not_configured'});fail('automation_disabled');}actor={...actor,...(actor.testApp===true?{mixed15:true}:{}),focused12:true};}
  if(actor.focused12===true||actor.fixedVoiceTest)actor={...actor,questionsComplete:true,noAnswerSeconds:CURRENT_NO_ANSWER_SECONDS,...(actor.testApp===true?{jobFollowupLimit:1}:{})};
+ if(actor.publicLive===true&&b.action==='start'){if(b.aiDataConsent!==true)fail('ai_consent_required');if(b.playbackProtocol!=='approved-pcm-v1')fail('approved_playback_media_unavailable');actor={...actor,aiDataConsent:true};}
  if(b.playbackProtocol){
   if(actor.testApp!==true||!actor.questionsComplete||d.config.transport!=='vercel')fail('forbidden');
   if(d.config.approvedPlaybackConfigured===false)fail('automation_disabled');
@@ -102,7 +104,7 @@ function createHandler(deps){return async(req,res)=>{try{
  if(b.action==='quota')return res.status(200).json(await d.invoke('quota',actor,{}));
  const config=d.config;if(!config.enabled){if(b.action==='ready')return res.status(200).json({ok:true,ready:false,reason:'live_not_configured'});if(!config.configured||b.action==='start')fail('automation_disabled');}
  if(b.action==='start'&&b.interviewer){if(actor.testApp!==true)fail('forbidden');if(!b.testScenario)actor={...actor,interviewer:b.interviewer};}
- const payload={...b};delete payload.studentId;delete payload.deviceToken;delete payload.clientFormat;delete payload.testScenario;
+ const payload={...b};delete payload.studentId;delete payload.deviceToken;delete payload.clientFormat;delete payload.testScenario;delete payload.aiDataConsent;
  async function readiness(){
   const data=await d.invoke('ready',actor,{});
   // Once the owner/enrollment ready check succeeds, these independent reads

@@ -61,7 +61,7 @@ struct InterviewCallStartup {
 final class InterviewCall: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelegate {
     private static let initialized: Void = { RTCInitializeSSL() }()
     let api: InterviewAPI
-    #if DEBUG || INTERVIEW_TEST_APP
+    #if DEBUG || INTERVIEW_TEST_APP || INTERVIEW_PRODUCTION
     var interviewer: String?
     #endif
     var canBegin: (() -> Bool)?
@@ -101,7 +101,7 @@ final class InterviewCall: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDe
     private var oldCategory: AVAudioSession.Category?
     private var oldMode: AVAudioSession.Mode?
     private var oldOptions: AVAudioSession.CategoryOptions?
-    #if DEBUG || INTERVIEW_TEST_APP
+    #if DEBUG || INTERVIEW_TEST_APP || INTERVIEW_PRODUCTION
     private var oldRTCConfiguration: RTCAudioSessionConfiguration?
     #endif
     private var finishing: InterviewCall?
@@ -117,13 +117,13 @@ final class InterviewCall: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDe
         do {
             let av = AVAudioSession.sharedInstance()
             oldCategory = av.category; oldMode = av.mode; oldOptions = av.categoryOptions
-            #if DEBUG || INTERVIEW_TEST_APP
+            #if DEBUG || INTERVIEW_TEST_APP || INTERVIEW_PRODUCTION
             oldRTCConfiguration = InterviewSpeakerAudio.installDefaults()
             #endif
             let rtcAudio = RTCAudioSession.sharedInstance()
             rtcAudio.lockForConfiguration(); defer { rtcAudio.unlockForConfiguration() }
             try rtcAudio.setCategory(AVAudioSession.Category.playAndRecord, with: [.defaultToSpeaker, .allowBluetooth])
-            #if DEBUG || INTERVIEW_TEST_APP
+            #if DEBUG || INTERVIEW_TEST_APP || INTERVIEW_PRODUCTION
             try rtcAudio.setMode(AVAudioSession.Mode.videoChat)
             #else
             try rtcAudio.setMode(AVAudioSession.Mode.voiceChat)
@@ -191,7 +191,7 @@ final class InterviewCall: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDe
             } catch { stop(failed: true, error: InterviewError.server("approved_playback_media_unavailable")); return }
             fields["playbackProtocol"] = "approved-pcm-v1"
         }
-        #if DEBUG || INTERVIEW_TEST_APP
+        #if DEBUG || INTERVIEW_TEST_APP || INTERVIEW_PRODUCTION
         if let interviewer { fields["interviewer"] = interviewer }
         #endif
         Task { @MainActor [weak self] in
@@ -449,7 +449,7 @@ final class InterviewCall: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDe
         remoteAudioGate?.stop(); remoteAudioGate = nil
         approvedClosing.reset()
         peer?.close(); peer = nil; audioTrack = nil; studentTransceiver = nil; factory = nil
-        #if DEBUG || INTERVIEW_TEST_APP
+        #if DEBUG || INTERVIEW_TEST_APP || INTERVIEW_PRODUCTION
         if let oldRTCConfiguration { InterviewSpeakerAudio.restoreDefaults(oldRTCConfiguration) }
         oldRTCConfiguration = nil
         #endif
