@@ -1,10 +1,8 @@
 {
   "schema": 1,
   "android": {
-    "version": "1.1.2",
-    "pending": {
-      "version": "1.2.0",
-      "startedAt": "2026-12-04T16:00:09.692Z"
-    }
+    "version": "1.2.0",
+    "pending": null,
+    "notifiedAt": "2026-12-04T16:00:10.901Z"
   }
 }
