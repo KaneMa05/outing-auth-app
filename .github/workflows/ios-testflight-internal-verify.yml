@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   verify-existing-upload:
-    if: startsWith(github.event.head_commit.message, 'Verify internal TestFlight build 28')
+    if: startsWith(github.event.head_commit.message, 'Verify internal TestFlight build 28') || startsWith(github.event.head_commit.message, 'Inspect existing internal TestFlight build 28')
     runs-on: ubuntu-latest
     timeout-minutes: 9
     environment: ronpark-app-review-signing-20261109
@@ -19,9 +19,17 @@ jobs:
         with:
           persist-credentials: false
       - name: Verify already uploaded 1.1.3 (28) without archiving or re-uploading
+        if: startsWith(github.event.head_commit.message, 'Verify internal TestFlight build 28')
         env:
           RONPARK_TESTFLIGHT_APPROVED: 'true'
           RONPARK_ASC_KEY_ID: 7MQQAK26JR
           RONPARK_ASC_ISSUER_ID: 556220a5-e0bb-4510-8e52-213416fbec2b
           RONPARK_ASC_PRIVATE_KEY_B64: ${{ secrets.RONPARK_ASC_PRIVATE_KEY_B64 }}
         run: node scripts/ios/assign-internal-testflight.cjs assign 1.1.3 28
+      - name: Read Apple build states without signing, uploading or assigning groups
+        if: startsWith(github.event.head_commit.message, 'Inspect existing internal TestFlight build 28')
+        env:
+          RONPARK_ASC_KEY_ID: 7MQQAK26JR
+          RONPARK_ASC_ISSUER_ID: 556220a5-e0bb-4510-8e52-213416fbec2b
+          RONPARK_ASC_PRIVATE_KEY_B64: ${{ secrets.RONPARK_ASC_PRIVATE_KEY_B64 }}
+        run: node scripts/ios/read-store-release-status.cjs
