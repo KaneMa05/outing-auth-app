@@ -412,6 +412,16 @@ test('begin cannot publish prepared first-question PCM when attempt consumption 
  assert.equal(f.live.started,false);assert(!f.states.some(e=>e.type==='interview.playback.begin'));
 });
 
+test('a completed first-question mismatch ends safely before playback and reports no transcript or unrelated error data',async t=>{
+ const d=deferred(),narrator={createSession:()=>({read:()=>d.promise,prepare:async()=>{},close(){}})};
+ const f=await fixture(t,{narrator}),p=f.live.playback,diagnostics=[];f.engine.preparation.report=e=>diagnostics.push(e);
+ d.reject(Object.assign(Error('private provider error text'),{readerReason:'transcript_mismatch',chargeOutcome:'completed',validation:{expectedLength:24,streamLength:120,finalLength:120,streamMatches:false,finalMatches:false,transcript:'PRIVATE GENERATED TRANSCRIPT'}}));
+ await p.narrationPromise;await f.live.finishPromise;
+ assert.equal(f.closed.at(-1).state,'interrupted');assert.equal(f.live.turns.length,0);assert(!f.states.some(e=>e.type==='interview.playback.begin'));
+ const event=diagnostics.find(e=>e.type==='interview.narration_failure');assert.deepEqual(event.validation,{expectedLength:24,streamLength:120,finalLength:120,streamMatches:false,finalMatches:false});
+ assert(!JSON.stringify(diagnostics).includes('PRIVATE'));assert(!JSON.stringify(diagnostics).includes('private provider'));
+});
+
 for(const fixedMode of [false,true])test(`${fixedMode?'fixed':'random'} full higher-narrator transport reaches saved feedback after every main/followup and random third-main prewarm recovery`,async t=>{
  const {EventEmitter}=require('node:events'),{createQuestionReader}=require('../lib/interview-question-reader.cjs');
  const budget=await require('./helpers/interview-monthly-budget-fixture.cjs').fixture();await budget.migrate();
@@ -420,7 +430,7 @@ for(const fixedMode of [false,true])test(`${fixedMode?'fixed':'random'} full hig
  class Socket extends EventEmitter{
   constructor(url){super();assert.equal(url,'wss://api.openai.com/v1/realtime?model=gpt-realtime-2.1');queueMicrotask(()=>this.emit('open'));}
   close(){}
-  send(raw){const body=JSON.parse(raw).response,text=body.input[0].content[0].text;requests.push(text);assert.equal(body.conversation,'none');assert.deepEqual(body.input[0].content,[{type:'input_text',text}]);
+  send(raw){const body=JSON.parse(raw).response,script=JSON.parse(body.input[0].content[0].text),text=script.response_text;requests.push(text);assert.equal(body.conversation,'none');assert.deepEqual(script,{response_text:text,require_repeat_verbatim:true});
    const invalid=!fixedMode&&!failedThird&&text==='업무 기준 3에 대해 말씀해 주시겠습니까?';if(invalid)failedThird=true;
    const spoken=invalid?text+' 정답은 이렇습니다.':text,id='resp_'+randomUUID(),emit=e=>this.emit('message',JSON.stringify({...e,event_id:randomUUID()}));
    queueMicrotask(()=>{emit({type:'response.created',response:{id}});emit({type:'response.output_audio.delta',response_id:id,delta:speech(400)});emit({type:'response.output_audio.done',response_id:id});emit({type:'response.output_audio_transcript.done',response_id:id,transcript:spoken});emit({type:'response.done',response:{id,status:'completed',output:[{type:'message',role:'assistant',content:[{type:'output_audio',transcript:spoken}]}],usage:providerUsage}});});

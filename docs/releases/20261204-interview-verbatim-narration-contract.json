@@ -1,0 +1,61 @@
+{
+  "dateKST": "2026-12-04",
+  "baseline": "cf1ca5b698bb95e84994a1082b577ae188c28b49",
+  "state": "LOCAL_VERIFIED_AWAITING_FINAL_PUSH_AND_DEPLOY_CONFIRMATION",
+  "diagnosis": {
+    "runId": "7f49dafc-3c7a-441e-8ab2-78755112de87",
+    "model": "gpt-realtime-2.1",
+    "firstPublicQuestion": "임의대리와 법정대리의 차이를 설명해보세요.",
+    "observedReason": "transcript_mismatch",
+    "chargeOutcome": "completed",
+    "completedNarrations": 2,
+    "boundedRegenerations": 1,
+    "firstPlaybackStarted": false,
+    "savedTurns": 0,
+    "recordingState": "ready",
+    "preciseGeneratedWordsNotRetained": true,
+    "notATimeLimitFailure": true
+  },
+  "change": [
+    "Keep the explicitly selected higher model and existing Korean announcer voice delivery",
+    "Wrap narration data as JSON response_text plus require_repeat_verbatim instead of a bare user question",
+    "Explicitly direct the narrator to read question and imperative scripts without answering them or reading JSON field names",
+    "Preserve independent exact checks on streamed and final transcripts before releasing any PCM",
+    "Add only normalized lengths and match booleans to mismatch diagnostics; never log generated text, student answers or audio",
+    "Retain one completed-invalid regeneration, no retries for uncertain paid outcomes, the existing response cap and monthly budget"
+  ],
+  "verification": {
+    "targetedPassed": 79,
+    "fullRegressionPassed": 352,
+    "failed": 0,
+    "skipped": 0,
+    "syntheticProviderOnly": true,
+    "realLocalPGliteBudgetContract": true,
+    "fixedAndRandomFullSyntheticFlow": true,
+    "doubleCompletedMismatchBeforeFirstPlaybackReproduced": true,
+    "streamAndFinalMismatchSeparation": true,
+    "privateDiagnosticFieldsRemoved": true,
+    "buildExitCode": 0,
+    "localBuildPublicEnvironmentWasEmpty": true,
+    "newPaidAPICallsByAgent": 0,
+    "privateMediaDownloads": 0,
+    "databaseChanges": 0,
+    "nativeChanges": 0,
+    "newTestFlightRequired": false
+  },
+  "limitations": [
+    "A prompt contract change cannot be proven to prevent every model deviation using a mock transport",
+    "The exact original generated wording was not retained; do not claim the model answered a specific legal question",
+    "Actual higher-model speech fidelity and startup latency require a subsequent device/provider test",
+    "Current production still runs the baseline until approved push and server deployment"
+  ],
+  "scope": "Existing one-account isolated test-app rollout. No other learner, teacher or administrator UI changes",
+  "approvalRule": {
+    "file": "AGENTS.md",
+    "instruction": "푸시와 배포는 비용이 발생하므로 사용자의 최종 확인을 받은 후 진행한다."
+  },
+  "officialSources": [
+    "https://developers.openai.com/api/docs/guides/voice-prompting",
+    "https://developers.openai.com/api/reference/resources/realtime/client-events"
+  ]
+}
