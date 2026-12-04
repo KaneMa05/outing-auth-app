@@ -49,4 +49,14 @@ jobs:
           RONPARK_ASC_KEY_ID: 7MQQAK26JR
           RONPARK_ASC_ISSUER_ID: 556220a5-e0bb-4510-8e52-213416fbec2b
           RONPARK_ASC_PRIVATE_KEY_B64: ${{ secrets.RONPARK_ASC_PRIVATE_KEY_B64 }}
-        run: node scripts/ios/read-store-release-status.cjs
+        run: |
+          mkdir -p artifacts/app-store-status
+          node scripts/ios/read-store-release-status.cjs > artifacts/app-store-status/current-app-store-status.json
+      - name: Retain current App Store release status
+        if: startsWith(github.event.head_commit.message, 'Inspect existing internal TestFlight build 28')
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: current-app-store-status-20261204
+          path: artifacts/app-store-status/current-app-store-status.json
+          if-no-files-found: error
+          retention-days: 3
