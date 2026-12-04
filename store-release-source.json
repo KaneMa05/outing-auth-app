@@ -332,7 +332,7 @@
   "releaseHarness": [
     {
       "path": ".github/workflows/ios-public-appstore.yml",
-      "sha256": "55435b05053a5df072131ab7effa1bf9130f70dd856fa138e809211f6d9c2073"
+      "sha256": "85f7f192b9c21cb6ef860925da1d94242fe21e43cd3a1d44cc9f4465d03a3dd2"
     },
     {
       "path": "scripts/ios/build-signed-review.sh",
@@ -352,7 +352,7 @@
     },
     {
       "path": "scripts/ios/store-public-release.cjs",
-      "sha256": "b9f9cab690cd3d0b585736c5c9dcf04fef32289279548a70066ff7cc87694a24"
+      "sha256": "5a11b0ebeeac88797584e662cd64793d92c44d2c80c387ea6f9f12d4ac8a3d61"
     },
     {
       "path": "scripts/ios/verify-public-source.cjs",

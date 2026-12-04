@@ -35,7 +35,7 @@ async function inspect(api){
  const summary={app:APP,version:VERSION,build:BUILD,baselineState:baseline.attributes.appVersionState||baseline.attributes.appStoreState,versionState:current?.attributes.appVersionState||current?.attributes.appStoreState||'NOT_CREATED',releaseType:current?.attributes.releaseType||null,buildState:build?.attributes.processingState||'NOT_UPLOADED',baselineReview:{loginRequired:oldReview?.attributes.demoAccountRequired,credentialsPresent:!!(oldReview?.attributes.demoAccountName&&oldReview?.attributes.demoAccountPassword)},locales:oldLocales.map(l=>({locale:l.record.attributes.locale,descriptionPresent:!!l.record.attributes.description,screenshots:l.screenshots})),newLocales:newLocales.map(l=>({locale:l.record.attributes.locale,screenshots:l.screenshots})),submissions:submissions.data.map(s=>({id:s.id,state:s.attributes.state}))};
  console.log(JSON.stringify(summary));return {baseline,current,build,oldLocales,oldReview,newLocales,newReview,submissions:submissions.data,summary};
 }
-const notes='New in 1.1.3: Real mock interviews are available to signed-in students with an active interview-course entitlement and a supported named exam track (not the Other track). The existing full student app is retained. The public app never exposes fixed-question or preparation-skip test controls. Students explicitly consent before answer audio/transcripts are sent to OpenAI for interview processing. The camera video stays on the device; the server stores answer audio/transcripts/feedback. Speaker, microphone and camera checks precede a real interview. Job questions are followed by personality questions. Individual answer time is limited to 90 seconds; the interview ends after its planned questions. Existing review access details below remain valid.\n\n';
+const notes='1.1.3 adds real mock interviews for active interview-course students on supported tracks (not Other). Use the existing review account via Mock Interview. Questions, recorded answers, transcripts and feedback are provided. Explicit consent precedes OpenAI audio/text processing; video stays on-device. The full student app remains. Public builds hide fixed-question and preparation-skip QA menus.\n\n';
 async function prepare(api){
  let s=await inspect(api),v=s.current;
  if(!s.build||s.build.attributes.processingState!=='VALID')throw Error('Public build 29 must finish processing before preparation');
@@ -55,6 +55,7 @@ async function prepare(api){
  if(!s.oldReview)throw Error('Existing review details are missing; do not invent review login');
  const attributes={};for(const k of ['contactFirstName','contactLastName','contactPhone','contactEmail','demoAccountName','demoAccountPassword','demoAccountRequired'])if(s.oldReview.attributes[k]!=null)attributes[k]=s.oldReview.attributes[k];
  attributes.notes=notes+(s.oldReview.attributes.notes||'');
+ if(attributes.notes.length>4000)throw Error('Review notes exceed Apple limit; keep existing access instructions intact');
  let review;try{review=(await api('/v1/appStoreVersions/'+v.id+'/appStoreReviewDetail')).data;}catch(e){if(!e.message.includes('HTTP 404'))throw e;}
  if(review)await api('/v1/appStoreReviewDetails/'+review.id,{method:'PATCH',body:{data:{type:'appStoreReviewDetails',id:review.id,attributes}}});
  else await api('/v1/appStoreReviewDetails',{method:'POST',body:{data:{type:'appStoreReviewDetails',attributes,relationships:{appStoreVersion:{data:{type:'appStoreVersions',id:v.id}}}}}});
@@ -72,7 +73,7 @@ async function submit(api){
  if(active.some(x=>x.attributes.state!=='READY_FOR_REVIEW'))throw Error('Another review submission is in progress');
  if(active.length>1)throw Error('Multiple pending review submissions require inspection');
  const submission=active[0]||(await api('/v1/reviewSubmissions',{method:'POST',body:{data:{type:'reviewSubmissions',attributes:{platform:'IOS'},relationships:{app:{data:{type:'apps',id:APP}}}}}})).data;
- const items=(await api('/v1/reviewSubmissions/'+submission.id+'/items')).data;
+ const items=(await api('/v1/reviewSubmissions/'+submission.id+'/items',{query:{include:'appStoreVersion'}})).data;
  if(items.some(x=>x.relationships?.appStoreVersion?.data?.id&&x.relationships.appStoreVersion.data.id!==v.id))throw Error('Unrelated review item present');
  if(!items.some(x=>x.relationships?.appStoreVersion?.data?.id===v.id))await api('/v1/reviewSubmissionItems',{method:'POST',body:{data:{type:'reviewSubmissionItems',relationships:{reviewSubmission:{data:{type:'reviewSubmissions',id:submission.id}},appStoreVersion:{data:{type:'appStoreVersions',id:v.id}}}}}});
  await api('/v1/reviewSubmissions/'+submission.id,{method:'PATCH',body:{data:{type:'reviewSubmissions',id:submission.id,attributes:{submitted:true}}}});
@@ -80,4 +81,4 @@ async function submit(api){
 }
 async function main(){const mode=process.argv[2],approved=process.env.RONPARK_PUBLIC_RELEASE_APPROVED==='true';if(!['inspect','prepare','submit'].includes(mode)||mode!=='inspect'&&!approved)throw Error('Final public release approval required');const api=createAPI({approved});await ({inspect,prepare,submit})[mode](api);}
 if(require.main===module)main().catch(e=>{console.error(e.message);process.exitCode=1;});
-module.exports={createAPI,inspect,prepare,submit};
+module.exports={createAPI,inspect,prepare,submit,releaseNotes:notes};
