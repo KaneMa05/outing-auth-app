@@ -71,3 +71,29 @@ test('overlapping read checks retain narrator and budget failure precedence with
  const denied=fixture({narrationReady:async()=>false,budgetStatus:async()=>{throw Error('unavailable');}});
  const second=await denied.call({action:'start',requestKey:randomUUID(),sdp:offer,clientFormat:'focused12',playbackProtocol:'approved-pcm-v1'});assert.equal(second.data.error,'automation_disabled');assert.equal(second.data.ticket,undefined);
 });
+
+test('an all-unanswered completed test interview returns a stable final result on get/request/repeated reads without a paid report job',async()=>{
+ const run={id:randomUUID(),state:'completed',session_format:'focused12',completion_policy:'questions_complete',recording_state:'missing',turns:[{question:'질문입니까?',answer:'',complete:true,completionReason:'no_answer'}]};
+ let reportCalls=0;
+ const handler=createHandler({config:{enabled:true,configured:true,transport:'vercel',fixedVoice:false},openaiReportsEnabled:true,
+  authenticateWeb:async()=>({id:'empty-owner'}),requireMockAccess:async()=>{},fixedVoiceAllowed:()=>false,
+  invoke:async(action,actor)=>{assert.equal(action,'get');assert.equal(actor.id,'empty-owner');return{ok:true,run};},
+  reports:()=>{reportCalls++;throw Error('No paid report may be created for an empty answer');}});
+ const call=async action=>{let status,data;await handler({method:'POST',headers:{host:'localhost',origin:'http://localhost','x-interview-test-app':'1'},body:{action,runId:run.id,...(action==='analysis_retry'?{requestKey:randomUUID()}:{})}},{setHeader(){},status(n){status=n;return this;},json(v){data=v;}});assert.equal(status,200);return data;};
+ const record=await call('get');assert.equal(record.analysisEnabled,true);assert.equal(record.processing.state,'completed');assert.equal(record.processing.report.completedAnswers,0);assert.equal(record.processing.report.grade,null);assert.equal(record.processing.report.score,null);
+ for(const action of ['analysis_request','analysis_get','analysis_get','analysis_retry'])assert.deepEqual((await call(action)).processing,record.processing);
+ assert.equal(reportCalls,0);
+});
+test('empty-result handling does not change ordinary, active, historical or genuinely answered interviews',()=>{
+ const {emptyFeedback}=require('../lib/interview-live-empty-feedback.cjs'),actor={testApp:true},run={id:randomUUID(),state:'completed',session_format:'focused12',completion_policy:'questions_complete',turns:[{answer:''}]};
+ assert(emptyFeedback(actor,run));assert.equal(emptyFeedback({testApp:false},run),null);
+ for(const variant of [{...run,state:'active'},{...run,completion_policy:null},{...run,turns:[{answer:'실제 답변입니다.'}]},{...run,turns:[{answer:3}]}])assert.equal(emptyFeedback(actor,variant),null);
+ assert.equal(emptyFeedback(actor,{...run,state:'interrupted',turns:[]}).report.interrupted,true);
+});
+test('empty-result optimization still requires successful owner lookup before exposing any result',async()=>{
+ const handler=createHandler({config:{enabled:true,configured:true,transport:'vercel',fixedVoice:false},openaiReportsEnabled:true,
+  authenticateWeb:async()=>({id:'wrong-owner'}),requireMockAccess:async()=>{},fixedVoiceAllowed:()=>false,
+  invoke:async()=>{throw Error('not_found');},reports:()=>{throw Error('must_not_start');}});
+ let status,data;await handler({method:'POST',headers:{host:'localhost',origin:'http://localhost','x-interview-test-app':'1'},body:{action:'analysis_get',runId:randomUUID()}},{setHeader(){},status(n){status=n;return this;},json(v){data=v;}});
+ assert.equal(status,404);assert.equal(data.processing,undefined);
+});

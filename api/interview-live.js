@@ -86,6 +86,8 @@ function createHandler(deps){return async(req,res)=>{try{
  if(b.action.startsWith('playback_'))fail('session_expired');
  if(['analysis_request','analysis_get','analysis_retry'].includes(b.action)){
   if(!d.cliEnabled&&!d.openaiReportsEnabled)fail('automation_disabled');const data=await d.invoke('get',actor,{runId:b.runId});
+  const empty=require('../lib/interview-live-empty-feedback.cjs').emptyFeedback(actor,data.run);
+  if(empty)return res.status(200).json({ok:true,processing:empty});
   if(d.openaiReportsEnabled){const reports=d.reports();return res.status(200).json({ok:true,processing:b.action==='analysis_get'?await reports.get(actor,b.runId):await reports.request(actor,data.run,b.action==='analysis_retry'?{retryKey:b.requestKey}:undefined)});}
   if(b.action==='analysis_retry')fail('automation_disabled');
   if(b.action==='analysis_request')await d.queue().enqueue('report',b.runId,actor);
@@ -95,7 +97,7 @@ function createHandler(deps){return async(req,res)=>{try{
   if(b.action==='get')delete data.usage;
   if(b.action==='admin_get'&&d.usage){try{data.usage=require('../lib/interview-live-usage').calculatedUsage(await d.usage(actor,b.runId));}catch{data.usage={fullyConfirmed:false,status:'unavailable'};}}
   if(b.action==='get'&&(d.cliEnabled||d.openaiReportsEnabled)&&['completed','interrupted'].includes(data.run?.state)){
-  data.analysisEnabled=true;data.processing=d.openaiReportsEnabled?await d.reports().get(actor,b.runId):await d.queue().get('report',b.runId,actor);
+  data.analysisEnabled=true;data.processing=require('../lib/interview-live-empty-feedback.cjs').emptyFeedback(actor,data.run)||(d.openaiReportsEnabled?await d.reports().get(actor,b.runId):await d.queue().get('report',b.runId,actor));
  }return data;}
  if(b.action==='quota')return res.status(200).json(await d.invoke('quota',actor,{}));
  const config=d.config;if(!config.enabled){if(b.action==='ready')return res.status(200).json({ok:true,ready:false,reason:'live_not_configured'});if(!config.configured||b.action==='start')fail('automation_disabled');}

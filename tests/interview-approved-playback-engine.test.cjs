@@ -5,9 +5,9 @@ const {speech}=require('./helpers/interview-pcm.cjs');
 const {acknowledgeInput}=require('./helpers/interview-live-transport.cjs');
 const offer='v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=sendrecv\r\n',answer=offer;
 let external=0;const originalFetch=global.fetch;test.before(()=>{global.fetch=async()=>{external++;throw Error('No external requests');};});test.after(()=>{global.fetch=originalFetch;assert.equal(external,0);});
-async function fixture(t,{autoUnmute=true,answerSdp=answer,approved=true,questions=null,fixedMode=false,verifySpeech=null,onGet=null,autoBegin=true,narrator=null}={}){
+async function fixture(t,{autoUnmute=true,answerSdp=answer,approved=true,questions=null,fixedMode=false,verifySpeech=null,onGet=null,autoBegin=true,narrator=null,runId=null}={}){
  let now=1000000,receive,created=0;const epoch=now,states=[],messages=[],saved=[],closed=[];
- const run={id:randomUUID(),session_format:'focused12',completion_policy:'questions_complete',no_answer_seconds:4,recording_state:'pending',
+ const run={id:runId||randomUUID(),session_format:'focused12',completion_policy:'questions_complete',no_answer_seconds:4,recording_state:'pending',
   questions:questions||[{id:'job-1',category:'job',prompt:'집행유예에 대해 말씀해 주시겠습니까?'},{id:'p-2',category:'personality',prompt:'지원 동기를 말씀해 주시겠습니까?'}]};
  const actor={type:'student',id:'synthetic-approved',testApp:true,focused12:true,...(approved?{approvedPlayback:true}:{})};
  if(fixedMode){
@@ -410,4 +410,44 @@ test('begin cannot publish prepared first-question PCM when attempt consumption 
  f.engine.invoke=(action,...args)=>{if(action==='consume_attempt')throw Error('attempt_limit');return invoke(action,...args);};
  await assert.rejects(f.command('begin'),/attempt_limit/);
  assert.equal(f.live.started,false);assert(!f.states.some(e=>e.type==='interview.playback.begin'));
+});
+
+for(const fixedMode of [false,true])test(`${fixedMode?'fixed':'random'} full higher-narrator transport reaches saved feedback after every main/followup and random third-main prewarm recovery`,async t=>{
+ const {EventEmitter}=require('node:events'),{createQuestionReader}=require('../lib/interview-question-reader.cjs');
+ const budget=await require('./helpers/interview-monthly-budget-fixture.cjs').fixture();await budget.migrate();
+ const requests=[],usage=[],diagnostics=[];let failedThird=false;
+ const providerUsage={input_tokens:299,output_tokens:213,input_token_details:{text_tokens:139,audio_tokens:160,cached_tokens:128,cached_tokens_details:{text_tokens:0,audio_tokens:128}},output_token_details:{text_tokens:74,audio_tokens:139}};
+ class Socket extends EventEmitter{
+  constructor(url){super();assert.equal(url,'wss://api.openai.com/v1/realtime?model=gpt-realtime-2.1');queueMicrotask(()=>this.emit('open'));}
+  close(){}
+  send(raw){const body=JSON.parse(raw).response,text=body.input[0].content[0].text;requests.push(text);assert.equal(body.conversation,'none');assert.deepEqual(body.input[0].content,[{type:'input_text',text}]);
+   const invalid=!fixedMode&&!failedThird&&text==='업무 기준 3에 대해 말씀해 주시겠습니까?';if(invalid)failedThird=true;
+   const spoken=invalid?text+' 정답은 이렇습니다.':text,id='resp_'+randomUUID(),emit=e=>this.emit('message',JSON.stringify({...e,event_id:randomUUID()}));
+   queueMicrotask(()=>{emit({type:'response.created',response:{id}});emit({type:'response.output_audio.delta',response_id:id,delta:speech(400)});emit({type:'response.output_audio.done',response_id:id});emit({type:'response.output_audio_transcript.done',response_id:id,transcript:spoken});emit({type:'response.done',response:{id,status:'completed',output:[{type:'message',role:'assistant',content:[{type:'output_audio',transcript:spoken}]}],usage:providerUsage}});});
+  }
+ }
+ const recordUsage=require('../lib/interview-monthly-budget.cjs').createLiveUsage({invoke:budget.invoke,record:async e=>usage.push(e)});
+ const narrator=createQuestionReader({key:'synthetic',model:'gpt-realtime-2.1',WebSocket:Socket,onUsage:recordUsage,onDiagnostic:e=>diagnostics.push(e)});
+ const f=await fixture(t,{runId:budget.runId,narrator,fixedMode,questions:[0,1,2,3,4].map(i=>({id:'full-'+i,category:i<3?'job':'personality',prompt:`업무 기준 ${i+1}에 대해 말씀해 주시겠습니까?`}))});t.after(()=>budget.db.close());
+ let inferences=0;f.engine.provider.followup=async c=>{inferences++;return c.remainingFollowups?{turnComplete:true,ask:true,question:`판단 근거 ${c.asked.length}에 대해 말씀해 주시겠습니까?`,evidence:c.answer.slice(0,4)}:{turnComplete:true,ask:false,question:'',evidence:''};};
+ f.engine.provider.verifySpeech=()=>{throw Error('Raw Live narration verification cannot be used by the isolated higher narrator');};
+ for(let n=0;n<20&&!f.live.ending;n++){
+  const p=f.live.playback;await p.narrationPromise;await f.pulse(n*9000);assert.equal(p.phase,'queued',JSON.stringify({phase:p.phase,error:f.live.lastError}));
+  const began=n*9000+100,ended=began+p.clip.durationMs;
+  f.clock(began);await f.command('playback_started',p.id);f.clock(ended);await f.command('playback_finished',p.id);
+  if(p.kind==='closing')break;
+  f.clock(ended+2200);f.event({type:'session.input_audio.append',audio:speech(2000)});f.event({type:'session.input_transcript.delta',delta:'기준을 확인하고 안전하게 처리했습니다.',start_ms:ended+200,end_ms:ended+2200});await f.pulse(ended+4200);
+ }
+ assert(f.live.ending);await f.live.finishPromise;assert.equal(f.closed.at(-1).state,'completed');assert.equal(f.closed.at(-1).recordingState,'ready');assert.equal(f.live.turns.length,15);assert.equal(inferences,fixedMode?0:15);
+ assert(f.live.turns.every(turn=>turn.answer==='기준을 확인하고 안전하게 처리했습니다.'));assert(requests.length<=24);
+ assert.equal(failedThird,!fixedMode);assert.equal(diagnostics.length,fixedMode?0:1);assert(usage.filter(e=>e.status==='reported').every(e=>e.usd>0));
+ const run={...f.live.run,state:'completed',turns:f.live.turns,recording_state:'ready'};let processing=null,claimed=false,reportCalls=0;
+ const reports=require('../lib/interview-openai-report.cjs').createReports({key:'synthetic',model:'gpt-6.1-sol',useQuoteCatalog:true,onUsage:recordUsage,
+  invoke:async(action,_actor,body)=>{if(action==='claim'){if(claimed)return{claimed:false,processing};claimed=true;processing={state:'running'};return{claimed:true,processing};}if(action==='checkpoint'){processing={state:'running',report:body.report};return{processing};}if(action==='complete'){processing={state:'completed',report:body.report};return{processing};}if(action==='unknown')throw Error('Full-flow report unexpectedly failed');return{processing};},
+  fetchImpl:async(_url,options)=>{reportCalls++;const input=JSON.parse(JSON.parse(options.body).input);assert(input.catalogId);const quoteId=input.turns[0].answerSegments[0].quoteId;
+   const result={catalogId:input.catalogId,summary:'답변에서 안전 기준 확인 절차를 설명했습니다.',strengths:[{quoteId,feedback:'답변의 판단 기준이 드러납니다.'}],improvements:[],nextPractice:[],groupReviews:input.questionGroups.map(g=>({groupId:g.id,evidence:[{quoteId:input.turns.find(t=>t.groupId===g.id).answerSegments[0].quoteId}],remainingDetail:''}))};
+   return{ok:true,text:async()=>JSON.stringify({status:'completed',id:'resp_report',usage:{input_tokens:1200,output_tokens:800},output:[{type:'message',content:[{type:'output_text',text:JSON.stringify(result)}]}]})};
+  }});
+ const result=await reports.request(f.actor,run);assert.equal(result.state,'completed');assert.equal(result.report.completedAnswers,15);assert.equal(result.report.analysis.strengths[0].quote,'기준을 확인하고 안전하게 처리했습니다.');assert.equal(result.report.audit.contextReview.groups.length,5);
+ assert.deepEqual((await reports.get(f.actor,run.id)).report,result.report);await reports.request(f.actor,run);assert.equal(reportCalls,1);assert.equal(result.report.grade,null);assert.equal(result.report.score,null);
 });
