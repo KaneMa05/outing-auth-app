@@ -20,11 +20,13 @@ public final class InterviewSyncInstrumentation extends Instrumentation {
     private static int assertions;
     private boolean verifyAuthenticatedPractice;
     private boolean verifyAudio;
-    private boolean verifyLive;private boolean verifyJob;
-    @Override public void onCreate(Bundle arguments){super.onCreate(arguments);verifyAuthenticatedPractice=arguments!=null&&"true".equals(arguments.getString("verifyPractice"));verifyAudio=arguments!=null&&"true".equals(arguments.getString("verifyAudio"));verifyLive=arguments!=null&&"true".equals(arguments.getString("verifyLive"));verifyJob=arguments!=null&&"true".equals(arguments.getString("verifyJob"));start();}
+    private boolean verifyLive;private boolean verifyJob;private boolean verifyJobRecord,verifyExceptions;
+    @Override public void onCreate(Bundle arguments){super.onCreate(arguments);verifyAuthenticatedPractice=arguments!=null&&"true".equals(arguments.getString("verifyPractice"));verifyAudio=arguments!=null&&"true".equals(arguments.getString("verifyAudio"));verifyLive=arguments!=null&&"true".equals(arguments.getString("verifyLive"));verifyJob=arguments!=null&&"true".equals(arguments.getString("verifyJob"));verifyJobRecord=arguments!=null&&"true".equals(arguments.getString("verifyJobRecord"));verifyExceptions=arguments!=null&&"true".equals(arguments.getString("verifyExceptions"));start();}
     @Override public void onStart(){
         Bundle result=new Bundle();
         try{
+            if(verifyJobRecord){result.putString("stream",com.ronpark.interview.PausedTrialsReadback.job(this));finish(Activity.RESULT_OK,result);return;}
+            if(verifyExceptions){result.putString("stream",com.ronpark.interview.PausedTrialsReadback.live(this));finish(Activity.RESULT_OK,result);return;}
             if(verifyJob){result.putString("stream",com.ronpark.interview.JobPracticeDeviceChecks.run(this));finish(Activity.RESULT_OK,result);return;}
             if(verifyLive){result.putString("stream",com.ronpark.interview.CompletedLiveDeviceChecks.run(this));finish(Activity.RESULT_OK,result);return;}
             if(verifyAuthenticatedPractice){verifyPractice(result);finish(Activity.RESULT_OK,result);return;}

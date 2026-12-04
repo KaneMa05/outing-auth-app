@@ -20,6 +20,20 @@
     interviewNative:{postMessage:body => ronparkTestBridge.postMessage(JSON.stringify({kind:'live', body}))},
     interviewPractice:{postMessage:body => ronparkTestBridge.postMessage(JSON.stringify({kind:'practice', body}))}
   }};
+  if (typeof document !== 'undefined') {
+    let lastPracticeTap = -Infinity;
+    document.addEventListener('click', event => {
+      const button = event.target?.closest?.('button[data-app-mock]');
+      const mode = button?.dataset.appMock;
+      if (!['job','personality'].includes(mode) || button.disabled) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      const now = Date.now();
+      if (now - lastPracticeTap < 700) return;
+      lastPracticeTap = now;
+      window.webkit.messageHandlers.interviewPractice.postMessage({mode});
+    }, true);
+  }
   const originalFetch = window.fetch.bind(window);
   window.fetch = (input, init = {}) => {
     const url = new URL(input instanceof Request ? input.url : input, location.href);
