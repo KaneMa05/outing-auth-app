@@ -8,6 +8,9 @@ Windows Android 이어받기 안내 — 2026-12-04
 동기화 기준
 저장소: https://github.com/KaneMa05/outing-auth-app
 브랜치: codex/appstore-interview-production-20261204
+배포된 앱·서버 코드 기준: 08f29bfa6c76cdb630c5bcce9af08e081b37cb33
+제출 도구 보강: 933e918e0491571b5e8f2441f1274cd65b51a220
+App Store 1.1.3 (29)는 심사 대기이며 승인 후 자동 공개. 배포 기록: docs/releases/appstore-20261204/delivery.txt
 이 문서가 들어간 커밋과 이후 같은 브랜치의 배포 영수증 커밋을 fetch해 기준 SHA를 기록한다.
 main만 checkout하면 이번 작업이 빠질 수 있다. 서명 전용 브랜치를 Android 기준으로 사용하지 않는다.
 현재 Mac의 원래 작업 폴더는 별도로 보존했다. 다른 세션의 미커밋 변경을 reset/clean하거나 무조건 stash하지 않는다.
