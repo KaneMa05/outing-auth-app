@@ -49,8 +49,9 @@ final class InterviewAPI: NSObject, URLSessionTaskDelegate {
     private(set) var token = ""
     private(set) var accountID = ""
     var fixedVoiceTest = false
+    var aiDataConsent = false
     var requestsApprovedPlayback: Bool {
-        #if DEBUG || INTERVIEW_TEST_APP
+        #if DEBUG || INTERVIEW_TEST_APP || INTERVIEW_PRODUCTION
         return !ProcessInfo.processInfo.arguments.contains("--ordinary-app-verification")
         #else
         return false
@@ -86,17 +87,27 @@ final class InterviewAPI: NSObject, URLSessionTaskDelegate {
     func command(_ action: String, _ body: InterviewJSON = [:]) async throws -> InterviewJSON {
         var fields = body; fields["action"] = action
         if ["ready", "start"].contains(action) {
+            #if INTERVIEW_PRODUCTION
+            fields["clientFormat"] = "focused12"
+            fields.removeValue(forKey: "testScenario")
+            #else
             fields["clientFormat"] = fixedVoiceTest ? "mixed15" : "focused12"
             if fixedVoiceTest { fields["testScenario"] = "fixed-voice-v1" }
+            #endif
         }
         if action == "start", requestsApprovedPlayback { fields["playbackProtocol"] = "approved-pcm-v1" }
+        #if INTERVIEW_PRODUCTION
+        if action == "start" { fields["aiDataConsent"] = aiDataConsent }
+        #endif
         return try await post(["action": "command", "command": fields])
     }
     private func post(_ body: InterviewJSON) async throws -> InterviewJSON {
         var req = URLRequest(url: URL(string: Self.origin + "/api/interview-native")!)
         req.httpMethod = "POST"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        #if DEBUG || INTERVIEW_TEST_APP
+        #if INTERVIEW_PRODUCTION
+        req.setValue("1", forHTTPHeaderField: "X-Interview-Live-App")
+        #elseif DEBUG || INTERVIEW_TEST_APP
         if !ProcessInfo.processInfo.arguments.contains("--ordinary-app-verification") {
             req.setValue("1", forHTTPHeaderField: "X-Interview-Test-App")
         }

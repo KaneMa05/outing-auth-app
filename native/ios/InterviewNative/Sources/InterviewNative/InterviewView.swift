@@ -13,14 +13,16 @@ import AVKit
     @State private var showFeedbackRetry = false
     private var embedded = false
     private var recordsOnly = false
+    private var onClose: (() -> Void)?
     private let teal = Color(red: 0.03, green: 0.49, blue: 0.45)
     private let ink = Color(red: 0.08, green: 0.17, blue: 0.26)
-    public init(launchCode: String, embedded: Bool = false, recordsOnly: Bool = false) { self.embedded = embedded; self.recordsOnly = recordsOnly; _model = StateObject(wrappedValue: InterviewModel(code: launchCode, demo: false)) }
-    #if DEBUG || INTERVIEW_TEST_APP
+    public init(launchCode: String, embedded: Bool = false, recordsOnly: Bool = false, onClose: (() -> Void)? = nil) { self.embedded = embedded; self.recordsOnly = recordsOnly; self.onClose = onClose; _model = StateObject(wrappedValue: InterviewModel(code: launchCode, demo: false)) }
+    private func close() { if let onClose { onClose() } else { dismiss() } }
+    #if DEBUG || INTERVIEW_TEST_APP || INTERVIEW_PRODUCTION
     public init(preview: Bool, embedded: Bool = false, recordsOnly: Bool = false) { self.embedded = embedded; self.recordsOnly = recordsOnly; _model = StateObject(wrappedValue: InterviewModel(code: "", demo: preview)) }
     #endif
 
-    #if DEBUG || INTERVIEW_TEST_APP
+    #if DEBUG || INTERVIEW_TEST_APP || INTERVIEW_PRODUCTION
     static func retentionDate(_ value: String?) -> String {
         guard let value else { return "확인 중" }
         let parser = ISO8601DateFormatter()
@@ -108,7 +110,7 @@ import AVKit
             .background(Color(red: 0.965, green: 0.973, blue: 0.98))
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if model.screen == .result {
-                    Button { dismiss() } label: {
+                    Button { close() } label: {
                         Label("모의면접 목록으로", systemImage: "list.bullet")
                             .font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity).padding(.vertical, 15)
                     }.buttonStyle(.plain).foregroundStyle(.white)
@@ -119,7 +121,7 @@ import AVKit
             }
             .foregroundStyle(ink).navigationTitle(embedded ? "실전 모의면접 (AI)" : "모의면접").navigationBarTitleDisplayMode(.inline)
             .navigationBarBackButtonHidden(embedded && model.active)
-            .toolbar { if !embedded || model.active { ToolbarItem(placement: .cancellationAction) { Button("돌아가기") { if model.active { showExit = true } else { dismiss() } } } } }
+            .toolbar { if !embedded || model.active { ToolbarItem(placement: .cancellationAction) { Button("돌아가기") { if model.active { showExit = true } else { close() } } } } }
             .tint(teal)
             .alert("면접을 마칠까요?", isPresented: $showExit) {
                 Button("종료하고 기록 보기", role: .destructive) { model.stop() }
@@ -144,6 +146,18 @@ import AVKit
     }
     private var prep: some View {
         VStack(spacing: 0) {
+            #if INTERVIEW_PRODUCTION
+            VStack(alignment: .leading, spacing: 8) {
+                Text("AI 분석 안내").font(.subheadline.bold())
+                Text("답변 음성과 자막은 녹음·피드백을 위해 서버에 저장되며, AI 분석을 위해 OpenAI에 전송됩니다. 면접 영상은 이 기기에만 저장됩니다.")
+                    .font(.caption).foregroundStyle(.secondary)
+                Toggle("답변 음성·자막의 AI 분석에 동의합니다", isOn: $model.aiDataConsent)
+                    .font(.subheadline).accessibilityIdentifier("interview.ai-consent")
+                Link("개인정보 처리방침", destination: URL(string: "https://app.ronparkpass.com/app-privacy.html")!)
+                    .font(.caption)
+            }.padding(14).background(.white, in: RoundedRectangle(cornerRadius: 14))
+                .padding(.horizontal, 20).padding(.bottom, 8)
+            #endif
             action("내 면접 기록") { Task { await model.loadRecords() } }.padding(.horizontal, 20)
             if let failure = model.startupFailureNotice {
                 Text(failure).font(.subheadline).foregroundStyle(Color(red: 0.64, green: 0.18, blue: 0.14))
@@ -164,7 +178,7 @@ import AVKit
                     }
                 }.padding(.horizontal, 20).padding(.vertical, 8)
             }
-        #if DEBUG || INTERVIEW_TEST_APP
+        #if DEBUG || INTERVIEW_TEST_APP || INTERVIEW_PRODUCTION
         if !model.demo { Text("면접 영상과 본인 답변 음성을 이 기기에 저장합니다.").font(.caption).foregroundStyle(.secondary).padding(.horizontal, 20).padding(.vertical, 4) }
         if !model.videoNotice.isEmpty { Text(model.videoNotice).font(.caption).foregroundStyle(.secondary).padding(.horizontal, 20) }
         if model.preparationSkipAvailable {
@@ -177,7 +191,7 @@ import AVKit
             }.padding(.horizontal, 20).padding(.vertical, 8)
         }
         #endif
-        InterviewEnvironmentPanel(check: model.environmentCheck, media: model.media, serverReady: model.ready, serverNotice: model.notice, checkingServer: model.checkingReady, retryServer: { Task { await model.checkReady() } }) { model.start() }
+        InterviewEnvironmentPanel(check: model.environmentCheck, media: model.media, serverReady: model.ready && model.dataSharingReady, serverNotice: model.notice, checkingServer: model.checkingReady, retryServer: { Task { await model.checkReady() } }) { model.start() }
         }
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
@@ -200,7 +214,7 @@ import AVKit
         VStack(alignment: .leading, spacing: 18) {
             if model.demo { Text("무료 화면 테스트 · AI 음성과 실제 답변 인식은 사용하지 않습니다.").font(.subheadline) }
             if model.fixedTestSelected { Text(model.completesAfterQuestions ? "고정 테스트는 직무 3개 후 인성 2개와 문항별 꼬리질문 2개로 진행합니다. 마지막 답변을 들은 뒤 마무리 인사와 함께 종료합니다. 최대 20분을 적용합니다." : "고정 테스트는 직무 3개 후 인성 2개, 문항별 꼬리질문 2개와 정해진 보충 질문으로 진행합니다. 실제 경과 시간으로 최소 15분·최대 20분을 적용합니다.").font(.subheadline) }
-            #if DEBUG || INTERVIEW_TEST_APP
+            #if DEBUG || INTERVIEW_TEST_APP || INTERVIEW_PRODUCTION
             Text(model.focused12 || model.demo ? "인성과 직무 질문을 음성으로 진행합니다." : model.mixed15 ? (model.completesAfterQuestions ? "인성 2개 · 직무 3개 · 마지막 답변 후 종료 · 최대 20분" : "인성 2개 · 직무 3개 · 최소 15분, 최대 20분") : "메인 질문 2개 · 질문마다 꼬리질문 2개 · 총 6문답 · 최대 10분").font(.subheadline)
             if model.completesAfterQuestions { Text("예정된 질문을 마치면 마지막 답변을 듣고 ‘수고하셨습니다’라는 인사와 함께 종료합니다.").font(.caption).foregroundStyle(.secondary) }
             else if model.mixed15 { Text("기본 문항을 일찍 마치면 보충 질문을 이어갑니다. 15분 이후에는 진행 중인 답변을 마치고 종료합니다.").font(.caption).foregroundStyle(.secondary) }
@@ -215,7 +229,7 @@ import AVKit
     private var live: some View {
         GeometryReader { geometry in
             VStack(spacing: 16) {
-                #if DEBUG || INTERVIEW_TEST_APP
+                #if DEBUG || INTERVIEW_TEST_APP || INTERVIEW_PRODUCTION
                 if model.preparationSkippedForTesting { preparationSkipNotice }
                 #endif
                 if model.fixedTestSelected {
@@ -248,7 +262,7 @@ import AVKit
         }
     }
     @ViewBuilder private var liveCameraContent: some View {
-        #if DEBUG || INTERVIEW_TEST_APP
+        #if DEBUG || INTERVIEW_TEST_APP || INTERVIEW_PRODUCTION
         if model.preparationSkippedForTesting {
             VStack(spacing: 16) {
                 Image(systemName: "mic").font(.system(size: 48)).foregroundStyle(teal)
@@ -261,13 +275,13 @@ import AVKit
         #endif
     }
     private var liveCameraAccessibilityLabel: String {
-        #if DEBUG || INTERVIEW_TEST_APP
+        #if DEBUG || INTERVIEW_TEST_APP || INTERVIEW_PRODUCTION
         return model.preparationSkippedForTesting ? "음성 테스트 · 카메라 미사용" : "내 카메라 미리보기"
         #else
         return "내 카메라 미리보기"
         #endif
     }
-    #if DEBUG || INTERVIEW_TEST_APP
+    #if DEBUG || INTERVIEW_TEST_APP || INTERVIEW_PRODUCTION
     private var preparationSkipNotice: some View {
         VStack(alignment: .leading, spacing: 3) {
             Label("환경점검 생략 · 테스트용", systemImage: "wrench.and.screwdriver")
@@ -306,7 +320,7 @@ import AVKit
         let jobs = report?["jobFeedback"] as? [InterviewJSON] ?? []
         return VStack(alignment: .leading, spacing: 18) {
             Text(model.deliveryFailureNotice == nil ? "면접 피드백" : "면접이 중단되었어요").font(.largeTitle.bold()).accessibilityIdentifier("interview.feedback.title")
-            #if DEBUG || INTERVIEW_TEST_APP
+            #if DEBUG || INTERVIEW_TEST_APP || INTERVIEW_PRODUCTION
             if model.preparationSkippedForTesting { preparationSkipNotice }
             #endif
             if let failure = model.deliveryFailureNotice {
@@ -341,7 +355,7 @@ import AVKit
                         VStack(alignment: .leading, spacing: 12) {
                         Label("내 답변", systemImage: "person.fill").font(.subheadline.bold())
                         Text("본인 녹음").font(.subheadline.weight(.medium))
-                        #if DEBUG || INTERVIEW_TEST_APP
+                        #if DEBUG || INTERVIEW_TEST_APP || INTERVIEW_PRODUCTION
                         if let segment = RecordingSegment(startBytes: turn["audioStartBytes"], endBytes: turn["audioEndBytes"]), model.record?["recordings"] != nil {
                             LiveRecordedAnswerPlayer(model: model, tint: teal, index: index, segment: segment)
                         } else { Text("이 답변의 녹음 파일을 확인할 수 없습니다.").font(.caption).foregroundStyle(.secondary) }
@@ -403,7 +417,7 @@ import AVKit
         let status = InterviewFeedbackStatus(processing: processing)
         Text("면접 종합 피드백").font(.headline)
         if let feedback {
-            #if DEBUG || INTERVIEW_TEST_APP
+            #if DEBUG || INTERVIEW_TEST_APP || INTERVIEW_PRODUCTION
             Text(Self.feedbackText(feedback["summary"] as? String ?? "")).font(.subheadline)
             DisclosureGroup("상세 피드백 보기") { detailedFeedback(feedback, includeSummary: false) }
                 .accessibilityIdentifier("interview.feedback.details")
@@ -620,7 +634,7 @@ private struct InterviewVoiceIndicator: View {
     }
 }
 
-#if DEBUG || INTERVIEW_TEST_APP
+#if DEBUG || INTERVIEW_TEST_APP || INTERVIEW_PRODUCTION
 private struct LiveRecordedAnswerPlayer: View {
     let model: InterviewModel
     let tint: Color

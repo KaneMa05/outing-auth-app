@@ -80,7 +80,7 @@ archive="$task/RonparkStudy.xcarchive"
 xcodebuild -project "$root/native/ios/App/RonparkStudy.xcodeproj" -scheme RonparkStudy \
   -configuration Release -destination 'generic/platform=iOS' -archivePath "$archive" \
   -derivedDataPath "$task/DerivedData" CURRENT_PROJECT_VERSION="$RONPARK_BUILD_NUMBER" MARKETING_VERSION="$RONPARK_VERSION" \
-  'SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) INTERVIEW_TEST_APP' \
+  'SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) INTERVIEW_PRODUCTION' \
   archive
 
 python3 - "$task/ExportOptions.plist" <<'PY'

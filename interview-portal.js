@@ -52,7 +52,7 @@ function render(){
   const useApp=appMode||state.member?.access_product==='aptitude_only'||enrollmentEnded(state.access);
   box.innerHTML='<p role="status">면접 준비 화면을 불러오는 중…</p>';
   const current=++version;
-  return import(useApp?'./interview-app-ui.js?v=20261202-account-records':'./interview-workspace.js?v=20261127-release-ready').then(async module=>{
+  return import(useApp?'./interview-app-ui.js?v=20261204-public-live':'./interview-workspace.js?v=20261127-release-ready').then(async module=>{
    if(current!==version)return;
    const view=await (useApp?module.mountInterviewApp:module.mountWorkspace)(box,{account:{id:state.account.ownerId,name:state.account.name,accessProduct:state.member?.access_product,enrollmentAccess:state.access,canLinkApple:state.appleEnabled&&!state.account.appleLinked,canLinkKakao:state.kakaoEnabled&&!state.account.kakaoLinked},onLogout:async()=>{await api('logout');++version;controller?.destroy();controller=null;await refresh();},onExit:appMode?async()=>{try{localStorage.removeItem('outing-interview-web-app');sessionStorage.removeItem('interview-app-return');}catch{}location.assign('/index.html?entry=student#home');}:undefined,request:async(action,payload={})=>{
     const r=await fetch('/api/interview-prep',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({...payload,action})});
@@ -61,7 +61,7 @@ function render(){
     const r=await fetch('/api/interview-aptitude',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({...payload,action})});
     const d=await r.json();if(!r.ok||!d.ok)throw Object.assign(Error(d.error),{code:d.error});return d;
    },aiRequest:async(url,body)=>{
-    const r=await fetch(url,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    const r=await fetch(url,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json',...(window.__ronparkLiveInterviewNative===true&&['/api/interview-live','/api/interview-native'].includes(url)?{'X-Interview-Live-App':'1'}:{})},body:JSON.stringify(body)});
     const d=await r.json();if(!r.ok||!d.ok)throw Object.assign(Error(d.error),{code:d.error,retryReason:d.retryReason});return d;
    }});
    if(current!==version)view.destroy();else controller=view;
