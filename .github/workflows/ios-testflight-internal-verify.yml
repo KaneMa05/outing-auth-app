@@ -25,7 +25,24 @@ jobs:
           RONPARK_ASC_KEY_ID: 7MQQAK26JR
           RONPARK_ASC_ISSUER_ID: 556220a5-e0bb-4510-8e52-213416fbec2b
           RONPARK_ASC_PRIVATE_KEY_B64: ${{ secrets.RONPARK_ASC_PRIVATE_KEY_B64 }}
-        run: node scripts/ios/assign-internal-testflight.cjs assign 1.1.3 28
+        run: |
+          mkdir -p artifacts/internal-testflight
+          node scripts/ios/assign-internal-testflight.cjs assign 1.1.3 28 > artifacts/internal-testflight/check.log
+          node - <<'JS'
+          const fs=require('node:fs');
+          const value=JSON.parse(fs.readFileSync('artifacts/internal-testflight/check.log','utf8').trim().split('\n').at(-1));
+          if(value.version!=='1.1.3'||value.build!=='28'||value.processingState!=='VALID'||value.existingInternalGroups<1||value.newTestersInvited!==false||value.submittedForReview!==false||value.publicReleasePerformed!==false)throw Error('Internal TestFlight confirmation unavailable');
+          fs.writeFileSync('artifacts/internal-testflight/verified-internal-testflight28.json',JSON.stringify(value,null,2)+'\n');
+          console.log(JSON.stringify(value));
+          JS
+      - name: Retain actual Apple internal group confirmation
+        if: startsWith(github.event.head_commit.message, 'Verify internal TestFlight build 28')
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: verified-internal-testflight-28
+          path: artifacts/internal-testflight/verified-internal-testflight28.json
+          if-no-files-found: error
+          retention-days: 3
       - name: Read Apple build states without signing, uploading or assigning groups
         if: startsWith(github.event.head_commit.message, 'Inspect existing internal TestFlight build 28')
         env:

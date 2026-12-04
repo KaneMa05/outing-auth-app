@@ -318,7 +318,7 @@
     },
     {
       "path": ".github/workflows/ios-testflight-internal-verify.yml",
-      "sha256": "8bec2f6f3fcbfbcc943dcc8862596a4be75a563116c1c33c840f9951903a3dc9"
+      "sha256": "c83394306a40367509b15e5394588749f086073ae01b58f31d563705eb4eff6f"
     },
     {
       "path": "scripts/ios/assign-internal-testflight.cjs",
