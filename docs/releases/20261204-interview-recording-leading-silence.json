@@ -31,7 +31,8 @@
     "newInternalTestFlightRequired": true,
     "appStoreRelease": false,
     "pushed": false,
-    "uploaded": false
+    "uploaded": false,
+    "branchAutomaticServerDeployment": false
   },
   "limitations": [
     "Conservative sound detection can retain some leading background sound to protect quiet first words",
