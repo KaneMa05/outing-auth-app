@@ -138,7 +138,7 @@ function createHandler(deps){return async(req,res)=>{try{
  }
  if(config.transport==='vercel'){
   if(b.action==='start'){
-   const ready=await readiness();if(!ready.ready)fail(['automation_disabled','interview_budget_limit','interview_budget_unavailable','attempt_limit','daily_limit','admission_busy','questions_unavailable','fixed_test_unavailable','fixed_test_source_changed'].includes(ready.reason)?ready.reason:'not_enrolled');
+   const ready=await readiness();if(!ready.ready)fail(['automation_disabled','interview_budget_limit','interview_budget_unavailable','attempt_limit','daily_limit','admission_busy','questions_unavailable','fixed_test_unavailable','fixed_test_source_changed','track_not_supported'].includes(ready.reason)?ready.reason:'not_enrolled');
    return res.status(200).json({ok:true,transport:'websocket',url:'/api/interview-live-socket',ticket:require('../lib/interview-live-ticket').issue(actor,b.requestKey,b.sdp,config.secret),...(actor.approvedPlayback?{playbackProtocol:'approved-pcm-v1'}:{})});
   }
   if(['begin','answer_done','heartbeat'].includes(b.action))fail('session_expired');

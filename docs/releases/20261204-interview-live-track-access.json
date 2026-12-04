@@ -1,0 +1,45 @@
+{
+  "dateKST": "2026-12-04",
+  "state": "LOCAL_VERIFIED_USER_APPROVED_PUSH_DATABASE_SERVER",
+  "baselineProduction": "4ec546a48a62f44c344c1bf983a4552c711b087b",
+  "includedPriorCommit": "6242a391ba6341c58ba1bb767e7fc254e3a001b5",
+  "userAuthorization": "그러면 실전 모의고사를 응시할 수 있는 직렬에서 기타 직렬은 제외합시다 그리고 반영",
+  "changes": [
+    "Exclude only the literal member track 기타 from new Live mock interview admission, based on the stored authenticated account track",
+    "Hide only the live interview card; preserve job/personality practice, enrollment grants and historical result/recording access",
+    "Block both ready and reserve, including old clients and previously issued socket tickets, before quota consumption and provider creation",
+    "Apply the already reviewed job follow-up maximum of one for new scoped test-app interviews; keep personality maximum two and prior runs unchanged",
+    "Refresh both mobile module entry chains without changing global service-worker caches"
+  ],
+  "migrations": [
+    "20261204004401_interview_job_single_followup.sql",
+    "20261204010645_interview_live_exclude_other_track.sql"
+  ],
+  "verification": {
+    "nodeTestsPassed": 430,
+    "failed": 0,
+    "skipped": 0,
+    "actualChromeChecksPassed": 15,
+    "buildPassed": true,
+    "buildEnvironment": "Local build without public Supabase settings validates generation only; production settings retained",
+    "paidVoiceAPICallsByAgent": 0,
+    "privateMediaDownloads": 0,
+    "nativeSourceChanges": 0,
+    "allEighteenNamedTrackReadinessPreserved": true,
+    "otherTrackHistoricalGetListPreserved": true,
+    "practiceAndOrdinaryAppPreserved": true
+  },
+  "deployment": {
+    "approved": true,
+    "scope": "Push reviewed branch, apply two migrations, deploy existing shared server once",
+    "newTestFlightRequired": false,
+    "existingInternalTestFlight": "1.1.3 (27)",
+    "appStoreSubmission": false,
+    "postDeploymentReceiptDirectory": "/private/tmp/interview-exclude-other-track-20261204/rollout"
+  },
+  "limitations": [
+    "Local mocked speech transport and database tests do not establish actual voice pronunciation or generated follow-up quality",
+    "No new actual-device voice test performed in this change",
+    "Existing completed recordings are retained; active live reservations are not backfilled or ended"
+  ]
+}

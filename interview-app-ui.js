@@ -42,8 +42,9 @@ export async function mountInterviewApp(host,{request,aiRequest,aptitudeRequest,
  let mockSeen=false;
  try{mockSeen=localStorage.getItem(mockSeenKey)==='1';}catch{}
  let destroyed=false,busy=false,child=null,feedbackDialog=null,generation=0,route,enrollmentAccess=account.enrollmentAccess||{};
- let mockAllowed=false,mockQuota=null,quotaPrompt=null;
+ let mockAllowed=false,liveAllowed=true,mockQuota=null,quotaPrompt=null;
  const hasMockAccess=access=>access?.allowed===true||access?.betaAllowed===true;
+ function applyMockAccess(access){mockAllowed=hasMockAccess(access);liveAllowed=access?.liveAllowed!==false;}
  function syncFooter(){
   if(destroyed||!route)return;
   const footer=host.querySelector('.ip-app-footer');if(!footer)return;
@@ -66,7 +67,7 @@ export async function mountInterviewApp(host,{request,aiRequest,aptitudeRequest,
   catch{if(!destroyed)menuSettings=null;}
   finally{menuPending=false;if(!destroyed){syncFooter();scheduleMenuBoundary();}}
  }
- await Promise.all([refreshMenu(),(async()=>{try{mockAllowed=hasMockAccess(await request('mock_status'));}catch{}})()]);
+ await Promise.all([refreshMenu(),(async()=>{try{applyMockAccess(await request('mock_status'));}catch{}})()]);
  route=readRoute();
  if(meteredLive&&route.tab==='mock'&&route.mockMode==='ai')route.mockMode='';
  if(route.tab==='mock'&&!mockAllowed&&!aptitudeOnly)route={...route,tab:'home',mockMode:''};
@@ -85,6 +86,7 @@ export async function mountInterviewApp(host,{request,aiRequest,aptitudeRequest,
   if(destroyed||!canLeave()){if(historyChange)setUrl(true);return;}
   if(next.tab==='aptitude'&&!menuVisible())return;
   if(next.tab==='mock'&&!mockAllowed&&!aptitudeOnly)return;
+  if(next.tab==='mock'&&next.mockMode==='ai'&&!liveAllowed)return;
   if(!mockTestApp&&next.mockMode&&!['job','personality','records'].includes(next.mockMode))return;
   if(meteredLive&&next.tab==='mock'&&next.mockMode==='ai'&&route.mockMode!=='ai'){
    quotaPrompt=new AbortController();
@@ -138,7 +140,7 @@ export async function mountInterviewApp(host,{request,aiRequest,aptitudeRequest,
    const extra=['job','personality'].includes(route.mockMode)&&!nativePractice&&mockTestApp?`<section class="ip-panel ip-mock-extra"><h2>질문별 연습</h2><button type="button" class="ip-app-link" data-app-mock="${route.mockMode}_questions">질문 골라 연습 · 즐겨찾기<span aria-hidden="true">›</span></button></section>`:'';
    return `${backButton}<section class="ip-panel ip-mock-coming-soon" data-mock-mode="${route.mockMode}"><span class="ip-badge">${mode.title}</span><h2>준비 중입니다.</h2><p role="status">서비스를 준비하고 있습니다.<br>조금만 기다려주세요.</p></section>${extra}`;
   }
-  return `<nav class="ip-mock-menu" aria-label="모의면접 모드 선택">${Object.entries(mockModes).filter(([id,mode])=>id!=='records'&&!mode.practiceMode&&(mockTestApp||id!=='ai')).map(([id,mode])=>`<button type="button" class="ip-app-link ip-mock-button" data-app-mock="${id}" ${id==='ai'&&meteredLive&&(!mockQuota||mockQuota.remainingTotal<=0)?'disabled':''}>${id==='ai'&&meteredLive?`<span class="ip-mock-ai-copy">${mode.title}<small data-live-quota>${mockQuota?'총 '+mockQuota.totalLimit+'회 · 가능 '+mockQuota.remainingTotal+'회':'이용 횟수를 확인하지 못했습니다. 다시 열어주세요.'}</small></span>`:mode.title}<span aria-hidden="true">›</span></button>`).join('')}</nav>${mockAllowed?`<div class="ip-mock-records">${recordsLink()}</div>`:''}`;
+  return `<nav class="ip-mock-menu" aria-label="모의면접 모드 선택">${Object.entries(mockModes).filter(([id,mode])=>id!=='records'&&!mode.practiceMode&&(id!=='ai'||mockTestApp&&liveAllowed)).map(([id,mode])=>`<button type="button" class="ip-app-link ip-mock-button" data-app-mock="${id}" ${id==='ai'&&meteredLive&&(!mockQuota||mockQuota.remainingTotal<=0)?'disabled':''}>${id==='ai'&&meteredLive?`<span class="ip-mock-ai-copy">${mode.title}<small data-live-quota>${mockQuota?'총 '+mockQuota.totalLimit+'회 · 가능 '+mockQuota.remainingTotal+'회':'이용 횟수를 확인하지 못했습니다. 다시 열어주세요.'}</small></span>`:mode.title}<span aria-hidden="true">›</span></button>`).join('')}</nav>${mockAllowed?`<div class="ip-mock-records">${recordsLink()}</div>`:''}`;
  }
  async function render(){
   busy=true;const ticket=++generation;child?.destroy();child=null;
@@ -181,8 +183,10 @@ export async function mountInterviewApp(host,{request,aiRequest,aptitudeRequest,
     if(destroyed||ticket!==generation)return;
     if(route.tab==='mock'){
      const access=await request('mock_status');if(destroyed||ticket!==generation)return;
+     applyMockAccess(access);
      if(!hasMockAccess(access)){mockAllowed=false;route={...route,tab:'home',mockMode:''};setUrl(true);return await render();}
-     if(meteredLive&&!route.mockMode){try{mockQuota=liveQuota(await liveQuotaRequest());}catch{mockQuota=null;}if(destroyed||ticket!==generation)return;}
+     if(route.mockMode==='ai'&&!liveAllowed){route={...route,mockMode:''};setUrl(true);}
+     if(meteredLive&&liveAllowed&&!route.mockMode){try{mockQuota=liveQuota(await liveQuotaRequest());}catch{mockQuota=null;}if(destroyed||ticket!==generation)return;}
      if(route.mockMode==='records'){
       const nativeRecords=window.__ronparkInterviewRecords===true;
       const recordMode=(id,title,label,subtitle)=>`<button type="button" class="ip-records-mode" data-native-records="${id}" aria-label="${label}"><span class="ip-records-mode-copy"><strong>${title}</strong><small>${subtitle}</small></span><span class="ip-records-chevron" aria-hidden="true">›</span></button>`;
@@ -325,7 +329,7 @@ export async function mountInterviewApp(host,{request,aiRequest,aptitudeRequest,
        if(destroyed||ticket!==generation)next.destroy();else child=next;
        return;
       }
-      const {mountLive}=await import('./client/interview-live-view.js?v=20261104-windows-cli');
+      const {mountLive}=await import('./client/interview-live-view.js?v=20261204-live-track-access');
       if(destroyed||ticket!==generation)return;
       const slot=document.createElement('div');box.querySelector('[data-mock-mode="ai"]').replaceWith(slot);
       const next=await mountLive(slot,{request:async(action,body={})=>{

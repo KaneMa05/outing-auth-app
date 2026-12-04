@@ -6,11 +6,11 @@ const { test } = require("node:test");
 test("both mobile interview entry points bypass the cached pre-announcement loaders", () => {
   const index = fs.readFileSync("index.html", "utf8");
   const portal = fs.readFileSync("interview.html", "utf8");
-  assert.ok(index.includes("interview-prep.js?v=20261203-popup-word-wrap"));
+  assert.ok(index.includes("interview-prep.js?v=20261204-live-track-access"));
   const portalVersion=portal.match(/interview-portal\.js\?v=([^"']+)/)?.[1];
-  assert.ok(portalVersion&&portalVersion.slice(0,8)>='20261030','Interview portal must bypass pre-announcement cached loaders');
+  assert.equal(portalVersion,'20261204-live-track-access','Interview portal must bypass cached track admission loaders');
   for (const file of ["interview-prep.js", "interview-portal.js"]) {
-    assert.ok(fs.readFileSync(file, "utf8").includes("interview-app-ui.js?v=20261202-account-records"));
+    assert.ok(fs.readFileSync(file, "utf8").includes("interview-app-ui.js?v=20261204-live-track-access"));
   }
   for(const [module,version] of [['interview-native-practice.mjs','20261130-result-examples'],['interview-native-practice-launcher.mjs','20261119-native-beta']])assert.ok(fs.readFileSync('interview-app-ui.js','utf8').includes(module+'?v='+version));
   for(const page of [index,portal])assert.ok(page.includes('interview-app.css?v=20261202-home-practice-status'));
