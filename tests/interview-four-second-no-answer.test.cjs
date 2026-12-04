@@ -60,7 +60,7 @@ function assertNoAnswerNextMain(f,wait){
  assert.equal(turn.answer,'');assert.equal(turn.complete,true);assert.equal(turn.completionReason,'no_answer');
  assert.equal(turn.questionDelivered,true);assert.equal(turn.noAnswerWaitSeconds,wait);
  assert.equal(f.live.index,1);assert.equal(f.live.current.kind,'initial');assert.equal(f.live.followups,0);
- if(fixed.fixed(f.run))assert.equal(f.live.fixedCursor,3);
+ if(fixed.fixed(f.run))assert.equal(f.live.fixedCursor,2);
  assert.equal(notices(f).length,1);assert.equal(f.generated.length,0);
  assert(notices(f)[0].content.endsWith(f.live.current.expectedQuestion||f.live.current.question),'Notice and the next main question are one utterance');
 }

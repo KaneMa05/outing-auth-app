@@ -5,9 +5,9 @@ const {speech}=require('./helpers/interview-pcm.cjs');
 const {acknowledgeInput}=require('./helpers/interview-live-transport.cjs');
 const offer='v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=sendrecv\r\n',answer=offer;
 let external=0;const originalFetch=global.fetch;test.before(()=>{global.fetch=async()=>{external++;throw Error('No external requests');};});test.after(()=>{global.fetch=originalFetch;assert.equal(external,0);});
-async function fixture(t,{autoUnmute=true,answerSdp=answer,approved=true,questions=null,fixedMode=false,verifySpeech=null,onGet=null,autoBegin=true,narrator=null,runId=null}={}){
+async function fixture(t,{autoUnmute=true,answerSdp=answer,approved=true,questions=null,fixedMode=false,verifySpeech=null,onGet=null,autoBegin=true,narrator=null,runId=null,jobFollowupLimit=null}={}){
  let now=1000000,receive,created=0;const epoch=now,states=[],messages=[],saved=[],closed=[];
- const run={id:runId||randomUUID(),session_format:'focused12',completion_policy:'questions_complete',no_answer_seconds:4,recording_state:'pending',
+ const run={id:runId||randomUUID(),session_format:'focused12',completion_policy:'questions_complete',no_answer_seconds:4,recording_state:'pending',job_followup_limit:jobFollowupLimit,
   questions:questions||[{id:'job-1',category:'job',prompt:'집행유예에 대해 말씀해 주시겠습니까?'},{id:'p-2',category:'personality',prompt:'지원 동기를 말씀해 주시겠습니까?'}]};
  const actor={type:'student',id:'synthetic-approved',testApp:true,focused12:true,...(approved?{approvedPlayback:true}:{})};
  if(fixedMode){
@@ -154,23 +154,23 @@ test('streamed first question with approximate text timing and persistent quiet 
 });
 test('random job-first five-main interview follows answers into bounded followups and closes after actual closing playback',async t=>{
  const questions=Array.from({length:5},(_,i)=>({id:'main-'+i,category:i<3?'job':'personality',prompt:i<3?`직무 상황 ${i+1}의 판단 기준을 설명해 주시겠습니까?`:`지원자 경험 ${i+1}을 말씀해 주시겠습니까?`}));
- const f=await fixture(t,{questions});let generated=0;
+ const f=await fixture(t,{questions,jobFollowupLimit:1});let generated=0;
  f.engine.provider.followup=async context=>({turnComplete:true,ask:context.remainingFollowups>0,question:context.remainingFollowups>0?`말씀하신 근거 ${++generated}을 확인하신 방법은 무엇입니까?`:'',evidence:context.remainingFollowups>0?context.answer.slice(0,4):''});
- for(let turn=0;turn<15;turn++){
+ for(let turn=0;turn<12;turn++){
   const at=turn*8000;await heard(f,{startMs:at,at});f.clock(at+2300);
   f.event({type:'session.input_audio.append',audio:speech(300)});f.event({type:'session.input_transcript.delta',delta:'저는 자료를 확인하고 규정에 따라 판단했습니다.',start_ms:at+2000,end_ms:at+2300});
   assert.match(f.live.answer,/규정/);await f.pulse(at+4300);assert.equal(f.live.turns.length,turn+1);assert.equal(f.live.lastError,null);
  }
  assert.equal(f.live.completed,true);assert.equal(f.live.playback.kind,'closing');assert.equal(f.live.playback.text,'수고하셨습니다.');assert.equal(f.closed.length,0);
  assert.deepEqual(f.live.turns.filter(x=>x.kind==='initial').map(x=>questions.find(q=>q.id===x.parentQuestionId).category),['job','job','job','personality','personality']);
- for(const q of questions)assert.equal(f.live.turns.filter(x=>x.parentQuestionId===q.id&&x.kind==='followup').length,2);
- await heard(f,{startMs:120000,at:120000});assert.equal(f.closed.at(-1).state,'completed');assert.equal(f.closed.at(-1).recordingState,'ready');assert(f.saved.some(x=>x.turns.length===15));
+ for(const q of questions)assert.equal(f.live.turns.filter(x=>x.parentQuestionId===q.id&&x.kind==='followup').length,q.category==='job'?1:2);
+ await heard(f,{startMs:120000,at:120000});assert.equal(f.closed.at(-1).state,'completed');assert.equal(f.closed.at(-1).recordingState,'ready');assert(f.saved.some(x=>x.turns.length===12));
 });
 
-test('fixed fifteen-question approved route records real untimed input and finishes without adaptive inference',async t=>{
+test('fixed twelve-question approved route records real untimed input and finishes without adaptive inference',async t=>{
  const fixed=require('../lib/interview-fixed-voice.cjs'),f=await fixture(t,{fixedMode:true}),ids=[];
  f.engine.provider.followup=async()=>assert.fail('Fixed mode cannot invoke adaptive followup generation');
- for(let turn=0;turn<15;turn++){
+ for(let turn=0;turn<12;turn++){
   ids.push(f.live.current.fixedStepId);const at=turn*8000;await heard(f,{startMs:at,at});f.clock(at+2300);
   f.event({type:'session.input_audio.append',audio:speech(300)});f.event({type:'session.input_transcript.delta',delta:turn===1?'잘 모르겠습니다.':'저는 조건과 절차를 확인한 뒤 판단했습니다.',start_ms:at+2000,end_ms:at+2300});
   await f.pulse(at+4300);assert.equal(f.live.turns.length,turn+1);
@@ -196,7 +196,7 @@ for(const fixedMode of [false,true])test(`${fixedMode?'fixed':'random'} isolated
   await authorize();reads.push(text);const audio=Buffer.from(speech(400),'base64');
   return {audio,text,durationMs:400,sha256:require('node:crypto').createHash('sha256').update(audio).digest('hex')};
  },prepare:async texts=>prepared.push(...texts),close:()=>stopped++})};
- const f=await fixture(t,{narrator,fixedMode,questions:[0,1,2,3,4].map(i=>({id:'narration-'+i,category:i<3?'job':'personality',prompt:`업무 기준 ${i+1}에 대해 말씀해 주시겠습니까?`}))});
+ const f=await fixture(t,{narrator,fixedMode,jobFollowupLimit:1,questions:[0,1,2,3,4].map(i=>({id:'narration-'+i,category:i<3?'job':'personality',prompt:`업무 기준 ${i+1}에 대해 말씀해 주시겠습니까?`}))});
  f.engine.provider.verifySpeech=()=>{throw Error('Independent transcription must not be called for isolated narration');};
  let inferences=0;
  f.engine.provider.followup=async c=>{inferences++;return c.remainingFollowups?{turnComplete:true,ask:true,question:`판단 근거 ${c.asked.length}에 대해 말씀해 주시겠습니까?`,evidence:c.answer.slice(0,4)}:{turnComplete:true,ask:false,question:'',evidence:''};};
@@ -210,9 +210,9 @@ for(const fixedMode of [false,true])test(`${fixedMode?'fixed':'random'} isolated
   f.clock(n*5000+700);f.event({type:'session.input_audio.append',audio:speech(200)});f.event({type:'session.input_transcript.delta',delta:'기준을 확인하고 안전하게 처리했습니다.',start_ms:n*5000+500,end_ms:n*5000+700});
   await f.pulse(n*5000+2700);
  }
- assert(f.live.ending);await f.live.finishPromise;assert.equal(f.closed.at(-1).state,'completed',JSON.stringify({turns:f.live.turns.length,error:f.live.lastError}));assert.equal(f.live.turns.length,15);
- assert(f.live.turns.every(t=>t.answer==='기준을 확인하고 안전하게 처리했습니다.'));assert.equal(inferences,fixedMode?0:15);
- assert.equal(recorded.length,16);assert(prepared.includes('네, 알겠습니다.'));assert(stopped>=1);
+ assert(f.live.ending);await f.live.finishPromise;assert.equal(f.closed.at(-1).state,'completed',JSON.stringify({turns:f.live.turns.length,error:f.live.lastError}));assert.equal(f.live.turns.length,12);
+ assert(f.live.turns.every(t=>t.answer==='기준을 확인하고 안전하게 처리했습니다.'));assert.equal(inferences,fixedMode?0:12);
+ assert.equal(recorded.length,13);assert(prepared.includes('네, 알겠습니다.'));assert(stopped>=1);
  assert(!f.messages.some(e=>e.type==='session.instructions.append'),'Live must never be asked to narrate');
 });
 test('isolated narration preserves an answer and continues to the selected main when a paid followup response is unavailable',async t=>{
@@ -438,7 +438,7 @@ for(const fixedMode of [false,true])test(`${fixedMode?'fixed':'random'} full hig
  }
  const recordUsage=require('../lib/interview-monthly-budget.cjs').createLiveUsage({invoke:budget.invoke,record:async e=>usage.push(e)});
  const narrator=createQuestionReader({key:'synthetic',model:'gpt-realtime-2.1',WebSocket:Socket,onUsage:recordUsage,onDiagnostic:e=>diagnostics.push(e)});
- const f=await fixture(t,{runId:budget.runId,narrator,fixedMode,questions:[0,1,2,3,4].map(i=>({id:'full-'+i,category:i<3?'job':'personality',prompt:`업무 기준 ${i+1}에 대해 말씀해 주시겠습니까?`}))});t.after(()=>budget.db.close());
+ const f=await fixture(t,{runId:budget.runId,narrator,fixedMode,jobFollowupLimit:1,questions:[0,1,2,3,4].map(i=>({id:'full-'+i,category:i<3?'job':'personality',prompt:`업무 기준 ${i+1}에 대해 말씀해 주시겠습니까?`}))});t.after(()=>budget.db.close());
  let inferences=0;f.engine.provider.followup=async c=>{inferences++;return c.remainingFollowups?{turnComplete:true,ask:true,question:`판단 근거 ${c.asked.length}에 대해 말씀해 주시겠습니까?`,evidence:c.answer.slice(0,4)}:{turnComplete:true,ask:false,question:'',evidence:''};};
  f.engine.provider.verifySpeech=()=>{throw Error('Raw Live narration verification cannot be used by the isolated higher narrator');};
  for(let n=0;n<20&&!f.live.ending;n++){
@@ -448,7 +448,7 @@ for(const fixedMode of [false,true])test(`${fixedMode?'fixed':'random'} full hig
   if(p.kind==='closing')break;
   f.clock(ended+2200);f.event({type:'session.input_audio.append',audio:speech(2000)});f.event({type:'session.input_transcript.delta',delta:'기준을 확인하고 안전하게 처리했습니다.',start_ms:ended+200,end_ms:ended+2200});await f.pulse(ended+4200);
  }
- assert(f.live.ending);await f.live.finishPromise;assert.equal(f.closed.at(-1).state,'completed');assert.equal(f.closed.at(-1).recordingState,'ready');assert.equal(f.live.turns.length,15);assert.equal(inferences,fixedMode?0:15);
+ assert(f.live.ending);await f.live.finishPromise;assert.equal(f.closed.at(-1).state,'completed');assert.equal(f.closed.at(-1).recordingState,'ready');assert.equal(f.live.turns.length,12);assert.equal(inferences,fixedMode?0:12);
  assert(f.live.turns.every(turn=>turn.answer==='기준을 확인하고 안전하게 처리했습니다.'));assert(requests.length<=24);
  assert.equal(failedThird,!fixedMode);assert.equal(diagnostics.length,fixedMode?0:1);assert(usage.filter(e=>e.status==='reported').every(e=>e.usd>0));
  const run={...f.live.run,state:'completed',turns:f.live.turns,recording_state:'ready'};let processing=null,claimed=false,reportCalls=0;
@@ -458,6 +458,6 @@ for(const fixedMode of [false,true])test(`${fixedMode?'fixed':'random'} full hig
    const result={catalogId:input.catalogId,summary:'답변에서 안전 기준 확인 절차를 설명했습니다.',strengths:[{quoteId,feedback:'답변의 판단 기준이 드러납니다.'}],improvements:[],nextPractice:[],groupReviews:input.questionGroups.map(g=>({groupId:g.id,evidence:[{quoteId:input.turns.find(t=>t.groupId===g.id).answerSegments[0].quoteId}],remainingDetail:''}))};
    return{ok:true,text:async()=>JSON.stringify({status:'completed',id:'resp_report',usage:{input_tokens:1200,output_tokens:800},output:[{type:'message',content:[{type:'output_text',text:JSON.stringify(result)}]}]})};
   }});
- const result=await reports.request(f.actor,run);assert.equal(result.state,'completed');assert.equal(result.report.completedAnswers,15);assert.equal(result.report.analysis.strengths[0].quote,'기준을 확인하고 안전하게 처리했습니다.');assert.equal(result.report.audit.contextReview.groups.length,5);
+ const result=await reports.request(f.actor,run);assert.equal(result.state,'completed');assert.equal(result.report.completedAnswers,12);assert.equal(result.report.analysis.strengths[0].quote,'기준을 확인하고 안전하게 처리했습니다.');assert.equal(result.report.audit.contextReview.groups.length,5);
  assert.deepEqual((await reports.get(f.actor,run.id)).report,result.report);await reports.request(f.actor,run);assert.equal(reportCalls,1);assert.equal(result.report.grade,null);assert.equal(result.report.score,null);
 });

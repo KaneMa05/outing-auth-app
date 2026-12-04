@@ -3,7 +3,7 @@ const test=require('node:test'),assert=require('node:assert/strict'),{randomUUID
 const formats=require('../lib/interview-live-format.cjs'),fixed=require('../lib/interview-fixed-voice.cjs');
 const {fixture}=require('./helpers/interview-fixed-voice-db.cjs');
 const server={type:'server',id:'live-worker'};
-const fixedActor={type:'student',id:'ip-a',testApp:true,mixed15:true,questionsComplete:true,fixedVoiceTest:fixed.plan.id};
+const fixedActor={type:'student',id:'ip-a',testApp:true,mixed15:true,questionsComplete:true,jobFollowupLimit:1,fixedVoiceTest:fixed.plan.id};
 const focusedActor={type:'student',id:'ip-a',testApp:true,mixed15:true,questionsComplete:true,focused12:true};
 
 test('question completion applies only to focused random and explicit fixed runs, retaining installed-client wire values',()=>{
@@ -20,10 +20,10 @@ test('question completion applies only to focused random and explicit fixed runs
  assert.equal(formats.format({session_format:'legacy'}).seconds,600);
 });
 
-test('fixed mode ends after fifteen answered planned steps even before the former minimum; supplement readings do not loop',()=>{
- assert.equal(fixed.basics.length,15);
- for(let cursor=0;cursor<15;cursor++)assert.equal(fixed.step(cursor,0).id,fixed.basics[cursor].id);
- for(const elapsed of [0,60,899,900,1200])assert.equal(fixed.step(15,elapsed),null);
+test('fixed mode ends after twelve answered planned steps even before the former minimum; supplement readings do not loop',()=>{
+ assert.equal(fixed.basics.length,12);
+ for(let cursor=0;cursor<12;cursor++)assert.equal(fixed.step(cursor,0).id,fixed.basics[cursor].id);
+ for(const elapsed of [0,60,899,900,1200])assert.equal(fixed.step(12,elapsed),null);
  assert.equal(fixed.step(99,0),null);assert.throws(()=>fixed.step(-1,0),/invalid_fixed_step/);
  const metadata=fixed.metadata();assert.equal(metadata.minimumSeconds,900);assert.equal(metadata.completionMinimumSeconds,0);
  assert.equal(metadata.completionPolicy,'questions_complete');assert.equal(metadata.supplementQuestions,0);assert.equal(metadata.maximumSeconds,1200);
@@ -44,7 +44,7 @@ async function reserve(db,invoke,actor){
  await invoke('consume_attempt',server,{runId:run.id});
  return (await db.query('select * from ip_live_runs where id=$1',[run.id])).rows[0];
 }
-const fixedTurns=run=>fixed.basics.map(step=>({...fixed.current(step),answer:'개인 데이터가 없는 합성 검증 답변입니다.',complete:true,testScenarioVersion:run.test_scenario_version}));
+const fixedTurns=run=>(run.test_scenario_version===fixed.versionHash?fixed.basics:fixed.basicsFor({test_scenario_version:fixed.previousVersionHash})).map(step=>({...fixed.current(step),answer:'개인 데이터가 없는 합성 검증 답변입니다.',complete:true,testScenarioVersion:run.test_scenario_version}));
 const mainTurns=run=>run.questions.map(q=>({kind:'initial',parentQuestionId:q.id,question:q.prompt,answer:'합성 답변입니다.',complete:true}));
 
 test('SQL closes scoped interviews only after saved planned coverage, preserving authorization, allowance, old records and ordinary minimum',async t=>{
@@ -64,11 +64,11 @@ test('SQL closes scoped interviews only after saved planned coverage, preserving
  await t.test('a claimed body flag, missing step, duplicate step, blank answer or wrong version cannot complete fixed mode early',async()=>{
   await assert.rejects(invoke('closed',server,{runId:qa.id,state:'completed',recordingState:'missing',questionsComplete:true}),/planned_questions_required/);
   const complete=fixedTurns(qa);
-  for(const invalid of [complete.slice(0,14),[...complete.slice(0,14),complete[0]],complete.map((turn,i)=>i===14?{...turn,answer:''}:turn),complete.map((turn,i)=>i===14?{...turn,testScenarioVersion:'0'.repeat(64)}:turn)]){
+  for(const invalid of [complete.slice(0,11),[...complete.slice(0,11),complete[0]],complete.map((turn,i)=>i===11?{...turn,answer:''}:turn),complete.map((turn,i)=>i===11?{...turn,testScenarioVersion:'0'.repeat(64)}:turn)]){
    await save(qa,invalid);await assert.rejects(closed(qa),/planned_questions_required/);assert.equal((await snapshot(qa)).state,'active');
   }
  });
- await t.test('all fifteen saved fixed answers can complete immediately, with unchanged server-only and tester gates',async()=>{
+ await t.test('all twelve saved fixed answers can complete immediately, with unchanged server-only and tester gates',async()=>{
   await save(qa,fixedTurns(qa));await assert.rejects(closed(qa,fixedActor),/forbidden/);
   await closed(qa);assert.equal((await snapshot(qa)).state,'completed');
   assert.equal((await invoke('quota',fixedActor)).usedTotal,1);
@@ -122,7 +122,7 @@ test('SQL accepts only audited no-answer branch skips and never fabricates omitt
  const close=run=>invoke('closed',server,{runId:run.id,state:'completed',recordingState:'missing'});
  const qa=await reserve(db,invoke,fixedActor);
  const noAnswer=step=>({...fixed.current(step),testScenarioVersion:qa.test_scenario_version,answer:'',complete:true,completionReason:'no_answer',questionDelivered:true,noAnswerWaitSeconds:2,noAnswerDetection:'silence'});
- const turns=[fixed.basics[0],fixed.basics[3],fixed.basics[6],fixed.basics[9],fixed.basics[12]].map(noAnswer);
+ const turns=fixed.basics.filter(s=>s.kind==='initial').map(noAnswer);
  for(const invalid of [turns.slice(0,4),turns.map((v,i)=>i===1?{...v,questionDelivered:false}:v),turns.map((v,i)=>i===2?{...v,noAnswerWaitSeconds:1.999}:v),turns.map((v,i)=>i===3?{...v,completionReason:'fixed_silence'}:v),[turns[0],noAnswer(fixed.basics[1]),...turns.slice(1)]]){
   await save(qa,invalid);await assert.rejects(close(qa),/planned_questions_required/);
  }

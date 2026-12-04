@@ -3,10 +3,10 @@ const test=require('node:test'),assert=require('node:assert/strict'),{randomUUID
 const {fixture}=require('./helpers/interview-fixed-voice-db.cjs');
 const fixed=require('../lib/interview-fixed-voice.cjs'),formats=require('../lib/interview-live-format.cjs');
 const server={type:'server',id:'synthetic-timing-test'};
-const common={type:'student',id:'ip-a',testApp:true,mixed15:true,questionsComplete:true};
+const common={type:'student',id:'ip-a',testApp:true,mixed15:true,questionsComplete:true,jobFollowupLimit:1};
 const fixedOld={...common,fixedVoiceTest:fixed.plan.id},fixedNew={...fixedOld,noAnswerSeconds:4};
 const randomOld={...common,focused12:true},randomNew={...randomOld,noAnswerSeconds:4};
-const mainTurns=(run,wait)=>run.questions.map((q,index)=>({... (run.test_scenario_id?fixed.current(fixed.basics[index*3]):{kind:'initial',parentQuestionId:q.id,question:q.prompt}),
+const mainTurns=(run,wait)=>run.questions.map((q,index)=>({... (run.test_scenario_id?fixed.current(fixed.basicsFor(run).filter(s=>s.kind==='initial')[index]):{kind:'initial',parentQuestionId:q.id,question:q.prompt}),
  ...(run.test_scenario_id?{testScenarioVersion:run.test_scenario_version}:{}),answer:'',complete:true,completionReason:'no_answer',questionDelivered:true,noAnswerWaitSeconds:wait}));
 
 test('persisted answer-start wait is independent of the current caller and answer-end quiet stays two seconds',()=>{
@@ -17,7 +17,7 @@ test('persisted answer-start wait is independent of the current caller and answe
    if(run.test_scenario_id)assert.equal(fixed.metadata(run).noAnswerSeconds,seconds??2);
   }
  }
- assert.equal(fixed.metadata().noAnswerSeconds,4);assert.equal(fixed.versionHash,'610d3b043257a6c404cf2a39dad3ca6f4df21570189bd86de4551ed08423159f');
+ assert.equal(fixed.metadata().noAnswerSeconds,4);assert.equal(fixed.previousVersionHash,'610d3b043257a6c404cf2a39dad3ca6f4df21570189bd86de4551ed08423159f');assert.notEqual(fixed.versionHash,fixed.previousVersionHash);
  for(const run of [{session_format:'legacy',no_answer_seconds:4},{session_format:'mixed15',no_answer_seconds:4},{session_format:'focused12',no_answer_seconds:4}]){
   assert.equal(formats.noAnswerSeconds(run),null);assert.equal(formats.answerQuietMs(run),4000);assert.equal(formats.format(run).noAnswerSeconds,undefined);
  }

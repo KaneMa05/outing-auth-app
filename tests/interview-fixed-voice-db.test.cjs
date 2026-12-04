@@ -5,7 +5,7 @@ const {LiveEngine,SERVER}=require('../lib/interview-live-engine');
 const {createCloudStorage,createCloudRecorder}=require('../lib/interview-live-cloud-storage');
 const {speech}=require('./helpers/interview-pcm.cjs');
 const {acknowledgeInput}=require('./helpers/interview-live-transport.cjs');
-const actor={type:'student',id:'ip-a',testApp:true,mixed15:true,fixedVoiceTest:fixed.plan.id,questionsComplete:true};
+const actor={type:'student',id:'ip-a',testApp:true,mixed15:true,fixedVoiceTest:fixed.plan.id,questionsComplete:true,jobFollowupLimit:1};
 test('full migration DB fixed gate, deterministic reservation, source invalidation, quota and private recording/result round trip',async t=>{
  const {db,invoke}=await fixture();t.after(()=>db.close());
  await t.test('ordinary mock-enabled account and forged flags cannot access fixed mode; real random order stays unchanged',async()=>{
@@ -60,7 +60,7 @@ test('full migration DB fixed gate, deterministic reservation, source invalidati
   const {run}=await invoke('reserve',actor,{requestKey:randomUUID()});await invoke('activate',SERVER,{runId:run.id,providerId:'synthetic'});await invoke('begin_clock',SERVER,{runId:run.id});await invoke('consume_attempt',SERVER,{runId:run.id});
   await invoke('save',SERVER,{runId:run.id,turns:fixed.basics.map(s=>({...fixed.current(s),testScenarioVersion:fixed.versionHash,questionDelivered:true,answer:'합성 검증 답변',complete:true})),currentQuestion:'면접 종료'});
   await invoke('closed',SERVER,{runId:run.id,state:'completed',recordingState:'missing'});const saved=(await invoke('get',actor,{runId:run.id})).run;
-  assert.equal(saved.state,'completed');assert.equal(saved.turns.length,15);assert.equal(saved.test_scenario_id,fixed.plan.id);assert(saved.result_report);
+  assert.equal(saved.state,'completed');assert.equal(saved.turns.length,12);assert.equal(saved.test_scenario_id,fixed.plan.id);assert(saved.result_report);
  });
  await t.test('ten attempt cap remains and SQL browser roles cannot invoke the mode or private helpers',async()=>{
   for(let i=4;i<10;i++){const {run}=await invoke('reserve',actor,{requestKey:randomUUID()});await invoke('activate',SERVER,{runId:run.id,providerId:'synthetic'});await invoke('consume_attempt',SERVER,{runId:run.id});await invoke('closed',SERVER,{runId:run.id,state:'interrupted',recordingState:'missing'});}

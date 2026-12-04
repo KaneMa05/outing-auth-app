@@ -1,7 +1,7 @@
 'use strict';
 const fs=require('node:fs'),{createHash}=require('node:crypto');
 const fixed=require('../../lib/interview-fixed-voice.cjs'),scripts=require('../../docs/testing/interview-fixed-voice-v1-script.json');
-async function fixture(){
+async function fixture({beforeMigration}={}){
  const {PGlite}=require(process.env.PGLITE_MODULE);const db=new PGlite();
  try{
  await db.exec(`create role anon;create role authenticated;create role service_role bypassrls;
@@ -10,6 +10,7 @@ async function fixture(){
  insert into students(id,name) values('ip-a','QA fixture'),('ip-b','ordinary fixture');
  create schema storage;create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);`);
  for(const file of fs.readdirSync('supabase/migrations').filter(n=>/^\d{14}_(interview_.*|iphone_practice_.*)\.sql$/.test(n)).sort()){
+  await beforeMigration?.(db,file);
   if(file.endsWith('_interview_mock_test_question_scope.sql'))for(const q of require('../../lib/interview-test-question-scope.json').questions)await db.query("insert into ip_questions(id,prompt,category,status,tracks) values($1,$2,$3,'published',array['공채'])",[q.id,q.prompt,q.category]);
   let sql=fs.readFileSync('supabase/migrations/'+file,'utf8').replace(/\r\n/g,'\n');
   // Only this disposable database substitutes a synthetic identity for the private account hash.

@@ -27,11 +27,11 @@ async function runtime(t,{onSave}={}){
   await questionEnds();emit({type:'session.input_transcript.delta',delta:text});emit({type:'session.input_audio.append',audio:Buffer.alloc(480,9).toString('base64')});now+=6000;await engine.advance(live,null,true);
  }};
 }
-test('published sources, fifteen planned plus five optional paired readings and control scripts stay in sync',()=>{
- assert.equal(script.scenarioVersion,fixed.plan.version);assert.equal(script.completionPolicy,'questions_complete');assert.equal(script.plannedReadingCount,15);
+test('published sources, twelve planned plus five optional paired readings and control scripts stay in sync',()=>{
+ assert.equal(script.scenarioVersion,fixed.plan.version);assert.equal(script.completionPolicy,'questions_complete');assert.equal(script.plannedReadingCount,12);
  assert.equal(script.optionalSupplementReadings,'standalone_audio_checks_only');
  assert.deepEqual(fixed.plan.questions.map(q=>q.category),['job','job','job','personality','personality']);
- assert.equal(fixed.basics.length,15);assert.equal(Object.keys(script.answers).length,20);
+ assert.equal(fixed.basics.length,12);assert.equal(Object.keys(script.answers).length,17);
  const rubric=require('../lib/interview-practice-rubric-v05.cjs');
  for(const q of fixed.plan.questions){
   for(const id of [q.key+'-M',...q.followups.map(f=>f.id),q.supplement.id]){assert(script.answers[id].length>50,id);assert(!/\[빈칸\]|작성하세요|TODO/.test(script.answers[id]));}
@@ -40,10 +40,10 @@ test('published sources, fifteen planned plus five optional paired readings and 
  assert.equal(script.edgeCases.length,6);for(const e of script.edgeCases){assert.equal(e.step,'J1-M');if(e.id!=='E6')assert(e.segments.some(s=>s.read));else assert(!e.segments.some(s=>s.read),'No-answer test must contain no invented student reading');assert(e.segments.some(s=>s.instruction));assert(e.segments.every(s=>Boolean(s.read)!==Boolean(s.instruction)));}
  const fs=require('node:fs');assert.equal(fs.readFileSync('docs/testing/interview-fixed-voice-v1-script.txt','utf8'),require('../scripts/testing/generate-fixed-voice-script.cjs').generate());
 });
-test('fixed fifteen-step chain waits for answers, records boundaries and closes without time-filling supplements',async t=>{
+test('fixed twelve-step chain waits for answers, records boundaries and closes without time-filling supplements',async t=>{
  const f=await runtime(t);const ids=[];
- for(let i=0;i<15;i++){ids.push(f.live.current.fixedStepId);await f.answer(i===0?script.edgeCases[0].segments[0].read:i===1?'잘 모르겠습니다.':'말씀을 정정하겠습니다. 위치와 식별 정보를 보냅니다.');}
- assert.deepEqual(ids,fixed.basics.map(s=>s.id));assert(f.live.completed);assert.equal(f.live.turns.length,15);
+ for(let i=0;i<12;i++){ids.push(f.live.current.fixedStepId);await f.answer(i===0?script.edgeCases[0].segments[0].read:i===1?'잘 모르겠습니다.':'말씀을 정정하겠습니다. 위치와 식별 정보를 보냅니다.');}
+ assert.deepEqual(ids,fixed.basics.map(s=>s.id));assert(f.live.completed);assert.equal(f.live.turns.length,12);
  assert.equal(f.live.current.fixedStepId,'P2-F2');assert(f.now-f.live.startedAt<900000);
  assert(!f.messages.some(e=>fixed.plan.questions.some(q=>e.content?.includes(q.supplement.question))));
  assert(f.live.turns.every(t=>t.fixedQuestionMatched&&t.testMode==='fixed_voice'&&t.testScenarioVersion===fixed.versionHash));
@@ -110,8 +110,8 @@ test('fixed report retains QA purpose and the existing audio-based reviewed job-
 
 test('database latency after the final planned answer cannot add a supplement or cut the completed closing',async t=>{
  let cross;const f=await runtime(t,{onSave:async()=>cross?.()});
- f.live.fixedCursor=14;f.live.current=fixed.current(fixed.step(14,899));f.live.index=4;f.live.followups=2;
- f.live.turns=fixed.basics.slice(0,14).map(step=>({...fixed.current(step),answer:'이미 완료한 합성 답변',complete:true}));f.clock(f.live.startedAt+892000);
+ const last=fixed.basics.length-1;f.live.fixedCursor=last;f.live.current=fixed.current(fixed.step(last,899));f.live.index=4;f.live.followups=2;
+ f.live.turns=fixed.basics.slice(0,last).map(step=>({...fixed.current(step),answer:'이미 완료한 합성 답변',complete:true}));f.clock(f.live.startedAt+892000);
  cross=()=>f.clock(f.live.startedAt+900100);
  await f.answer();assert(f.live.completed);assert.equal(spokenCommands(f.messages).at(-1).content,'수고하셨습니다.');
  f.clock(f.live.startedAt+1200001);f.live.heartbeat=f.now;await f.engine.tick();assert(!f.live.ending,'The separate closing grace finishes the already completed answer');clearTimeout(f.live.timer);
@@ -124,9 +124,9 @@ test('two seconds of actual no-answer skips only that branch and five unanswered
   f.clock(end+1999);await f.engine.pulseFocused(f.live);assert.equal(f.live.turns.length,i);
   f.clock(end+2000);await f.engine.pulseFocused(f.live);await f.live.autoAdvancePromise;
   assert.equal(f.live.turns.length,i+1);const turn=f.live.turns.at(-1);
-  assert.equal(turn.fixedStepId,fixed.basics[i*3].id);assert.equal(turn.answer,'');assert.equal(turn.completionReason,'no_answer');
+  assert.equal(turn.fixedStepId,fixed.basics.filter(s=>s.kind==='initial')[i].id);assert.equal(turn.answer,'');assert.equal(turn.completionReason,'no_answer');
   assert.equal(turn.questionDelivered,true);assert(turn.noAnswerWaitSeconds>=2);
-  if(i<4){assert.equal(f.live.fixedCursor,(i+1)*3);assert.equal(spokenCommands(f.messages).at(-1).content,'답변이 없어 다음 질문으로 넘어가겠습니다. '+(i===2?'이번에는 지원자님의 경험과 생각을 여쭙겠습니다. ':'')+f.live.current.question);}
+  if(i<4){assert.equal(f.live.fixedCursor,fixed.basics.findIndex(s=>s.kind==='initial'&&s.mainIndex===i+1));assert.equal(spokenCommands(f.messages).at(-1).content,'답변이 없어 다음 질문으로 넘어가겠습니다. '+(i===2?'이번에는 지원자님의 경험과 생각을 여쭙겠습니다. ':'')+f.live.current.question);}
  }
  assert(f.live.completed);assert.equal(f.live.turns.length,5);assert.equal(spokenCommands(f.messages).at(-1).content,'답변이 없어 면접을 마치겠습니다. 수고하셨습니다.');clearTimeout(f.live.timer);
 });
@@ -137,7 +137,7 @@ test('untranscribed microphone noise has one bounded eight-second ASR grace, not
  for(let elapsed=2000;elapsed<9800;elapsed+=500){f.clock(end+elapsed);f.event({type:'session.input_audio.append',audio:speech(100,220)});await f.engine.pulseFocused(f.live);await f.live.autoAdvancePromise;assert.equal(f.live.turns.length,0);}
  noisySave=()=>f.event({type:'session.input_audio.append',audio:speech(100,220)});
  f.clock(first+8000);await f.engine.pulseFocused(f.live);await f.live.autoAdvancePromise;
- assert.equal(f.live.fixedCursor,3);assert.equal(f.live.turns[0].noAnswerDetection,'untranscribed_voice_timeout');assert.equal(f.live.turns[0].answer,'');
+ assert.equal(f.live.fixedCursor,fixed.nextMainCursor(0,f.live.run));assert.equal(f.live.current.fixedStepId,'J2-M');assert.equal(f.live.turns[0].noAnswerDetection,'untranscribed_voice_timeout');assert.equal(f.live.turns[0].answer,'');
 });
 
 test('a real delayed transcript still cancels the bounded-noise checkpoint before its question boundary commits',async t=>{

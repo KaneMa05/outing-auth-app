@@ -72,7 +72,7 @@ test('unmarked focused, historical mixed, legacy and fixed reservations retain t
   const result=await reserve(f,actor),run=result.run;
   const inner=(await f.db.query('select inner_result from qa_job_first_selection where run_id=$1',[run.id])).rows[0].inner_result;
   assert.deepEqual(result,inner,'Out-of-scope responses are not rewritten');
-  if(actor.fixedVoiceTest){assert.deepEqual(run.questions.map(q=>q.category),expected);assert.equal(run.test_scenario_version,fixed.versionHash);assert.deepEqual(run.questions.map(q=>q.id),fixed.plan.questions.map(q=>q.id));}
+  if(actor.fixedVoiceTest){assert.deepEqual(run.questions.map(q=>q.category),expected);assert.equal(run.test_scenario_version,fixed.previousVersionHash);assert.deepEqual(run.questions.map(q=>q.id),fixed.plan.questions.map(q=>q.id));}
   else if(actor.mixed15)assert.deepEqual(run.questions.map(q=>q.category),mixed);
   else assert.equal(run.session_format,'legacy');
   await close(f,run);

@@ -58,7 +58,7 @@ test('an answerless and duplicate delegation is quietly acknowledged once, then 
  const f=await fixture(t);assert.equal(f.options[0].quietDelegation,true);await f.question();
  f.delegate('quiet-blank');f.delegate('quiet-blank');assert.equal(f.quiet.get('quiet-blank'),1);assert.equal(f.live.pending,null);
  assert(!f.messages.some(e=>e.type==='synthetic.automatic_ack'));assert.equal(f.live.turns.length,0);
- await f.pulse(f.live.focus.answerStartedAt+2000);assert.equal(f.live.fixedCursor,3);assert.equal(f.live.turns[0].completionReason,'no_answer');
+ await f.pulse(f.live.focus.answerStartedAt+2000);assert.equal(f.live.fixedCursor,2);assert.equal(f.live.turns[0].completionReason,'no_answer');
  const next=spokenCommands(f.messages).at(-1);assert.equal(next.delegation_id,null);assert.match(next.content,/^답변이 없어 다음 질문으로 넘어가겠습니다\./);
 });
 

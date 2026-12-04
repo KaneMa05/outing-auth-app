@@ -63,7 +63,7 @@ function createHandler(deps){return async(req,res)=>{try{
  let fixedStatus;
  const fixedAvailability=async()=>{
   if(!canUseFixed)return null;
-  fixedStatus??=d.invoke('fixed_test_available',{...actor,mixed15:true,fixedVoiceTest:fixedVoice.plan.id,questionsComplete:true,noAnswerSeconds:CURRENT_NO_ANSWER_SECONDS},{});
+  fixedStatus??=d.invoke('fixed_test_available',{...actor,mixed15:true,fixedVoiceTest:fixedVoice.plan.id,questionsComplete:true,noAnswerSeconds:CURRENT_NO_ANSWER_SECONDS,jobFollowupLimit:1},{});
   const status=await fixedStatus;
   return status?.available===true&&status.testScenario?.versionHash===fixedVoice.versionHash&&status.testScenario?.noAnswerSeconds===CURRENT_NO_ANSWER_SECONDS?fixedVoice.metadata():null;
  };
@@ -74,7 +74,7 @@ function createHandler(deps){return async(req,res)=>{try{
  }
  if(actor.testApp===true&&d.config.mixed15&&b.clientFormat==='mixed15')actor={...actor,mixed15:true};
  if(b.clientFormat==='focused12'){if(!d.config.focused12){if(b.action==='ready')return res.status(200).json({ok:true,ready:false,reason:'live_not_configured'});fail('automation_disabled');}actor={...actor,...(actor.testApp===true?{mixed15:true}:{}),focused12:true};}
- if(actor.focused12===true||actor.fixedVoiceTest)actor={...actor,questionsComplete:true,noAnswerSeconds:CURRENT_NO_ANSWER_SECONDS};
+ if(actor.focused12===true||actor.fixedVoiceTest)actor={...actor,questionsComplete:true,noAnswerSeconds:CURRENT_NO_ANSWER_SECONDS,...(actor.testApp===true?{jobFollowupLimit:1}:{})};
  if(b.playbackProtocol){
   if(actor.testApp!==true||!actor.questionsComplete||d.config.transport!=='vercel')fail('forbidden');
   if(d.config.approvedPlaybackConfigured===false)fail('automation_disabled');
