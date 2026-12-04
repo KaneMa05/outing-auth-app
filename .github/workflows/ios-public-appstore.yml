@@ -1,0 +1,22 @@
+name: Inspect public App Store candidate
+on:
+  push:
+    branches: ['codex/ios-signed-review-20261109-github']
+permissions:
+  contents: read
+jobs:
+  inspect:
+    if: startsWith(github.event.head_commit.message, 'Inspect public App Store')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: ronpark-app-review-signing-20261109
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Inspect public metadata without exposing review credentials
+        env:
+          RONPARK_ASC_KEY_ID: 7MQQAK26JR
+          RONPARK_ASC_ISSUER_ID: 556220a5-e0bb-4510-8e52-213416fbec2b
+          RONPARK_ASC_PRIVATE_KEY_B64: ${{ secrets.RONPARK_ASC_PRIVATE_KEY_B64 }}
+        run: node scripts/ios/store-public-release.cjs inspect
