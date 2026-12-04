@@ -20,10 +20,12 @@ public final class InterviewSyncInstrumentation extends Instrumentation {
     private static int assertions;
     private boolean verifyAuthenticatedPractice;
     private boolean verifyAudio;
-    @Override public void onCreate(Bundle arguments){super.onCreate(arguments);verifyAuthenticatedPractice=arguments!=null&&"true".equals(arguments.getString("verifyPractice"));verifyAudio=arguments!=null&&"true".equals(arguments.getString("verifyAudio"));start();}
+    private boolean verifyLive;
+    @Override public void onCreate(Bundle arguments){super.onCreate(arguments);verifyAuthenticatedPractice=arguments!=null&&"true".equals(arguments.getString("verifyPractice"));verifyAudio=arguments!=null&&"true".equals(arguments.getString("verifyAudio"));verifyLive=arguments!=null&&"true".equals(arguments.getString("verifyLive"));start();}
     @Override public void onStart(){
         Bundle result=new Bundle();
         try{
+            if(verifyLive){result.putString("stream",com.ronpark.interview.CompletedLiveDeviceChecks.run(this));finish(Activity.RESULT_OK,result);return;}
             if(verifyAuthenticatedPractice){verifyPractice(result);finish(Activity.RESULT_OK,result);return;}
             if(verifyAudio){result.putString("stream",InterviewParityChecks.audio(this));finish(Activity.RESULT_OK,result);return;}
             String pkg=getTargetContext().getPackageName();PackageManager pm=getTargetContext().getPackageManager();
@@ -36,7 +38,7 @@ public final class InterviewSyncInstrumentation extends Instrumentation {
             activity=startActivitySync(new Intent(getTargetContext(),InterviewTestLiveActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             onMain(()->{
                 try{
-                    set(activity,"speakerAutoStarted",true);set(activity,"screen","prep");set(activity,"ready",true);invoke(activity,"render");
+                    activity.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);if(android.os.Build.VERSION.SDK_INT>=27){activity.setShowWhenLocked(true);activity.setTurnScreenOn(true);}set(activity,"speakerAutoStarted",true);set(activity,"screen","prep");set(activity,"ready",true);invoke(activity,"render");
                     String prep=text(activity.getWindow().getDecorView());check(prep.contains("면접 준비 · 1/3"),"Preparation must show iOS stage heading");check(!prep.contains("AI 분석 안내")&&!prep.contains("AI 분석에 동의")&&!prep.contains("내 면접 기록"),"Preparation keeps checks focused without top notices or consent controls");check(!prep.contains("고정 질문")&&!prep.contains("점검 생략"),"No QA bypass on shared random preparation");check(!prep.contains("$"),"Student preparation must hide costs");
                     set(activity,"screen","live");set(activity,"questionNo",2);set(activity,"question","Local fixture question");set(activity,"transcript","Local fixture answer");invoke(activity,"render");
                     String live=text(activity.getWindow().getDecorView());check(live.contains("AI 면접관")&&live.contains("답변 마치기"),"Camera-first live controls match iPhone");check(!live.contains("/ 10:00")&&!live.contains("진행 질문"),"No time limit or question counter in live UI");check(!live.contains("Local fixture question")&&!live.contains("Local fixture answer"),"Question and student captions must never enter the live view tree");

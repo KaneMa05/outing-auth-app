@@ -4,6 +4,7 @@
   window.__ronparkOpenAIPractice = true;
   window.__ronparkPracticeNative = true;
   window.__ronparkMockTestApp = true;
+  window.__ronparkInterviewRecords = true;
   Object.defineProperty(navigator, 'standalone', {value:true, configurable:true});
   // Match the existing installed-app bridge contract. Native origin/main-frame checks
   // apply again before any code exchange or authenticated practice request.

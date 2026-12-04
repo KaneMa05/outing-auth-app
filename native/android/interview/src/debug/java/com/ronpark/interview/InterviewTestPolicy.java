@@ -19,6 +19,7 @@ final class InterviewTestPolicy {
         try{URI u=new URI(url);return "https".equals(u.getScheme())&&Arrays.asList("kauth.kakao.com","accounts.kakao.com").contains(u.getHost())&&(u.getPort()==-1||u.getPort()==443)&&u.getRawUserInfo()==null;}catch(Exception e){return false;}
     }
     static boolean mode(String mode){return Arrays.asList("job","personality").contains(mode);}
+    static boolean entry(org.json.JSONObject body){return body.length()==1&&!body.has("entry")||body.length()==2&&"records".equals(body.optString("entry"));}
     static boolean fieldAllowed(String field,String track){
         if("기타".equals(track))return true;
         if(Arrays.asList("coast_guard","domestic_maritime_law","criminal_law_investigation","international_maritime_law").contains(field))return InterviewQuestionPolicy.validTrack(track);

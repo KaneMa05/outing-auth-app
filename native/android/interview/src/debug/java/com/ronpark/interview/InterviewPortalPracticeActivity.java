@@ -42,7 +42,7 @@ public final class InterviewPortalPracticeActivity extends InterviewTestScreen {
     private final Set<String> polling=new HashSet<>();
     @Override public void onCreate(Bundle state){
         super.onCreate(state);String id=getIntent().getStringExtra("portalSession");getIntent().removeExtra("portalSession");portal=InterviewPortalSession.take(id);audio=new InterviewQuestionAudio(this);
-        if(portal==null){notice="연결이 만료되었습니다. 돌아간 뒤 연습을 다시 열어주세요.";render();return;}mode=portal.mode;load(false);
+        if(portal==null){notice="연결이 만료되었습니다. 돌아간 뒤 연습을 다시 열어주세요.";render();return;}mode=portal.mode;if(getIntent().getBooleanExtra("recordsOnly",false))screen="records";load(false);
     }
     private void load(boolean startAfter){
         if(portal==null||loading)return;loading=true;catalogLoaded=false;analysisReady=false;render();portal.bootstrap((data,error)->{

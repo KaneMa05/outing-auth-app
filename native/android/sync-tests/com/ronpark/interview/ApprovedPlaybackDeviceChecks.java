@@ -19,7 +19,27 @@ public final class ApprovedPlaybackDeviceChecks {
         String run=UUID.randomUUID().toString();boolean[] videoFailure={false};InterviewLocalVideo local=new InterviewLocalVideo(test.getTargetContext(),"synthetic-codec-fixture",run,()->videoFailure[0]=true);
         try{for(int i=0;i<150;i++){if(i==75)local.answerAudio(true);byte[] data=new byte[960];for(int j=0;j<data.length/2;j++){short s=(short)(Math.sin(j*2*Math.PI*440/48000)*1500);data[j*2]=(byte)s;data[j*2+1]=(byte)(s>>8);}local.samples(new org.webrtc.audio.JavaAudioDeviceModule.AudioSamples(android.media.AudioFormat.ENCODING_PCM_16BIT,1,48000,data));if(i%7==0){JavaI420Buffer buffer=JavaI420Buffer.allocate(640,480);VideoFrame frame=new VideoFrame(buffer,0,SystemClock.elapsedRealtimeNanos());try{local.onFrame(frame);}finally{frame.release();}}Thread.sleep(10);}
             local.stop();long deadline=SystemClock.elapsedRealtime()+8000;while(!local.finalized&&SystemClock.elapsedRealtime()<deadline)Thread.sleep(40);if(!local.finalized||videoFailure[0]||!local.file.isFile())throw new AssertionError("Synthetic device video failed to finalize");android.media.MediaExtractor media=new android.media.MediaExtractor();try{media.setDataSource(local.file.getPath());int audioTracks=0,videoTracks=0;for(int i=0;i<media.getTrackCount();i++){String mime=media.getTrackFormat(i).getString(android.media.MediaFormat.KEY_MIME);if(mime.startsWith("audio/"))audioTracks++;if(mime.startsWith("video/"))videoTracks++;}if(audioTracks!=1||videoTracks!=1)throw new AssertionError("Device MP4 must retain one video and one answer-audio track");}finally{media.release();}
+            videoTimeline(test,local.file);
         }finally{local.stop();local.file.delete();new java.io.File(local.file.getPath()+".recording").delete();new java.io.File(local.file.getPath()+".incomplete").delete();}
-        return 5;
+        return 6;
+    }
+    private interface Ready {boolean ready();}
+    private static void waitUntil(Instrumentation test,Ready ready,String reason)throws Exception{long until=SystemClock.elapsedRealtime()+8000;boolean[] done={false};while(SystemClock.elapsedRealtime()<until){test.runOnMainSync(()->done[0]=ready.ready());if(done[0])return;Thread.sleep(50);}throw new AssertionError(reason);}
+    private static void videoTimeline(Instrumentation test,java.io.File file)throws Exception{
+        InterviewActivity host=(InterviewActivity)test.startActivitySync(new android.content.Intent(test.getTargetContext(),InterviewTestLiveActivity.class).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
+        InterviewDeviceVideoPlayer[] player=new InterviewDeviceVideoPlayer[1];
+        try{
+            test.runOnMainSync(()->{host.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);if(android.os.Build.VERSION.SDK_INT>=27){host.setShowWhenLocked(true);host.setTurnScreenOn(true);}InterviewVideoControls.play(host,file);android.widget.FrameLayout content=host.localVideoDialog.findViewById(android.R.id.content);player[0]=(InterviewDeviceVideoPlayer)content.getChildAt(0);});
+            waitUntil(test,()->player[0].prepared&&player[0].video.isPlaying(),"Synthetic video must decode and begin");
+            test.runOnMainSync(()->{if(!player[0].seek.isShown()||!player[0].seek.isEnabled()||player[0].duration<500)throw new AssertionError("Movie timeline and duration must be visible immediately");player[0].toggle();});
+            int[] at=new int[2];test.runOnMainSync(()->at[0]=player[0].video.getCurrentPosition());Thread.sleep(250);test.runOnMainSync(()->{at[1]=player[0].video.getCurrentPosition();if(player[0].video.isPlaying()||Math.abs(at[1]-at[0])>120)throw new AssertionError("Pause must hold the movie position");player[0].seekToPosition(player[0].duration/2,false);});
+            waitUntil(test,()->!player[0].seeking,"Movie seek must complete");
+            test.runOnMainSync(()->{android.view.View root=host.localVideoDialog.getWindow().getDecorView();android.graphics.Bitmap bitmap=android.graphics.Bitmap.createBitmap(root.getWidth(),root.getHeight(),android.graphics.Bitmap.Config.ARGB_8888);try(java.io.FileOutputStream out=new java.io.FileOutputStream(new java.io.File(test.getTargetContext().getCacheDir(),"parity-device-video-timeline-v9.png"))){root.draw(new android.graphics.Canvas(bitmap));bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG,100,out);}catch(java.io.IOException error){throw new RuntimeException(error);}finally{bitmap.recycle();}});
+            test.runOnMainSync(()->{if(player[0].video.isPlaying()||Math.abs(player[0].video.getCurrentPosition()-player[0].duration/2)>500)throw new AssertionError("Seeking a paused movie must stay paused at its new position");player[0].toggle();});
+            waitUntil(test,()->player[0].completed,"Resumed movie must reach completion");
+            test.runOnMainSync(()->{if(player[0].seek.getProgress()!=1000||!"다시 재생".contentEquals(player[0].toggle.getText()))throw new AssertionError("Completion must show full progress and replay");player[0].toggle();});
+            waitUntil(test,()->!player[0].seeking&&player[0].video.isPlaying(),"Replay must restart the movie");
+            test.runOnMainSync(()->{host.closeVideoPlayer();if(!player[0].closed||host.localVideoDialog!=null||host.localVideoPlayer!=null)throw new AssertionError("Dismissal must release video and pending timeline updates");});
+        }finally{test.runOnMainSync(()->{host.closeVideoPlayer();host.finish();});}
     }
 }

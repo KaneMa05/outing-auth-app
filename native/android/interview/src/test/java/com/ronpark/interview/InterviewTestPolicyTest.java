@@ -3,6 +3,13 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class InterviewTestPolicyTest {
+    @Test public void recordsEntryIsStrictAndDoesNotGrantTestBypasses()throws Exception {
+        assertTrue(InterviewTestPolicy.entry(new org.json.JSONObject().put("code","fixture")));
+        assertTrue(InterviewTestPolicy.entry(new org.json.JSONObject().put("mode","job").put("entry","records")));
+        assertFalse(InterviewTestPolicy.entry(new org.json.JSONObject().put("code","fixture").put("entry","start")));
+        assertFalse(InterviewTestPolicy.entry(new org.json.JSONObject().put("entry","records")));
+        assertFalse(InterviewTestPolicy.entry(new org.json.JSONObject().put("code","fixture").put("entry","records").put("skipPreparation",true)));
+    }
     @Test public void retentionDatesUseKoreaTimeAcrossUtcBoundaries(){
         assertEquals("2026-11-12",InterviewTestPolicy.retentionDate("2026-11-11T15:00:00Z"));
         assertEquals("2026-11-11",InterviewTestPolicy.retentionDate("2026-11-11T14:59:59.999Z"));

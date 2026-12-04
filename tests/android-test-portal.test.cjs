@@ -21,4 +21,7 @@ test('authenticated portal emits the same native live and practice payloads as i
  const {context,messages}=setup();assert.equal(context.__ronparkMockTestApp,true);assert.equal(context.__ronparkOpenAIPractice,true);assert.equal(context.__ronparkPracticeNative,true);assert.equal(context.navigator.standalone,true);
  context.webkit.messageHandlers.interviewNative.postMessage({code:'fixture'});context.webkit.messageHandlers.interviewPractice.postMessage({mode:'job'});
  assert.deepEqual(messages,[{kind:'live',body:{code:'fixture'}},{kind:'practice',body:{mode:'job'}}]);
+ assert.equal(context.__ronparkInterviewRecords,true);
+ context.webkit.messageHandlers.interviewNative.postMessage({code:'fixture',entry:'records'});context.webkit.messageHandlers.interviewPractice.postMessage({mode:'personality',entry:'records'});
+ assert.deepEqual(messages.slice(2),[{kind:'live',body:{code:'fixture',entry:'records'}},{kind:'practice',body:{mode:'personality',entry:'records'}}]);
 });

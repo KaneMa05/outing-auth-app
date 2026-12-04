@@ -38,12 +38,12 @@ public final class InterviewPreviewActivity extends Activity {
             if(!mainFrame||!InterviewTestPolicy.trusted(origin.toString())||!InterviewTestPolicy.trusted(view.getUrl())||openingNative)return;
             try{
                 JSONObject envelope=new JSONObject(message.getData()),body=envelope.getJSONObject("body");String kind=envelope.getString("kind");
-                if(envelope.length()!=2||body.length()!=1)return;
+                if(envelope.length()!=2||!InterviewTestPolicy.entry(body))return;
                 if("live".equals(kind)&&InterviewTestPolicy.code(body.optString("code"))){
-                    openingNative=true;startActivity(new Intent(this,InterviewTestLiveActivity.class).putExtra("launchCode",body.getString("code")));
+                    openingNative=true;startActivity(new Intent(this,InterviewTestLiveActivity.class).putExtra("launchCode",body.getString("code")).putExtra("recordsOnly",body.optString("entry").equals("records")));
                 }else if("practice".equals(kind)&&InterviewTestPolicy.mode(body.optString("mode"))){
                     openingNative=true;String id=InterviewPortalSession.create(body.getString("mode"));
-                    startActivity(new Intent(this,InterviewPortalPracticeActivity.class).putExtra("portalSession",id));
+                    startActivity(new Intent(this,InterviewPortalPracticeActivity.class).putExtra("portalSession",id).putExtra("recordsOnly",body.optString("entry").equals("records")));
                 }
             }catch(Exception ignored){}
         });
