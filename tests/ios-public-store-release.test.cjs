@@ -30,3 +30,5 @@ test('submission cannot use a different binary or TestFlight-only root',async()=
 test('already waiting for review is read-only and never blindly resubmits',async()=>{
  const f=fixture({state:'WAITING_FOR_REVIEW'});await submit(f.api);assert(f.calls.every(x=>!x.method));
 });
+
+test('public review summary preserves room for the existing login and business notes',()=>{const {releaseNotes}=require('../scripts/ios/store-public-release.cjs');assert(releaseNotes.length<500);assert(releaseNotes.includes('OpenAI'));assert(releaseNotes.includes('Other'));});
