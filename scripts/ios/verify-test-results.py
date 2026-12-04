@@ -92,12 +92,12 @@ def verify(summary, tests, selection='all'):
         if len(startup) != 12:
             raise ValueError('Expected all 12 first-question startup policy checks')
     if selection == 'testflight-focused':
-        for suite, expected in [('InterviewCompletionPolicyTests', 8), ('InterviewFeedbackMonitoringPolicyTests', 12), ('InterviewDeliveryPolicyTests', 4), ('InterviewPreparationMicRecoveryTests', 10), ('InterviewPreparationSkipTests', 12), ('InterviewApprovedAudioPolicyTests', 28), ('InterviewRemoteAudioGateTests', 2)]:
+        for suite, expected in [('InterviewCompletionPolicyTests', 8), ('InterviewFeedbackMonitoringPolicyTests', 12), ('InterviewDeliveryPolicyTests', 4), ('InterviewPreparationMicRecoveryTests', 10), ('InterviewPreparationSkipTests', 12), ('InterviewApprovedAudioPolicyTests', 28), ('InterviewRemoteAudioGateTests', 2), ('InterviewRecordedAnswerPlaybackTests', 14)]:
             matching = [identity for identity in passed_identities if suite + '/' in identity]
             if len(matching) != expected:
                 raise ValueError('Missing final Release policy checks: ' + suite)
-        if total != 174 or passed != 174:
-            raise ValueError('Expected all 174 executed Release checks')
+        if total != 188 or passed != 188:
+            raise ValueError('Expected all 174 prior Release checks plus 14 recording playback checks')
     return {'total': total, 'passed': passed, 'failed': failed, 'skipped': count('skippedTests', 0),
             'testCaseCount': len(cases), 'exampleTestsPassed': sorted(example_tests),
             'policyTestsPassed': len(policy_tests), 'selection': selection}

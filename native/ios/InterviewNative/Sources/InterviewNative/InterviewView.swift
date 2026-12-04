@@ -639,7 +639,7 @@ private struct LiveRecordedAnswerPlayer: View {
                              loading: remote.loading && remote.requestedKey == key, loadError: remote.requestedKey == key ? remote.error : nil,
                              toggle: {
             let files = model.record?["recordings"] as? [String: String] ?? [:]
-            remote.toggle(key: key, rawURL: files["input"], fileKey: fileKey, segment: segment, refreshURL: {
+            remote.toggle(key: key, rawURL: files["input"], fileKey: fileKey, segment: segment, skipLeadingSilence: true, refreshURL: {
                 try await model.recordingURL("input", for: runID)
             }) { model.stopOtherPlayback() }
         }, prepare: {})

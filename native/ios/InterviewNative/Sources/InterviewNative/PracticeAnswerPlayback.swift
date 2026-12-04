@@ -33,10 +33,14 @@ import Combine
     }
 }
 
-struct RecordingSegment: Equatable {
+struct RecordingSegment: Equatable, Sendable {
     let start: TimeInterval
     let end: TimeInterval
     var duration: TimeInterval { end - start }
+    init?(start: TimeInterval, end: TimeInterval) {
+        guard start.isFinite, end.isFinite, start >= 0, end > start else { return nil }
+        self.start = start; self.end = end
+    }
     init?(startBytes: Any?, endBytes: Any?) {
         guard let start = startBytes as? NSNumber, let end = endBytes as? NSNumber else { return nil }
         self.start = start.doubleValue / 48_000; self.end = end.doubleValue / 48_000
@@ -164,11 +168,18 @@ enum RecordingDownloadError: Error { case expiredLink }
     private var cachedFileKey: String?
     @Published private(set) var requestedKey: String?
     private let download: (URL) async throws -> URL
-    init(playback: PracticeAnswerPlayback? = nil, download: ((URL) async throws -> URL)? = nil) {
+    private let trimSegment: (URL, RecordingSegment) async -> RecordingSegment
+    init(playback: PracticeAnswerPlayback? = nil, download: ((URL) async throws -> URL)? = nil,
+         trimSegment: ((URL, RecordingSegment) async -> RecordingSegment)? = nil) {
         self.playback = playback ?? PracticeAnswerPlayback(configure: {
             try AVAudioSession.sharedInstance().setCategory(.playback)
             try AVAudioSession.sharedInstance().setActive(true)
         })
+        self.trimSegment = trimSegment ?? { url, segment in
+            await Task.detached(priority: .userInitiated) {
+                (try? RecordingSilenceTrimmer.playbackSegment(url: url, segment: segment)) ?? segment
+            }.value
+        }
         self.download = download ?? { url in
             let config = URLSessionConfiguration.ephemeral
             config.httpCookieStorage = nil; config.urlCache = nil
@@ -194,14 +205,25 @@ enum RecordingDownloadError: Error { case expiredLink }
             if self?.loading == true { self?.stop() }
         }
     }
-    func toggle(key: String, rawURL: String?, fileKey: String? = nil, segment: RecordingSegment? = nil, refreshURL: (() async throws -> String)? = nil, stopOtherPlayback: () -> Void) {
+    func toggle(key: String, rawURL: String?, fileKey: String? = nil, segment: RecordingSegment? = nil,
+                skipLeadingSilence: Bool = false, refreshURL: (() async throws -> String)? = nil, stopOtherPlayback: () -> Void) {
         let storageKey = fileKey ?? key
         if cachedFileKey == storageKey, let localURL {
             stopOtherPlayback(); requestedKey = key
-            if playback.key != key {
-                guard playback.prepare(key: key, url: localURL), playback.selectSegment(segment) else { playback.fail(key: key); return }
+            if playback.key == key {
+                playback.toggle(key: key, url: localURL); return
             }
-            playback.toggle(key: key, url: localURL); return
+            task?.cancel(); playback.interrupt(); generation = UUID(); loading = true
+            let token = generation
+            task = Task { [weak self] in
+                guard let self else { return }
+                let bounds = await self.playbackSegment(segment, file: localURL, skipLeadingSilence: skipLeadingSilence)
+                guard !Task.isCancelled, self.generation == token else { return }
+                self.loading = false
+                guard self.playback.prepare(key: key, url: localURL), self.playback.selectSegment(bounds) else { self.playback.fail(key: key); return }
+                self.playback.toggle(key: key, url: localURL)
+            }
+            return
         }
         stopOtherPlayback(); stop(); requestedKey = key
         func validated(_ raw: String?) throws -> URL {
@@ -231,8 +253,11 @@ enum RecordingDownloadError: Error { case expiredLink }
                 guard let self, !Task.isCancelled, self.generation == token else {
                     try? FileManager.default.removeItem(at: file); return
                 }
-                self.localURL = file; self.cachedFileKey = storageKey; self.loading = false
-                guard self.playback.prepare(key: key, url: file), self.playback.selectSegment(segment) else { self.playback.fail(key: key); return }
+                self.localURL = file; self.cachedFileKey = storageKey; self.loading = true
+                let bounds = await self.playbackSegment(segment, file: file, skipLeadingSilence: skipLeadingSilence)
+                guard !Task.isCancelled, self.generation == token else { return }
+                self.loading = false
+                guard self.playback.prepare(key: key, url: file), self.playback.selectSegment(bounds) else { self.playback.fail(key: key); return }
                 self.playback.toggle(key: key, url: file)
             } catch {
                 guard let self, !Task.isCancelled, self.generation == token else { return }
@@ -240,6 +265,10 @@ enum RecordingDownloadError: Error { case expiredLink }
                 self.error = "녹음을 불러오지 못했습니다. 연결 상태를 확인하고 다시 시도해주세요."
             }
         }
+    }
+    private func playbackSegment(_ segment: RecordingSegment?, file: URL, skipLeadingSilence: Bool) async -> RecordingSegment? {
+        guard skipLeadingSilence, let segment else { return segment }
+        return await trimSegment(file, segment)
     }
     func pause() {
         if loading { stop() } else { playback.interrupt() }

@@ -1,64 +1,45 @@
 {
   "kind": "ronpark-focused-testflight",
-  "sourceCommit": "6761c8ca8aa84e43706b781ae1a77b078784aae9",
+  "sourceCommit": "6e87aac5288f05349e6b6f8ed2af834e7fb37a8e",
   "version": "1.1.3",
-  "buildNumber": 27,
+  "buildNumber": 28,
+  "candidateBranch": "codex/testflight-recording28-candidate-20261204",
   "signingBranch": "codex/ios-signed-review-20261109-github",
-  "candidateBranch": "codex/testflight-isolated27-candidate-20261203",
-  "previousSnapshot": "e50c6fde3cdd8715ffc8b155bae56062a3679ff1",
+  "previousSnapshot": "49d2cd90efc48b3a38d3f209086b1f43ee185e5c",
   "compilationCondition": "INTERVIEW_TEST_APP",
-  "backendDeploymentRequired": true,
   "awaitingFinalUserApproval": false,
-  "backendSourceCommit": "6761c8ca8aa84e43706b781ae1a77b078784aae9",
-  "backendDeployment": "dpl_3z3h4GbXYdoSZKx3zAhzoCMxtcRt",
+  "internalTestFlightUploadApproved": true,
+  "userApproval": "반영",
+  "backendSourceCommit": "0da3972c965e384317d2796dcdcc9086dc3a50d1",
+  "backendDeployment": "dpl_3VXo8k46qNwbsWSZfXMfPAEWuVps",
+  "backendDeploymentRequired": false,
   "backendDeploymentState": "READY",
   "backendPublicDomainsVerified": true,
   "requiredDatabaseMigrations": [],
   "appliedDatabaseMigrations": [],
-  "databaseMigrationApplied": false,
   "databaseChangesPerformedForThisDelivery": false,
   "newTestersInvited": false,
   "submittedForReview": false,
   "publicReleaseApproved": false,
-  "nativeTestsExecutedOn": "56bf327e201ce051d2279a5267b658371d5c0194",
-  "executedReleaseTests": 174,
-  "nativeInputCount": 64,
-  "executedCheckoutCommit": "9e21153335fa5bdc50fd4b26cb509086ecfc0d56",
-  "sourceEquivalence": {
-    "nativeSourceCommit": "56bf327e201ce051d2279a5267b658371d5c0194",
-    "previousDelivery": "e50c6fde3cdd8715ffc8b155bae56062a3679ff1",
-    "nativeInputCount": 64,
-    "unchangedNativeFiles": 63,
-    "metadataOnlyTransform": {
-      "path": "native/ios/App/project.yml",
-      "fromBuild": 26,
-      "toBuild": 27
-    },
-    "reusesExecutedReleaseTests": 174,
-    "sourceChangedDuringRun": false
+  "nativeTestsExecutedOn": "6e87aac5288f05349e6b6f8ed2af834e7fb37a8e",
+  "executedReleaseTests": 188,
+  "nativeInputCount": 66,
+  "recordingPlaybackDeviceRetestRequired": true,
+  "backendRandomVoiceFlowVerifiedOnExistingBuild": 27,
+  "nativeMetadataTransform": {
+    "path": "native/ios/App/project.yml",
+    "testedBuild": 26,
+    "deliveryBuild": 28
   },
-  "includedCommits": [
-    "fa0bc02349e588771fad10dc907aaeb326143ef3",
-    "402772fd5178d75bb9cc69f27ea612b21822cf65",
-    "02a746d092111cfe049bbbbbc213762e3c1a9589",
-    "dcad71ed9af2024a30923899beae66c4556ff97a",
-    "b2b4dcf7ea8d935466d54cc1bf86530661f5515b",
-    "f35922f83f677ccffdf03fd4c3ce7330aea1f397",
-    "07af222ab3c1022dc179723ab141b9fd76f941d7",
-    "548e76ad693f30659dc8fdaf751860cb3c1945eb",
-    "28a4fe5523746245b97a375a7e0bb14121180df4",
-    "954d2ddff7ca774213201c862d4bd4149eac7425",
-    "fd58fab8bcf0e044a817320f0949bbd4c0069a14",
-    "dc17e8ee68743cffa81c58bbe80d719dc14ea742",
-    "b7255e2284fe579d87a59e0838a429d477416621",
-    "370d740a43e42356bd4147a3f97311e882b0c01c",
-    "56bf327e201ce051d2279a5267b658371d5c0194",
-    "6761c8ca8aa84e43706b781ae1a77b078784aae9"
-  ],
+  "deliveryScope": "Existing internal TestFlight only; local answer playback skips leading silence; no server/database rollout",
   "files": [
     {
+      "path": "docs/releases/20261204-interview-recording-leading-silence.json",
+      "sha256": "4f27233a5372b43cb0c3ef6430ae2d4c0b180652c03984e463e7f45eaa60586d"
+    },
+    {
       "path": "docs/releases/testflight-20261202/executed-release-ui.json",
-      "sha256": "809be9ade4abc5e40c0dd77fc67ed7a3dd4c5dc74200fe42fcd7b738fe5fd8d3"
+      "sha256": "f3509e9781c38bf6b88ea6b9e14a98c55b9bd6085bec2e6d0f5773637fa0d513"
     },
     {
       "path": "docs/testing/speaker-check-ko.json",
@@ -137,6 +118,10 @@
       "sha256": "724eeeed879523990efe52fc5902d4e9173a406c6dd2c10924661476fa3f32d1"
     },
     {
+      "path": "native/ios/App/Tests/Policy/InterviewRecordedAnswerPlaybackTests.swift",
+      "sha256": "ed2e288b8e616a78727c5f5748167a3434af1f3bf31682b513e900302717fcf6"
+    },
+    {
       "path": "native/ios/App/Tests/Policy/InterviewRemoteAudioGateTests.swift",
       "sha256": "ce5b5b864fe3743cee0db934c84218b22e1c1bca417f3ddc79fb017225ce303f"
     },
@@ -190,7 +175,7 @@
     },
     {
       "path": "native/ios/App/project.yml",
-      "sha256": "457bf1996055df91417d745eb0c505318499930476c056d1a1aad4f1fcca8808",
+      "sha256": "9e29b195e261538a021283b3f9ea2c8194dcefb4dde1c7fbe3f80570b45d3fb0",
       "sourceSha256": "f1799a669fe398814665e6c8797cd42f4b2fcbce15c2daa5d121b04002b44154"
     },
     {
@@ -307,15 +292,19 @@
     },
     {
       "path": "native/ios/InterviewNative/Sources/InterviewNative/InterviewView.swift",
-      "sha256": "1c7857c76ceb55cd51f3cb16525caf9973c6a9193ba9fd68eb5f683471f6651d"
+      "sha256": "4209e4a1a32ebb959a47948f59c75e0e1ab55fff13047ff50466188341dd1368"
     },
     {
       "path": "native/ios/InterviewNative/Sources/InterviewNative/PracticeAnswerPlayback.swift",
-      "sha256": "dd6410e5ea0be18b91dc311541ac0ed0c8fe414babaee4c7514b1652b09b7044"
+      "sha256": "1b1d3ab5126c8feef7e0b64ad3afcfe1ffb41a9bf7b438cfcd8d45f358c8c3bf"
     },
     {
       "path": "native/ios/InterviewNative/Sources/InterviewNative/PracticeQuestionAudioCache.swift",
       "sha256": "5a5a0043f423c3064db10eed60a51b47ca92df6c9a8d089f6a1e00c6f2cd0770"
+    },
+    {
+      "path": "native/ios/InterviewNative/Sources/InterviewNative/RecordingSilenceTrimmer.swift",
+      "sha256": "63244475f4f0be96ff1047839e160f2f6f96be637ebbb637f0680b191294e3db"
     },
     {
       "path": "native/ios/InterviewNative/Sources/InterviewNative/Resources/speaker-check-ko.wav",
@@ -325,7 +314,11 @@
   "releaseHarness": [
     {
       "path": ".github/workflows/ios-app-review-signed.yml",
-      "sha256": "4cde06e954df01adc70cb84848b5ac2dc6c3e56fe1309cb7206132d70bc96c4e"
+      "sha256": "befe54aed1d8f59a151104fe652f7ac750755fcf4bf921a6fbd0c4fb95518a07"
+    },
+    {
+      "path": ".github/workflows/ios-testflight-internal-verify.yml",
+      "sha256": "08e9194f6b0a2bbab3d121f137be585b0565a5e5899171db290037b364c6d680"
     },
     {
       "path": "scripts/ios/assign-internal-testflight.cjs",
@@ -341,11 +334,11 @@
     },
     {
       "path": "scripts/ios/verify-store-source.cjs",
-      "sha256": "f71ceee22afe06d1d4d760162c601701b69232c632324d1f0b151101a5b3731c"
+      "sha256": "49fbe9fcf13e378677e1928f140de810790cd7626ab50754f2aa00ddcfc7146f"
     },
     {
       "path": "scripts/ios/verify-test-results.py",
-      "sha256": "0f2b08175b6ecd586e98c585a04da3f4efcf4648e6356d923db3e0ef190ff91d"
+      "sha256": "97d78408627e0112b86419192eb8fa9362faee4265277e187f62ac6055c4ce8f"
     },
     {
       "path": "scripts/ios/verify-captured-release.py",
@@ -354,105 +347,8 @@
     {
       "path": "vercel.json",
       "sha256": "d8209115a448d5e218f94369a0a9703c7213cf26d71c967565b341d104100ea7"
-    },
-    {
-      "path": ".github/workflows/ios-testflight-internal-verify.yml",
-      "sha256": "bb31a536562e76f8cc60ce972b0406b36ec7a63bbe1286823f9af06861bf855a"
     }
   ],
-  "validation": [
-    "Backend regression checks: 328 passed, zero failures/skips",
-    "Reuse 174 previously executed Release tests; 64 native inputs verified, with build number 26 to 27 as the only metadata transform",
-    "Cloud signed archive compiles build 27; no native client logic changed",
-    "Actual new narration audio quality, timing and physical iPhone end-to-end flow remain unverified"
-  ],
-  "remoteGUIRequired": false,
-  "actualDeviceMicrophoneVerified": false,
-  "actualDeviceVoiceFlowVerified": false,
-  "actualFirstRTPPlaybackMeasured": false,
-  "immediateAnswerOnsetPreservationVerified": false,
-  "candidateLiveAPIVoiceFlowVerified": false,
-  "deviceStartupVerificationRequired": true,
-  "liveApiStartupVerificationExecuted": false,
-  "paidAPIRequestsInThisVerification": 0,
-  "buildNumberProvisionalUntilASCPreflight": true,
-  "correctionOfBuild": 26,
-  "deliveryNativeOnly": true,
-  "currentlyDeployedBackendSource": "6761c8ca8aa84e43706b781ae1a77b078784aae9",
-  "userApprovedActions": [
-    "Push the reviewed backend and isolated internal TestFlight delivery branches",
-    "Deploy the reviewed shared mock-interview server with a single-account rollout allowlist",
-    "Upload TestFlight 1.1.3 (27) to existing internal groups only"
-  ],
-  "pendingUserApprovalActions": [
-    "Run one explicit paid feedback reanalysis only after separate approval"
-  ],
-  "deliveryScope": [
-    "Use the reviewed isolated text-only narration backend for the explicitly allowlisted test account only",
-    "Preserve existing preparation, camera, local video, microphone, practice, quota and saved records",
-    "Keep Live microphone recognition and existing AI follow-up generation; no public App Store submission or release"
-  ],
-  "excludedWork": [
-    "Public App Store review/submission/release",
-    "New testers or separate backend project",
-    "Historical interview or quota record deletion"
-  ],
-  "internalTestFlightUploadApproved": true,
-  "paidFeedbackReanalysisApproved": false,
-  "appliedDatabaseMigrationReceipts": [],
-  "currentBackendReceipt": {
-    "checkedAt": "2026-12-03T14:41:39.664Z",
-    "source": "6761c8ca8aa84e43706b781ae1a77b078784aae9",
-    "candidate": {
-      "id": "dpl_3z3h4GbXYdoSZKx3zAhzoCMxtcRt",
-      "url": "outing-auth-40mowia89-ronpark.vercel.app",
-      "state": "READY",
-      "target": "production",
-      "source": "6761c8ca8aa84e43706b781ae1a77b078784aae9",
-      "sourceEvidence": {
-        "gitSource.sha": "6761c8ca8aa84e43706b781ae1a77b078784aae9",
-        "meta.githubCommitSha": "6761c8ca8aa84e43706b781ae1a77b078784aae9",
-        "meta.sourceCommit": "6761c8ca8aa84e43706b781ae1a77b078784aae9"
-      },
-      "reviewedSource": "6761c8ca8aa84e43706b781ae1a77b078784aae9"
-    },
-    "current": {
-      "projectId": "prj_8UAb0IPc4gGmow5RZ4wEz8vcgVhi",
-      "production": {
-        "id": "dpl_3z3h4GbXYdoSZKx3zAhzoCMxtcRt",
-        "url": "outing-auth-40mowia89-ronpark.vercel.app",
-        "state": "READY",
-        "target": "production",
-        "source": "6761c8ca8aa84e43706b781ae1a77b078784aae9",
-        "sourceEvidence": {
-          "gitSource.sha": "6761c8ca8aa84e43706b781ae1a77b078784aae9",
-          "meta.githubCommitSha": "6761c8ca8aa84e43706b781ae1a77b078784aae9",
-          "meta.sourceCommit": "6761c8ca8aa84e43706b781ae1a77b078784aae9"
-        },
-        "reviewedSource": "6761c8ca8aa84e43706b781ae1a77b078784aae9"
-      },
-      "aliases": [
-        {
-          "domain": "app.ronparkpass.com",
-          "deploymentId": "dpl_3z3h4GbXYdoSZKx3zAhzoCMxtcRt",
-          "projectId": "prj_8UAb0IPc4gGmow5RZ4wEz8vcgVhi"
-        },
-        {
-          "domain": "outing-auth-app.vercel.app",
-          "deploymentId": "dpl_3z3h4GbXYdoSZKx3zAhzoCMxtcRt",
-          "projectId": "prj_8UAb0IPc4gGmow5RZ4wEz8vcgVhi"
-        }
-      ]
-    },
-    "checks": {
-      "ready": true,
-      "productionTarget": true,
-      "actualSourceMatches": true,
-      "reviewedSourceMatches": true,
-      "productionPointerMatches": true,
-      "aliasesMatch": true
-    },
-    "verified": true
-  },
-  "backendRegressionTests": 328
+  "allPrior174CasesRetained": true,
+  "additionalRecordingPlaybackCases": 14
 }
