@@ -1,6 +1,12 @@
-export function nativePracticeUrl(code,mode,packageName='com.ronpark.study'){
- if(!/^[A-Za-z0-9_-]{43}$/.test(code||'')||!['job','personality'].includes(mode)||!['com.ronpark.study','com.ronpark.study.nativebeta'].includes(packageName))throw Error('invalid_native_practice');
- return `intent://interview/practice?code=${code}&mode=${mode}#Intent;scheme=ronpark-study;package=${packageName};end`;
+export function nativePracticeUrl(code,mode,packageName='com.ronpark.study',entry='practice'){
+ if(!/^[A-Za-z0-9_-]{43}$/.test(code||'')||!['job','personality'].includes(mode)||!['practice','records'].includes(entry)||!['com.ronpark.study','com.ronpark.study.nativebeta'].includes(packageName))throw Error('invalid_native_practice');
+ return `intent://interview/practice?code=${code}&mode=${mode}${entry==='records'?'&entry=records':''}#Intent;scheme=ronpark-study;package=${packageName};end`;
+}
+export async function openNativePractice({mode,request,entry='practice',active=()=>true}){
+ if(!['job','personality'].includes(mode)||!['practice','records'].includes(entry))throw Error('invalid_native_practice');
+ const data=await request('/api/interview-native-practice',{action:'launch',mode});
+ const url=nativePracticeUrl(data.code,mode,globalThis.__ronparkAndroidNativePackage||'com.ronpark.study',entry);
+ if(active())location.assign(url);
 }
 export function mountNativePracticeLauncher(host,{mode,request,onBack}){
  let destroyed=false,generation=0,timer,code='';

@@ -2,6 +2,18 @@ const {test}=require('node:test'),assert=require('node:assert/strict'),fs=requir
 const read=file=>fs.readFileSync(file,'utf8');
 const deferred=()=>{let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b;});return {promise,resolve,reject};};
 const settle=()=>new Promise(resolve=>setImmediate(resolve));
+test('only the new Android binary enables native Live and preserves capability through same-tab login',()=>{
+ function load({search='',ua='Android',origin='https://outing-auth-app.vercel.app',page='student',session=new Map()}={}){
+  const window={matchMedia:()=>({matches:false})};
+  vm.runInNewContext(read('app-startup.js'),{window,navigator:{userAgent:ua},URLSearchParams,location:{search,origin},sessionStorage:{getItem:key=>session.get(key),setItem:(key,value)=>session.set(key,value),removeItem:key=>session.delete(key)},document:{currentScript:{dataset:{startupPage:page}},referrer:''}});
+  return {window,session};
+ }
+ const first=load({search:'?nativeInterview=2&nativePracticePackage=com.ronpark.study.nativebeta'});assert.equal(first.window.__ronparkAndroidInterviewNative,true);assert.equal(first.window.__ronparkConsentInQuota,true);assert.equal(first.window.__ronparkAndroidNativePackage,'com.ronpark.study.nativebeta');
+ assert.equal(load({session:first.session}).window.__ronparkAndroidInterviewNative,true);
+ assert.equal(load({search:'?nativeInterview=1',session:first.session}).window.__ronparkAndroidInterviewNative,undefined);
+ for(const options of [{search:'?nativeInterview=1'},{search:'?nativeInterview=2',ua:'iPhone'},{search:'?nativeInterview=2',origin:'https://untrusted.test'},{search:'?nativeInterview=2',page:'teacher'}])assert.equal(load(options).window.__ronparkAndroidInterviewNative,undefined);
+ assert.equal(load({search:'?nativeInterview=2&nativePracticePackage=evil.app'}).window.__ronparkAndroidNativePackage,'com.ronpark.study');
+});
 test('installed apps restore the remembered interview before student initialization and keep the cover until navigation',()=>{
  const scenarios=[
   {remembered:true,redirect:true},

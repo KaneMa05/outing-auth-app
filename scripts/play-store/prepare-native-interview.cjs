@@ -4,6 +4,8 @@ const root=path.resolve(__dirname,'../..');
 const option=(name,fallback)=>process.argv.find(a=>a.startsWith('--'+name+'='))?.slice(name.length+3)||fallback;
 const base=path.resolve(option('base',path.join(root,'.tmp/play-android'))),target=path.resolve(option('target',path.join(root,'.tmp/play-android-native')));
 const synchronizedTest=process.argv.includes('--test-sync');
+const publicReview=process.argv.includes('--public-review');
+if(publicReview&&synchronizedTest)throw Error('Choose either QA portal or public-code review');
 const versionCode=option('version-code','2'),versionName=option('version-name','1.1.0');
 if(!/^[1-9][0-9]{0,8}$/.test(versionCode)||!/^[0-9]+\.[0-9]+\.[0-9]+$/.test(versionName))throw Error('Invalid local Android version');
 if(!fs.existsSync(path.join(base,'app/src/main/AndroidManifest.xml')))throw Error('Generate the existing TWA Android project first.');
@@ -20,10 +22,17 @@ if(fs.existsSync(localBridge)){
 const edit=(p,fn)=>{const file=path.join(target,p);fs.writeFileSync(file,fn(fs.readFileSync(file,'utf8')));};
 edit('settings.gradle',s=>s+"\ninclude ':interview'\n");
 edit('build.gradle',s=>s.replaceAll('jcenter()','mavenCentral()'));
-edit('app/build.gradle',s=>s.replace("launchUrl: '/index.html#home'","launchUrl: '/index.html?nativeInterview=1#home'")
+edit('app/build.gradle',s=>s.replace("launchUrl: '/index.html#home'","launchUrl: '/index.html?nativeInterview=2&nativePractice=1#home'")
  .replace(/versionCode\s+\d+/,`versionCode ${versionCode}`).replace(/versionName\s+"[^"]+"/,`versionName "${versionName}"`)
  .replace('buildTypes {',"signingConfigs { debug { storeFile file('../debug.keystore') } }\n    buildTypes {\n        debug { applicationIdSuffix '.nativepreview'; versionNameSuffix '-native-preview' }")
  .replace('dependencies {',"dependencies {\n    implementation project(':interview')"));
+if(publicReview){
+ fs.mkdirSync(path.join(target,'interview/src/empty'),{recursive:true});
+ fs.writeFileSync(path.join(target,'interview/src/empty/AndroidManifest.xml'),'<manifest xmlns:android="http://schemas.android.com/apk/res/android"/>');
+ fs.appendFileSync(path.join(target,'interview/build.gradle'),"\nandroid { sourceSets { debug { java.setSrcDirs([]); res.setSrcDirs([]); assets.setSrcDirs([]); manifest.srcFile 'src/empty/AndroidManifest.xml' } } }\n");
+ edit('app/build.gradle',s=>s.replace("applicationIdSuffix '.nativepreview'; versionNameSuffix '-native-preview'","applicationIdSuffix '.nativebeta'; versionNameSuffix '-public-review'; resValue 'string', 'launchUrl', 'https://outing-auth-app.vercel.app/index.html?nativeInterview=2&nativePractice=1&nativePracticePackage=com.ronpark.study.nativebeta#home'"));
+ fs.appendFileSync(path.join(target,'app/build.gradle'),"\nandroid { buildTypes { productionReview { initWith release; matchingFallbacks = ['release']; applicationIdSuffix '.nativebeta'; versionNameSuffix '-public-review'; signingConfig signingConfigs.debug; resValue 'string', 'appName', '론박스터디 배포검토'; resValue 'string', 'launcherName', '론박스터디 배포검토'; resValue 'string', 'launchUrl', 'https://outing-auth-app.vercel.app/index.html?nativeInterview=2&nativePractice=1&nativePracticePackage=com.ronpark.study.nativebeta#home' } } }\n");
+}
 if(synchronizedTest){
  require('./prepare-test-question-audio.cjs').prepareTestQuestionAudio(root,target);
  edit('app/build.gradle',s=>s.replace("versionNameSuffix '-native-preview'","versionNameSuffix '-android-live-validation'").replace('defaultConfig {','defaultConfig {\n        testInstrumentationRunner "com.ronpark.interview.test.InterviewSyncInstrumentation"').replace('dependencies {',"dependencies {\n    androidTestImplementation 'io.github.webrtc-sdk:android:150.7871.01'"));

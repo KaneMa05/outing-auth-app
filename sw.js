@@ -1,4 +1,4 @@
-const CACHE_NAME = "outing-auth-app-v596-ios-footer-edge";
+const CACHE_NAME = "outing-auth-app-v597-android-native-v2";
 const APP_SHELL = [
   "/app.js?v=20261120-pending-reflection",
   "/student-content-safety.js?v=20261028-safety-fallback",
@@ -11,7 +11,7 @@ const APP_SHELL = [
   "/styles.css?v=20261028-deletion-request",
   "/app-startup.css?v=20261126-app-reentry",
   "/app-startup.js?v=20261126-app-reentry",
-  "/app-startup.js?v=20261201-ios-footer-edge",
+  "/app-startup.js?v=20261204-android-native-v2",
   "/app.js?v=20261024-startup",
   "/app.js?v=20261027-student-login",
   "/styles.css?v=20261027-student-login",

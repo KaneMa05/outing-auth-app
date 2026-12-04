@@ -49,3 +49,11 @@ test('confirmed iPhone menu opens preparation directly once without rendering a 
  await assert.rejects(h.c.openNativeInterview({request:async()=>({code:'invalid'})}),/invalid_response/);
  assert.equal(delivered.length,1);
 });
+test('new Android starts carry explicit consent while records do not and late replies cannot navigate',async()=>{
+ const h=harness(),urls=[];h.c.location.assign=url=>urls.push(url);h.c.__ronparkAndroidNativePackage='com.ronpark.study.nativebeta';
+ await assert.rejects(h.c.openNativeInterview({platform:'android',request:async()=>({code})}),/invalid_request/);
+ await h.c.openNativeInterview({platform:'android',aiDataConsent:true,request:async()=>({code})});assert.match(urls[0],/aiDataConsent=true#Intent;scheme=ronpark-study;package=com\.ronpark\.study\.nativebeta;end$/);
+ await h.c.openNativeInterview({platform:'android',entry:'records',request:async()=>({code})});assert.match(urls[1],/entry=records#/);assert(!urls[1].includes('aiDataConsent'));
+ await h.c.openNativeInterview({platform:'android',aiDataConsent:true,active:()=>false,request:async()=>({code})});assert.equal(urls.length,2);
+ for(const options of [{packageName:'evil.app'},{entry:'records',aiDataConsent:true},{aiDataConsent:'true'},{entry:'skip'}])assert.throws(()=>h.c.nativeInterviewUrl(code,options));
+});

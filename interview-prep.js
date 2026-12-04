@@ -257,7 +257,7 @@ function renderInterviewPrepModule(admin) {
     if(!admin&&!document.querySelector('link[data-interview-workspace-style]'))
       document.head.appendChild(el('link',{rel:'stylesheet',href:'./interview-portal.css?v=20261203-popup-word-wrap','data-interview-workspace-style':'true'}));
     const appShell=!admin&&(isStandaloneStudentApp()||accessProduct==='aptitude_only'||['interview','app'].includes(enrollmentAccess?.terminationScope));
-    const module=await (admin?import('./interview-prep-ui.js?v=20261130-question-wording'):appShell?import('./interview-app-ui.js?v=20261204-public-live'):import('./interview-workspace.js?v=20261127-release-ready'));
+    const module=await (admin?import('./interview-prep-ui.js?v=20261130-question-wording'):appShell?import('./interview-app-ui.js?v=20261204-android-native-v2'):import('./interview-workspace.js?v=20261127-release-ready'));
     if(renderInterviewPrepModule.view!==view)return;
     if(appShell){try{localStorage.setItem('outing-student-mode:'+student.id,'interview');}catch{}prepareInterviewAppEntry.cache={key:student.id+':'+token,state:'ready',enabled:true};}
     const controller=await (admin?module.mountAdmin:appShell?module.mountInterviewApp:module.mountWorkspace)(host,{
@@ -270,7 +270,7 @@ function renderInterviewPrepModule(admin) {
         if(getAuthedStudent()?.id!==student.id||getStudentProfile(student.id)?.deviceToken!==token)
           throw Object.assign(Error('unauthorized'),{code:'unauthorized'});
         const response=await fetch(url,{method:'POST',credentials:'omit',cache:'no-store',
-          headers:{'Content-Type':'application/json',...(window.__ronparkLiveInterviewNative===true&&['/api/interview-live','/api/interview-native'].includes(url)?{'X-Interview-Live-App':'1'}:{})},body:JSON.stringify({...body,studentId:student.id,deviceToken:token})});
+          headers:{'Content-Type':'application/json',...((window.__ronparkLiveInterviewNative===true||window.__ronparkAndroidInterviewNative===true)&&['/api/interview-live','/api/interview-native'].includes(url)?{'X-Interview-Live-App':'1'}:{})},body:JSON.stringify({...body,studentId:student.id,deviceToken:token})});
         const result=await response.json();
         if(getAuthedStudent()?.id!==student.id||getStudentProfile(student.id)?.deviceToken!==token)
           throw Object.assign(Error('unauthorized'),{code:'unauthorized'});

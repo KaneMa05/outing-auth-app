@@ -1,11 +1,11 @@
 // Capability routing only. All identity and enrollment checks remain server-owned.
 export function nativeInterviewPlatform(){
  if(globalThis.webkit?.messageHandlers?.interviewNative)return 'ios';
- return /Android/i.test(navigator.userAgent)&&new URLSearchParams(location.search).get('nativeInterview')==='1'?'android':null;
+ return /Android/i.test(navigator.userAgent)&&(globalThis.__ronparkAndroidInterviewNative===true||['1','2'].includes(new URLSearchParams(location.search).get('nativeInterview')))?'android':null;
 }
-export function nativeInterviewUrl(code){
- if(!/^[A-Za-z0-9_-]{43}$/.test(code))throw Error('invalid_response');
- return `intent://interview/start?code=${code}#Intent;scheme=ronpark-study;package=com.ronpark.study;end`;
+export function nativeInterviewUrl(code,{entry='prep',aiDataConsent=false,packageName='com.ronpark.study'}={}){
+ if(!/^[A-Za-z0-9_-]{43}$/.test(code)||!['prep','records'].includes(entry)||typeof aiDataConsent!=='boolean'||!['com.ronpark.study','com.ronpark.study.nativebeta'].includes(packageName)||entry==='records'&&aiDataConsent)throw Error('invalid_response');
+ return `intent://interview/start?code=${code}${entry==='records'?'&entry=records':aiDataConsent?'&aiDataConsent=true':''}#Intent;scheme=ronpark-study;package=${packageName};end`;
 }
 export async function mountNativeInterview(host,{request,platform=nativeInterviewPlatform(),testApp=false}){
  const copy=testApp?{intro:'AI 면접관과 실전처럼 면접을 연습합니다.',loading:'면접 준비 화면을 불러오고 있습니다.',open:'면접 준비하기',retry:'다시 시도',expired:'면접 준비 화면을 다시 열어주세요.',failed:'면접 준비 화면을 열지 못했습니다. 잠시 후 다시 시도해주세요.'}:{intro:'앱의 모의면접 화면에서 AI 면접관과 대화합니다.',loading:'연결을 준비하고 있습니다.',open:'앱에서 모의면접 열기',retry:'연결 다시 준비',expired:'연결을 다시 준비한 뒤 모의면접을 열어주세요.',failed:'앱 연결을 준비하지 못했습니다. 잠시 후 연결 다시 준비를 눌러주세요.'};
@@ -33,9 +33,11 @@ export async function mountNativeInterview(host,{request,platform=nativeIntervie
 }
 
 // Direct iPhone handoff from the confirmed menu. No intermediate page or second tap.
-export async function openNativeInterview({request,platform=nativeInterviewPlatform(),entry='prep'}){
- if(platform!=='ios'||!['prep','records'].includes(entry))throw Error('invalid_request');
+export async function openNativeInterview({request,platform=nativeInterviewPlatform(),entry='prep',aiDataConsent=false,active=()=>true}){
+ if(!['ios','android'].includes(platform)||!['prep','records'].includes(entry)||platform==='android'&&entry==='prep'&&aiDataConsent!==true)throw Error('invalid_request');
  const data=await request('/api/interview-native',{action:'launch'});
- nativeInterviewUrl(data.code);
+ const url=nativeInterviewUrl(data.code,{entry,aiDataConsent:platform==='android'&&entry==='prep'&&aiDataConsent,packageName:platform==='android'?(globalThis.__ronparkAndroidNativePackage||'com.ronpark.study'):'com.ronpark.study'});
+ if(!active())return;
+ if(platform==='android'){location.assign(url);return;}
  globalThis.webkit.messageHandlers.interviewNative.postMessage({code:data.code,...(entry==='records'?{entry}: {})});
 }
