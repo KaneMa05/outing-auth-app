@@ -22,7 +22,8 @@ final class InterviewApi {
     interface Reply {void done(JSONObject data,String error);}
     static JSONObject json(Object... pairs){JSONObject out=new JSONObject();try{for(int i=0;i<pairs.length;i+=2)out.put((String)pairs[i],pairs[i+1]);}catch(Exception e){throw new IllegalArgumentException(e);}return out;}
     void exchange(String code,Reply reply){post(json("action","exchange","code",code),(data,error)->{if(error==null){token=data.optString("token");accountId=data.optString("accountId");}reply.done(data,error);});}
-    JSONObject fields(String action,JSONObject fields){try{fields.put("action",action);if(action.equals("ready")||action.equals("start"))fields.put("clientFormat","focused12");if(action.equals("start")){fields.put("playbackProtocol","approved-pcm-v1");fields.remove("aiDataConsent");}fields.remove("testScenario");}catch(Exception ignored){}return fields;}
+    JSONObject fields(String action,JSONObject fields){return requestFields(action,fields,aiDataConsent);}
+    static JSONObject requestFields(String action,JSONObject fields,boolean explicitConsent){try{fields.put("action",action);fields.remove("aiDataConsent");if(action.equals("ready")||action.equals("start"))fields.put("clientFormat","focused12");if(action.equals("start")){fields.put("playbackProtocol","approved-pcm-v1");if(explicitConsent)fields.put("aiDataConsent",true);}fields.remove("testScenario");}catch(Exception ignored){}return fields;}
     void command(String action,JSONObject fields,Reply reply){post(json("action","command","command",fields(action,fields)),reply);}
     private void post(JSONObject body,Reply reply){
         Request.Builder b=new Request.Builder().url(ORIGIN+"/api/interview-native").post(RequestBody.create(body.toString(),MediaType.get("application/json")));
