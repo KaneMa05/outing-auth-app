@@ -2,7 +2,7 @@
 const fs=require('node:fs'),path=require('node:path'),http=require('node:http'),assert=require('node:assert/strict');
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 (async()=>{
- const root=path.resolve(__dirname,'..');
+ const root=path.resolve(__dirname,'..'),output=path.join(root,'.tmp/android-records-browser');fs.mkdirSync(output,{recursive:true});
  const server=http.createServer((req,res)=>{
   const p=new URL(req.url,'http://local').pathname;
   if(p==='/qa'){res.setHeader('Content-Type','text/html');return res.end('<meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/interview-prep.css"><link rel="stylesheet" href="/interview-portal.css"><link rel="stylesheet" href="/interview-app.css"><body class="ip-portal ip-portal-app"><div id="host"></div>');}
@@ -30,7 +30,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
   for(const width of [320,390,844]){await page.setViewportSize({width,height:844});assert((await shortcut.boundingBox()).height>=44);assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));}
   await page.setViewportSize({width:390,height:844});
   await page.evaluate(()=>Promise.allSettled(document.getAnimations().map(a=>a.finished)));await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
-  await page.screenshot({path:'/private/tmp/interview-home-mock-shortcut.png',fullPage:true});
+  await page.screenshot({path:path.join(output,'interview-home-mock-shortcut.png'),fullPage:true});
   await shortcut.click();
   await page.getByRole('button',{name:'모의면접 기록',exact:true}).waitFor();
   assert(await page.evaluate(()=>document.querySelector('.ip-mock-menu').nextElementSibling.matches('.ip-mock-records')));
@@ -45,19 +45,19 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
   await page.evaluate(()=>Promise.allSettled(document.getAnimations().map(a=>a.finished)));
   await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
   console.log(JSON.stringify({recordsRowHeight:geometry.height}));
-  await page.screenshot({path:process.env.INTERVIEW_RECORDS_SCREENSHOT||'/private/tmp/interview-records-menu-compact.png',fullPage:true});
+  await page.screenshot({path:process.env.INTERVIEW_RECORDS_SCREENSHOT||path.join(output,'interview-records-menu-compact.png'),fullPage:true});
   await page.evaluate(()=>{calls=[];});
   await page.getByRole('button',{name:'모의면접 기록',exact:true}).click();
   await page.getByRole('heading',{name:'모의면접 기록'}).waitFor();
   assert.equal(await page.locator('[data-native-records]').count(),3);assert.equal(await page.locator('[data-server-records]').count(),3);
-  await page.screenshot({path:'/private/tmp/interview-records-hub-clean.png',fullPage:true});
+  await page.screenshot({path:path.join(output,'interview-records-hub-clean.png'),fullPage:true});
   await page.getByRole('button',{name:'실전 모의면접 기록',exact:true}).click();
   await page.getByRole('button',{name:'직무(전공) 연습 기록',exact:true}).click();
   await page.getByRole('button',{name:'인성 연습 기록',exact:true}).click();
   assert.deepEqual(await page.evaluate(()=>sent),[['ai',{code:'a'.repeat(43),entry:'records'}],['practice',{mode:'job',entry:'records'}],['practice',{mode:'personality',entry:'records'}]]);
   assert.deepEqual(await page.evaluate(()=>calls.filter(v=>Array.isArray(v))),[['/api/interview-native',{action:'launch'}]]);
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
-  await page.screenshot({path:'/tmp/interview-records-hub.png',fullPage:true});
+  await page.screenshot({path:path.join(output,'interview-records-hub.png'),fullPage:true});
   // Installed iPhone shell can read web submissions and uploaded native records with the same login.
   await page.getByRole('button',{name:'직무(전공) 기록',exact:true}).click();
   const archive=page.locator('[data-account-archive]'),submitted=page.locator('[data-account-submitted]');
@@ -74,7 +74,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
   assert.equal(await page.getByText('기존 웹 답변',{exact:true}).count(),0);
   assert.equal(await page.evaluate(()=>calls.filter(v=>Array.isArray(v)&&['start','submit','status','questions','quota','ready'].includes(v[1].action)).length),0);
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
-  await page.screenshot({path:'/private/tmp/interview-account-records-verified.png',fullPage:true});
+  await page.screenshot({path:path.join(output,'interview-account-records-verified.png'),fullPage:true});
   await page.getByRole('button',{name:'마이',exact:true}).click();
   await page.getByRole('button',{name:'모의면접 기록',exact:true}).waitFor();
   // Old binaries use the existing authenticated, paged audio history without an unsupported bridge.

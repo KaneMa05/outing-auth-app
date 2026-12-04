@@ -7,6 +7,8 @@ import org.webrtc.*;
 
 /** Preview frames never enter a PeerConnection, recorder, file, or upload. */
 final class InterviewCamera {
+    private VideoSink recording;
+    void recording(VideoSink sink){if(track==null)throw new IllegalStateException();if(recording!=null)track.removeSink(recording);recording=sink;if(sink!=null)track.addSink(sink);}
     private EglBase egl;private PeerConnectionFactory factory;private VideoSource source;private VideoTrack track;private CameraVideoCapturer capturer;private SurfaceTextureHelper helper;private SurfaceViewRenderer renderer;
     void start(Context context,ViewGroup parent) throws Exception {
         stop();PeerConnectionFactory.initialize(PeerConnectionFactory.InitializationOptions.builder(context).createInitializationOptions());
@@ -22,5 +24,5 @@ final class InterviewCamera {
             protected void onDraw(Canvas canvas){float radius=Math.min(getWidth()/4f,18*getResources().getDisplayMetrics().density);path.reset();path.setFillType(Path.FillType.EVEN_ODD);path.addRect(0,0,getWidth(),getHeight(),Path.Direction.CW);path.addRoundRect(new RectF(0,0,getWidth(),getHeight()),radius,radius,Path.Direction.CW);paint.setColor(Color.rgb(246,248,250));canvas.drawPath(path,paint);}
         },new ViewGroup.LayoutParams(-1,-1));
     }
-    void stop(){if(capturer!=null){try{capturer.stopCapture();}catch(Exception ignored){}capturer.dispose();capturer=null;}if(track!=null){if(renderer!=null)track.removeSink(renderer);track.dispose();track=null;}if(renderer!=null){if(renderer.getParent() instanceof ViewGroup)((ViewGroup)renderer.getParent()).removeView(renderer);renderer.release();renderer=null;}if(source!=null){source.dispose();source=null;}if(helper!=null){helper.dispose();helper=null;}if(factory!=null){factory.dispose();factory=null;}if(egl!=null){egl.release();egl=null;}}
+    void stop(){if(track!=null&&recording!=null)track.removeSink(recording);recording=null;if(capturer!=null){try{capturer.stopCapture();}catch(Exception ignored){}capturer.dispose();capturer=null;}if(track!=null){if(renderer!=null)track.removeSink(renderer);track.dispose();track=null;}if(renderer!=null){if(renderer.getParent() instanceof ViewGroup)((ViewGroup)renderer.getParent()).removeView(renderer);renderer.release();renderer=null;}if(source!=null){source.dispose();source=null;}if(helper!=null){helper.dispose();helper=null;}if(factory!=null){factory.dispose();factory=null;}if(egl!=null){egl.release();egl=null;}}
 }

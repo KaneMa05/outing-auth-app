@@ -1,0 +1,76 @@
+Android Windows validation checkpoint — 2026-12-04 (Asia/Seoul)
+
+Source and preservation
+- Repository: https://github.com/KaneMa05/outing-auth-app.git
+- Fetched main: e6fcd2ac211a0f4d6aa5baa2b864c4ea55b6dc92
+- Fetched approved integration branch: codex/appstore-interview-production-20261204
+- Fetched tip: 9eaa6b50f40c2b5c06abcc3cfb1fca76ad53b142 (matches supplied reference).
+- main is an ancestor; the approved branch has 93 additional commits. No signing-only branch was merged.
+- Android worktree: C:/Users/Public/Documents/ESTsoft/CreatorTemp/android-live-20261204
+- Android branch: codex/android-live-parity-20261204
+- Started from the approved integration tip so its server contract and shared web assets remain consistent. iOS/server/DB files were not changed by this Android work.
+- Original desktop branch codex/cleanup-uncommitted-20261201, d5527e7bc858b741172e8d3a823209893620b7d6, retained with its seven modified login files and one new test. Those unrelated changes were not applied to Android.
+- 28 existing repository working states recorded; 702 modified/new files backed up with SHA-256 manifest outside the implementation repo. All 702 hashes and all original heads/branches rechecked unchanged.
+- Independent safe-source preservation checkpoint: b409e685b132c4ec4b595d84b179207d7a14a1da. No original index, branch or working file was reset, cleaned or stashed.
+
+Implementation
+- approved-pcm-v1: bounded ordered PCM assembly, canonical base64, run/utterance IDs, SHA-256, cancel/retired IDs.
+- AudioTrack output acknowledges start after playback-head progress and finish only after complete output progress. Receiving a commit or writing a buffer is not completion. Completion ACK retries are bounded and never replay audio.
+- Pre-create sendrecv transceiver and disable its remote receiver with gain zero before createOffer; validate SDP and keep the receiver pinned/muted throughout. Only authenticated control-socket approved clips can play; provider output cannot drive question/voice UI.
+- Serialize control commands and playback barriers, reject stale callbacks, require begin acknowledgment and first-question readiness, finish after closing playback acceptance, and remove the legacy live ten-minute termination.
+- Public X-Interview-Live-App, focused12, approved-pcm-v1 and explicit AI consent; Debug test marker remains server-authorized. The test portal shares the current random implementation. No fixed questions or preparation bypass are exposed in the new shared preparation UI.
+- Sequential speaker, microphone confirmation and camera preparation. Current total quota and question policy shown. Server-owned admission, attempts, question/follow-up selection, 4/2-second timings, 90-second cap, no-answer and completion policies unchanged.
+- Phone-only account-scoped no-backup MP4 with camera frames and gated existing WebRTC microphone samples. No second microphone capture or student media downloaded to the PC. Device playback/delete actions added.
+- Phone-only leading-silence scan changes playback offset only, retains a 0.5-second lead, preserves original files and answer segment boundaries; middle pauses and video timeline remain intact.
+- Record/feedback refresh and safe retry; feedback polling is scoped to the active record. Native job/personality catalog completion filters combine with existing filters.
+- Portable Windows browser checks and local generator version options; reuse existing Debug key, never upload signing.
+
+Build environment
+- Node 24.15.0 / npm 11.12.1; npm ci from lockfile v3 completed.
+- Temurin JDK 17.0.20.1+1; Android SDK/platform 36, build-tools 36.0.0, minSdk 24.
+- Gradle wrapper 8.11.1 / Android Gradle plugin 8.9.1.
+- Original Gradle cache had a missing metadata.bin. Original cache retained; reused isolated prior native test cache instead.
+- Generated project: C:/Users/Public/Documents/ESTsoft/CreatorTemp/android-live-build-20261204
+- Package com.ronpark.study.nativepreview, versionCode 5, versionName 1.2.1-android-live-validation.
+- Existing installed test version was 4; initial downgrade attempt was rejected without modifying the app. Version 5 installed successfully with adb install -r and the existing Debug signature. No uninstall/data clearing.
+- Debug certificate SHA-256: 4260bff974d67e7e82ecdd9abaf5ae302de44dde0475bec04bf74de4adffa181
+- APK SHA-256: 92719b6cbde869c5e9306ded12cdd3541cfada5251696ffbd161773e1bc9e7a0
+
+Commands
+- git fetch origin +refs/heads/main:refs/remotes/origin/main +refs/heads/codex/appstore-interview-production-20261204:refs/remotes/origin/codex/appstore-interview-production-20261204
+- git worktree add -b codex/android-live-parity-20261204 C:/Users/Public/Documents/ESTsoft/CreatorTemp/android-live-20261204 origin/codex/appstore-interview-production-20261204
+- npm ci --ignore-scripts --no-audit --no-fund (isolated npm cache)
+- node scripts/play-store/prepare-native-interview.cjs --base=<existing play-android> --target=<isolated build> --sdk=<existing SDK> --debug-key=<existing Debug key> --version-code=5 --version-name=1.2.1 --test-sync
+- gradlew.bat --no-daemon :interview:testDebugUnitTest :interview:assembleRelease :app:assembleDebug :app:assembleDebugAndroidTest :app:compileReleaseJavaWithJavac
+- node --test --test-concurrency=1 <15 approved playback, policy, admission, quota, completion, feedback test files>; PGLITE_MODULE pointed to an existing isolated PGlite installation, not production.
+- node tests/interview-records-browser.cjs; node tests/interview-practice-answer-filters-browser.cjs; node tests/interview-access-products-browser.cjs; node tests/interview-live-track-menu-browser.cjs
+- adb install -r <Debug APK>; adb install -r <instrumentation APK>
+- adb shell am instrument -w com.ronpark.study.nativepreview.test/com.ronpark.interview.test.InterviewSyncInstrumentation
+- adb shell am start -n com.ronpark.study.nativepreview/com.ronpark.interview.InterviewPreviewActivity
+
+PASS
+- Android unit tests: 75, no failures/errors.
+- Debug app and instrumentation APK assembly, Release library assembly and app Java compilation.
+- Server/policy/disposable DB tests: 203, no failures. Additional native auth/enrollment/delegation, launcher, test origin/header and bundled audio checks pass.
+- Actual Chrome: records/history/navigation isolation; both practice completion filters with account isolation and empty/saved audio; access products/admin/course layout; public track/menu checks (25 assertions).
+- Existing student categories, teacher accounts and lecture application tests.
+- Galaxy S8 SM-G950N, Android 9 / API 28, USB authorized: installed with same Debug signature; synthetic native UI, staged preparation, quota text, captions, startup failure, practice filters and existing practice/result screens.
+- Real phone PCM output started/finished after playback progression; cancellation prevented completion; remote receiver was muted before any offer with student track still enabled.
+- Real phone synthetic MP4 finalized with one video track and one answer-audio track. Synthetic fixture media removed; student media untouched.
+- APK inspection found no packaged private signing files, local bridge credentials, private key or API-secret patterns. Session credentials remain runtime-only.
+- Original 702 backed-up file hashes and original repository heads/branches unchanged.
+
+Known failing baseline checks
+- tests/interview-navigation-loading.test.cjs: 8 pass, 3 fail. Expectations for removed home reads and a prior server limit (800 vs 1500) differ from the approved source. The app/shared JS, vercel.json and this test are byte-identical to the fetched base; no Android change affects these failures. They are not reported as passes.
+- Initial missing PGLite module and Mac-only screenshot output paths were local test-environment issues; required checks rerun successfully after configuring the disposable module and portable paths.
+- Real phone static AudioTrack initially failed because STATE_NO_STATIC_DATA was incorrectly rejected before writing PCM. Fixed and real phone playback retested successfully.
+
+UNVERIFIED / waiting for explicit paid-test start approval
+- Human voice through phone mic, first approved real question, adaptive random follow-ups, category transition, no-answer, correction/resumed speech and actual 90-second boundary.
+- Actual interview recording/transcription persistence, history readback, final comprehensive feedback completion and personal device movie playback/delete.
+- Human perception of first-question latency, noise/clipping/duplicates and speaker/headphone behavior.
+- Permission denial/regrant, real background return and connection interruption during paid sessions. Local cancellation/resource tests do not replace those checks.
+- User completed test-account login. Opened native preparation through the existing web quota confirmation (connection-code exchange only). Native ready check confirms ready=true and remainingTotal=7 of totalLimit=10; no start/paid voice/attempt debit yet. Do not start without explicit confirmation.
+- Minimum paid-session plan: one complete random interview, then (only with separate approval) two interrupted sessions to separately exercise background termination and connection loss. Several answer edge cases can share the complete interview; do not automatically start extra sessions.
+
+No push, server deployment, DB change/migration, Play upload or production release performed.

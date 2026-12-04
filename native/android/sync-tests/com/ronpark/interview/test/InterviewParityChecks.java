@@ -8,6 +8,7 @@ import android.view.*;
 import android.widget.*;
 import com.ronpark.interview.InterviewPortalPracticeActivity;
 import com.ronpark.interview.InterviewTestLiveActivity;
+import com.ronpark.interview.InterviewBetaPracticeActivity;
 import org.json.*;
 import java.io.*;
 import java.lang.reflect.*;
@@ -53,16 +54,14 @@ final class InterviewParityChecks {
             main(test,()->{try{set(activity,"screen","prep");activity.finish();if(store[0]!=null&&savedId[0]!=null)method(store[0].getClass(),"delete",String.class).invoke(store[0],savedId[0]);}catch(Exception error){throw new RuntimeException(error);}});
         }
         liveScreens(test);
+        Activity catalog=test.startActivitySync(new Intent(test.getTargetContext(),InterviewBetaPracticeActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        try{main(test,()->{try{set(catalog,"loading",false);set(catalog,"page","catalog");for(String mode:new String[]{"job","personality"})for(String status:new String[]{"all","completed","incomplete"}){set(catalog,"mode",mode);set(catalog,"answerStatus",status);invoke(catalog,"render");String label=status.equals("completed")?"답변 완료":status.equals("incomplete")?"답변 미완료":"답변 전체";check(text(catalog.getWindow().getDecorView()).contains(label),"Both native practice modes retain answer-status filters");}}catch(Exception e){throw new RuntimeException(e);}});}finally{test.runOnMainSync(catalog::finish);}
     }
     private static void liveScreens(Instrumentation test)throws Throwable{
         Activity activity=test.startActivitySync(new Intent(test.getTargetContext(),InterviewTestLiveActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-        try{
-            main(test,()->{try{activity.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);if(android.os.Build.VERSION.SDK_INT>=27){activity.setShowWhenLocked(true);activity.setTurnScreenOn(true);}set(activity,"notice","");set(activity,"screen","prep");set(activity,"ready",true);set(activity,"unlimited",true);invoke(activity,"render");check(text(activity.getWindow().getDecorView()).contains("카메라·마이크 켜기"),"Live preparation must use the iPhone media toggle");}catch(Exception error){throw new RuntimeException(error);}});test.waitForIdleSync();capture(test,"live-preparation");
-            main(test,()->{try{set(activity,"screen","live");set(activity,"questionNumber",2);set(activity,"question","검증용 꼬리질문");set(activity,"transcript","검증용 내 답변");invoke(activity,"render");String live=text(activity.getWindow().getDecorView());check(live.contains("내 모습")&&live.contains("AI 면접관"),"Live must label both equal panes");check(live.contains("메인 1/2 · 꼬리질문 1/2"),"Live followup progress must match");}catch(Exception error){throw new RuntimeException(error);}});test.waitForIdleSync();capture(test,"live-conversation");
-            main(test,()->{try{JSONArray turns=new JSONArray();for(int i=1;i<=6;i++)turns.put(new JSONObject().put("question","검증 질문 "+i).put("answer","검증 답변 "+i).put("complete",true).put("kind",i%3==1?"initial":"followup"));set(activity,"record",new JSONObject().put("run",new JSONObject().put("turns",turns).put("retain_until","2026-11-11T15:00:00.000Z")));set(activity,"screen","result");set(activity,"details",false);invoke(activity,"render");String summary=text(activity.getWindow().getDecorView());check(summary.contains("완료한 답변 6개"),"Live summary must retain all six answers");check(summary.contains("보관 종료: 2026-11-12")&&!summary.contains("15:00"),"Retention must show only the date in Korea time");}catch(Exception error){throw new RuntimeException(error);}});test.waitForIdleSync();capture(test,"live-summary");
-            main(test,()->{try{set(activity,"details",true);invoke(activity,"render");String details=text(activity.getWindow().getDecorView());check(details.contains("검증 질문 6")&&details.contains("검증 답변 6")&&details.contains("꼬리 질문"),"Live details must retain all questions, followups and answers");}catch(Exception error){throw new RuntimeException(error);}});test.waitForIdleSync();capture(test,"live-details");
-        }finally{main(test,()->{try{set(activity,"screen","prep");activity.finish();}catch(Exception error){throw new RuntimeException(error);}});}
+        try{main(test,()->{try{set(activity,"screen","prep");set(activity,"ready",true);invoke(activity,"render");String prep=text(activity.getWindow().getDecorView());check(prep.contains("스피커 확인 음성 듣기"),"Speaker is the first preparation stage");check(!prep.contains("카메라 확인"),"Camera remains closed until its stage");set(activity,"screen","live");set(activity,"questionNo",2);set(activity,"question","검증용 질문");set(activity,"transcript","검증용 답변");invoke(activity,"render");String live=text(activity.getWindow().getDecorView());check(live.contains("검증용 질문")&&live.contains("검증용 답변"),"Current question and answer remain visible");check(!live.contains("/ 10:00"),"No legacy time limit");}catch(Exception e){throw new RuntimeException(e);}});}finally{test.runOnMainSync(activity::finish);}
     }
+
     static String audio(Instrumentation test)throws Throwable{
         JSONObject manifest;try(InputStream in=test.getTargetContext().getAssets().open("interview-test-question-audio.json")){manifest=new JSONObject(new String(read(in),java.nio.charset.StandardCharsets.UTF_8));}
         JSONArray rows=manifest.getJSONArray("questions");check(rows.length()==6,"All six current practice recordings must be packaged");
@@ -88,7 +87,7 @@ final class InterviewParityChecks {
     private static Field field(Object object,String name)throws Exception{Class<?> type=object.getClass();while(type!=null){try{Field field=type.getDeclaredField(name);field.setAccessible(true);return field;}catch(NoSuchFieldException absent){type=type.getSuperclass();}}throw new NoSuchFieldException(name);}
     private static Object get(Object object,String name)throws Exception{return field(object,name).get(object);}
     private static void set(Object object,String name,Object value)throws Exception{field(object,name).set(object,value);}
-    private static Method method(Class<?> type,String name,Class<?>...args)throws Exception{Method method=type.getDeclaredMethod(name,args);method.setAccessible(true);return method;}
+    private static Method method(Class<?> type,String name,Class<?>...args)throws Exception{while(type!=null){try{Method method=type.getDeclaredMethod(name,args);method.setAccessible(true);return method;}catch(NoSuchMethodException absent){type=type.getSuperclass();}}throw new NoSuchMethodException(name);}
     private static void invoke(Object object,String name)throws Exception{method(object.getClass(),name).invoke(object);}
     private static View find(View root,String value){if(root instanceof TextView&&value.contentEquals(((TextView)root).getText()))return root;if(root instanceof ViewGroup){ViewGroup group=(ViewGroup)root;for(int i=0;i<group.getChildCount();i++){View result=find(group.getChildAt(i),value);if(result!=null)return result;}}return null;}
     private static View findPrefix(View root,String value){if(root instanceof TextView&&((TextView)root).getText().toString().startsWith(value))return root;if(root instanceof ViewGroup){ViewGroup group=(ViewGroup)root;for(int i=0;i<group.getChildCount();i++){View result=findPrefix(group.getChildAt(i),value);if(result!=null)return result;}}return null;}

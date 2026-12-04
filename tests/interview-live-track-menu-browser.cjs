@@ -1,6 +1,6 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),http=require('node:http'),assert=require('node:assert/strict'),{spawn}=require('node:child_process');
-const root=process.cwd(),output='/private/tmp/ronpark-appstore-production-validation-20261204/browser';
+const root=process.cwd(),output=path.join(root,'.tmp/android-track-menu-browser');
 const html=String.raw`<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/interview-prep.css"><link rel="stylesheet" href="/interview-app.css"><body class="ip-portal ip-portal-app"><main id="host"></main><pre id="qa-result" hidden>pending</pre><script type="module">
 const results=[],check=(value,name)=>{if(!value)throw Error(name);results.push(name);};
 const settle=()=>new Promise(resolve=>setTimeout(resolve,80));
@@ -50,12 +50,10 @@ try{
   res.setHeader('Content-Type',/\.m?js$/.test(file)?'text/javascript':file.endsWith('.css')?'text/css':'application/json');res.end(fs.readFileSync(file));
  });await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
  try{
-  const chrome='/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';assert(fs.existsSync(chrome),'Local Chrome is required');
-  const args=['--headless=new','--disable-gpu','--disable-background-networking','--no-first-run','--no-default-browser-check','--user-data-dir='+path.join(output,'profile'),'--window-size=390,844','--virtual-time-budget=10000','--screenshot='+path.join(output,'other-track-menu.png'),'--dump-dom','http://127.0.0.1:'+server.address().port+'/qa'];
-  const child=spawn(chrome,args,{stdio:['ignore','pipe','pipe']});let stdout='',stderr='';child.stdout.on('data',b=>stdout+=b);child.stderr.on('data',b=>stderr+=b);
-  const timeout=setTimeout(()=>child.kill('SIGTERM'),25000),code=await new Promise(resolve=>child.on('close',resolve));clearTimeout(timeout);
-  fs.writeFileSync(path.join(output,'dom.html'),stdout);assert.equal(code,0,stderr.slice(-600));
-  const match=stdout.match(/<pre id="qa-result" hidden="">([^<]+)<\/pre>/);assert(match,'Missing browser result');const result=JSON.parse(match[1].replaceAll('&quot;','"').replaceAll('&amp;','&'));
+  const chrome=process.env.CHROME_PATH||(process.platform==='win32'?'C:/Program Files/Google/Chrome/Application/chrome.exe':'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome');assert(fs.existsSync(chrome),'Local Chrome is required');
+  const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');const browser=await chromium.launch({executablePath:chrome,headless:true});let stdout,result;
+  try{const page=await browser.newPage({viewport:{width:390,height:844}});await page.goto('http://127.0.0.1:'+server.address().port+'/qa');await page.waitForFunction(()=>document.querySelector('#qa-result')?.textContent!=='pending');stdout=await page.content();result=JSON.parse(await page.locator('#qa-result').textContent());await page.screenshot({path:path.join(output,'other-track-menu.png'),fullPage:true});}finally{await browser.close();}
+  fs.writeFileSync(path.join(output,'dom.html'),stdout);
   fs.writeFileSync(path.join(output,'result.json'),JSON.stringify(result,null,2)+'\n');assert(result.passed,result.error);console.log('PASS actual Chrome menu, direct route, native practice, history, named-track and ordinary-app checks: '+result.checks.length);
  }finally{await new Promise(resolve=>server.close(resolve));}
 })().catch(error=>{console.error(error.message);process.exitCode=1;});

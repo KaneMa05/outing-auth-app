@@ -17,13 +17,16 @@ import java.util.*;
 import java.io.File;
 
 /** Actual Android Views: no WebView, JavaScript renderer, or embedded HTML. */
-public final class InterviewActivity extends Activity implements NativeInterviewCall.Listener {
+public class InterviewActivity extends Activity implements NativeInterviewCall.Listener {
     final int ink=Color.rgb(21,44,67),teal=Color.rgb(8,125,114),sub=Color.rgb(101,119,138),paper=Color.rgb(246,248,250);
     final Handler ui=new Handler(Looper.getMainLooper());final InterviewCamera camera=new InterviewCamera();
     InterviewApi api;NativeInterviewCall call;LinearLayout column;FrameLayout cameraBox;TextView status,questionView,questionCounter,transcriptView,timerView;Button answerButton,muteButton;ProgressBar meter;
     String screen="auth",question="",transcript="",spoken="",runId="",notice="연결 상태를 확인하고 있습니다.";boolean demo=false,destroyed=false,cameraOn=false,muted=false,answering=false,ready=false,captions=true;int questionNo=0,recordPage=0;long startedAt;
     volatile AudioRecord micCheck;volatile double micNoiseDb=InterviewMicLevel.DEFAULT_NOISE_DB;MediaPlayer playback;JSONObject record;JSONArray demoTurns=new JSONArray();
     TextToSpeech questionSpeech;boolean speechReady=false;MediaPlayer questionAudio;InterviewQuestionAudio questionFiles;
+    final InterviewRecordingPlayback recordingPlayback=new InterviewRecordingPlayback();
+    volatile InterviewLocalVideo localVideo;
+    int preparationStage=0;boolean micDetected=false,micConfirmed=false,analysisLoading=false;int requestGeneration=0;Integer remainingTotal;String pendingFeedback="";final Set<String> feedbackRequested=new HashSet<>();
     final InterviewVoiceLevel voiceLevel=new InterviewVoiceLevel();
     final InterviewNoiseControl micNoiseControl=new InterviewNoiseControl();
     final Set<InterviewLiveCaptions> finishingCaptions=new HashSet<>();
@@ -194,18 +197,18 @@ public final class InterviewActivity extends Activity implements NativeInterview
         if(speechReady&&questionSpeech.speak(question,TextToSpeech.QUEUE_FLUSH,null,"question-"+questionNo)==TextToSpeech.ERROR){answerTurn();setNotice("질문을 읽지 못했습니다. 화면의 질문을 확인해주세요.");}
     }
     String[] sample={"협업 중 의견 차이를 해결한 경험을 말씀해주세요.","그 과정에서 본인이 직접 맡은 역할은 무엇이었나요?","그 경험에서 배운 점을 말씀해주세요."};
-    @Override public void onCreate(Bundle saved){super.onCreate(saved);api=new InterviewApi();demo=BuildConfig.DEBUG&&getIntent().getBooleanExtra("demo",false);getWindow().setStatusBarColor(paper);getWindow().setNavigationBarColor(paper);if(Build.VERSION.SDK_INT>=33)getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,()->back());
+    @Override public void onCreate(Bundle saved){super.onCreate(saved);api=new InterviewApi(BuildConfig.DEBUG&&getIntent().getBooleanExtra("testApp",false));demo=BuildConfig.DEBUG&&getIntent().getBooleanExtra("demo",false);getWindow().setStatusBarColor(paper);getWindow().setNavigationBarColor(paper);if(Build.VERSION.SDK_INT>=33)getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,()->back());
         if(demo){localStore=new InterviewLocalStore(this);String requested=getIntent().getStringExtra("practiceMode");practiceMode="job".equals(requested)?"job":"personality".equals(requested)?"personality":"ai";
             selectedTrack=getSharedPreferences("interview-preview",MODE_PRIVATE).getString("track","공채");if(!InterviewQuestionPolicy.validTrack(selectedTrack))selectedTrack="공채";
             loadPracticeQuestions();
             freeApi=new InterviewFreeApi(this);screen=getIntent().getBooleanExtra("showRecords",false)?"records":"prep";notice="답변 음성은 이 기기에만 저장됩니다.";render();
             freeApi.status((data,error)->{if(destroyed)return;freeReady=error==null&&data.optBoolean("ready");if(screen.equals("prep")){notice=freeReady?"무료 AI 테스트 연결됨 · 테스트용 답변만 사용해주세요.":"기기 내 녹음·재생 · AI 서버 연결 대기";setNotice(notice);}});return;}
-        Uri uri=getIntent().getData();String code=uri==null?null:uri.getQueryParameter("code");
-        if(uri==null||!"ronpark-study".equals(uri.getScheme())||!"interview".equals(uri.getHost())||!"/start".equals(uri.getPath())||code==null||!code.matches("[A-Za-z0-9_-]{43}")){screen="error";notice="학생앱의 모의면접 메뉴에서 다시 열어주세요.";render();return;}
+        Uri uri=getIntent().getData();String code=BuildConfig.DEBUG?getIntent().getStringExtra("launchCode"):null;getIntent().removeExtra("launchCode");boolean debugLaunch=BuildConfig.DEBUG&&code!=null;if(!debugLaunch)code=uri==null?null:uri.getQueryParameter("code");
+        if(!debugLaunch&&(uri==null||!"ronpark-study".equals(uri.getScheme())||!"interview".equals(uri.getHost())||!"/start".equals(uri.getPath())||code==null||!code.matches("[A-Za-z0-9_-]{43}"))||code==null||!code.matches("[A-Za-z0-9_-]{43}")){screen="error";notice="학생앱의 모의면접 메뉴에서 다시 열어주세요.";render();return;}
         // Remove the one-time code from the retained intent before network exchange.
         getIntent().setData(null);render();api.exchange(code,(d,e)->{if(destroyed)return;if(e!=null){screen="error";notice="앱 연결이 만료되었습니다. 학생앱에서 다시 열어주세요.";render();return;}selectedTrack=d.optString("track","");screen="prep";checkReady();});
     }
-    void checkReady(){if(demo){loadPracticeQuestions();screen="prep";render();return;}ready=false;notice="이용 가능 여부를 확인하고 있습니다.";render();api.command("ready",new JSONObject(),(d,e)->{if(destroyed)return;ready=e==null&&d.optBoolean("ready");notice=ready?"준비되면 면접을 시작해 주세요.":"면접 연결을 준비 중입니다. 수강 등록과 서버 연결 상태를 확인해주세요.";render();});}
+    void checkReady(){if(!demo){screen="prep";}if(demo){loadPracticeQuestions();screen="prep";render();return;}ready=false;notice="이용 가능 여부를 확인하고 있습니다.";render();api.command("ready",new JSONObject(),(d,e)->{if(destroyed)return;ready=e==null&&d.optBoolean("ready");remainingTotal=e==null&&d.has("remainingTotal")?d.optInt("remainingTotal"):null;notice=ready?"준비되면 면접을 시작해 주세요.":"면접 연결을 준비 중입니다. 수강 등록과 서버 연결 상태를 확인해주세요.";render();});}
     int dp(float n){return Math.round(n*getResources().getDisplayMetrics().density);}
     GradientDrawable bg(int color,int radius){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;}
     TextView text(String value,int size,int color){TextView v=new TextView(this);v.setText(value);v.setTextSize(size);v.setTextColor(color);v.setLineSpacing(dp(3),1);v.setPadding(0,dp(7),0,dp(7));return v;}
@@ -221,7 +224,31 @@ public final class InterviewActivity extends Activity implements NativeInterview
         if(screen.equals("prep"))prep();else if(screen.equals("live")||screen.equals("closing"))live();else if(screen.equals("result"))result(false);else if(screen.equals("records"))records();else add(screen.equals("auth")?"앱에 연결하고 있습니다.":"연결을 확인해주세요.",24,ink);
         status=text(notice,13,teal);if(screen.equals("live")||(screen.equals("result")&&(demo||record!=null)))status.setVisibility(View.GONE);status.setBackground(bg(Color.rgb(231,244,241),14));status.setPadding(dp(14),dp(14),dp(14),dp(14));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(16);column.addView(status,lp);
     }
-    void prep(){add("면접 준비",25,ink);
+    @Override public boolean prepareRecording(String id){try{if(!cameraOn||destroyed)return false;stopVideo();InterviewLocalVideo next=new InterviewLocalVideo(this,api.accountId,id,()->{if(call!=null)call.stop("device_video_unavailable");});localVideo=next;camera.recording(next);return true;}catch(Exception e){stopVideo();return false;}}
+    @Override public void microphone(org.webrtc.audio.JavaAudioDeviceModule.AudioSamples samples){InterviewLocalVideo active=localVideo;if(active!=null)active.samples(samples);}
+    void stopVideo(){InterviewLocalVideo active=localVideo;localVideo=null;if(active!=null){try{camera.recording(null);}catch(Exception ignored){}active.stop();}}
+    void renderDeviceVideo(){try{File video=InterviewLocalVideo.file(this,api.accountId,runId);if(!video.isFile())return;add("이 기기의 면접 영상 · 본인 답변 음성",14,teal);button("기기 영상 보기",false,()->{VideoView view=new VideoView(this);MediaController controls=new MediaController(this);view.setMediaController(controls);view.setVideoPath(video.getAbsolutePath());AlertDialog dialog=new AlertDialog.Builder(this).setView(view).setNegativeButton("닫기",null).create();dialog.setOnDismissListener(d->view.stopPlayback());dialog.show();view.setOnPreparedListener(p->view.start());});button("기기 영상 삭제",false,()->new AlertDialog.Builder(this).setTitle("이 기기의 영상을 삭제할까요?").setMessage("서버의 면접 기록과 원본 음성은 보존됩니다.").setNegativeButton("취소",null).setPositiveButton("영상 삭제",(d,w)->{if(video.delete())render();else setNotice("기기 영상을 삭제하지 못했습니다.");}).show());}catch(Exception ignored){}}
+    void publicPreparation(){
+        add("면접 준비",25,ink);add("직무 3개 → 인성 2개 · 직무 꼬리질문 최대 1개 · 인성 최대 2개",14,sub);
+        if(remainingTotal!=null)add("남은 면접 "+remainingTotal+"회 / 총 10회",16,teal);add("총 10회 한도와 기존 차감 정책이 적용됩니다. 시작 후 중단한 면접도 사용 횟수에 포함됩니다.",13,sub);
+        if(preparationStage==0){
+            button("스피커 확인 음성 듣기",false,()->{stopPlayback();try{MediaPlayer p=playback=MediaPlayer.create(this,R.raw.interview_speaker_check);p.setOnCompletionListener(v->{if(playback!=v)return;stopPlayback();new AlertDialog.Builder(this).setTitle("안내 음성이 잘 들렸나요?").setNegativeButton("다시 확인",null).setPositiveButton("잘 들립니다",(d,w)->{preparationStage=1;render();}).show();});p.start();}catch(Exception e){stopPlayback();setNotice("스피커 또는 이어폰 연결을 확인해주세요.");}});
+        }else if(preparationStage==1){
+            add("평소 목소리로 말한 뒤 마이크 입력을 확인해주세요.",14,ink);
+            meter=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);meter.setMax(100);column.addView(meter);
+            button("마이크 테스트",false,()->{if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO},11);else testMic();});
+            button("마이크 확인 완료",true,()->{stopMic();micConfirmed=true;preparationStage=2;render();}).setEnabled(micDetected);
+            button("권한 설정 열기",false,()->startActivity(new android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+getPackageName()))));
+        }else{
+            cameraBox=new FrameLayout(this);cameraBox.setBackground(bg(0xffdce5e9,18));LinearLayout.LayoutParams frame=new LinearLayout.LayoutParams(dp(240),dp(300));frame.gravity=Gravity.CENTER_HORIZONTAL;column.addView(cameraBox,frame);if(cameraOn)camera.attach(cameraBox);
+            add("상반신이 하나의 테두리 안에 들어오도록 앉아주세요.",14,sub);
+            button("카메라 확인",false,()->{if(checkSelfPermission(Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{Manifest.permission.CAMERA},12);else startCamera();});
+            if(cameraOn){preparationStage=3;CheckBox consent=new CheckBox(this);consent.setText("답변 음성·전사를 AI 분석에 제공하는 데 동의합니다.");consent.setChecked(api.aiDataConsent);column.addView(consent);Button start=button("랜덤 모의면접 시작하기 →",true,this::start);start.setEnabled(ready&&micConfirmed&&api.aiDataConsent);consent.setOnCheckedChangeListener((v,checked)->{api.aiDataConsent=checked;start.setEnabled(ready&&micConfirmed&&checked);});}
+        }
+        button("내 면접 기록",false,()->{stopMic();camera.stop();cameraOn=false;recordPage=0;screen="records";render();});
+        if(!ready)button("이용 가능 여부 다시 확인",false,this::checkReady);
+    }
+    void prep(){if(!demo){publicPreparation();return;}add("면접 준비",25,ink);
         cameraBox=new FrameLayout(this);cameraBox.setBackground(bg(Color.rgb(220,229,233),23));LinearLayout.LayoutParams preview=new LinearLayout.LayoutParams(dp(216),dp(288));preview.gravity=Gravity.CENTER_HORIZONTAL;column.addView(cameraBox,preview);TextView hint=text("카메라 미리보기\n영상은 전송·저장하지 않습니다.",14,sub);hint.setGravity(Gravity.CENTER);cameraBox.addView(hint,new FrameLayout.LayoutParams(-1,-1));if(cameraOn)camera.attach(cameraBox);
         button("카메라 및 마이크 확인",false,()->checkMedia());
         meter=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);meter.setMax(100);column.addView(meter,new LinearLayout.LayoutParams(-1,dp(12)));
@@ -240,13 +267,14 @@ public final class InterviewActivity extends Activity implements NativeInterview
     }
     void start(){if(call!=null||screen.equals("connecting"))return;
         if(demo){loadPracticeQuestions();if(!ready){notice="해당 직렬에 음성이 준비된 질문이 없습니다.";render();return;}}
+        if(!demo&&(!ready||preparationStage<3||!micConfirmed||!cameraOn||!api.aiDataConsent)){setNotice("스피커·마이크·카메라 점검과 AI 분석 동의를 완료해주세요.");return;}
         if(demo&&freeReady&&!freeConsent){new AlertDialog.Builder(this).setTitle("무료 AI 테스트").setMessage("답변 음성이 PC 서버를 거쳐 Google Gemini로 전송됩니다. 무료 서비스의 제품 개선에 이용될 수 있으므로 개인정보 없는 테스트용 답변만 사용해주세요.").setNegativeButton("기기에서만 연습",(d,w)->{freeReady=false;start();}).setPositiveButton("동의하고 테스트",(d,w)->{freeConsent=true;start();}).show();return;}
         stopMic();questionNo=1;transcript="";spoken="";muted=false;answering=false;record=null;screen="connecting";notice="마이크와 AI 면접관을 연결하고 있습니다.";render();getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         if(demo){demoTurns=new JSONArray();runId=localStore.create();localCreated=System.currentTimeMillis();localSaved=false;question=sample[0];screen="live";startedAt=System.currentTimeMillis();notice="말씀이 끝나면 자동으로 넘어갑니다.";saveLocal(false);render();speakQuestion();tick();return;}
         call=new NativeInterviewCall(this,api,this);call.start();
     }
-    public void ready(String id,String q){if(destroyed)return;runId=id;question=q;startedAt=System.currentTimeMillis();screen="live";notice="AI 면접관의 질문을 듣고 답해주세요.";render();tick();}
-    public void event(JSONObject event){if(destroyed||!screen.equals("live"))return;String type=event.optString("type");if(type.equals("interview.question")){String next=event.optString("question");if(!next.equals(question)){question=next;questionNo++;questionCounter.setText(String.format(Locale.KOREA,"%02d",questionNo));spoken="";transcript="";questionView.setText(question);}}
+    public void ready(String id,String q){if(destroyed)return;runId=id;question=q;startedAt=System.currentTimeMillis();screen="live";notice="첫 질문을 준비하고 있습니다.";questionTalking=true;render();tick();}
+    public void event(JSONObject event){if(destroyed||!screen.equals("live"))return;String type=event.optString("type");if(type.equals("interview.playback_state")){boolean playing=event.optBoolean("playing");updateTurn(playing);if(localVideo!=null)localVideo.answerAudio(!playing&&!event.optString("kind").equals("closing"));return;}if(type.equals("interview.answer_state")){String phase=event.optString("phase");if(localVideo!=null&&(phase.equals("processing")||phase.equals("recognizing")))localVideo.answerAudio(false);if(turnHint!=null&&!questionTalking)turnHint.setText(phase.equals("countdown")?"답변이 끝났는지 확인하고 있습니다":phase.equals("processing")||phase.equals("recognizing")?"다음 질문을 준비하고 있습니다":"답변을 듣고 있습니다");}if(type.equals("interview.question")){if(localVideo!=null)localVideo.answerAudio(false);String next=event.optString("question");if(!next.equals(question)){question=next;questionNo++;questionCounter.setText(String.format(Locale.KOREA,"%02d",questionNo));spoken="";transcript="";questionView.setText(question);}}
         if(type.equals("session.input_transcript.delta"))transcript=tail(transcript+event.optString("delta"),4000);if(type.equals("session.output_transcript.delta"))spoken=tail(spoken+event.optString("delta"),2000);
         transcriptView.setText("내 답변\n"+(demo?"실제 음성 인식은 API 연결 후 제공됩니다.":transcript));
     }
@@ -256,12 +284,12 @@ public final class InterviewActivity extends Activity implements NativeInterview
         stopQuestionAudio();
         final NativeInterviewCall current=call;call.answer((d,e)->{if(destroyed||call!=current||!screen.equals("live"))return;answering=false;answerButton.setEnabled(true);answerButton.setText("답변 완료 →");setNotice(e!=null?"답변 처리 상태를 확인하지 못했습니다. 종료 후 기록을 확인해주세요.":d.optBoolean("waiting")?"아직 인식된 답변이 없습니다. 마이크를 확인해주세요.":"다음 질문을 듣고 답해주세요.");});
     }
-    void tick(){if(!screen.equals("live")||destroyed)return;updateClock();if(System.currentTimeMillis()-startedAt>=600000){end();return;}ui.postDelayed(()->tick(),1000);}
-    void updateClock(){if(timerView==null)return;long seconds=Math.min(600,Math.max(0,(System.currentTimeMillis()-startedAt)/1000));timerView.setText(String.format(Locale.KOREA,"%d:%02d / 10:00",seconds/60,seconds%60));}
+    void tick(){if(!screen.equals("live")||destroyed)return;updateClock();if(demo&&System.currentTimeMillis()-startedAt>=600000){end();return;}ui.postDelayed(()->tick(),1000);}
+    void updateClock(){if(timerView==null)return;long seconds=Math.max(0,(System.currentTimeMillis()-startedAt)/1000);timerView.setText(String.format(Locale.KOREA,demo?"%d:%02d / 10:00":"진행 시간 %d:%02d",seconds/60,seconds%60));}
     void confirmEnd(){new AlertDialog.Builder(this).setTitle("면접을 마칠까요?").setMessage("마이크와 카메라를 끄고 지금까지의 답변을 저장합니다.").setNegativeButton("계속 면접하기",null).setPositiveButton("종료하고 기록 보기",(d,w)->end()).show();}
-    void end(){if(screen.equals("closing"))return;if(demo)queuePracticeAnswer();else stopQuestionAudio();if(questionSpeech!=null)questionSpeech.stop();screen="closing";notice="마이크를 끄고 면접 기록을 저장하고 있습니다.";camera.stop();cameraOn=false;stopMic();render();if(demo){saveLocal(questionNo==sample.length);ended(runId,null);}else if(call!=null)call.stop(null);else ended(runId,"connection_lost");}
-    public void ended(String id,String error){call=null;camera.stop();cameraOn=false;stopMic();getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);if(destroyed)return;runId=id;screen="result";answering=false;notice=error==null?"면접을 종료했습니다. 기록을 확인해주세요.":"연결이 종료되었습니다. 저장 상태를 다시 확인해주세요.";render();if(!demo&&!runId.isEmpty())loadRecord(runId);}
-    void loadRecord(String id){api.command("get",InterviewApi.json("runId",id),(d,e)->{if(destroyed||!screen.equals("result"))return;if(e==null)record=d;else setNotice("기록을 불러오지 못했습니다. 다시 확인해주세요.");render();});}
+    void end(){if(screen.equals("closing"))return;stopVideo();if(demo)queuePracticeAnswer();else stopQuestionAudio();if(questionSpeech!=null)questionSpeech.stop();screen="closing";notice="마이크를 끄고 면접 기록을 저장하고 있습니다.";camera.stop();cameraOn=false;stopMic();render();if(demo){saveLocal(questionNo==sample.length);ended(runId,null);}else if(call!=null)call.stop(null);else ended(runId,"connection_lost");}
+    public void ended(String id,String error){stopVideo();call=null;camera.stop();cameraOn=false;stopMic();getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);if(destroyed)return;if(id.isEmpty()){screen="prep";ready=false;preparationStage=0;micConfirmed=false;notice="면접을 시작하지 못했습니다. 잠시 후 다시 시도해주세요.";render();return;}runId=id;pendingFeedback=id;screen="result";answering=false;notice=error==null?"면접을 종료했습니다. 기록을 확인해주세요.":"연결이 종료되었습니다. 저장 상태를 다시 확인해주세요.";render();if(!demo&&!runId.isEmpty())loadRecord(runId);}
+    void loadRecord(String id){final int generation=++requestGeneration;api.command("get",InterviewApi.json("runId",id),(d,e)->{if(destroyed||!screen.equals("result")||!runId.equals(id)||generation!=requestGeneration)return;if(e==null){record=d;if(pendingFeedback.equals(id)&&record.optBoolean("analysisEnabled")&&record.optJSONObject("processing")==null&&feedbackRequested.add(id)){pendingFeedback="";requestFeedback("analysis_request");}}else setNotice("기록을 불러오지 못했습니다. 다시 확인해주세요.");render();if(e==null)scheduleFeedbackPoll(id,generation,0);});}
     void result(boolean details){
         add("면접 결과",25,ink);
         if(record==null)add("기록을 불러오는 중…",14,sub);
@@ -269,11 +297,12 @@ public final class InterviewActivity extends Activity implements NativeInterview
             JSONObject run=record.optJSONObject("run");JSONArray turns=run==null?null:run.optJSONArray("turns");
             int count=turns==null?0:turns.length();add("질문 "+count+"개",13,teal);
             if(demo)add(localSaved?"음성은 이 기기에 저장되었습니다.":"기록을 저장하지 못했습니다.",12,sub);
+            if(!demo){renderFeedback();renderDeviceVideo();}
             if(run!=null&&run.optBoolean("recording_partial"))add("일부 음성 기록이 누락되었습니다.",12,sub);
             for(int i=0;i<count;i++){
                 JSONObject t=turns.optJSONObject(i);if(t==null)continue;
                 add((i+1)+". "+t.optString("question"),18,ink);
-                if(!demo)add(t.optString("answer","인식된 답변 없음"),14,sub);
+                if(!demo){add(t.optString("answer","인식된 답변 없음"),14,sub);JSONObject recordings=record.optJSONObject("recordings");long first=t.optLong("audioStartBytes",-1),last=t.optLong("audioEndBytes",-1);if(recordings!=null&&first>=0&&last>first){String input=recordings.optString("input");if(!input.isEmpty())button("이 답변 듣기",false,()->playSegment(input,first/48,last/48));}}
                 else {final int number=t.optInt("number",i+1);long seconds=t.optLong("duration_ms")/1000;add(seconds+"초",12,sub);button("내 답변 듣기",false,()->playLocal(number));
                     if(!t.optString("answer").isEmpty())add(t.optString("answer"),14,ink);
                     JSONObject feedback=t.optJSONObject("analysis");if(feedback!=null){add("AI 연습 피드백",12,teal);add(feedback.optString("summary"),14,ink);if(!feedback.optString("strength").isEmpty())add(feedback.optString("strength"),14,sub);if(!feedback.optString("improvement").isEmpty())add(feedback.optString("improvement"),14,sub);}
@@ -291,6 +320,16 @@ public final class InterviewActivity extends Activity implements NativeInterview
         button("내 면접 기록",false,()->{recordPage=0;screen="records";render();});if(!demo&&record==null)button("다시 불러오기",false,()->loadRecord(runId));
         if(demo)button("모의면접 메뉴",false,()->finish());
     }
+    void requestFeedback(String action){if(analysisLoading)return;analysisLoading=true;final String id=runId;api.command(action,InterviewApi.json("runId",id),(d,e)->{analysisLoading=false;if(destroyed||!screen.equals("result")||!runId.equals(id))return;if(e!=null)setNotice("피드백 요청 상태를 확인하지 못했습니다. 결과 다시 확인을 눌러주세요.");loadRecord(id);});}
+    void scheduleFeedbackPoll(String id,int generation,int attempt){if(attempt>=40||destroyed||!screen.equals("result")||!runId.equals(id)||generation!=requestGeneration||record==null)return;JSONObject processing=record.optJSONObject("processing");if(processing==null||!Arrays.asList("queued","running","unknown").contains(processing.optString("state")))return;ui.postDelayed(()->{if(destroyed||!screen.equals("result")||!runId.equals(id)||generation!=requestGeneration)return;api.command("analysis_get",InterviewApi.json("runId",id),(d,e)->{if(destroyed||!screen.equals("result")||!runId.equals(id)||generation!=requestGeneration)return;if(e==null&&d.optJSONObject("processing")!=null)try{record.put("processing",d.optJSONObject("processing"));}catch(Exception ignored){}if(playback==null)render();scheduleFeedbackPoll(id,generation,attempt+1);});},5000);}
+    void renderFeedback(){
+        add("종합 피드백",20,ink);JSONObject processing=record.optJSONObject("processing"),report=processing==null?null:processing.optJSONObject("report");JSONObject feedback=report==null?null:report.optJSONObject("analysis");
+        if(feedback!=null){android.util.Log.i("InterviewSafe","feedback_available state="+processing.optString("state"));add(feedback.optString("summary"),15,ink);for(String key:new String[]{"strengths","improvements","nextPractice"}){JSONArray items=feedback.optJSONArray(key);if(items!=null)for(int i=0;i<items.length();i++){JSONObject item=items.optJSONObject(i);if(item!=null){add(item.optString("quote"),13,sub);add(item.optString("feedback"),14,ink);}}}add("저장된 답변에 근거한 연습 피드백이며 확정 성적이 아닙니다.",12,sub);return;}
+        add(processing!=null?"피드백 처리 상태: "+processing.optString("state"):"저장된 답변으로 종합 피드백을 요청할 수 있습니다.",14,sub);
+        button("기록·피드백 상태 새로고침",false,()->loadRecord(runId));
+        if(processing!=null&&processing.optBoolean("retryAvailable")&&processing.optJSONObject("report")==null&&processing.optString("state").equals("unknown"))button("저장된 답변으로 피드백 다시 만들기",false,()->new AlertDialog.Builder(this).setTitle("피드백을 다시 요청할까요?").setMessage("기존 답변을 재사용합니다. 추가 AI 처리 비용이 발생할 수 있습니다.").setNegativeButton("취소",null).setPositiveButton("다시 요청",(d,w)->requestFeedback("analysis_retry")).show()).setEnabled(!analysisLoading);
+        if(record.optBoolean("analysisEnabled")&&processing==null)button(analysisLoading?"처리 상태 확인 중…":"종합 피드백 요청",false,()->{if(analysisLoading)return;analysisLoading=true;final String id=runId;api.command("analysis_request",InterviewApi.json("runId",id),(d,e)->{analysisLoading=false;if(destroyed||!screen.equals("result")||!runId.equals(id))return;if(e!=null)setNotice("피드백 상태를 확인하지 못했습니다. 기록을 다시 확인해주세요.");loadRecord(id);});}).setEnabled(!analysisLoading);
+    }
     void renderResult(boolean details){render();}
     void records(){add("내 면접 기록",26,ink);button("면접 준비로",false,()->{screen="prep";checkReady();});if(demo){
         List<JSONObject> saved=localStore.list();if(saved.isEmpty())add("아직 저장된 기록이 없습니다.",14,sub);
@@ -300,8 +339,10 @@ public final class InterviewActivity extends Activity implements NativeInterview
             button("기록 삭제",false,()->new AlertDialog.Builder(this).setTitle("기록을 삭제할까요?").setMessage("이 기기에 저장된 답변 음성도 삭제됩니다.").setNegativeButton("취소",null).setPositiveButton("삭제",(d,w)->{try{stopPlayback();localStore.delete(id);render();}catch(Exception error){setNotice("기록을 삭제하지 못했습니다.");}}).show());
         }button("모의면접 메뉴",false,()->finish());return;}
         final LinearLayout target=column;final int page=recordPage;api.command("list",InterviewApi.json("page",page),(d,e)->{if(destroyed||!screen.equals("records")||column!=target||page!=recordPage)return;if(e!=null){setNotice("기록을 불러오지 못했습니다.");button("다시 확인",false,()->render());return;}JSONArray runs=d.optJSONArray("runs");if(runs==null||runs.length()==0)add("저장된 면접 기록이 없습니다.",14,sub);else for(int i=0;i<runs.length();i++){JSONObject r=runs.optJSONObject(i);if(r==null)continue;button(r.optString("created_at")+" · 기록 보기",false,()->{runId=r.optString("id");record=null;screen="result";render();loadRecord(runId);});}if(page>0)button("이전 기록",false,()->{recordPage--;render();});if(d.optBoolean("hasMore"))button("다음 기록",false,()->{recordPage++;render();});});}
-    void play(String url){stopPlayback();if(!url.startsWith("https://")){setNotice("재생 링크를 다시 확인해주세요.");return;}try{MediaPlayer p=playback=new MediaPlayer();p.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build());p.setDataSource(url);p.setOnPreparedListener(v->{if(playback==v)v.start();});p.setOnErrorListener((v,a,b)->{setNotice("음성을 재생하지 못했습니다. 기록을 다시 열어주세요.");stopPlayback();return true;});p.prepareAsync();}catch(Exception e){setNotice("음성을 재생하지 못했습니다.");stopPlayback();}}
-    void stopPlayback(){if(playback!=null){playback.release();playback=null;}}
+    void play(String url){playSegment(url,0,Long.MAX_VALUE/1000);}
+    void playSegment(String url,long start,long end){stopPlayback();if(!url.startsWith("https://")){setNotice("재생 링크를 다시 확인해주세요.");return;}try{MediaPlayer p=playback=new MediaPlayer();p.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build());p.setDataSource(url);p.setOnPreparedListener(v->{if(playback!=v)return;long boundary=Math.min(end,v.getDuration());setNotice("답변 음성을 준비하고 있습니다.");recordingPlayback.find(url,start,boundary,offset->{if(playback!=v)return;v.setOnSeekCompleteListener(player->{if(playback!=player)return;player.start();watchPlaybackBoundary(player,boundary);});if(Build.VERSION.SDK_INT>=26)v.seekTo(offset,MediaPlayer.SEEK_CLOSEST);else v.seekTo((int)offset);});});p.setOnErrorListener((v,a,b)->{setNotice("음성을 재생하지 못했습니다. 기록을 다시 열어주세요.");stopPlayback();return true;});p.prepareAsync();}catch(Exception e){setNotice("음성을 재생하지 못했습니다.");stopPlayback();}}
+    void watchPlaybackBoundary(MediaPlayer player,long end){if(playback!=player)return;try{if(player.getCurrentPosition()>=end){stopPlayback();return;}}catch(Exception e){stopPlayback();return;}ui.postDelayed(()->watchPlaybackBoundary(player,end),40);}
+    void stopPlayback(){recordingPlayback.cancel();if(playback!=null){playback.release();playback=null;}}
     void checkMedia(){if(checkSelfPermission(Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED||checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{Manifest.permission.CAMERA,Manifest.permission.RECORD_AUDIO},14);return;}if(!cameraOn)startCamera();testMic();}
     void startCamera(){try{camera.start(this,cameraBox);cameraOn=true;render();}catch(Exception e){camera.stop();cameraOn=false;setNotice("카메라를 열지 못했습니다. 카메라 없이도 면접할 수 있습니다.");}}
     void testMic(){
@@ -311,7 +352,7 @@ public final class InterviewActivity extends Activity implements NativeInterview
             AudioRecord recorder=new AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION,16000,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT,size);
             if(recorder.getState()!=AudioRecord.STATE_INITIALIZED){recorder.release();throw new IllegalStateException();}
             InterviewMicLevel signal=new InterviewMicLevel();signal.calibrate();
-            micCheck=recorder;micNoiseControl.attach(recorder.getAudioSessionId());recorder.startRecording();render();
+            micDetected=false;micCheck=recorder;micNoiseControl.attach(recorder.getAudioSessionId());recorder.startRecording();render();
             setNotice("1초만 조용히 기다려 주세요. 주변 소음을 확인합니다.");
             new Thread(()->{
                 short[] samples=new short[1024];
@@ -325,21 +366,21 @@ public final class InterviewActivity extends Activity implements NativeInterview
                         ui.post(()->{
                             if(micCheck!=recorder)return;
                             if(calibrated)setNotice("평소 목소리로 말해보세요. 음성은 저장·전송하지 않습니다.");
-                            if(meter!=null)meter.setProgress(level);
+                            if(meter!=null)meter.setProgress(level);if(!calibrating&&level>5)micDetected=true;
                         });
                     }
                 }catch(Exception ignored){}
             },"InterviewMicCheck").start();
-            ui.postDelayed(()->{if(micCheck==recorder){stopMic();if(screen.equals("prep")){notice="마이크 확인이 끝났습니다.";render();}}},10000);
+            ui.postDelayed(()->{if(micCheck==recorder){stopMic();if(screen.equals("prep")){notice=micDetected?"입력이 확인되었습니다. 마이크 확인 완료를 눌러주세요.":"입력이 감지되지 않았습니다. 다시 확인해주세요.";render();}}},10000);
         }catch(Exception e){stopMic();setNotice("마이크 권한과 연결을 확인해주세요.");}
     }
     void stopMic(){AudioRecord r=micCheck;micCheck=null;if(r!=null){try{r.stop();}catch(Exception ignored){}micNoiseControl.close();r.release();}}
     void setNotice(String value){notice=value;if(status!=null&&!destroyed)status.setText(value);}
     void back(){if(screen.equals("live")){confirmEnd();return;}if(screen.equals("connecting")||screen.equals("closing")){setNotice("연결 종료를 확인하고 있습니다.");if(call!=null)call.stop(null);return;}finish();}
     @Override public void onBackPressed(){back();}
-    @Override public void onRequestPermissionsResult(int code,String[] p,int[] grants){super.onRequestPermissionsResult(code,p,grants);if(destroyed)return;if(grants.length==0||grants[0]!=PackageManager.PERMISSION_GRANTED){setNotice("권한이 허용되지 않았습니다. 기기 설정에서 변경할 수 있습니다.");return;}if(!screen.equals("prep"))return;if(code==14){if(checkSelfPermission(Manifest.permission.CAMERA)==PackageManager.PERMISSION_GRANTED&&checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED)checkMedia();else setNotice("카메라와 마이크 권한을 모두 허용해주세요.");return;}if(code==10)start();if(code==11)testMic();if(code==12)startCamera();}
-    @Override protected void onRestart(){super.onRestart();if(screen.equals("prep"))render();}
-    @Override protected void onStop(){super.onStop();if(demo&&screen.equals("live"))end();else stopQuestionAudio();if(questionSpeech!=null)questionSpeech.stop();camera.stop();cameraOn=false;stopMic();stopPlayback();if(call!=null)call.stop("backgrounded");}
-    @Override protected void onDestroy(){destroyed=true;for(InterviewLiveCaptions captions:finishingCaptions)captions.close();finishingCaptions.clear();if(freeApi!=null)freeApi.close();if(answerTone!=null){answerTone.release();answerTone=null;}stopQuestionAudio();if(questionSpeech!=null){questionSpeech.stop();questionSpeech.shutdown();questionSpeech=null;}ui.removeCallbacksAndMessages(null);camera.stop();stopMic();stopPlayback();if(call!=null){NativeInterviewCall c=call;c.stop("closed");ui.postDelayed(()->api.clear(),22000);}else api.clear();super.onDestroy();}
+    @Override public void onRequestPermissionsResult(int code,String[] p,int[] grants){super.onRequestPermissionsResult(code,p,grants);if(destroyed)return;if(grants.length==0||grants[0]!=PackageManager.PERMISSION_GRANTED){setNotice("권한이 허용되지 않았습니다. 기기 설정에서 변경할 수 있습니다.");return;}if(!screen.equals("prep"))return;if(code==11){testMic();return;}if(code==12){startCamera();return;}if(code==14){if(checkSelfPermission(Manifest.permission.CAMERA)==PackageManager.PERMISSION_GRANTED&&checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED)checkMedia();else setNotice("카메라와 마이크 권한을 모두 허용해주세요.");return;}if(code==10)start();if(code==11)testMic();if(code==12)startCamera();}
+    @Override protected void onRestart(){super.onRestart();if(screen.equals("prep")){if(!demo){preparationStage=0;micConfirmed=false;api.aiDataConsent=false;}render();}}
+    @Override protected void onStop(){stopVideo();super.onStop();if(demo&&screen.equals("live"))end();else stopQuestionAudio();if(questionSpeech!=null)questionSpeech.stop();camera.stop();cameraOn=false;stopMic();stopPlayback();if(call!=null)call.stop("backgrounded");}
+    @Override protected void onDestroy(){stopVideo();destroyed=true;for(InterviewLiveCaptions captions:finishingCaptions)captions.close();finishingCaptions.clear();if(freeApi!=null)freeApi.close();if(answerTone!=null){answerTone.release();answerTone=null;}stopQuestionAudio();if(questionSpeech!=null){questionSpeech.stop();questionSpeech.shutdown();questionSpeech=null;}ui.removeCallbacksAndMessages(null);camera.stop();stopMic();stopPlayback();if(call!=null){NativeInterviewCall c=call;c.stop("closed");ui.postDelayed(()->api.clear(),22000);}else api.clear();super.onDestroy();}
     final class Orb extends View {final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);float amplitude=0;Orb(android.content.Context c){super(c);setContentDescription("AI 면접관");}protected void onDraw(Canvas c){amplitude+=(voiceLevel.level-amplitude)*0.3f;float x=getWidth()/2f,y=getHeight()/2f,r=dp(54)+dp(18)*amplitude;paint.setShader(null);paint.setColor(0x08087d72);c.drawCircle(x,y,r+dp(30),paint);c.drawCircle(x,y,r+dp(15),paint);paint.setShader(new RadialGradient(x-r/3,y-r/3,r*1.6f,new int[]{0xffffffff,0xffdcf7ff,0xff38b8ff,0xff0866df},null,Shader.TileMode.CLAMP));c.drawCircle(x,y,r,paint);if(screen.equals("live")&&!destroyed)postInvalidateDelayed(33);}}
 }
