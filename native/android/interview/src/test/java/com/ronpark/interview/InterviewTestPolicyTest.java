@@ -3,6 +3,18 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class InterviewTestPolicyTest {
+    @Test public void liveConsentHandoffAcceptsOnlyAnExplicitBooleanAndValidCode()throws Exception{
+        String code=new String(new char[43]).replace('\0','a');
+        assertTrue(InterviewTestPolicy.liveEntry(new org.json.JSONObject().put("code",code).put("aiDataConsent",true)));
+        for(Object value:new Object[]{false,"true",1})assertFalse(InterviewTestPolicy.liveEntry(new org.json.JSONObject().put("code",code).put("aiDataConsent",value)));
+        assertFalse(InterviewTestPolicy.liveEntry(new org.json.JSONObject().put("code","bad").put("aiDataConsent",true)));
+    }
+    @Test public void recordsAndExtraFieldsCannotCarryOrForgeConsent()throws Exception{
+        String code=new String(new char[43]).replace('\0','a');
+        assertTrue(InterviewTestPolicy.liveEntry(new org.json.JSONObject().put("code",code).put("entry","records")));
+        assertFalse(InterviewTestPolicy.liveEntry(new org.json.JSONObject().put("code",code).put("entry","records").put("aiDataConsent",true)));
+        assertFalse(InterviewTestPolicy.liveEntry(new org.json.JSONObject().put("code",code).put("aiDataConsent",true).put("skipPreparation",true)));
+    }
     @Test public void recordsEntryIsStrictAndDoesNotGrantTestBypasses()throws Exception {
         assertTrue(InterviewTestPolicy.entry(new org.json.JSONObject().put("code","fixture")));
         assertTrue(InterviewTestPolicy.entry(new org.json.JSONObject().put("mode","job").put("entry","records")));

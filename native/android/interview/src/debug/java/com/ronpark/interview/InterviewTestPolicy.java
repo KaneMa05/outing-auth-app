@@ -20,6 +20,7 @@ final class InterviewTestPolicy {
     }
     static boolean mode(String mode){return Arrays.asList("job","personality").contains(mode);}
     static boolean entry(org.json.JSONObject body){return body.length()==1&&!body.has("entry")||body.length()==2&&"records".equals(body.optString("entry"));}
+    static boolean liveEntry(org.json.JSONObject body){return code(body.optString("code"))&&(entry(body)||body.length()==2&&Boolean.TRUE.equals(body.opt("aiDataConsent")));}
     static boolean fieldAllowed(String field,String track){
         if("기타".equals(track))return true;
         if(Arrays.asList("coast_guard","domestic_maritime_law","criminal_law_investigation","international_maritime_law").contains(field))return InterviewQuestionPolicy.validTrack(track);

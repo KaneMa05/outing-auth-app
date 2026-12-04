@@ -9,6 +9,7 @@ if(!/^[1-9][0-9]{0,8}$/.test(versionCode)||!/^[0-9]+\.[0-9]+\.[0-9]+$/.test(vers
 if(!fs.existsSync(path.join(base,'app/src/main/AndroidManifest.xml')))throw Error('Generate the existing TWA Android project first.');
 fs.cpSync(base,target,{recursive:true,filter:p=>!['build','.gradle','.git'].includes(path.basename(p))});
 fs.cpSync(path.join(root,'native/android/interview'),path.join(target,'interview'),{recursive:true});
+fs.writeFileSync(path.join(target,'interview/src/debug/assets/interview-live-quota.js'),fs.readFileSync(path.join(root,'client/interview-live-quota.js'),'utf8').replaceAll('export function ','function '));
 // Optional local USB test bridge. Contains a loopback token, never a Gemini API key.
 const localBridge=path.join(root,'.tmp/interview-free-api',process.argv.includes('--device-bridge')?'bridge-device.json':'bridge.json');
 if(process.argv.includes('--device-bridge')&&!fs.existsSync(localBridge))throw Error('Prepare the local Wi-Fi device bridge first.');

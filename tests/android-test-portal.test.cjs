@@ -23,7 +23,14 @@ test('practice menu opens native settings directly once while live/history/disab
  for(const config of [{origin:'https://external.test'},{frame:true}])assert.equal(setup(config).listeners.length,0);
 });
 test('native test capability is absent on other origins and child frames',()=>{
- for(const config of [{origin:'https://external.test'},{origin:'https://kauth.kakao.com'},{origin:'https://accounts.kakao.com'},{frame:true}]){const {context}=setup(config);assert.equal(context.__ronparkMockTestApp,undefined);assert.equal(context.webkit,undefined);}
+ for(const config of [{origin:'https://external.test'},{origin:'https://kauth.kakao.com'},{origin:'https://accounts.kakao.com'},{frame:true}]){const {context}=setup(config);assert.equal(context.__ronparkMockTestApp,undefined);assert.equal(context.__ronparkConsentInQuota,undefined);assert.equal(context.webkit,undefined);}
+});
+
+test('bridge cannot claim consent from a supplied field without a confirmed quota checkbox',()=>{
+ const {context,messages}=setup();assert.equal(context.__ronparkConsentInQuota,true);
+ context.webkit.messageHandlers.interviewNative.postMessage({code:'a'.repeat(43),aiDataConsent:true});
+ context.webkit.messageHandlers.interviewNative.postMessage({code:'a'.repeat(43),entry:'records',aiDataConsent:true});
+ assert.deepEqual(messages.map(message=>message.body),[{code:'a'.repeat(43)},{code:'a'.repeat(43),entry:'records'}]);
 });
 test('authenticated portal emits the same native live and practice payloads as iPhone',()=>{
  const {context,messages}=setup();assert.equal(context.__ronparkMockTestApp,true);assert.equal(context.__ronparkOpenAIPractice,true);assert.equal(context.__ronparkPracticeNative,true);assert.equal(context.navigator.standalone,true);
