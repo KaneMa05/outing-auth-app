@@ -5,6 +5,14 @@
   window.__ronparkPracticeNative = true;
   window.__ronparkMockTestApp = true;
   window.__ronparkInterviewRecords = true;
+  if (typeof MutationObserver !== 'undefined' && typeof document !== 'undefined') {
+    new MutationObserver(() => {
+      const copy = document.querySelector('[data-mock-mode="job"] p');
+      if (copy?.textContent.includes('녹음과 피드백')) {
+        copy.textContent = '질문을 듣고 답변한 뒤, 녹음 기록과 예시답변을 확인하세요.';
+      }
+    }).observe(document, {childList:true, subtree:true});
+  }
   Object.defineProperty(navigator, 'standalone', {value:true, configurable:true});
   // Match the existing installed-app bridge contract. Native origin/main-frame checks
   // apply again before any code exchange or authenticated practice request.

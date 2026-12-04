@@ -42,6 +42,7 @@ public final class InterviewPreviewActivity extends Activity {
                 if("live".equals(kind)&&InterviewTestPolicy.code(body.optString("code"))){
                     openingNative=true;startActivity(new Intent(this,InterviewTestLiveActivity.class).putExtra("launchCode",body.getString("code")).putExtra("recordsOnly",body.optString("entry").equals("records")));
                 }else if("practice".equals(kind)&&InterviewTestPolicy.mode(body.optString("mode"))){
+                    if(body.optString("mode").equals("job")){openJobPractice(body.optString("entry").equals("records"));return;}
                     openingNative=true;String id=InterviewPortalSession.create(body.getString("mode"));
                     startActivity(new Intent(this,InterviewPortalPracticeActivity.class).putExtra("portalSession",id).putExtra("recordsOnly",body.optString("entry").equals("records")));
                 }
@@ -67,6 +68,11 @@ public final class InterviewPreviewActivity extends Activity {
         web.loadUrl(InterviewTestPolicy.ORIGIN+"/interview?app=1");
     }
     private String asset(String name)throws IOException{try(InputStream in=getAssets().open(name);ByteArrayOutputStream out=new ByteArrayOutputStream()){byte[] b=new byte[4096];int n;while((n=in.read(b))!=-1)out.write(b,0,n);return new String(out.toByteArray(),StandardCharsets.UTF_8);}}
+    private void openJobPractice(boolean recordsOnly){
+        openingNative=true;InterviewPortalSession session=InterviewPortalSession.take(InterviewPortalSession.create("job"));
+        session.nativePracticeLaunch((data,error)->{session.close();if(isFinishing()||isDestroyed())return;if(error!=null||!InterviewTestPolicy.code(data.optString("code"))){openingNative=false;android.widget.Toast.makeText(this,"직무 연습을 열지 못했습니다. 다시 눌러주세요.",android.widget.Toast.LENGTH_LONG).show();return;}
+            Uri link=new Uri.Builder().scheme("ronpark-study").authority("interview").path("/practice").appendQueryParameter("mode","job").appendQueryParameter("code",data.optString("code")).build();startActivity(new Intent(this,InterviewBetaPracticeActivity.class).setData(link).putExtra("recordsOnly",recordsOnly));});
+    }
     private void requestMedia(PermissionRequest request){
         denyMedia();if(!InterviewTestPolicy.trusted(request.getOrigin().toString())||!InterviewTestPolicy.trusted(web.getUrl())){request.deny();return;}
         ArrayList<String> permissions=new ArrayList<>();

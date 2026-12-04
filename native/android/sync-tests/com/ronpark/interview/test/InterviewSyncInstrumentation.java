@@ -20,11 +20,12 @@ public final class InterviewSyncInstrumentation extends Instrumentation {
     private static int assertions;
     private boolean verifyAuthenticatedPractice;
     private boolean verifyAudio;
-    private boolean verifyLive;
-    @Override public void onCreate(Bundle arguments){super.onCreate(arguments);verifyAuthenticatedPractice=arguments!=null&&"true".equals(arguments.getString("verifyPractice"));verifyAudio=arguments!=null&&"true".equals(arguments.getString("verifyAudio"));verifyLive=arguments!=null&&"true".equals(arguments.getString("verifyLive"));start();}
+    private boolean verifyLive;private boolean verifyJob;
+    @Override public void onCreate(Bundle arguments){super.onCreate(arguments);verifyAuthenticatedPractice=arguments!=null&&"true".equals(arguments.getString("verifyPractice"));verifyAudio=arguments!=null&&"true".equals(arguments.getString("verifyAudio"));verifyLive=arguments!=null&&"true".equals(arguments.getString("verifyLive"));verifyJob=arguments!=null&&"true".equals(arguments.getString("verifyJob"));start();}
     @Override public void onStart(){
         Bundle result=new Bundle();
         try{
+            if(verifyJob){result.putString("stream",com.ronpark.interview.JobPracticeDeviceChecks.run(this));finish(Activity.RESULT_OK,result);return;}
             if(verifyLive){result.putString("stream",com.ronpark.interview.CompletedLiveDeviceChecks.run(this));finish(Activity.RESULT_OK,result);return;}
             if(verifyAuthenticatedPractice){verifyPractice(result);finish(Activity.RESULT_OK,result);return;}
             if(verifyAudio){result.putString("stream",InterviewParityChecks.audio(this));finish(Activity.RESULT_OK,result);return;}

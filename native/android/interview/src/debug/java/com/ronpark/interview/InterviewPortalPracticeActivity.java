@@ -52,7 +52,7 @@ public final class InterviewPortalPracticeActivity extends InterviewTestScreen {
                 StringBuilder scope=new StringBuilder();for(byte b:MessageDigest.getInstance("SHA-256").digest(account.getBytes(StandardCharsets.UTF_8)))scope.append(String.format(Locale.ROOT,"%02x",b&255));store=new InterviewLocalStore(this,scope.toString());
                 if(!field.isEmpty()){boolean valid=false;for(int i=0;i<fields.length();i++){JSONObject f=fields.optJSONObject(i);if(f!=null&&field.equals(f.optString("id"))&&(!mode.equals("job")||InterviewTestPolicy.fieldAllowed(field,track)))for(JSONObject q:eligible(false))if(contains(q.optJSONArray("fieldIds"),field))valid=true;}if(!valid)field="";}
                 refreshQuestions();catalogLoaded=true;notice="녹음은 이 기기에 저장됩니다.";
-                portal.analysis("status",InterviewApi.json("accountId",account),(result,err)->{if(destroyed)return;analysisReady=err==null&&result.optBoolean("ready");notice=analysisReady?"":"음성 분석 연결을 확인하지 못했습니다. 연결을 다시 확인해주세요.";render();if(startAfter&&analysisReady)requestStart();});
+                if(mode.equals("job")){analysisReady=true;notice="";render();if(startAfter)requestStart();return;}portal.analysis("status",InterviewApi.json("accountId",account),(result,err)->{if(destroyed)return;analysisReady=err==null&&result.optBoolean("ready");notice=analysisReady?"":"음성 분석 연결을 확인하지 못했습니다. 연결을 다시 확인해주세요.";render();if(startAfter&&analysisReady)requestStart();});
             }catch(Exception invalid){notice="연습 정보를 확인하지 못했습니다. 다시 열어주세요.";}render();
         });
     }
@@ -82,9 +82,9 @@ public final class InterviewPortalPracticeActivity extends InterviewTestScreen {
         LinearLayout countChoice=dropdown("연습 문항 수",count+"문항",anchor->choose(anchor,new String[]{"3문항","5문항","10문항","15문항","20문항"},java.util.Arrays.binarySearch(new int[]{3,5,10,15,20},count),index->{count=new int[]{3,5,10,15,20}[index];refreshQuestions();render();}),!loading);LinearLayout.LayoutParams countLayout=new LinearLayout.LayoutParams(-1,-2);countLayout.topMargin=dp(18);content.addView(countChoice,countLayout);
         if(questions.isEmpty()&&!loading)add("선택 조건에 맞는 공개 승인 문항이 없습니다. 분야나 지역을 변경해주세요.",14,sub);
         button(loading?"준비 중…":"연습 시작",true,()->load(true)).setEnabled(!loading&&!questions.isEmpty()&&analysisReady);
-        if(!analysisReady)button("음성 분석 연결 다시 확인",false,()->load(false));button("내 면접 기록",false,()->{screen="records";render();});
+        if(!mode.equals("job")&&!analysisReady)button("음성 분석 연결 다시 확인",false,()->load(false));button("내 면접 기록",false,()->{screen="records";render();});
     }
-    private void requestStart(){if(!screen.equals("prep")||!analysisReady||questions.isEmpty()||loading)return;if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO},91);return;}begin();}
+    private void requestStart(){if(!screen.equals("prep")||!analysisReady||questions.isEmpty()||loading)return;if(mode.equals("job")){openModernJob();return;}if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO},91);return;}begin();}
     private void begin(){
         if(!screen.equals("prep"))return;run=store.create();activeRun=run;turns=new JSONArray();created=System.currentTimeMillis();number=1;String fieldLabel="";for(int i=0;i<fields.length();i++){JSONObject selected=fields.optJSONObject(i);if(selected!=null&&field.equals(selected.optString("id")))fieldLabel=selected.optString("label");}record=InterviewApi.json("id",run,"mode",mode,"track",track,"created_at",created,"field",field,"field_label",fieldLabel,"region",region,"run",InterviewApi.json("turns",turns,"expected_questions",questions.size(),"state","interrupted"));if(!save())return;
         screen="live";counting=true;talking=true;answering=false;recordingReady=false;notice="마이크 입력을 확인하고 있습니다.";int active=++generation;getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);render();
@@ -129,7 +129,9 @@ public final class InterviewPortalPracticeActivity extends InterviewTestScreen {
         generation++;capture.finishAnswer();capture.stop();recordingReady=false;stopPlayback();if(number<1)return;for(int i=0;i<turns.length();i++)if(turns.optJSONObject(i).optInt("number")==number)return;
         File file=store.audio(run,number);if(!file.exists()||file.length()<=44)return;String analysisId=UUID.randomUUID().toString();JSONObject q=current();JSONObject turn=InterviewApi.json("number",number,"kind","initial","question",q.optString("prompt"),"questionId",q.optString("id"),"complete",true,"audio",file.getName(),"duration_ms",(file.length()-44)*1000/32000,"analysis_id",analysisId,"analysis_state","uploading");turns.put(turn);save();submit(run,number,turn,file);
     }
+    private void openModernJob(){portal.nativePracticeLaunch((data,error)->{if(destroyed)return;if(error!=null||!InterviewTestPolicy.code(data.optString("code"))){notice="직무 연습을 열지 못했습니다. 다시 눌러주세요.";render();return;}android.net.Uri link=new android.net.Uri.Builder().scheme("ronpark-study").authority("interview").path("/practice").appendQueryParameter("mode","job").appendQueryParameter("code",data.optString("code")).build();startActivity(new android.content.Intent(this,InterviewBetaPracticeActivity.class).setData(link));finish();});}
     private void submit(String id,int index,JSONObject turn,File file){
+        if(mode.equals("job"))return;
         if(file.length()>3000000){updateAnalysis(id,index,null,"audio_too_large");return;}
         try{byte[] bytes=new byte[(int)file.length()];try(DataInputStream in=new DataInputStream(new FileInputStream(file))){in.readFully(bytes);}JSONObject payload=InterviewApi.json("id",turn.getString("analysis_id"),"accountId",account,"mode",mode,"questionId",turn.getString("questionId"),"questionPrompt",turn.getString("question"),"audioBase64",Base64.encodeToString(bytes,Base64.NO_WRAP));
             portal.analysis("submit",payload,(data,error)->{updateAnalysis(id,index,data,error);if(error==null)poll(id,index,turn.optString("analysis_id"),0);});
@@ -144,16 +146,16 @@ public final class InterviewPortalPracticeActivity extends InterviewTestScreen {
     private void review(){
         title("답변 돌아보기");add("질문 "+number+" / "+questions.size(),12,teal);add(current().optString("prompt"),20,ink);
         JSONObject turn=turns.optJSONObject(turns.length()-1);
-        if(turn!=null){add("답변 "+turn.optLong("duration_ms")/1000+"초",12,sub);button("내 답변 듣기",false,()->play(store.audio(run,number)));button("재생 중지",false,this::stopPlayback);if(!turn.optString("answer").isEmpty())disclosure("나의 답변",turn.optString("answer"));JSONObject report=turn.optJSONObject("report"),feedback=report==null?null:report.optJSONObject("analysis");if(feedback!=null){add("AI 연습 피드백",17,ink);add(feedback.optString("summary"),14,sub);showFeedback(feedback);}else add(Arrays.asList("uploading","queued","running").contains(turn.optString("analysis_state"))?"AI 분석 중 · 결과는 자동 저장됩니다.":"AI 분석 상태를 확인해주세요. 녹음은 저장됐습니다.",13,sub);}
+        if(turn!=null){add("답변 "+turn.optLong("duration_ms")/1000+"초",12,sub);button("내 답변 듣기",false,()->play(store.audio(run,number)));button("재생 중지",false,this::stopPlayback);if(!mode.equals("job")&&!turn.optString("answer").isEmpty())disclosure("나의 답변",turn.optString("answer"));JSONObject report=turn.optJSONObject("report"),feedback=report==null?null:report.optJSONObject("analysis");if(!mode.equals("job")){if(feedback!=null){add("AI 연습 피드백",17,ink);add(feedback.optString("summary"),14,sub);showFeedback(feedback);}else add(Arrays.asList("uploading","queued","running").contains(turn.optString("analysis_state"))?"AI 분석 중 · 결과는 자동 저장됩니다.":"AI 분석 상태를 확인해주세요. 녹음은 저장됐습니다.",13,sub);}}
         else add("저장된 답변이 없습니다. 마이크와 저장 공간을 확인해주세요.",14,sub);
-        disclosure("답변 점검하기","질문의 핵심에 먼저 답했나요?\n전공 용어와 근거를 정확하게 설명했나요?\n실무 상황이나 적용 예시를 덧붙였나요?");
+        if(!mode.equals("job"))disclosure("답변 점검하기","질문의 핵심에 먼저 답했나요?\n전공 용어와 근거를 정확하게 설명했나요?\n실무 상황이나 적용 예시를 덧붙였나요?");
         button(number>=questions.size()?"연습 결과 보기":"다음 질문 →",true,this::next);button("연습 종료",false,this::confirmEnd);
     }
     private boolean completedRecord(){JSONObject row=record==null?null:record.optJSONObject("run");if(row==null||!row.optString("state").equals("completed"))return false;JSONArray rows=row.optJSONArray("turns");return rows!=null&&rows.length()>0&&(row.optInt("expected_questions",rows.length())==rows.length());}
     private void result(){
         title("면접 결과");if(mode.equals("job")&&run.equals(activeRun)&&!questions.isEmpty())button("같은 질문으로 다시 연습",false,()->{screen="prep";render();});
         if(record!=null){JSONObject saved=record.optJSONObject("run");JSONArray rows=saved==null?null:saved.optJSONArray("turns");add("질문 "+(rows==null?0:rows.length())+"개",14,teal);add("음성·영상은 이 기기에만 저장됩니다.",12,sub);
-            boolean reconnect=false;if(rows!=null)for(int i=0;i<rows.length();i++){JSONObject turn=rows.optJSONObject(i);if(turn==null)continue;LinearLayout original=content;content=card();showTurn(turn,completedRecord());content=original;if(turn.has("analysis_error"))reconnect=true;}
+            boolean reconnect=false;if(rows!=null)for(int i=0;i<rows.length();i++){JSONObject turn=rows.optJSONObject(i);if(turn==null)continue;LinearLayout original=content;content=card();showTurn(turn,completedRecord());content=original;if(!mode.equals("job")&&turn.has("analysis_error"))reconnect=true;}
             button("재생 중지",false,this::stopPlayback);if(reconnect)button("연결 다시 확인",false,this::refreshAnalysis);
         }
         button("다시 연습하기",true,()->{screen="prep";load(false);});button("내 면접 기록",false,()->{screen="records";render();});button("면접 준비로",false,()->{stopPlayback();screen="prep";render();});
@@ -163,8 +165,9 @@ public final class InterviewPortalPracticeActivity extends InterviewTestScreen {
         add(turn.optInt("number")+". "+turn.optString("question"),18,ink);
         add(turn.optLong("duration_ms")/1000+"초",12,sub);
         int index=turn.optInt("number");button("내 답변 듣기",false,()->play(store.audio(run,index)));
-        if(!turn.optString("answer").isEmpty())disclosure("나의 답변",turn.optString("answer"));
+        if(!mode.equals("job")&&!turn.optString("answer").isEmpty())disclosure("나의 답변",turn.optString("answer"));
         if(completed&&!turn.optString("referenceAnswer").isEmpty())disclosure("예시답변",turn.optString("referenceAnswer")+"\n\n"+(mode.equals("job")?"답변의 핵심 내용과 구성을 참고해 연습해보세요.":"학습 참고용 · 공식 정답이 아닙니다."));
+        if(mode.equals("job"))return;
         JSONObject report=turn.optJSONObject("report"),feedback=report==null?null:report.optJSONObject("analysis");
         if(report!=null){
             JSONArray assessment=report.optJSONArray("assessment");
@@ -180,11 +183,11 @@ public final class InterviewPortalPracticeActivity extends InterviewTestScreen {
         else if(!turn.optString("analysis_state").equals("completed"))add("분석 상태를 확인해야 합니다. 자동으로 다시 실행하지 않습니다.",13,sub);
         if(feedback!=null){add("AI 연습 피드백",12,teal);add(feedback.optString("summary"),15,ink);showFeedback(feedback);}
     }
-    private void refreshAnalysis(){if(record==null)return;JSONArray rows=record.optJSONObject("run").optJSONArray("turns");if(rows!=null)for(int i=0;i<rows.length();i++){JSONObject turn=rows.optJSONObject(i);if(turn==null||turn.optString("analysis_id").isEmpty())continue;int index=turn.optInt("number");String id=run;portal.analysis("get",InterviewApi.json("accountId",account,"id",turn.optString("analysis_id")),(data,error)->updateAnalysis(id,index,data,error));}}
+    private void refreshAnalysis(){if(mode.equals("job")||record==null)return;JSONArray rows=record.optJSONObject("run").optJSONArray("turns");if(rows!=null)for(int i=0;i<rows.length();i++){JSONObject turn=rows.optJSONObject(i);if(turn==null||turn.optString("analysis_id").isEmpty())continue;int index=turn.optInt("number");String id=run;portal.analysis("get",InterviewApi.json("accountId",account,"id",turn.optString("analysis_id")),(data,error)->updateAnalysis(id,index,data,error));}}
     private void records(){
         title("내 면접 기록");button("면접 준비로",false,()->{screen="prep";load(false);});if(store==null){add("연결 정보를 먼저 확인해주세요.",14,sub);return;}
         List<JSONObject> saved=store.list();int count=0;
-        for(JSONObject item:saved){if(!mode.equals(item.optString("mode")))continue;count++;String id=item.optString("id"),date=new java.text.SimpleDateFormat("yyyy. M. d. a h:mm",Locale.KOREA).format(new Date(item.optLong("created_at")));LinearLayout original=content;content=card();add(date,17,ink);JSONArray rows=item.optJSONObject("run").optJSONArray("turns");add(item.optString("track")+" · 질문 "+(rows==null?0:rows.length())+"개",12,sub);if(!item.optString("field_label").isEmpty())add(item.optString("field_label"),12,sub);if(!item.optString("region").isEmpty())add(item.optString("region"),12,sub);
+        for(JSONObject item:saved){if(!mode.equals(item.optString("mode"))||item.optString("id").isEmpty()||item.optJSONObject("run")==null)continue;count++;String id=item.optString("id"),date=new java.text.SimpleDateFormat("yyyy. M. d. a h:mm",Locale.KOREA).format(new Date(item.optLong("created_at")));LinearLayout original=content;content=card();add(date,17,ink);JSONArray rows=item.optJSONObject("run").optJSONArray("turns");add(item.optString("track")+" · 질문 "+(rows==null?0:rows.length())+"개",12,sub);if(!item.optString("field_label").isEmpty())add(item.optString("field_label"),12,sub);if(!item.optString("region").isEmpty())add(item.optString("region"),12,sub);
             button("기록 보기",false,()->{run=id;record=item;turns=item.optJSONObject("run").optJSONArray("turns");screen="result";render();refreshAnalysis();});
             Button delete=button("기록 삭제",false,()->confirm("기록을 삭제할까요?","이 기기에 저장된 답변 음성과 영상도 삭제됩니다.","취소","삭제",()->{try{stopPlayback();store.delete(id);render();}catch(Exception e){notice="기록을 삭제하지 못했습니다.";render();}}));delete.setTextColor(0xffc73232);content=original;
         }
