@@ -54,3 +54,13 @@ test('each registered track can save recording metadata and read examples with t
   assert.equal(result.references[0].status,'ready');
  }
 });
+
+test('all registered tracks expose primary and related fields without a track-specific whitelist',async()=>{
+ const {fields}=require('../lib/interview-taxonomy.json');
+ for(const track of tracks){
+  const pool=fields.map((field,index)=>question(track+'-'+index,track,fields[(index+1)%fields.length].id,{taxonomy:{primary_field:fields[(index+1)%fields.length].id,related_fields:[field.id],review_status:'classified',source_prompt:track+'-'+index,source_category:'job'}}));
+  const result=await practiceCatalog(async()=>pool,{track,mode:'job'});
+  assert.deepEqual(result.fields.map(f=>f.id),fields.map(f=>f.id),track);
+  for(let index=0;index<fields.length;index++)assert(result.questions[index].fieldIds.includes(fields[index].id),track+' related '+fields[index].id);
+ }
+});

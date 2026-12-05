@@ -26,7 +26,18 @@ public class InterviewPracticeSpecialtyTracksTest {
         assertTrue(InterviewPracticeQuestion.fieldAllowed("special_operations","수사"));
         assertTrue(InterviewPracticeQuestion.fieldAllowed("special_operations","간부"));
         assertTrue(InterviewPracticeQuestion.fieldAllowed("criminal_law_investigation","중국어"));
-        assertFalse(InterviewPracticeQuestion.fieldAllowed("navigation","공채"));
+        assertTrue(InterviewPracticeQuestion.fieldAllowed("navigation","공채"));
         assertFalse(InterviewPracticeQuestion.fieldAllowed("coast_guard","forged"));
+    }
+    @Test public void everyRelatedFieldRemainsAvailableForEveryRegisteredTrack()throws Exception{
+        String[] fields={"coast_guard","navigation","domestic_maritime_law","criminal_law_investigation","engineering_maintenance","international_maritime_law","marine_environment","vts_communications","rescue_diving","emergency_care","special_operations","it_security","future_catalog_field"};
+        for(String track:InterviewPracticeQuestion.TRACKS)for(String field:fields){
+            assertTrue(track+"/"+field,InterviewPracticeQuestion.fieldAllowed(field,track));
+            InterviewPracticeQuestion q=new InterviewPracticeQuestion(new JSONObject().put("id","q").put("prompt","질문").put("category","job").put("tracks",new JSONArray().put(track)).put("fieldIds",new JSONArray().put("coast_guard").put(field)));
+            assertTrue(q.matches("job",track,field,""));
+            assertFalse(q.matches("job",track,"unrelated_field",""));
+        }
+        assertFalse(InterviewPracticeQuestion.fieldAllowed("","공채"));
+        assertFalse(InterviewPracticeQuestion.fieldAllowed(null,"공채"));
     }
 }

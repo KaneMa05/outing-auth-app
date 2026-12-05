@@ -15,8 +15,20 @@ final class NativePracticeBetaTests: XCTestCase {
         XCTAssertTrue(InterviewPracticePolicy.contentFieldAllowed("special_operations", track: "수사"))
         XCTAssertTrue(InterviewPracticePolicy.contentFieldAllowed("special_operations", track: "간부"))
         XCTAssertTrue(InterviewPracticePolicy.contentFieldAllowed("criminal_law_investigation", track: "중국어"))
-        XCTAssertFalse(InterviewPracticePolicy.contentFieldAllowed("navigation", track: "공채"))
+        XCTAssertTrue(InterviewPracticePolicy.contentFieldAllowed("navigation", track: "공채"))
         XCTAssertFalse(InterviewPracticePolicy.eligible(category: "job", tracks: [], mode: "job", track: "forged"))
+    }
+    func testEveryRelatedFieldIsAvailableAcrossRegisteredTracks() {
+        let fields = ["coast_guard", "navigation", "domestic_maritime_law", "criminal_law_investigation", "engineering_maintenance", "international_maritime_law", "marine_environment", "vts_communications", "rescue_diving", "emergency_care", "special_operations", "it_security", "future_catalog_field"]
+        for track in InterviewPracticePolicy.tracks {
+            for field in fields {
+                XCTAssertTrue(InterviewPracticePolicy.contentFieldAllowed(field, track: track), "\(track)/\(field)")
+                XCTAssertTrue(InterviewPracticePolicy.matchesSelection(fields: ["coast_guard", field], regions: [], field: field, region: ""))
+                XCTAssertFalse(InterviewPracticePolicy.matchesSelection(fields: ["coast_guard", field], regions: [], field: "unrelated_field", region: ""))
+            }
+        }
+        XCTAssertFalse(InterviewPracticePolicy.contentFieldAllowed("", track: "공채"))
+        XCTAssertFalse(InterviewPracticePolicy.contentFieldAllowed("coast_guard", track: "forged"))
     }
     func testNativePracticeRequiresOwnTopLevelPageAndTwoModes() {
         for host in [InterviewLaunchPolicy.host, "app.ronparkpass.com"] {

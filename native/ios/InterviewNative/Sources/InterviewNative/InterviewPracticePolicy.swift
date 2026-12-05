@@ -10,17 +10,8 @@ public enum InterviewPracticePolicy {
             (specialties.contains(track) && content.contains("기타"))
     }
     public static func contentFieldAllowed(_ field: String, track: String) -> Bool {
-        let common: Set<String> = ["coast_guard", "domestic_maritime_law", "criminal_law_investigation", "international_maritime_law"]
-        let specialties: [String: Set<String>] = [
-            "공채": [],
-            "항해": ["navigation", "vts_communications"],
-            "기관": ["engineering_maintenance"],
-            "방제": ["marine_environment", "engineering_maintenance"],
-            "관제": ["navigation", "vts_communications"]
-        ]
-        if tracks.dropFirst(5).contains(track) { return true }
-        guard let extra = specialties[track] else { return false }
-        return common.contains(field) || extra.contains(field)
+        // The authenticated catalog and eligible questions determine related fields.
+        return tracks.contains(track) && !field.isEmpty
     }
     public static func matchesSelection(fields: [String], regions: [String], field: String, region: String) -> Bool {
         (field.isEmpty || fields.contains(field)) && (region.isEmpty || regions.contains(region))

@@ -27,10 +27,7 @@ final class InterviewPracticeQuestion {
         for(InterviewPracticeQuestion q:requested){if(!ids.containsKey(q.id)||!seen.add(q.id))throw new IllegalArgumentException("question_unavailable");out.add(ids.get(q.id));}return out;
     }
     static boolean fieldAllowed(String id,String track){
-        if(!validTrack(track))return false;
-        if(TRACKS.subList(5,TRACKS.size()).contains(track))return true;
-        if(Arrays.asList("coast_guard","domestic_maritime_law","criminal_law_investigation","international_maritime_law").contains(id))return true;
-        if((track.equals("항해")||track.equals("관제"))&&Arrays.asList("navigation","vts_communications").contains(id))return true;
-        return (track.equals("기관")&&id.equals("engineering_maintenance"))||(track.equals("방제")&&Arrays.asList("marine_environment","engineering_maintenance").contains(id));
+        // The authenticated catalog and eligible questions determine related fields.
+        return validTrack(track)&&id!=null&&!id.isEmpty();
     }
 }
