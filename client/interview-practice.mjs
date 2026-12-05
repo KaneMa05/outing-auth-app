@@ -1,4 +1,4 @@
-import {mountPractice as mountRecordingPractice} from './interview-practice-core.mjs?v=20261202-answer-filter';
+import {mountPractice as mountRecordingPractice} from './interview-practice-core.mjs?v=20261205-practice-tracks';
 import {captionNotice,captionSlot} from './interview-recording-captions.mjs?v=20261125-recording-captions';
 import {referenceSlot} from './interview-practice-examples.mjs?v=20261130-result-examples';
 

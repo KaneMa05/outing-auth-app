@@ -2,6 +2,22 @@ import XCTest
 @testable import InterviewNative
 
 final class NativePracticeBetaTests: XCTestCase {
+    func testSpecialtyPracticeKeepsNamedTrackAndLegacyOtherScope() {
+        let tracks = InterviewPracticePolicy.tracks
+        let specialties = Set(tracks.dropFirst(5).dropLast())
+        XCTAssertEqual(tracks.count, 19)
+        for selected in tracks {
+            for assigned in tracks {
+                let expected = selected == assigned || (selected == "기타" && specialties.contains(assigned)) || (assigned == "기타" && specialties.contains(selected))
+                XCTAssertEqual(InterviewPracticePolicy.eligible(category: "job", tracks: [assigned], mode: "job", track: selected), expected)
+            }
+        }
+        XCTAssertTrue(InterviewPracticePolicy.contentFieldAllowed("special_operations", track: "수사"))
+        XCTAssertTrue(InterviewPracticePolicy.contentFieldAllowed("special_operations", track: "간부"))
+        XCTAssertTrue(InterviewPracticePolicy.contentFieldAllowed("criminal_law_investigation", track: "중국어"))
+        XCTAssertFalse(InterviewPracticePolicy.contentFieldAllowed("navigation", track: "공채"))
+        XCTAssertFalse(InterviewPracticePolicy.eligible(category: "job", tracks: [], mode: "job", track: "forged"))
+    }
     func testNativePracticeRequiresOwnTopLevelPageAndTwoModes() {
         for host in [InterviewLaunchPolicy.host, "app.ronparkpass.com"] {
             let page = URL(string: "https://" + host + "/index.html")!

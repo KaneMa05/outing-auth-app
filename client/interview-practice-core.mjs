@@ -1,3 +1,4 @@
+import {interviewTrackMatches} from './interview-tracks.js?v=20261205-practice-tracks';
 import {indexQuestionAudioCatalog,resolveQuestionAudio,questionDisplayPrompt} from './interview-question-audio.js?v=20261130-question-wording';
 import {createRecordingCaptions,captionSlot,captionNotice} from './interview-recording-captions.mjs?v=20261125-recording-captions';
 import {createPracticeExamples,referenceSlot} from './interview-practice-examples.mjs?v=20261130-result-examples';
@@ -5,7 +6,7 @@ import {createInputActivity} from './interview-input-activity.mjs?v=20261119-mic
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const hash=async blob=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',await blob.arrayBuffer()))].map(v=>v.toString(16).padStart(2,'0')).join('');
 const stamp=s=>new Date(s).toLocaleDateString('ko-KR',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'});
-export function eligible(questions,{mode,track,field='',region=''}){return questions.filter(q=>q.id&&q.prompt&&q.category===mode&&(!q.tracks?.length||q.tracks.includes(track))&&(!field||q.fieldIds?.includes(field))&&(mode!=='job'||!region||q.regions?.includes(region)));}
+export function eligible(questions,{mode,track,field='',region=''}){return questions.filter(q=>q.id&&q.prompt&&q.category===mode&&interviewTrackMatches(track,q.tracks||[])&&(!field||q.fieldIds?.includes(field))&&(mode!=='job'||!region||q.regions?.includes(region)));}
 export function questionProgress(records,id){const answered=records.filter(r=>r.turns.some(t=>t.questionId===id&&t.blob?.size>44));return {count:answered.length,latest:answered.map(r=>r.recordedAt).sort().at(-1)};}
 export function progressLabel(value){return value.count?`답변 완료 · ${value.count}회 · 최근 ${stamp(value.latest)}`:'답변 미완료 · 0회 · 최근 연습 없음';}
 function openStore(){return new Promise((resolve,reject)=>{const r=indexedDB.open('ronpark-practice-pilot-v1',1);r.onupgradeneeded=()=>r.result.createObjectStore('runs',{keyPath:'runId'});r.onerror=()=>reject(r.error);r.onsuccess=()=>{const db=r.result;resolve({run(method,value){return new Promise((yes,no)=>{const tx=db.transaction('runs',method==='get'||method==='getAll'?'readonly':'readwrite'),request=tx.objectStore('runs')[method](value);let result;request.onsuccess=()=>result=request.result;tx.oncomplete=()=>yes(result);tx.onerror=()=>no(tx.error);tx.onabort=()=>no(tx.error);});},close:()=>db.close()});};});}

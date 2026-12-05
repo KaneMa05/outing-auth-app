@@ -1,4 +1,4 @@
-const CACHE_NAME = "outing-auth-app-v597-android-native-v2";
+const CACHE_NAME = "outing-auth-app-v598-practice-tracks";
 const APP_SHELL = [
   "/app.js?v=20261120-pending-reflection",
   "/student-content-safety.js?v=20261028-safety-fallback",

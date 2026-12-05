@@ -272,7 +272,7 @@ export async function mountInterviewApp(host,{request,aiRequest,aptitudeRequest,
      if(!recordingPractice)box.innerHTML=mockScreen();
      if(!mockTestApp&&mockModes[route.mockMode]?.practiceMode)return;
      if(!mockTestApp&&['job','personality'].includes(route.mockMode)){
-      const {mountPractice}=await import('./client/interview-practice.mjs?v=20261202-answer-filter');
+      const {mountPractice}=await import('./client/interview-practice.mjs?v=20261205-practice-tracks');
       if(destroyed||ticket!==generation)return;
       const next=await mountPractice(box,{mode:route.mockMode,accountId:account.id,initialScreen:route.legacyRecords==='1'?'records':'home',onClose:()=>go({tab:'mock',mockMode:''}),request:async(url,body)=>{
        if(aiRequest)return aiRequest(url,body);

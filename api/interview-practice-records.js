@@ -57,7 +57,7 @@ function validate(b){
   if(b.mode!==undefined&&!['','job','personality','ai'].includes(b.mode))fail('invalid_request');
  }
  if(b.action==='sync'){
-  if(!['job','personality','ai'].includes(b.mode)||!['공채','항해','기관','방제','관제','기타'].includes(b.track)||
+  if(!['job','personality','ai'].includes(b.mode)||!require('../lib/interview-practice-tracks.cjs').validTrack(b.track)||
    typeof b.recordedAt!=='string'||!Number.isFinite(Date.parse(b.recordedAt))||Date.parse(b.recordedAt)>Date.now()+86400000||
    !Number.isInteger(b.questionCount)||b.questionCount<0||b.questionCount>20||typeof b.completed!=='boolean'||typeof b.finished!=='boolean'||
    !Array.isArray(b.turns)||b.turns.length>20)fail('invalid_request');
