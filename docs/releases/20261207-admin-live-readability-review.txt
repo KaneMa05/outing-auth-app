@@ -1,0 +1,51 @@
+관리자 실전 모의면접 화면 — 푸시·배포 전 검토
+검토일: 2026-12-07 (한국 시간)
+
+검토 결과
+- 영상 기능을 제외한 관리자 기록 화면 변경을 검토하고 운영 기준으로 재통합했다.
+- 원래 후보 codex/admin-live-readability-20261204의 기준 c26e658은 오래되었다.
+  그대로 배포하면 이후 앱 진입·음성 처리·직렬 변경을 되돌릴 수 있어 사용하지 않는다.
+- 최종 검토 폴더: work/admin-live-release-20261207
+- 작업 브랜치: codex/admin-live-release-20261207
+- 기준 커밋: 638f179 (직렬·관련 분야 수정이 포함된 현재 웹 운영 기준).
+- 두 운영 주소 outing-auth-app.vercel.app / app.ronparkpass.com에서 각각
+  teacher.html, interview-prep.js, interview-prep-ui.js, interview-live-ui.js,
+  sw.js, index.html, interview-app-ui.js, client/interview-practice-core.mjs,
+  client/interview-tracks.js의 응답 200 및 SHA256 일치를 재확인했다.
+
+변경 범위
+- 관리자 전용 목록, 현재 페이지 요약·학생 ID 검색·진행 상태 필터.
+- 선택한 행 바로 아래에 음성, 문답, 결과 요약, 접을 수 있는 사용량·비용 표시.
+- 상세를 닫거나 바꾸면 음성 중지. 이전 응답이 새 선택을 덮지 않게 처리.
+- 기존 관리자 상단 제목과 새 제목의 중복 제거.
+- 관리자 로더 캐시 버전만 변경. 최신 학생 앱 import 및 인증 헤더 보존.
+- 새 브랜치의 Vercel Git 자동 배포를 false로 설정해 푸시와 운영 반영 분리.
+- 영상 업로드·재생, 네이티브 앱 소스, API, DB, 서비스워커, 기존 학생 UI 변경 없음.
+- 검색과 상태 요약은 불러온 현재 페이지 기준이며 전체 기록 검색이 아니다.
+
+검증
+- npm run test:interview-live-admin 통과:
+  실제 관리자 mountAdmin 통합, 부모 submit 전파 차단, 상세 위치,
+  필터/페이지/접기/음성 중지/오류/HTML 이스케이프/응답 경합/화면 종료,
+  320~1440px 가로 넘침 및 PC·모바일 스크린샷.
+- npm run test:interview-live 전체 통과. 실제 유료 API 호출 없음.
+- release-safety, interview-student-live-routing,
+  interview-practice-specialty-tracks의 33개 검사 통과.
+- npm run build의 production 구성 생성 경로 통과:
+  VERCEL=1, 합성 공개 URL/키만 사용. 실제 서버 배포 빌드를 수행한 것은 아님.
+- git diff --check 및 신규 모듈 브라우저 파싱 통과.
+- interview-navigation-loading 기존 3개 실패는 원본 638f179와 최종 후보에서 동일:
+  홈의 life_get/writing_list 기대 2개, 함수 메모리 800/1500 기대 1개.
+  이 작업에서 해당 기존 학생 기능/서버 설정/테스트는 변경하지 않았다.
+- 실제 관리자 로그인 상태의 운영 기록·음성 재생 검증은 배포 후 필요하다.
+
+진행 상태와 배포 절차
+- 사용자의 '커밋,푸시,배포 진행' 최종 승인을 받은 뒤 실행한다.
+- 승인 직후 두 운영 주소 파일 및 Vercel 운영 배포를 재확인했다.
+  현재 운영 dpl_8aWS5ZXUZm4qmCKLoxMqrG2V2HET, sourceCommit 638f179.
+- 승인 직후 운영 기준이 바뀌지 않았는지 다시 확인한다.
+- 이 폴더의 관리자 변경·검사·검토 문서만 커밋하고 해당 작업 브랜치로 푸시한다.
+- 원격 빌드 후 후보 파일을 확인하고 같은 후보를 운영 반영한다.
+- 운영 두 주소의 관리자 파일/학생 보존 파일 해시와 비로그인 접근 거부를 확인한다.
+- 기존 운영 배포 dpl_8aWS5ZXUZm4qmCKLoxMqrG2V2HET는 롤백 후보로 보존한다.
+- 다른 작업 브랜치의 영상/앱/스토어 변경이나 미커밋 문서를 함께 반영하지 않는다.
