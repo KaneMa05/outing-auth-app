@@ -7,7 +7,10 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'C:/Users/W11/.cache/cod
  const server=http.createServer((req,res)=>{
   const name=new URL(req.url,'http://local').pathname;
   if(['/sample-input.wav','/sample-output.wav'].includes(name)){
-   const bytes=16000*2*30,wav=Buffer.alloc(44+bytes);wav.write('RIFF');wav.writeUInt32LE(36+bytes,4);wav.write('WAVEfmt ',8);wav.writeUInt32LE(16,16);wav.writeUInt16LE(1,20);wav.writeUInt16LE(1,22);wav.writeUInt32LE(16000,24);wav.writeUInt32LE(32000,28);wav.writeUInt16LE(2,32);wav.writeUInt16LE(16,34);wav.write('data',36);wav.writeUInt32LE(bytes,40);res.setHeader('Content-Type','audio/wav');return res.end(wav);
+   const bytes=24000*2*30,wav=Buffer.alloc(44+bytes);wav.write('RIFF');wav.writeUInt32LE(36+bytes,4);wav.write('WAVEfmt ',8);wav.writeUInt32LE(16,16);wav.writeUInt16LE(1,20);wav.writeUInt16LE(1,22);wav.writeUInt32LE(24000,24);wav.writeUInt32LE(48000,28);wav.writeUInt16LE(2,32);wav.writeUInt16LE(16,34);wav.write('data',36);wav.writeUInt32LE(bytes,40);res.setHeader('Content-Type','audio/wav');res.setHeader('Accept-Ranges','bytes');
+   const range=/^bytes=(\d+)-(\d*)$/.exec(req.headers.range||'');
+   if(range){const start=Number(range[1]),end=Math.min(wav.length-1,range[2]?Number(range[2]):wav.length-1);if(start>=wav.length){res.writeHead(416,{'Content-Range':'bytes */'+wav.length});return res.end();}res.writeHead(206,{'Content-Range':`bytes ${start}-${end}/${wav.length}`,'Content-Length':end-start+1});return res.end(wav.subarray(start,end+1));}
+   res.setHeader('Content-Length',wav.length);return res.end(wav);
   }
   if(name==='/qa'){res.setHeader('Content-Type','text/html');return res.end('<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/interview-prep.css"><body data-app-mode="teacher"><main style="max-width:1140px;margin:24px auto;padding:20px"><div class="ip-root"><div id="host"></div></div></main></body></html>');}
   const file=path.resolve(root,'.'+name);if(!file.startsWith(root+path.sep)||!fs.existsSync(file)||!fs.statSync(file).isFile()){res.statusCode=404;return res.end();}res.setHeader('Content-Type',/\.m?js$/.test(file)?'text/javascript':file.endsWith('.css')?'text/css':file.endsWith('.woff')?'font/woff':'application/octet-stream');res.end(fs.readFileSync(file));
@@ -24,6 +27,8 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'C:/Users/W11/.cache/cod
     if(action!=='admin_get')throw Error('Unexpected mutation: '+action);if(failDetail)throw Error('offline');
     if(delays[payload.runId])await new Promise(resolve=>window.resolveDetail=resolve);
     const run=runs.find(r=>r.id===payload.runId)||runs[0],turns=[{kind:'main',complete:true,question:'팀원 간 의견이 충돌했을 때, 어떻게 해결했나요?',answer:'팀원들의 의견을 먼저 정리하고, 공통 목표를 다시 확인했습니다.\n각 제안의 장점을 비교한 뒤 역할을 나누어 실행했습니다.'},{kind:'followup',complete:false,question:'의견을 정리했다는 말씀을 구체적인 사례로 설명해주세요.',evidence:'팀원들의 의견을 먼저 정리했습니다.',answer:'<img src=x onerror=alert(1)>'.repeat(2)},{kind:'main',complete:true,question:'국민의 안전을 지키는 공직자에게 중요한 가치는 무엇인가요?',answer:'책임감과 공정함이라고 생각합니다. '.repeat(40)}];
+    Object.assign(turns[0],{audioStartBytes:3*48000,audioEndBytes:5*48000});Object.assign(turns[1],{audioStartBytes:8*48000,audioEndBytes:10*48000});
+    if(run.id==='run-2')Object.assign(turns[0],{audioStartBytes:27*48000,audioEndBytes:35*48000});
     return {run:{...run,turns,recording_partial:run.state==='interrupted',result_report:{version:1,state:run.state,createdAt:run.created_at,counts:{mainQuestions:2,plannedMainQuestions:3,followups:1,completedAnswers:2,incompleteAnswers:1,emptyTranscripts:0},turns,nextPractice:['구체적인 행동과 결과를 중심으로 다시 답변해보세요.']}},recordings:{input:'/sample-input.wav',output:'/sample-output.wav'},usage:{calculatedTotalUsd:.0482,confirmedUsd:.04,estimatedUsd:.0082,unconfirmedEvents:1,events:[{kind:'voice',model:'example-voice-model',usage:{seconds:240},usd:.04,status:'reported'}]}};
    }});
   });
@@ -36,14 +41,35 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'C:/Users/W11/.cache/cod
   assert.equal(await page.locator('.ila-cost').getAttribute('open'),null);assert.equal(await page.locator('.ila-audio audio').count(),2);
   assert.equal(await page.locator('[data-live-detail] img').count(),0);assert.match(await page.locator('[data-live-detail]').innerHTML(),/&lt;img/);
   await page.screenshot({path:path.join(output,'desktop-detail.png'),fullPage:true});
+  assert.equal(await page.locator('.ila-full-recording').getAttribute('open'),null);
+  assert.equal(await page.locator('[data-turn-listen]').count(),2);
+  assert.match(await page.locator('.ila-turn').nth(2).innerText(),/기록|질문/);
+  await page.locator('[data-turn-listen="0"]').click();
+  await page.waitForFunction(()=>{const a=document.querySelector('[data-turn-audio-source]');return a&&!a.paused&&a.currentTime>=3&&a.currentTime<5;});
+  await page.locator('[data-turn-listen="0"]').click();assert.equal(await page.locator('[data-turn-audio-source]').evaluate(a=>a.paused),true);
+  await page.locator('[data-turn-speed]').selectOption('1.5');
+  await page.locator('[data-turn-listen="0"]').click();
+  assert.equal(await page.locator('[data-turn-audio-source]').evaluate(a=>a.playbackRate),1.5);
+  await page.locator('[data-turn-seek="0"]').evaluate(input=>{input.value='1.6';input.dispatchEvent(new Event('input',{bubbles:true}));});
+  await page.waitForFunction(()=>{const a=document.querySelector('[data-turn-audio-source]');return a.paused&&Math.abs(a.currentTime-5)<.05;},{},{timeout:5000}).catch(async error=>{console.error(await page.evaluate(()=>{const a=document.querySelector('[data-turn-audio-source]');return {time:a.currentTime,paused:a.paused,duration:a.duration,ready:a.readyState,button:document.querySelector('[data-turn-listen="0"]').textContent,status:document.querySelector('[data-turn-audio-status="0"]').textContent};}));throw error;});
+  assert.match(await page.locator('[data-turn-listen="0"]').innerText(),/다시 듣기/);
+  await page.locator('.ila-turn').nth(1).locator('summary').click();await page.locator('[data-turn-listen="1"]').click();
+  await page.waitForFunction(()=>{const a=document.querySelector('[data-turn-audio-source]');return !a.paused&&a.currentTime>=8&&a.currentTime<10;});
+  assert.equal(await page.locator('[data-turn-audio-source]').count(),1);
+  await page.locator('.ila-turn').nth(2).locator('summary').click();assert.match(await page.locator('.ila-turn').nth(2).innerText(),/구간 정보가 없습니다/);
+  await page.locator('.ila-turn').nth(1).locator('summary').click();await page.locator('.ila-turn').nth(2).locator('summary').click();
+  assert.equal(await page.locator('[data-turn-audio-source]').evaluate(a=>a.paused),true);
   await page.locator('.ila-cost>summary').click();assert.match(await page.locator('.ila-cost').innerText(),/\$0.048200/);
   await page.evaluate(async()=>{window.oldPlayer=document.querySelector('audio');await oldPlayer.play();});
   assert.equal(await page.evaluate(()=>oldPlayer.paused),false);
+  assert.equal(await page.locator('[data-turn-audio-source]').evaluate(a=>a.paused),true);
   await page.locator('[data-live-close]').click();assert.equal(await records.first().evaluate(el=>el===document.activeElement),true);
   assert.equal(await page.evaluate(()=>oldPlayer.paused),true);
   // Filtering affects only the fetched page and makes no additional requests.
   const before=await page.evaluate(()=>calls.length);await page.locator('[name=search]').fill('박지훈');await page.locator('[data-live-filter] button[type=submit]').click();assert.equal(await records.count(),1);assert.equal(await page.evaluate(()=>calls.length),before);
   await page.locator('[data-live-reset]').click();await page.locator('[name=state]').selectOption('interrupted');await page.locator('[data-live-filter] button[type=submit]').click();assert.equal(await records.count(),1);await records.first().click();await page.locator('.ila-notice').waitFor();
+  await page.locator('[data-turn-listen="0"]').click();await page.waitForFunction(()=>document.querySelector('[data-turn-audio-source]').readyState>=2);
+  assert.equal(await page.locator('[data-turn-seek="0"]').getAttribute('max'),'3');
   await page.locator('[data-live-reset]').click();
   // Older detail responses cannot replace a newer selection or revive a closed view.
   await page.evaluate(()=>delays['run-0']=true);await records.nth(0).click();await records.nth(1).click();await page.locator('.ila-detail-heading h3').filter({hasText:'이서연'}).waitFor();await page.evaluate(()=>resolveDetail());await page.waitForTimeout(50);assert.match(await page.locator('.ila-detail-heading h3').innerText(),/이서연/);
