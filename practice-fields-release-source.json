@@ -1,0 +1,12 @@
+{
+  "kind": "ronpark-practice-fields-update",
+  "version": "1.1.4",
+  "build": 30,
+  "sourceCommit": "638f179",
+  "publicReleaseApproved": true,
+  "backendDeployment": "dpl_8aWS5ZXUZm4qmCKLoxMqrG2V2HET",
+  "changedNativeInputs": {
+    "native/ios/InterviewNative/Sources/InterviewNative/InterviewPracticePolicy.swift": "73506f79a0a342f277c878416e7c85348f45a6bbd9d76f431a4f56e0238f732e",
+    "native/ios/App/Tests/Policy/NativePracticeBetaTests.swift": "a97c5fdb05020dbbec6291676b69a4a2f5d5245d5ea54ae57df2a0744cbe86f3"
+  }
+}

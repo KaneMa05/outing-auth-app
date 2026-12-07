@@ -2,7 +2,7 @@
 // Runs only with the existing protected App Store Connect environment. Never log
 // review credentials, private signing keys, tokens or raw response payloads.
 const {createPrivateKey,sign}=require('node:crypto');
-const APP='6827374000',VERSION='1.1.3',BUILD='29';
+const APP='6827374000',VERSION='1.1.4',BUILD='30';
 function token(){
  const e=process.env,now=Math.floor(Date.now()/1000),enc=x=>Buffer.from(JSON.stringify(x)).toString('base64url');
  if(!e.RONPARK_ASC_PRIVATE_KEY_B64)throw Error('Protected App Store credentials unavailable');
@@ -20,7 +20,7 @@ function createAPI({fetchImpl=fetch,getToken=token,approved=false}={}){return as
 };}
 async function inspect(api){
  const versions=(await api('/v1/apps/'+APP+'/appStoreVersions',{query:{'filter[platform]':'IOS',include:'build',limit:20}}));
- const baseline=versions.data.find(r=>r.attributes.versionString==='1.1.2');if(!baseline)throw Error('Public 1.1.2 baseline missing');
+ const baseline=versions.data.find(r=>r.attributes.versionString==='1.1.3');if(!baseline)throw Error('Public 1.1.3 baseline missing');
  const current=versions.data.find(r=>r.attributes.versionString===VERSION);
  const builds=await api('/v1/builds',{query:{'filter[app]':APP,include:'preReleaseVersion',sort:'-uploadedDate',limit:50}});
  const trains=new Map((builds.included||[]).map(r=>[r.id,r.attributes.version]));
@@ -35,10 +35,10 @@ async function inspect(api){
  const summary={app:APP,version:VERSION,build:BUILD,baselineState:baseline.attributes.appVersionState||baseline.attributes.appStoreState,versionState:current?.attributes.appVersionState||current?.attributes.appStoreState||'NOT_CREATED',releaseType:current?.attributes.releaseType||null,buildState:build?.attributes.processingState||'NOT_UPLOADED',baselineReview:{loginRequired:oldReview?.attributes.demoAccountRequired,credentialsPresent:!!(oldReview?.attributes.demoAccountName&&oldReview?.attributes.demoAccountPassword)},locales:oldLocales.map(l=>({locale:l.record.attributes.locale,descriptionPresent:!!l.record.attributes.description,screenshots:l.screenshots})),newLocales:newLocales.map(l=>({locale:l.record.attributes.locale,screenshots:l.screenshots})),submissions:submissions.data.map(s=>({id:s.id,state:s.attributes.state}))};
  console.log(JSON.stringify(summary));return {baseline,current,build,oldLocales,oldReview,newLocales,newReview,submissions:submissions.data,summary};
 }
-const notes='1.1.3 adds real mock interviews for active interview-course students on supported tracks (not Other). Use the existing review account via Mock Interview. Questions, recorded answers, transcripts and feedback are provided. Explicit consent precedes OpenAI audio/text processing; video stays on-device. The full student app remains. Public builds hide fixed-question and preparation-skip QA menus.\n\n';
+const notes="1.1.4 fixes job practice content fields across all registered recruitment tracks, including Chinese language, investigation and officer recruitment. Related fields now follow published questions. Existing reviewer access instructions and full student app behavior remain unchanged.\n\n";
 async function prepare(api){
  let s=await inspect(api),v=s.current;
- if(!s.build||s.build.attributes.processingState!=='VALID')throw Error('Public build 29 must finish processing before preparation');
+ if(!s.build||s.build.attributes.processingState!=='VALID')throw Error('Public build 30 must finish processing before preparation');
  if(v&&!['PREPARE_FOR_SUBMISSION','DEVELOPER_REJECTED','REJECTED','METADATA_REJECTED'].includes(v.attributes.appVersionState||v.attributes.appStoreState))throw Error('Version is already submitted or not editable');
  if(!v)v=(await api('/v1/appStoreVersions',{method:'POST',body:{data:{type:'appStoreVersions',attributes:{platform:'IOS',versionString:VERSION,releaseType:'AFTER_APPROVAL'},relationships:{app:{data:{type:'apps',id:APP}}}}}})).data;
  else await api('/v1/appStoreVersions/'+v.id,{method:'PATCH',body:{data:{type:'appStoreVersions',id:v.id,attributes:{releaseType:'AFTER_APPROVAL'}}}});
@@ -48,7 +48,7 @@ async function prepare(api){
  for(const old of s.oldLocales){
   const locale=old.record.attributes.locale,found=existing.find(l=>l.attributes.locale===locale);
   const attributes={};for(const k of ['description','keywords','marketingUrl','promotionalText','supportUrl'])if(old.record.attributes[k]!=null)attributes[k]=old.record.attributes[k];
-  attributes.whatsNew=locale.startsWith('ko')?'면접 수강생을 위한 실전 모의면접을 추가했습니다. 질문과 답변 녹음, 자막 및 면접 피드백을 기록에서 확인할 수 있습니다. 직무·인성 연습모드와 답변 조회 기능의 안정성을 개선했습니다.':'Added real mock interviews for eligible interview-course students, with recordings, transcripts and feedback. Improved job and personality practice stability and answer history.';
+  attributes.whatsNew=locale.startsWith('ko')?'직무 연습모드에서 직렬별 관련 내용 분야가 빠짐없이 표시되도록 개선했습니다. 중국어·수사·간부 등 특채 직렬의 문항과 분야 연결을 보완했습니다.':'Job practice now shows all related content fields for each recruitment track. Improved question and field mapping for specialty tracks.';
   if(found)await api('/v1/appStoreVersionLocalizations/'+found.id,{method:'PATCH',body:{data:{type:'appStoreVersionLocalizations',id:found.id,attributes}}});
   else await api('/v1/appStoreVersionLocalizations',{method:'POST',body:{data:{type:'appStoreVersionLocalizations',attributes:{...attributes,locale},relationships:{appStoreVersion:{data:{type:'appStoreVersions',id:v.id}}}}}});
  }
