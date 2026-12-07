@@ -44,9 +44,21 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'C:/Users/W11/.cache/cod
   assert.equal(await page.locator('.ila-full-recording').getAttribute('open'),null);
   assert.equal(await page.locator('[data-turn-listen]').count(),2);
   assert.match(await page.locator('.ila-turn').nth(2).innerText(),/기록|질문/);
+  await page.evaluate(()=>{window.turnPlaybackRequests=[];const original=HTMLMediaElement.prototype.play;HTMLMediaElement.prototype.play=function(){if(this.hasAttribute('data-turn-audio-source'))turnPlaybackRequests.push({time:this.currentTime,ready:this.readyState,seeking:this.seeking});return original.call(this);};});
   await page.locator('[data-turn-listen="0"]').click();
   await page.waitForFunction(()=>{const a=document.querySelector('[data-turn-audio-source]');return a&&!a.paused&&a.currentTime>=3&&a.currentTime<5;});
+  assert.equal(await page.evaluate(()=>turnPlaybackRequests[0].ready>=2&&!turnPlaybackRequests[0].seeking&&Math.abs(turnPlaybackRequests[0].time-3)<.08),true,'Audio must be positioned and buffered before play is requested');
   await page.locator('[data-turn-listen="0"]').click();assert.equal(await page.locator('[data-turn-audio-source]').evaluate(a=>a.paused),true);
+  await page.locator('[data-turn-seek="0"]').evaluate(input=>{input.value='0.7';input.dispatchEvent(new Event('input',{bubbles:true}));});
+  await page.waitForFunction(()=>!document.querySelector('[data-turn-audio-source]').seeking);
+  assert.match(await page.locator('[data-turn-listen="0"]').innerText(),/이어서 듣기/);
+  await page.locator('[data-turn-restart="0"]').click();await page.waitForFunction(()=>!document.querySelector('[data-turn-audio-source]').paused);
+  assert.equal(await page.evaluate(()=>Math.abs(turnPlaybackRequests.at(-1).time-3)<.08),true,'Restart must not resume at the previous position');
+  await page.locator('[data-turn-context="0"]').click();await page.waitForFunction(()=>!document.querySelector('[data-turn-audio-source]').paused);
+  assert.equal(await page.evaluate(()=>Math.abs(turnPlaybackRequests.at(-1).time-1)<.08),true,'Context playback must include the two seconds before the marker');
+  assert.equal(await page.locator('[data-turn-seek="0"]').getAttribute('max'),'4');
+  await page.locator('[data-turn-restart="0"]').click();await page.waitForFunction(()=>!document.querySelector('[data-turn-audio-source]').paused);
+  await page.locator('[data-turn-listen="0"]').click();
   await page.locator('[data-turn-speed]').selectOption('1.5');
   await page.locator('[data-turn-listen="0"]').click();
   assert.equal(await page.locator('[data-turn-audio-source]').evaluate(a=>a.playbackRate),1.5);
@@ -82,6 +94,12 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'C:/Users/W11/.cache/cod
   }
   await page.evaluate(()=>{failList=true;});await page.locator('[data-live-refresh]').click();await page.locator('[data-live-list] [role=alert]').waitFor();assert.equal(await page.locator('[data-live-detail]').isHidden(),true);
   await page.evaluate(()=>{failList=false;});await page.locator('[data-live-refresh]').click();await records.first().waitFor();
+  // Closing a record while a cold source is still loading cannot start audio later.
+  await records.first().click();await page.locator('.ila-detail').waitFor();
+  let heldAudio;await page.route('**/sample-input.wav',route=>{heldAudio=route;});
+  const loadingAudio=page.waitForRequest('**/sample-input.wav');await page.locator('[data-turn-listen="0"]').click();await loadingAudio;
+  await page.locator('[data-live-close]').click();await heldAudio.abort().catch(()=>{});await page.unroute('**/sample-input.wav');
+  assert.equal(await page.locator('[data-turn-audio-source]').count(),0);
   await page.evaluate(()=>{delays['run-0']=true;});await records.first().click();await page.evaluate(()=>{view.destroy();resolveDetail();});await page.waitForTimeout(50);assert.equal(await page.locator('#host').innerText(),'');
   // Exercise the real parent admin shell and its bubbling submit handler.
   await page.setViewportSize({width:1440,height:1000});

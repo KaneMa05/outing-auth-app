@@ -17,3 +17,31 @@ test('missing audio and old recordings retain an explicit whole-recording fallba
  assert.match(renderTurnAudio({audioStartBytes:48000,audioEndBytes:144000},1,true),/2번 문답 구간 듣기/);
  assert.equal(audioClock(65.9),'1:05');
 });
+
+class DeferredAudio extends EventTarget{
+ constructor(){super();this.readyState=0;this.networkState=0;this.duration=30;this.seeking=false;this._time=0;}
+ load(){this.networkState=2;}
+ get currentTime(){return this._time;}
+ set currentTime(value){this._time=value;this.seeking=true;this.readyState=1;}
+ metadata(){this.readyState=1;this.dispatchEvent(new Event('loadedmetadata'));}
+ completeSeek(){this.readyState=4;this.seeking=false;this.dispatchEvent(new Event('seeked'));}
+}
+test('cold playback waits for metadata and the completed seek before becoming ready',async()=>{
+ const {seekAudioReady}=await load(),audio=new DeferredAudio();let ready=false;
+ const pending=seekAudioReady(audio,5).then(()=>{ready=true;});
+ assert.equal(ready,false);audio.metadata();await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(audio.currentTime,5);assert.equal(audio.seeking,true);assert.equal(ready,false);
+ audio.completeSeek();await pending;assert.equal(ready,true);
+});
+test('leaving while the start position is loading cancels the pending playback preparation',async()=>{
+ const {seekAudioReady}=await load(),audio=new DeferredAudio(),cancel=new AbortController();
+ const pending=seekAudioReady(audio,5,{signal:cancel.signal});cancel.abort();
+ await assert.rejects(pending,error=>error.name==='AbortError');
+ audio.metadata();audio.completeSeek();
+});
+test('a missing start or a metadata failure never silently falls back to another position',async()=>{
+ const {seekAudioReady}=await load(),audio=new DeferredAudio();audio.readyState=1;
+ await assert.rejects(seekAudioReady(audio,31),/recording_range_unavailable/);
+ const broken=new DeferredAudio(),pending=seekAudioReady(broken,2);broken.dispatchEvent(new Event('error'));
+ await assert.rejects(pending,/recording_unavailable/);
+});

@@ -1,4 +1,4 @@
-import {renderTurnAudio,mountTurnAudio} from './client/interview-live-recording-player.mjs?v=20261207-turn-audio';
+import {renderTurnAudio,mountTurnAudio} from './client/interview-live-recording-player.mjs?v=20261207-turn-audio-startfix';
 import {liveRequest,renderLiveResult,renderLiveUsage} from './interview-live-ui.js?v=20261111-live-admin-usage';
 
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -13,7 +13,7 @@ export async function mountLiveAdmin(host,{request=liveRequest}={}){
  let destroyed=false,page=0,listVersion=0,detailVersion=0,runs=[],hasMore=false,selected='',search='',state='',turnAudio=null;
  const doc=host.ownerDocument;
  if(!doc.querySelector('link[data-live-admin-style]')){
-  const link=doc.createElement('link');link.rel='stylesheet';link.href='/interview-live-admin.css?v=20261207-turn-audio';link.dataset.liveAdminStyle='';doc.head.append(link);
+  const link=doc.createElement('link');link.rel='stylesheet';link.href='/interview-live-admin.css?v=20261207-turn-audio-startfix';link.dataset.liveAdminStyle='';doc.head.append(link);
  }
  host.innerHTML=`<section class="ip-live-admin" aria-label="실전 모의면접 기록"><header class="ila-heading"><div><p class="ila-eyebrow">INTERVIEW RECORDS</p><h2>실전 모의면접</h2><p>면접 진행 상태를 확인하고, 기록을 열어 질문·답변과 음성을 검토하세요.</p></div><button type="button" class="ip-btn" data-live-refresh>기록 새로고침</button></header><div data-live-summary class="ila-summary"></div><form class="ila-filters" data-live-filter><label>학생 검색<input name="search" type="search" maxlength="120" placeholder="현재 페이지의 학생 이름 검색"></label><label>면접 상태<select name="state"><option value="">전체 상태</option>${Object.entries(states).map(([key,label])=>`<option value="${key}">${label}</option>`).join('')}</select></label><button type="submit" class="ip-btn">검색</button><button type="button" class="ip-btn" data-live-reset>초기화</button></form><p class="ila-scope" data-live-count role="status"></p><div data-live-list></div><nav class="ila-pages" aria-label="면접 기록 페이지"><button type="button" class="ip-btn" data-live-prev>이전</button><span data-live-page></span><button type="button" class="ip-btn" data-live-next>다음</button></nav><div data-live-detail hidden></div></section>`;
  const root=host.querySelector('.ip-live-admin'),list=root.querySelector('[data-live-list]'),detail=root.querySelector('[data-live-detail]');
