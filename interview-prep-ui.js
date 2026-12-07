@@ -380,7 +380,7 @@ export async function mountAdmin(host,{request,canWrite=true,initialSection,onSe
       return;
     }
     if(tab==='live'){
-      const {mountLiveAdmin}=await import('./interview-live-admin.js?v=20261204-readable');
+      const {mountLiveAdmin}=await import('./interview-live-admin.js?v=20261207-student-names');
       if(destroyed||version!==loadVersion)return;
       const next=await mountLiveAdmin(box);
       if(destroyed||version!==loadVersion)next.destroy();else life=next;

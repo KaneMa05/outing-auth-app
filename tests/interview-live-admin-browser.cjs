@@ -18,16 +18,16 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'C:/Users/W11/.cache/cod
   page.on('pageerror',e=>errors.push(e.message));await page.goto('http://127.0.0.1:'+server.address().port+'/qa');
   await page.evaluate(async()=>{
    const {mountLiveAdmin}=await import('/interview-live-admin.js');window.calls=[];window.failList=false;window.failDetail=false;window.delays={};
-   window.runs=['completed','active','interrupted','unknown','closing','completed'].map((state,i)=>({id:'run-'+i,student_id:'DEMO-'+String(i+1).padStart(3,'0'),state,recording_state:i===0?'ready':i===2?'missing':'pending',created_at:'2026-12-04T00:'+String(45-i*5).padStart(2,'0')+':00Z',retain_until:'2026-12-11T00:00:00Z'}));
+   window.runs=['completed','active','interrupted','unknown','closing','completed'].map((state,i)=>({id:'run-'+i,student_id:'iw_demo_'+i,student_name:['김민준','이서연','박지훈','최유진','정도윤',null][i],state,recording_state:i===0?'ready':i===2?'missing':'pending',created_at:'2026-12-04T00:'+String(45-i*5).padStart(2,'0')+':00Z',retain_until:'2026-12-11T00:00:00Z'}));
    window.view=await mountLiveAdmin(document.querySelector('#host'),{request:async(action,payload)=>{
-    calls.push({action,payload});if(action==='admin_list'){if(failList)throw Error('offline');return {runs:payload.page?[{...runs[0],id:'last',student_id:'DEMO-LAST'}]:runs,hasMore:payload.page===0};}
+    calls.push({action,payload});if(action==='admin_list'){if(failList)throw Error('offline');return {runs:payload.page?[{...runs[0],id:'last',student_id:'iw_last',student_name:'마지막학생'}]:runs,hasMore:payload.page===0};}
     if(action!=='admin_get')throw Error('Unexpected mutation: '+action);if(failDetail)throw Error('offline');
     if(delays[payload.runId])await new Promise(resolve=>window.resolveDetail=resolve);
     const run=runs.find(r=>r.id===payload.runId)||runs[0],turns=[{kind:'main',complete:true,question:'팀원 간 의견이 충돌했을 때, 어떻게 해결했나요?',answer:'팀원들의 의견을 먼저 정리하고, 공통 목표를 다시 확인했습니다.\n각 제안의 장점을 비교한 뒤 역할을 나누어 실행했습니다.'},{kind:'followup',complete:false,question:'의견을 정리했다는 말씀을 구체적인 사례로 설명해주세요.',evidence:'팀원들의 의견을 먼저 정리했습니다.',answer:'<img src=x onerror=alert(1)>'.repeat(2)},{kind:'main',complete:true,question:'국민의 안전을 지키는 공직자에게 중요한 가치는 무엇인가요?',answer:'책임감과 공정함이라고 생각합니다. '.repeat(40)}];
     return {run:{...run,turns,recording_partial:run.state==='interrupted',result_report:{version:1,state:run.state,createdAt:run.created_at,counts:{mainQuestions:2,plannedMainQuestions:3,followups:1,completedAnswers:2,incompleteAnswers:1,emptyTranscripts:0},turns,nextPractice:['구체적인 행동과 결과를 중심으로 다시 답변해보세요.']}},recordings:{input:'/sample-input.wav',output:'/sample-output.wav'},usage:{calculatedTotalUsd:.0482,confirmedUsd:.04,estimatedUsd:.0082,unconfirmedEvents:1,events:[{kind:'voice',model:'example-voice-model',usage:{seconds:240},usd:.04,status:'reported'}]}};
    }});
   });
-  const records=page.locator('[data-live-record]');assert.equal(await records.count(),6);
+  const records=page.locator('[data-live-record]');assert.equal(await records.count(),6);assert.doesNotMatch(await page.locator('[data-live-list]').innerText(),/iw_demo_|학생 ID/);assert.match(await page.locator('[data-live-list]').innerText(),/김민준/);assert.match(await page.locator('[data-live-list]').innerText(),/이름 확인 필요/);
   assert.match(await page.locator('[data-live-summary]').innerText(),/6/);assert.match(await page.locator('[data-live-count]').innerText(),/현재 페이지 기준/);
   await page.screenshot({path:path.join(output,'desktop-list.png'),fullPage:true});
   await records.first().click();await page.locator('.ila-detail').waitFor();
@@ -42,13 +42,13 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'C:/Users/W11/.cache/cod
   await page.locator('[data-live-close]').click();assert.equal(await records.first().evaluate(el=>el===document.activeElement),true);
   assert.equal(await page.evaluate(()=>oldPlayer.paused),true);
   // Filtering affects only the fetched page and makes no additional requests.
-  const before=await page.evaluate(()=>calls.length);await page.locator('[name=search]').fill('DEMO-003');await page.locator('[data-live-filter] button[type=submit]').click();assert.equal(await records.count(),1);assert.equal(await page.evaluate(()=>calls.length),before);
+  const before=await page.evaluate(()=>calls.length);await page.locator('[name=search]').fill('박지훈');await page.locator('[data-live-filter] button[type=submit]').click();assert.equal(await records.count(),1);assert.equal(await page.evaluate(()=>calls.length),before);
   await page.locator('[data-live-reset]').click();await page.locator('[name=state]').selectOption('interrupted');await page.locator('[data-live-filter] button[type=submit]').click();assert.equal(await records.count(),1);await records.first().click();await page.locator('.ila-notice').waitFor();
   await page.locator('[data-live-reset]').click();
   // Older detail responses cannot replace a newer selection or revive a closed view.
-  await page.evaluate(()=>delays['run-0']=true);await records.nth(0).click();await records.nth(1).click();await page.locator('.ila-detail-heading h3').filter({hasText:'DEMO-002'}).waitFor();await page.evaluate(()=>resolveDetail());await page.waitForTimeout(50);assert.match(await page.locator('.ila-detail-heading h3').innerText(),/DEMO-002/);
-  await page.locator('[data-live-next]').click();await page.locator('.ila-student strong').filter({hasText:'DEMO-LAST'}).waitFor();assert.equal(await page.locator('[data-live-next]').isDisabled(),true);assert.equal(await page.locator('[data-live-detail]').isHidden(),true);
-  await page.locator('[data-live-prev]').click();await page.locator('.ila-student strong').filter({hasText:'DEMO-001'}).waitFor();
+  await page.evaluate(()=>delays['run-0']=true);await records.nth(0).click();await records.nth(1).click();await page.locator('.ila-detail-heading h3').filter({hasText:'이서연'}).waitFor();await page.evaluate(()=>resolveDetail());await page.waitForTimeout(50);assert.match(await page.locator('.ila-detail-heading h3').innerText(),/이서연/);
+  await page.locator('[data-live-next]').click();await page.locator('.ila-student strong').filter({hasText:'마지막학생'}).waitFor();assert.equal(await page.locator('[data-live-next]').isDisabled(),true);assert.equal(await page.locator('[data-live-detail]').isHidden(),true);
+  await page.locator('[data-live-prev]').click();await page.locator('.ila-student strong').filter({hasText:'김민준'}).waitFor();
   await page.evaluate(()=>{failDetail=true;});await records.first().click();await page.locator('[data-live-detail] [role=alert]').waitFor();await page.evaluate(()=>{failDetail=false;delays={};});await records.first().click();await records.first().click();await page.locator('.ila-detail').waitFor();
   for(const width of [1024,768,390,320]){
    await page.setViewportSize({width,height:900});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'No horizontal overflow at '+width);
@@ -63,7 +63,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'C:/Users/W11/.cache/cod
   await page.evaluate(()=>document.body.classList.add('teacher-interview-mode'));
   await page.route('**/api/interview-live',route=>{
    const body=route.request().postDataJSON();assert.equal(body.action,'admin_list');
-   return route.fulfill({json:{ok:true,runs:[{id:'integrated',student_id:'DEMO-ADMIN',state:'completed',recording_state:'pending',created_at:'2026-12-07T00:00:00Z'}],hasMore:false}});
+   return route.fulfill({json:{ok:true,runs:[{id:'integrated',student_id:'iw_admin_123',student_name:'김관리',state:'completed',recording_state:'pending',created_at:'2026-12-07T00:00:00Z'}],hasMore:false}});
   });
   await page.evaluate(async()=>{
    window.adminCalls=[];const {mountAdmin}=await import('/interview-prep-ui.js');
@@ -74,7 +74,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'C:/Users/W11/.cache/cod
   });
   assert.equal(await page.getByRole('heading',{name:'실전 모의면접',exact:true}).count(),1);
   assert.equal(await page.locator('.ip-hero').count(),0);
-  await page.locator('[name=search]').fill('DEMO-ADMIN');await page.locator('[data-live-filter] button[type=submit]').click();
+  await page.locator('[name=search]').fill('김관리');await page.locator('[data-live-filter] button[type=submit]').click();
   assert.equal(await page.locator('[data-live-record]').count(),1);assert.deepEqual(await page.evaluate(()=>adminCalls),['admin_catalog']);
   await page.screenshot({path:path.join(output,'integrated-admin.png'),fullPage:true});
   await page.evaluate(()=>adminView.destroy());

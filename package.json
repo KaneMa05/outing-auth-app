@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "test:interview-live-admin": "node tests/interview-live-admin-browser.cjs",
+    "test:interview-live-admin": "node --test tests/interview-live-student-names.test.cjs && node tests/interview-live-admin-browser.cjs",
     "test:interview-termination": "node --test tests/interview-member-termination.test.cjs && node tests/interview-member-termination-browser.cjs",
     "test:interview-notices": "node --test tests/interview-notices.test.cjs && node tests/interview-notices-browser.cjs",
     "test:interview-application-products": "node --test tests/interview-application-products.test.cjs && node tests/interview-application-products-browser.cjs",

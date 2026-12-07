@@ -41,6 +41,7 @@ function defaults(){const auth=require('./teacher-auth-utils');return {
   if(!s)fail('unauthorized');if(s.role!=='admin'||!auth.hasPermission(s,'interview.read'))fail('forbidden');return {id:s.username};},fetchImpl:fetch,
  invoke:(action,actor,body)=>require('./curriculum')._private.requestSupabase('POST','rpc/ip_live_service',{p_action:action,p_actor:actor,p_body:body}),
  usage:(actor,runId)=>require('./curriculum')._private.requestSupabase('POST','rpc/ip_live_usage_service',{p_action:'get',p_actor:actor,p_body:{runId}}),
+ studentNames:require('../lib/interview-live-student-names.cjs').loadStudentNames,
  storage:()=>require('../lib/interview-live-cloud-storage').createCloudStorage({url:process.env.SUPABASE_URL,key:process.env.SUPABASE_SERVICE_ROLE_KEY})};}
 function validate(b){
  const fields={analysis_request:['runId'],analysis_get:['runId'],analysis_retry:['runId','requestKey'],quota:[],ready:['clientFormat','testScenario'],start:['requestKey','sdp','interviewer','clientFormat','testScenario','playbackProtocol','aiDataConsent'],begin:['runId'],heartbeat:['runId'],answer_done:['runId'],finish:['runId'],playback_started:['runId','utteranceId'],playback_finished:['runId','utteranceId'],playback_failed:['runId','utteranceId'],list:['page'],get:['runId'],admin_list:['page'],admin_get:['runId']};
@@ -96,6 +97,7 @@ function createHandler(deps){return async(req,res)=>{try{
   return res.status(200).json({ok:true,processing:await d.queue().get('report',b.runId,actor)});
  }
  async function withAnalysis(data){
+  data=await require('../lib/interview-live-student-names.cjs').withStudentNames(data,b.action,d.studentNames);
   if(b.action==='get')delete data.usage;
   if(b.action==='admin_get'&&d.usage){try{data.usage=require('../lib/interview-live-usage').calculatedUsage(await d.usage(actor,b.runId));}catch{data.usage={fullyConfirmed:false,status:'unavailable'};}}
   if(b.action==='get'&&(d.cliEnabled||d.openaiReportsEnabled)&&['completed','interrupted'].includes(data.run?.state)){
