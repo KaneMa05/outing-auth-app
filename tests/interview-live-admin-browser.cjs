@@ -8,6 +8,8 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'C:/Users/W11/.cache/cod
   const name=new URL(req.url,'http://local').pathname;
   if(['/sample-input.wav','/sample-output.wav'].includes(name)){
    const bytes=24000*2*30,wav=Buffer.alloc(44+bytes);wav.write('RIFF');wav.writeUInt32LE(36+bytes,4);wav.write('WAVEfmt ',8);wav.writeUInt32LE(16,16);wav.writeUInt16LE(1,20);wav.writeUInt16LE(1,22);wav.writeUInt32LE(24000,24);wav.writeUInt32LE(48000,28);wav.writeUInt16LE(2,32);wav.writeUInt16LE(16,34);wav.write('data',36);wav.writeUInt32LE(bytes,40);res.setHeader('Content-Type','audio/wav');res.setHeader('Accept-Ranges','bytes');
+   const speech=name==='/sample-output.wav'?[[3,4,220],[8,9,330]]:[[4,5,440],[9,10,550]];
+   for(const [start,end,frequency] of speech)for(let frame=start*24000;frame<end*24000;frame++)wav.writeInt16LE(Math.round(Math.sin(frame/24000*2*Math.PI*frequency)*6000),44+frame*2);
    const range=/^bytes=(\d+)-(\d*)$/.exec(req.headers.range||'');
    if(range){const start=Number(range[1]),end=Math.min(wav.length-1,range[2]?Number(range[2]):wav.length-1);if(start>=wav.length){res.writeHead(416,{'Content-Range':'bytes */'+wav.length});return res.end();}res.writeHead(206,{'Content-Range':`bytes ${start}-${end}/${wav.length}`,'Content-Length':end-start+1});return res.end(wav.subarray(start,end+1));}
    res.setHeader('Content-Length',wav.length);return res.end(wav);
@@ -45,17 +47,25 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'C:/Users/W11/.cache/cod
   assert.equal(await page.locator('[data-turn-listen]').count(),2);
   assert.match(await page.locator('.ila-turn').nth(2).innerText(),/기록|질문/);
   await page.evaluate(()=>{window.turnPlaybackRequests=[];const original=HTMLMediaElement.prototype.play;HTMLMediaElement.prototype.play=function(){if(this.hasAttribute('data-turn-audio-source'))turnPlaybackRequests.push({time:this.currentTime,ready:this.readyState,seeking:this.seeking});return original.call(this);};});
+  await page.evaluate(()=>{window.recordingRanges=[];const original=window.fetch;window.fetch=(url,options)=>{if(String(url).includes('/sample-'))recordingRanges.push({url,range:options?.headers?.Range});return original(url,options);};});
   await page.locator('[data-turn-listen="0"]').click();
-  await page.waitForFunction(()=>{const a=document.querySelector('[data-turn-audio-source]');return a&&!a.paused&&a.currentTime>=3&&a.currentTime<5;});
-  assert.equal(await page.evaluate(()=>turnPlaybackRequests[0].ready>=2&&!turnPlaybackRequests[0].seeking&&Math.abs(turnPlaybackRequests[0].time-3)<.08),true,'Audio must be positioned and buffered before play is requested');
+  await page.waitForFunction(()=>{const a=document.querySelector('[data-turn-audio-source]');return a&&!a.paused&&a.currentTime>=0&&a.currentTime<2;});
+  assert.equal(await page.evaluate(()=>turnPlaybackRequests[0].ready>=2&&!turnPlaybackRequests[0].seeking&&Math.abs(turnPlaybackRequests[0].time)<.08),true,'Audio must be positioned and buffered before play is requested');
+  const audible=await page.evaluate(async()=>{
+   const player=document.querySelector('[data-turn-audio-source]'),context=new AudioContext();
+   try{const buffer=await context.decodeAudioData(await(await fetch(player.src)).arrayBuffer()),data=buffer.getChannelData(0);return {question:data.slice(0,data.length/4).some(value=>Math.abs(value)>.01),answer:data.slice(data.length*3/4).some(value=>Math.abs(value)>.01),duration:buffer.duration};}finally{await context.close();}
+  });
+  assert.equal(audible.question,true,'The question must be audible while the original student channel is silent');assert.equal(audible.answer,true,'The student answer must remain audible after the question');assert.equal(audible.duration,2);
+  assert.deepEqual(await page.evaluate(()=>recordingRanges.map(request=>request.range)),['bytes=144044-240043','bytes=144044-240043']);
   await page.locator('[data-turn-listen="0"]').click();assert.equal(await page.locator('[data-turn-audio-source]').evaluate(a=>a.paused),true);
   await page.locator('[data-turn-seek="0"]').evaluate(input=>{input.value='0.7';input.dispatchEvent(new Event('input',{bubbles:true}));});
   await page.waitForFunction(()=>!document.querySelector('[data-turn-audio-source]').seeking);
   assert.match(await page.locator('[data-turn-listen="0"]').innerText(),/이어서 듣기/);
   await page.locator('[data-turn-restart="0"]').click();await page.waitForFunction(()=>!document.querySelector('[data-turn-audio-source]').paused);
-  assert.equal(await page.evaluate(()=>Math.abs(turnPlaybackRequests.at(-1).time-3)<.08),true,'Restart must not resume at the previous position');
+  assert.equal(await page.evaluate(()=>Math.abs(turnPlaybackRequests.at(-1).time)<.08),true,'Restart must not resume at the previous position');
   await page.locator('[data-turn-context="0"]').click();await page.waitForFunction(()=>!document.querySelector('[data-turn-audio-source]').paused);
-  assert.equal(await page.evaluate(()=>Math.abs(turnPlaybackRequests.at(-1).time-1)<.08),true,'Context playback must include the two seconds before the marker');
+  assert.equal(await page.evaluate(()=>Math.abs(turnPlaybackRequests.at(-1).time)<.08),true,'Context playback must include the two seconds before the marker');
+  assert.deepEqual(await page.evaluate(()=>recordingRanges.slice(-2).map(request=>request.range)),['bytes=48044-240043','bytes=48044-240043']);
   assert.equal(await page.locator('[data-turn-seek="0"]').getAttribute('max'),'4');
   await page.locator('[data-turn-restart="0"]').click();await page.waitForFunction(()=>!document.querySelector('[data-turn-audio-source]').paused);
   await page.locator('[data-turn-listen="0"]').click();
@@ -63,10 +73,10 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'C:/Users/W11/.cache/cod
   await page.locator('[data-turn-listen="0"]').click();
   assert.equal(await page.locator('[data-turn-audio-source]').evaluate(a=>a.playbackRate),1.5);
   await page.locator('[data-turn-seek="0"]').evaluate(input=>{input.value='1.6';input.dispatchEvent(new Event('input',{bubbles:true}));});
-  await page.waitForFunction(()=>{const a=document.querySelector('[data-turn-audio-source]');return a.paused&&Math.abs(a.currentTime-5)<.05;},{},{timeout:5000}).catch(async error=>{console.error(await page.evaluate(()=>{const a=document.querySelector('[data-turn-audio-source]');return {time:a.currentTime,paused:a.paused,duration:a.duration,ready:a.readyState,button:document.querySelector('[data-turn-listen="0"]').textContent,status:document.querySelector('[data-turn-audio-status="0"]').textContent};}));throw error;});
+  await page.waitForFunction(()=>{const a=document.querySelector('[data-turn-audio-source]');return a.paused&&Math.abs(a.currentTime-2)<.05;},{},{timeout:5000}).catch(async error=>{console.error(await page.evaluate(()=>{const a=document.querySelector('[data-turn-audio-source]');return {time:a.currentTime,paused:a.paused,duration:a.duration,ready:a.readyState,button:document.querySelector('[data-turn-listen="0"]').textContent,status:document.querySelector('[data-turn-audio-status="0"]').textContent};}));throw error;});
   assert.match(await page.locator('[data-turn-listen="0"]').innerText(),/다시 듣기/);
   await page.locator('.ila-turn').nth(1).locator('summary').click();await page.locator('[data-turn-listen="1"]').click();
-  await page.waitForFunction(()=>{const a=document.querySelector('[data-turn-audio-source]');return !a.paused&&a.currentTime>=8&&a.currentTime<10;});
+  await page.waitForFunction(()=>{const a=document.querySelector('[data-turn-audio-source]');return !a.paused&&a.currentTime>=0&&a.currentTime<2;});
   assert.equal(await page.locator('[data-turn-audio-source]').count(),1);
   await page.locator('.ila-turn').nth(2).locator('summary').click();assert.match(await page.locator('.ila-turn').nth(2).innerText(),/구간 정보가 없습니다/);
   await page.locator('.ila-turn').nth(1).locator('summary').click();await page.locator('.ila-turn').nth(2).locator('summary').click();

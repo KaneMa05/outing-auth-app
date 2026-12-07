@@ -1,4 +1,5 @@
-// Stored input is mono 24 kHz signed 16-bit PCM; turn offsets exclude the WAV header.
+import {loadConversationAudio} from './interview-live-conversation-audio.mjs?v=20261207-conversation';
+// Both saved channels share a mono 24 kHz signed 16-bit PCM timeline.
 const BYTES_PER_SECOND=24000*2;
 export function turnAudioRange(turn){
  const start=turn?.audioStartBytes,end=turn?.audioEndBytes;
@@ -35,17 +36,18 @@ export async function seekAudioReady(audio,target,{signal,timeoutMs=20000}={}){
 }
 export function renderTurnAudio(turn,index,available){
  const range=turnAudioRange(turn);
- if(!available)return '<p class="ila-help">이 기록의 학생 음성을 아직 재생할 수 없습니다.</p>';
+ if(!available)return '<p class="ila-help">이 기록의 녹음을 아직 재생할 수 없습니다.</p>';
  if(!range)return '<p class="ila-help">이 문답의 녹음 구간 정보가 없습니다. 아래 전체 녹음에서 확인해주세요.</p>';
- return `<div class="ila-turn-audio" data-turn-player="${index}"><div class="ila-turn-audio-heading"><button type="button" class="ip-btn" data-turn-listen="${index}" aria-pressed="false" aria-label="${index+1}번 문답 구간 듣기">구간 듣기</button><span data-turn-clock="${index}">0:00 / ${audioClock(range.duration)}</span></div><input type="range" min="0" max="${range.duration}" step="0.1" value="0" data-turn-seek="${index}" aria-label="${index+1}번 문답 녹음 위치"><div class="ila-turn-audio-actions"><button type="button" class="ip-btn" data-turn-restart="${index}" aria-label="${index+1}번 문답 처음부터 듣기">처음부터 듣기</button><button type="button" class="ip-btn" data-turn-context="${index}" aria-label="${index+1}번 문답 앞 2초 포함해서 듣기">앞 2초 포함</button></div><p class="ila-help" data-turn-audio-status="${index}" role="status">시작 위치를 준비한 뒤 이 구간을 재생합니다. 앞말이 잘렸다면 ‘앞 2초 포함’을 눌러주세요.</p></div>`;
+ return `<div class="ila-turn-audio" data-turn-player="${index}"><div class="ila-turn-audio-heading"><button type="button" class="ip-btn" data-turn-listen="${index}" aria-pressed="false" aria-label="${index+1}번 문답 질문과 답변 함께 듣기">질문·답변 듣기</button><span data-turn-clock="${index}">0:00 / ${audioClock(range.duration)}</span></div><input type="range" min="0" max="${range.duration}" step="0.1" value="0" data-turn-seek="${index}" aria-label="${index+1}번 문답 녹음 위치"><div class="ila-turn-audio-actions"><button type="button" class="ip-btn" data-turn-restart="${index}" aria-label="${index+1}번 문답 처음부터 듣기">처음부터 듣기</button><button type="button" class="ip-btn" data-turn-context="${index}" aria-label="${index+1}번 문답 앞 2초 포함해서 듣기">앞 2초 포함</button></div><p class="ila-help" data-turn-audio-status="${index}" role="status">면접관 질문과 학생 답변을 함께 듣습니다. 구간 끝에서 자동으로 멈춥니다.</p></div>`;
 }
 
-export function mountTurnAudio(host,{source,turns=[]}={}){
+export function mountTurnAudio(host,{source,questionSource,turns=[]}={}){
  const ranges=turns.map(turnAudioRange);
- if(!source||!ranges.some(Boolean))return {destroy(){}};
+ if((!source&&!questionSource)||!ranges.some(Boolean))return {destroy(){}};
  const audio=host.ownerDocument.createElement('audio');
- audio.hidden=true;audio.preload='none';audio.src=source;audio.dataset.turnAudioSource='';host.append(audio);
- let selected=-1,range=null,position=0,ended=false,destroyed=false,version=0,timer=null,pending=null,prepared=false;
+ audio.hidden=true;audio.preload='none';audio.dataset.turnAudioSource='';host.append(audio);
+ let selected=-1,range=null,position=0,ended=false,destroyed=false,version=0,timer=null,pending=null,prepared=false,clip=null;
+ const clipKey=value=>`${value.start}:${value.end}`;
  function cancelPending(){pending?.abort();pending=null;}
  const control=(attribute,index=selected)=>host.querySelector(`[${attribute}="${index}"]`);
  const status=(message,index=selected)=>{const node=control('data-turn-audio-status',index);if(node)node.textContent=message;};
@@ -53,12 +55,12 @@ export function mountTurnAudio(host,{source,turns=[]}={}){
  function update(){
   host.querySelectorAll('[data-turn-listen]').forEach(button=>{
    const active=Number(button.dataset.turnListen)===selected,playing=active&&!audio.paused;
-   button.textContent=active&&pending&&!prepared?'준비 취소':playing?'일시정지':active&&ended?'다시 듣기':active&&position>0?'이어서 듣기':'구간 듣기';
+   button.textContent=active&&pending&&!prepared?'준비 취소':playing?'일시정지':active&&ended?'다시 듣기':active&&position>0?'이어서 듣기':'질문·답변 듣기';
    button.setAttribute('aria-pressed',String(playing));
    button.setAttribute('aria-label',`${Number(button.dataset.turnListen)+1}번 문답 ${button.textContent}`);
   });
   if(!range)return;
-  if(prepared&&!audio.seeking&&!ended)position=Math.min(range.duration,Math.max(0,audio.currentTime-range.start));
+  if(prepared&&!audio.seeking&&!ended)position=Math.min(range.duration,Math.max(0,audio.currentTime));
   const offset=ended?range.duration:position;
   const slider=control('data-turn-seek'),clock=control('data-turn-clock');
   if(slider){slider.max=String(range.duration);slider.value=String(offset);slider.setAttribute('aria-valuetext',`${audioClock(offset)} / ${audioClock(range.duration)}`);}
@@ -66,12 +68,12 @@ export function mountTurnAudio(host,{source,turns=[]}={}){
  }
  function finish(){
   if(destroyed||!range||ended)return;clearTimer();ended=true;audio.pause();position=range.duration;
-  try{audio.currentTime=range.end;}catch{}
+  try{audio.currentTime=range.duration;}catch{}
   update();status('구간 재생이 끝났습니다. 다시 듣기를 누르면 처음부터 재생합니다.');
  }
  function schedule(){
   clearTimer();if(destroyed||audio.paused||audio.seeking||audio.readyState<2||!range)return;
-  const remaining=range.end-audio.currentTime;
+  const remaining=range.duration-audio.currentTime;
   if(remaining<=0){finish();return;}
   timer=setTimeout(finish,remaining/audio.playbackRate*1000);
  }
@@ -81,13 +83,11 @@ export function mountTurnAudio(host,{source,turns=[]}={}){
   if(leadIn){next.start=Math.max(0,next.start-2);next.duration=next.end-next.start;}
   version++;cancelPending();clearTimer();audio.pause();selected=index;range=next;ended=false;prepared=false;
   position=Math.min(range.duration,Math.max(0,offset));
-  if(Number.isFinite(audio.duration)&&audio.duration>0&&!validateDuration()){update();return false;}
   update();return true;
  }
  function validateDuration(){
   if(!range||!Number.isFinite(audio.duration)||audio.duration<=0)return true;
-  if(range.start>=audio.duration){audio.pause();clearTimer();status('저장된 녹음에 이 구간이 없습니다. 전체 녹음을 확인해주세요.');return false;}
-  range.end=Math.min(range.end,audio.duration);range.duration=range.end-range.start;position=Math.min(position,range.duration);return true;
+  range.duration=Math.min(range.duration,audio.duration);position=Math.min(position,range.duration);return true;
  }
  async function listen(index,{restart=false,leadIn=false,seekOffset=null}={}){
   if(destroyed)return;
@@ -100,27 +100,34 @@ export function mountTurnAudio(host,{source,turns=[]}={}){
   const operation=new AbortController();pending=operation;
   host.querySelectorAll('audio').forEach(other=>{if(other!==audio)other.pause();});
   const speed=host.querySelector('[data-turn-speed]');audio.playbackRate=Number(speed?.value)||1;
-  status('구간 시작 위치를 준비하는 중…');update();
+  status('질문과 답변 음성을 준비하는 중…');update();
   try{
-   await seekAudioReady(audio,range.start+position,{signal:operation.signal});
+   const key=clipKey(range);
+   if(clip?.key!==key){
+    const loaded=await loadConversationAudio({input:source,output:questionSource,range,signal:operation.signal});
+    if(destroyed||ticket!==version)return;
+    const previous=clip?.url;clip={...loaded,key,url:URL.createObjectURL(loaded.blob)};
+    audio.src=clip.url;audio.load();if(previous)URL.revokeObjectURL(previous);
+   }
+   range.duration=Math.min(range.duration,clip.duration);
+   await seekAudioReady(audio,position,{signal:operation.signal});
    if(destroyed||ticket!==version)return;
    prepared=true;
    await audio.play();if(destroyed||ticket!==version)return;
-   pending=null;status(leadIn?'저장된 구간 시작보다 최대 2초 앞부터 재생하고 있습니다.':'이 문답 구간을 재생하고 있습니다.');update();schedule();
+   pending=null;status(!clip.hasQuestion?'이 구간의 질문 음성이 없어 학생 답변만 재생합니다.':!clip.hasStudent?'이 구간의 학생 음성이 없어 질문 음성만 재생합니다.':leadIn?'질문과 답변을 저장된 구간보다 최대 2초 앞부터 함께 재생합니다.':'면접관 질문과 학생 답변을 함께 재생하고 있습니다.');update();schedule();
   }catch(error){
    if(destroyed||ticket!==version||error.name==='AbortError')return;
-   pending=null;audio.pause();update();status(error.name==='NotAllowedError'?'재생 버튼을 다시 눌러주세요.':error.message==='recording_range_unavailable'?'저장된 녹음에 이 구간이 없습니다. 전체 녹음을 확인해주세요.':'음성을 재생하지 못했습니다. 기록을 닫았다 다시 열어 재시도해주세요.');
+   pending=null;operation.abort();audio.pause();update();status(error.name==='NotAllowedError'?'재생 버튼을 다시 눌러주세요.':error.message==='recording_range_unavailable'?'이 구간을 함께 재생할 수 없습니다. 아래 전체 녹음을 확인해주세요.':'음성을 재생하지 못했습니다. 기록을 닫았다 다시 열어 재시도해주세요.');
   }
  }
  function metadata(){
-  if(destroyed||selected<0)return;
+  if(destroyed||selected<0||clip?.key!==clipKey(range))return;
   if(!validateDuration()){version++;cancelPending();prepared=false;update();return;}
   update();
  }
  function progress(){
   if(destroyed||!range)return;if(!prepared||ended||audio.seeking){update();return;}
-  if(audio.currentTime>=range.end){finish();return;}
-  if(audio.currentTime<range.start){try{audio.currentTime=range.start;}catch{}}
+  if(audio.currentTime>=range.duration){finish();return;}
   update();
  }
  function pause(){clearTimer();update();if(pending&&!prepared)return;if(!audio.paused){schedule();return;}if(range&&!ended)status('일시정지했습니다. 이어서 듣기 또는 처음부터 듣기를 선택하세요.');}
@@ -137,7 +144,7 @@ export function mountTurnAudio(host,{source,turns=[]}={}){
   if(index!==selected){choose(index,offset);status('녹음 위치를 옮겼습니다. 구간 듣기를 눌러 재생하세요.');return;}
   if(pending){void listen(index,{seekOffset:offset});return;}
   if(!range)return;version++;cancelPending();position=Math.min(range.duration,Math.max(0,offset));ended=false;
-  try{audio.currentTime=range.start+position;}catch{}
+  try{audio.currentTime=position;}catch{}
   update();if(position>=range.duration)finish();else if(playing)schedule();
  }
  function change(event){if(event.target.matches('[data-turn-speed]')){audio.playbackRate=Number(event.target.value)||1;schedule();}}
@@ -161,5 +168,6 @@ export function mountTurnAudio(host,{source,turns=[]}={}){
   host.removeEventListener('toggle',toggle,true);
   host.removeEventListener('play',otherPlay,true);
   audio.removeAttribute('src');audio.load();audio.remove();
+  if(clip){URL.revokeObjectURL(clip.url);clip=null;}
  }};
 }

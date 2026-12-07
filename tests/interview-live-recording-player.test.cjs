@@ -14,7 +14,7 @@ test('missing audio and old recordings retain an explicit whole-recording fallba
  const {renderTurnAudio,audioClock}=await load();
  assert.match(renderTurnAudio({},0,true),/전체 녹음/);assert.doesNotMatch(renderTurnAudio({},0,true),/data-turn-listen/);
  assert.doesNotMatch(renderTurnAudio({audioStartBytes:0,audioEndBytes:48000},0,false),/data-turn-listen/);
- assert.match(renderTurnAudio({audioStartBytes:48000,audioEndBytes:144000},1,true),/2번 문답 구간 듣기/);
+ assert.match(renderTurnAudio({audioStartBytes:48000,audioEndBytes:144000},1,true),/2번 문답 질문과 답변 함께 듣기/);
  assert.equal(audioClock(65.9),'1:05');
 });
 
