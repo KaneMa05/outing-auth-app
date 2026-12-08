@@ -28,10 +28,12 @@
       "codex/native-practice-beta-20261119": false,
       "codex/appstore-interview-production-20261204": false,
       "codex/android-live-parity-20261204": false,
-      "codex/admin-live-release-20261207": false
+      "codex/admin-live-release-20261207": false,
+      "codex/student-photos-20261208": false
     }
   },
   "functions": {
+    "api/student-identity-photo.js": {"regions": ["syd1"], "maxDuration": 60},
     "api/store-release-events.js": {"regions": ["syd1"], "maxDuration": 30},
     "api/interview-native-practice.js": {"regions": ["syd1"], "maxDuration": 60},
     "api/interview-practice-records.js": {"regions": ["syd1"], "maxDuration": 60},

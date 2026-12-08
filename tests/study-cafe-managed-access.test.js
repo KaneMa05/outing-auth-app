@@ -23,7 +23,8 @@ test('both online types can enter character/shop via My; offline and disabled ma
     navigate: route => { target = route; },
   });
   for (const name of ['renderStudentOutingHistoryButton','renderStudentPenaltyHistoryButton','renderStudentPushNotificationCard',
-    'renderStudentOtherSettingsCard','renderStudentDeviceRegistrationCard','renderHomeScreenInstallCard']) c[name] = () => null;
+    'renderStudentOtherSettingsCard','renderStudentDeviceRegistrationCard','renderStudentMypageProfile']) c[name] = () => null;
+  c.renderOfflineStudentMypage = () => el('div', {}, []);
   vm.runInContext(app.match(/const STUDENT_CATEGORY_ROUTES = \{[\s\S]*?\n};/)[0] + '\n' +
     ['getAllowedStudentRoutes','isOnlineManagedStudyCafeEnabled','isOnlineStudentExperience','renderStudentMypage'].map(extract).join('\n'), c);
   for (const type of ['online_managed', 'lecture', 'offline']) {

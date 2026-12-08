@@ -4,6 +4,12 @@
   "private": true,
   "scripts": {
     "test:interview-live-admin": "node --test tests/interview-live-student-names.test.cjs tests/interview-live-recording-player.test.cjs tests/interview-live-conversation-audio.test.cjs && node tests/interview-live-admin-browser.cjs",
+    "preview:student-photo": "node scripts/student-identity-photo-preview.cjs",
+    "preview:student-photo-album": "node scripts/student-photo-album-preview.cjs",
+    "test:student-photo": "node --test tests/student-identity-photo.test.cjs tests/student-identity-photo-registration.test.cjs",
+    "test:student-photo:browser": "node tests/student-identity-photo-browser.cjs",
+    "test:student-photo:load": "node --test tests/student-identity-photo-load.test.cjs",
+    "test:student-photo:album": "node tests/student-photo-album-browser.cjs",
     "test:interview-termination": "node --test tests/interview-member-termination.test.cjs && node tests/interview-member-termination-browser.cjs",
     "test:interview-notices": "node --test tests/interview-notices.test.cjs && node tests/interview-notices-browser.cjs",
     "test:interview-application-products": "node --test tests/interview-application-products.test.cjs && node tests/interview-application-products-browser.cjs",

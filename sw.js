@@ -1,5 +1,15 @@
-const CACHE_NAME = "outing-auth-app-v598-practice-tracks";
+const CACHE_NAME = "outing-auth-app-v611-photo-performance";
 const APP_SHELL = [
+  "/student-mypage.css?v=20261207-mypage-spacing",
+  "/app.js?v=20261208-photo-album",
+  "/shared.js?v=20261208-photo-album",
+  "/student-photo-admin.js?v=20261208-photo-album",
+  "/student-photo-admin.css?v=20261208-photo-album",
+  "/student-identity-photo.css?v=20261208-photo-reminder",
+  "/student-identity-photo.js?v=20261208-photo-performance",
+  "/teacher-students.js?v=20261208-photo-later",
+  "/app.js?v=20261207-private-photo",
+  "/teacher-students.js?v=20261207-private-photo",
   "/app.js?v=20261120-pending-reflection",
   "/student-content-safety.js?v=20261028-safety-fallback",
   "/question-board.js?v=20261028-safety-fallback",

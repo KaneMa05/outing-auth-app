@@ -1072,6 +1072,9 @@ function teacherStudentForm() {
     panel("학생 등록", [form]),
     studentCountStatGroup(),
     studentAdminSearchControls(selected, visibleStudents, filteredStudents.length),
+    isTeacherAdmin() && visibleStudents.some(student => getStudentCategory(student) === 'offline')
+      ? button('사진 미등록 학생', 'btn secondary', 'button', () => openAdminStudentIdentityPhotoStatus(visibleStudents))
+      : null,
     studentTable,
   ]);
 }
@@ -1082,6 +1085,9 @@ function renderStudentAdminActionMenu(student, profile) {
     el("summary", { className: "mini-btn student-action-menu-trigger" }, "관리"),
     el("div", { className: "student-action-menu-list" }, [
       button("미리보기", "student-action-menu-item", "button", () => openStudentPreview(student.id)),
+      isTeacherAdmin() && getStudentCategory(student) === "offline"
+        ? button("본인 사진 확인", "student-action-menu-item", "button", () => openAdminStudentIdentityPhoto(student.id))
+        : null,
       button("카테고리 변경", "student-action-menu-item", "button", () => openStudentCategoryEditModal(student.id)),
       button("반 변경", "student-action-menu-item", "button", () => openStudentClassEditModal(student.id)),
       button("직렬 변경", "student-action-menu-item", "button", () => openStudentTrackEditModal(student.id)),

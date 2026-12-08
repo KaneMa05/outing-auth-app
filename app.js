@@ -41,6 +41,7 @@ const routeTitles = {
   "teacher-accounts": "선생님 계정",
   managers: "담당자 등록",
   students: "학생 등록",
+  "student-photos": "학생 사진",
   "student-exam-numbers": "응시번호 입력",
   "student-push": "학생 푸시 알림",
   notifications: "알림",
@@ -498,6 +499,7 @@ const lectureApplicationReceiptState = {
   pushAvailable: null,
   pushPublicKey: "",
 };
+let offlineMypageSettingsExpanded = false;
 const studentPushNotificationState = {
   studentId: "",
   loading: false,
@@ -619,6 +621,7 @@ function handleRouteHistoryChange() {
     studyCafePreviewState.temporaryNicknameAwaitingEntry = false;
   }
   currentRoute = nextRoute;
+  if (nextRoute === 'home') invalidateStudentIdentityPhotoReminder(undefined, true);
   if (currentRoute === "curriculum" || (currentRoute === "study-todo" && studyPlannerHubView === "curriculum")) {
     loadCurriculumQuestCatalog({ force: isCurriculumQuestCatalogStale() });
   }
@@ -681,7 +684,7 @@ function normalizeRoute(route) {
   };
   const normalized = legacy[routeName] || routeName;
   if (APP_MODE === "teacher") {
-    const teacherRoutes = ["home", "outing", "weekly-exams", "weekly-absences", "grades", "fitness", "penalties", "seats", "attendance", "study-cafe-admin", "study-cafe-history", "question-board-admin", "inquiry-board-admin", "curriculum-admin", "final-scope-admin", "criminal-law-ox-admin", "interview-prep-admin", "data-analytics", "notices", "teacher-accounts", "managers", "students", "student-exam-numbers", "student-push", "device-history", "student-preview", "track-options", "track-subjects", "duplicates", "trash"];
+    const teacherRoutes = ["home", "outing", "weekly-exams", "weekly-absences", "grades", "fitness", "penalties", "seats", "attendance", "study-cafe-admin", "study-cafe-history", "question-board-admin", "inquiry-board-admin", "curriculum-admin", "final-scope-admin", "criminal-law-ox-admin", "interview-prep-admin", "data-analytics", "notices", "teacher-accounts", "managers", "students", "student-photos", "student-exam-numbers", "student-push", "device-history", "student-preview", "track-options", "track-subjects", "duplicates", "trash"];
     if (!teacherRoutes.includes(normalized)) return "home";
     return teacherAuth.checked && teacherAuth.authenticated && !canUseRoute(normalized) ? firstAllowedTeacherRoute() : normalized;
   }
@@ -765,6 +768,7 @@ function render() {
   }
   const normalizedRoute = normalizeRoute(requestedRoute);
   if (normalizedRoute !== currentRoute) currentRoute = normalizedRoute;
+  if (typeof disposeStudentPhotoAlbum === 'function' && (currentRoute !== 'student-photos' || !isTeacherAdmin())) disposeStudentPhotoAlbum();
   if (currentRoute !== 'criminal-law-ox' || !getAuthedStudent()) {
     renderCriminalLawOxLocalPreview.view?.controller?.destroy();
     renderCriminalLawOxLocalPreview.view = null;
@@ -879,6 +883,7 @@ function render() {
           "teacher-accounts": renderTeacherAccountsAdmin,
           managers: renderManagersAdmin,
           students: renderStudentsAdmin,
+          "student-photos": renderStudentPhotoAlbum,
           "student-exam-numbers": renderStudentExamNumberAdmin,
           "student-push": renderStudentPushAdmin,
           "device-history": renderDeviceHistoryAdmin,
@@ -1060,6 +1065,7 @@ function renderStudentAuth() {
   const lookupResult = el("div", { className: "student-auth-result", ariaLive: "polite" });
   const resetRequestArea = el("div", { className: "student-auth-reset-request", hidden: true });
   const profileArea = el("div", { className: "student-auth-profile", hidden: true });
+  const identityPhotoField = createStudentIdentityPhotoSignupField();
   const studentNameNode = el("strong", { className: "student-auth-name" }, "-");
   const authTitle = el("h2", {}, compactLogin ? "수강생 로그인" : "로그인");
   const authDescription = el("p", {}, compactLogin ? "오프라인 · 온라인 관리반 · 인터넷 수강생은 발급받은 등록번호로 로그인해주세요." : "고유번호를 입력해 본인 정보를 확인해주세요.");
@@ -1090,6 +1096,7 @@ function renderStudentAuth() {
     }
     lookupResult.innerHTML = "";
     hideResetRequestButton();
+    identityPhotoField.setRequired(false);
     profileArea.hidden = true;
     if (compactLogin) submitButton.hidden = true;
 
@@ -1100,6 +1107,7 @@ function renderStudentAuth() {
     }
 
     const profile = getStudentProfile(selectedStudent.id) || {};
+    identityPhotoField.setRequired(shouldRequireStudentIdentityPhoto(selectedStudent));
     if (isTeacherAppAccount(selectedStudent)) {
       trackField.hidden = true;
       customTrackField.hidden = true;
@@ -1177,7 +1185,8 @@ function renderStudentAuth() {
     trackField,
     customTrackField,
     genderField,
-    field("본인 비밀번호", passwordInput, "", "다음 접속 때 본인 확인에 사용합니다.")
+    field("본인 비밀번호", passwordInput, "", "다음 접속 때 본인 확인에 사용합니다."),
+    identityPhotoField.node
   );
 
   const submitButton = button("시작하기", "btn");
@@ -1190,6 +1199,7 @@ function renderStudentAuth() {
     passwordInput.autocomplete = "current-password";
     idInput.addEventListener("input", () => {
       selectedStudent = null;
+      identityPhotoField.setRequired(false);
       profileArea.hidden = true;
       submitButton.hidden = true;
       lookupButton.hidden = false;
@@ -1238,6 +1248,7 @@ function renderStudentAuth() {
     if (!finalTrack || !finalGender) {
       return notify("직렬, 성별, 비밀번호를 모두 입력해주세요.");
     }
+    if (identityPhotoField.required && !identityPhotoField.dataUrl && !identityPhotoField.deferred) return notify("사진을 선택하거나 나중에 등록을 선택해주세요.");
 
     const passwordHash = await hashStudentPassword(data.password);
     const deviceToken = existingProfile?.deviceToken || (form.pendingDeviceToken ||= getPendingStudentDeviceToken(studentId));
@@ -1253,6 +1264,8 @@ function renderStudentAuth() {
         deviceToken,
         track: finalTrack,
         gender: finalGender,
+        identityPhoto: identityPhotoField.dataUrl || undefined,
+        deferIdentityPhoto: identityPhotoField.deferred,
       });
     } catch (error) {
       console.error(error);
@@ -1265,6 +1278,11 @@ function renderStudentAuth() {
     }
 
     if (!registration.ok) {
+      if (registration.error === "identity_photo_required") {
+        identityPhotoField.setRequired(true);
+        return notify("사진을 선택하거나 나중에 등록을 선택해주세요.");
+      }
+      if (["invalid_photo", "photo_too_large"].includes(registration.error)) return notify("사진을 확인하고 다시 선택해주세요.");
       if (registration.error === "device_limit_reached") {
         lookupResult.className = "student-auth-result error";
         lookupResult.textContent = "등록 기기 2대를 사용 중입니다. 아래에서 기존 기기를 선택해 교체하거나 추가 교체를 신청해주세요.";
@@ -1301,7 +1319,8 @@ function renderStudentAuth() {
     currentRoute = "home";
     if (location.hash !== "#home") location.hash = "home";
     render();
-    notify(isTeacherAppAccount(selectedStudent)
+    if (identityPhotoField.dataUrl) openStudentIdentityPhotoComplete();
+    else notify(isTeacherAppAccount(selectedStudent)
       ? `${selectedStudent.name} 선생님으로 로그인했습니다.`
       : `${selectedStudent.name}님 인증되었습니다.`);
   });
@@ -1317,7 +1336,6 @@ function renderStudentAuth() {
       button("면접반 로그인", "student-login-link", "button", () => location.assign('/interview?app=1')),
       renderLectureApplicationEntryCard(true),
     ]),
-    renderStudentAuthInstallCard(),
   ].filter(Boolean));
 }
 
@@ -2150,7 +2168,7 @@ function getPendingStudentDeviceToken(studentId) {
   } catch { return createDeviceToken(); }
 }
 
-async function registerStudentDeviceWithServer({ studentId, passwordHash, deviceToken, track, gender }) {
+async function registerStudentDeviceWithServer({ studentId, passwordHash, deviceToken, track, gender, identityPhoto, deferIdentityPhoto }) {
   const response = await fetch("/api/student-devices", {
     method: "POST",
     credentials: "same-origin",
@@ -2163,6 +2181,8 @@ async function registerStudentDeviceWithServer({ studentId, passwordHash, device
       deviceLabel: getStudentDeviceLabel(),
       track,
       gender,
+      identityPhoto,
+      deferIdentityPhoto,
       client: {
         displayMode: isStandaloneStudentApp() ? "standalone" : "browser",
         userAgent: navigator.userAgent || "",
@@ -3216,6 +3236,7 @@ function renderStudentHome() {
   const needsAttendance = !todayAttendance && !holiday && isAttendanceCheckOpen();
   const homeAction = getStudentHomeAction(activeOuting);
   return el("div", { className: "grid student-view student-home" }, [
+    renderStudentIdentityPhotoReminder(student),
     onlineMode
       ? null
       : el("section", { className: "student-dday-card" }, [
@@ -4200,28 +4221,6 @@ function readStudentPushPromptPreference(studentId) {
   }
 }
 
-function renderHomeScreenInstallCard() {
-  if (isRunningStandalone()) return null;
-  return el("section", { className: "student-install-card" }, [
-    el("div", {}, [
-      el("strong", {}, "앱처럼 사용하기"),
-      el("p", {}, "iPhone은 Safari와 Chrome의 공유 버튼 위치가 다릅니다."),
-    ]),
-    button("홈화면 추가", "btn secondary", "button", installToHomeScreen),
-  ]);
-}
-
-function renderStudentAuthInstallCard() {
-  if (isRunningStandalone()) return null;
-  return el("section", { className: "student-install-card student-auth-install-card" }, [
-    el("div", {}, [
-      el("strong", {}, "앱처럼 이용하기"),
-      el("p", {}, "iPhone은 Safari와 Chrome의 공유 버튼 위치가 다릅니다."),
-    ]),
-    button("앱으로 이용하기", "btn secondary", "button", installToHomeScreen),
-  ]);
-}
-
 async function installToHomeScreen() {
   if (deferredInstallPrompt) {
     deferredInstallPrompt.prompt();
@@ -4500,26 +4499,10 @@ function renderStudentMypage() {
   const infoEditMessage = category === "lecture"
     ? "정보 수정은 ‘문의하기’를 이용해주세요."
     : "정보 수정은 사무실에 문의해주세요.";
+  const profileCard = renderStudentMypageProfile(student, profile, infoEditMessage);
+  if (category === "offline") return renderOfflineStudentMypage(student, profile, profileCard);
   return el("div", { className: "grid student-view student-mypage" }, [
-    el("section", { className: "student-profile-card" }, [
-      el("div", { className: "student-profile-head" }, [
-        el("div", { className: "student-avatar" }, student.name.slice(0, 1)),
-        el("div", {}, [
-          el("span", {}, "로그인 정보"),
-          el("div", { className: "student-profile-name-row" }, [
-            el("h2", {}, student.name),
-            button("정보 수정", "mini-btn", "button", () => notify(infoEditMessage)),
-          ]),
-        ]),
-      ]),
-      el("div", { className: "student-profile-list" }, [
-        profileItem("학생 고유번호", student.id),
-        profileItem("학생 카테고리", getStudentCategoryLabel(student)),
-        profileItem("반", student.className || state.settings.className || "오프라인반"),
-        profileItem("직렬", normalizeCoastGuardTrack(profile.track) || "-"),
-        profileItem("성별", profile.gender || "-"),
-      ]),
-    ]),
+    profileCard,
     isOnlineStudentExperience(student)
       ? button("", "student-history-button-card student-settings-link student-character-card", "button", () => navigate("study-character"), [
           el("div", { className: "student-history-head" }, [
@@ -4544,7 +4527,72 @@ function renderStudentMypage() {
     typeof renderStudentRewardAccountLink === "function" ? renderStudentRewardAccountLink() : null,
     renderStudentDeviceRegistrationCard(),
     isOnlineStudentExperience(student) && typeof isStudentContentSafetyEnabled === "function" && isStudentContentSafetyEnabled() && typeof openStudentContentBlockList === "function" ? button("차단한 사용자", "btn secondary", "button", openStudentContentBlockList) : null,
-    renderHomeScreenInstallCard(),
+    el("nav", { className: "student-policy-links", ariaLabel: "개인정보 및 계정 안내" }, [
+      el("a", { href: "./app-privacy.html" }, "개인정보처리방침"),
+      el("span", { ariaHidden: "true" }, "·"),
+      el("a", { href: "./community-guidelines.html" }, "커뮤니티 이용 규칙"),
+      el("span", { ariaHidden: "true" }, "·"),
+      el("a", { href: "./account-deletion.html", onclick: (event) => { event.preventDefault(); openStudentAccountDeletion(); } }, "계정 및 데이터 삭제"),
+    ]),
+  ]);
+}
+
+function renderStudentMypageProfile(student, profile, infoEditMessage) {
+  const offline = getStudentCategory(student) === "offline";
+  return el("section", { className: "student-profile-card" }, [
+    el("div", { className: "student-profile-head" }, [
+      el("div", { className: "student-avatar" }, student.name.slice(0, 1)),
+      el("div", {}, [
+        el("span", {}, offline ? "내 정보" : "로그인 정보"),
+        el("div", { className: "student-profile-name-row" }, [
+          el("h2", {}, student.name),
+          offline ? null : button("정보 수정", "mini-btn", "button", () => notify(infoEditMessage)),
+        ]),
+      ]),
+    ]),
+    el("div", { className: "student-profile-list" }, [
+      profileItem("학생 고유번호", student.id),
+      profileItem("학생 카테고리", getStudentCategoryLabel(student)),
+      profileItem("반", student.className || state.settings.className || "오프라인반"),
+      profileItem("직렬", normalizeCoastGuardTrack(profile.track) || "-"),
+      profileItem("성별", profile.gender || "-"),
+    ]),
+  ]);
+}
+
+function renderOfflineStudentMypage(student, profile, profileCard) {
+  profileCard.appendChild(renderStudentIdentityPhotoCard(student));
+  const row = (label, action) => button("", "offline-mypage-menu-row", "button", action, [
+    el("span", {}, label), el("span", { className: "student-settings-chevron", ariaHidden: "true" }, "›"),
+  ]);
+  const rewards = typeof renderStudentRewardAccountLink === "function" ? renderStudentRewardAccountLink() : null;
+  const records = el("section", { className: "offline-mypage-group" }, [
+    el("h2", { className: "offline-mypage-group-title" }, "이용 기록"),
+    row("외출 내역", () => openStudentOutingHistoryModal(student.id)),
+    row("상/벌점 내역", () => openStudentPenaltyHistoryModal(student.id)),
+    rewards,
+  ]);
+  const settingsContent = el("div", { className: "offline-mypage-settings-content" });
+  const mountSettings = () => {
+    if (settingsContent.childElementCount) return;
+    settingsContent.append(
+      renderStudentPushNotificationCard(student, profile),
+      renderStudentOtherSettingsCard(),
+      renderStudentDeviceRegistrationCard(),
+    );
+  };
+  const settings = el("details", { className: "offline-mypage-group offline-mypage-settings", open: offlineMypageSettingsExpanded }, [
+    el("summary", {}, [el("span", {}, "설정"), el("span", { className: "student-settings-chevron", ariaHidden: "true" }, "›")]),
+    settingsContent,
+  ]);
+  if (offlineMypageSettingsExpanded) mountSettings();
+  settings.addEventListener("toggle", () => {
+    if (!settings.isConnected) return;
+    offlineMypageSettingsExpanded = settings.open;
+    if (settings.open) mountSettings();
+  });
+  return el("div", { className: "grid student-view student-mypage offline-student-mypage" }, [
+    profileCard, records, settings,
     el("nav", { className: "student-policy-links", ariaLabel: "개인정보 및 계정 안내" }, [
       el("a", { href: "./app-privacy.html" }, "개인정보처리방침"),
       el("span", { ariaHidden: "true" }, "·"),
