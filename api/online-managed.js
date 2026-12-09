@@ -355,6 +355,7 @@ function createService(deps = {}) {
         total: penalties.total,
         recent: penalties.rows.slice(0, 20).map((row) => ({
           id: row.id, points: row.points, reason: row.reason, created_at: row.created_at, source: row.source || "manual",
+          online_task_id: row.online_task_id || null, online_daily_task_id: row.online_daily_task_id || null,
         })),
       },
       studyCheck: checks?.[0]?.items || {},

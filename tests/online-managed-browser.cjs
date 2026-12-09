@@ -81,10 +81,12 @@ const Curriculum = require('../online-managed-curriculum.js');
     const errors=[];page.on('pageerror',e=>errors.push(e.message));
     await page.route('**/*',route=>new URL(route.request().url()).hostname==='127.0.0.1'?route.continue():route.abort());
     await page.goto(`http://127.0.0.1:${server.address().port}/`);
-    assert.ok(await page.getByText('최종 경고 · 누적 13점',{exact:true}).isVisible());
+    // 시안: 과제 탭에는 경고 카드·버튼 묶음·면제 카드가 없고, 시간표 카드 한 줄과 아래 글자 링크만 있다.
+    assert.equal(await page.getByText('최종 경고 · 누적 13점',{exact:true}).count(),0);
     assert.ok(await page.getByText(/^오늘 자정 마감/).isVisible());
-    const heading = await page.locator('.om-exemption-head > strong').evaluate(n=>({height:n.getBoundingClientRect().height,width:n.getBoundingClientRect().width,buttonWidth:n.nextElementSibling.getBoundingClientRect().width,headWidth:n.parentElement.getBoundingClientRect().width}));
-    assert.ok(heading.height<40,`모바일 면제 제목이 세로로 찌그러지지 않는다: ${JSON.stringify(heading)}`);
+    assert.ok(await page.getByRole('button',{name:/이번 주 시간표·진도/}).isVisible());
+    assert.ok(await page.getByRole('button',{name:'지난 기록',exact:true}).isVisible());
+    assert.equal(await page.locator('.om-stage3-links, .om-exemption-head').count(),0);
     await page.screenshot({path:path.join(output,'student-tasks.png'),fullPage:true});
     await page.getByRole('button',{name:'입력',exact:true}).click();
     assert.ok(await page.getByText('당일 자정 마감',{exact:true}).isVisible());
@@ -94,27 +96,51 @@ const Curriculum = require('../online-managed-curriculum.js');
     await page.getByRole('button',{name:'개수 제출하기',exact:true}).click();
     await page.waitForFunction(()=>window.lastNotice==='제출했어요.');
     assert.ok(requests.some(r=>r.action==='daily-submit'&&r.payload.counts.pushup==='50'));
-    await page.getByRole('button',{name:'신청하기',exact:true}).click();
-    await page.getByLabel('면제 신청 과제').selectOption(source.id);
-    await page.getByLabel('면제 신청 사유').fill('병원 진료로 면제를 신청합니다.');
-    await page.getByRole('button',{name:'면제 신청하기',exact:true}).click();
-    await page.getByText('3주차 주간 체력 과제 · 승인 대기',{exact:true}).waitFor();
-    await page.getByRole('button',{name:'주간 시간표·진도',exact:true}).click();
-    await page.getByRole('heading',{name:'01-18 (월) · 오늘',exact:true}).waitFor();
-    await page.getByLabel('시간표 주차').selectOption('3');
-    await page.getByRole('heading',{name:'01-11 (월)',exact:true}).waitFor();
-    await page.screenshot({path:path.join(output,'student-study-week.png'),fullPage:true});
-    await page.evaluate(()=>closeInfoModal());
-    await page.getByRole('button',{name:'월간 리포트',exact:true}).click();
+    // 병가·경조사 신청서(별도 화면): 기간에 걸린 과제를 고르고, 과제마다 신청한다.
+    await page.getByRole('button',{name:'병가·경조사 신청',exact:true}).click();
+    await page.getByRole('heading',{name:'병가·경조사 신청',exact:true}).waitFor();
+    await page.getByRole('button',{name:'예외 신청하기',exact:true}).click();
+    await page.getByText('사유를 2자 이상 적어주세요.',{exact:true}).waitFor();
+    await page.getByLabel('시작일').fill('2027-01-17');
+    await page.getByText(/1\/17\(일\) 3주차 주간 체력 과제/).waitFor();
+    await page.getByText(/1\/18\(월\) 01\/18 일일 체력 과제/).click();
+    await page.getByRole('textbox',{name:'사유',exact:true}).fill('병원 진료로 면제를 신청합니다.');
+    await page.getByRole('button',{name:'예외 신청하기',exact:true}).click();
+    await page.getByText('예외 신청이 접수됐어요',{exact:true}).waitFor();
+    const exemptionRequests=requests.filter(r=>r.action==='exemption-request');
+    assert.deepEqual(exemptionRequests.map(r=>[r.taskId,r.daily,r.kind]),[[source.id,false,'sick']]);
+    await page.screenshot({path:path.join(output,'student-exception-done.png'),fullPage:true});
+    await page.getByRole('button',{name:'과제 탭으로',exact:true}).click();
+    // 벌점 칩 → 과제 기록: 13점 최종 경고, 신청 내역, 월간 리포트 진입.
+    await page.getByRole('button',{name:/벌점 13 \/ 10점/}).click();
+    await page.getByRole('heading',{name:'과제 기록',exact:true}).waitFor();
+    assert.ok(await page.getByText('최종 경고 · 누적 13점',{exact:true}).isVisible());
+    await page.getByText('검토 중',{exact:true}).waitFor();
+    await page.screenshot({path:path.join(output,'student-records.png'),fullPage:true});
+    await page.getByRole('button',{name:/월간 리포트/}).click();
     await page.getByText('3위 / 20명 · 83점',{exact:true}).waitFor();
     await page.screenshot({path:path.join(output,'student-monthly.png'),fullPage:true});
     await page.getByLabel('리포트 월').fill('2026-12');
     await page.getByLabel('리포트 월').waitFor();
     assert.ok(requests.some(row=>row.action==='monthly-report'&&row.month==='2026-12'));
-    await page.evaluate(()=>closeInfoModal());
-    await page.getByRole('button',{name:/과제 알림/}).click();
-    await page.getByRole('dialog').getByText('최종 경고',{exact:true}).waitFor();
-    await page.evaluate(()=>closeInfoModal());
+    await page.getByRole('button',{name:'뒤로',exact:true}).click();
+    await page.getByRole('heading',{name:'과제 기록',exact:true}).waitFor();
+    await page.getByRole('button',{name:'뒤로',exact:true}).click();
+    // 시간표·진도(별도 화면): 오늘 강조, 주차 이동.
+    await page.getByRole('button',{name:/이번 주 시간표·진도/}).click();
+    await page.getByText('4주차',{exact:true}).waitFor();
+    assert.equal(await page.locator('.om-tt-date.today').count(),1);
+    await page.getByRole('button',{name:'이전 주',exact:true}).click();
+    await page.getByText('3주차',{exact:true}).waitFor();
+    await page.screenshot({path:path.join(output,'student-study-week.png'),fullPage:true});
+    await page.getByRole('button',{name:'뒤로',exact:true}).click();
+    // 알림 목록(홈 종 아이콘으로 여는 화면).
+    await page.evaluate(()=>omGo('notifications','list'));
+    await page.getByRole('heading',{name:'알림',exact:true}).waitFor();
+    await page.getByText('최종 경고',{exact:true}).waitFor();
+    await page.getByRole('button',{name:'뒤로',exact:true}).click();
+    const header = await page.evaluate(()=>{const h=renderOmAppHeader({bell:true});return {title:h.querySelector('strong').textContent,bell:h.querySelector('.om-bell')?.getAttribute('aria-label')};});
+    assert.deepEqual(header,{title:'론박스터디',bell:'알림 1건'});
     const badges = await page.evaluate(()=>[
       renderOnlineManagedCafeBadge({isMine:true})?.getAttribute('aria-label'),
       renderOnlineManagedCafeBadge({isMine:true},true)?.textContent,

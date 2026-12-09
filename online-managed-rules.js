@@ -333,7 +333,7 @@
     const notices = [];
     const standing = penaltyStanding(data.penalties?.total || 0, data.config?.consultThreshold);
     if (["warning", "removal", "consult"].includes(standing.key)) {
-      notices.push({ title: standing.label, detail: "누적 벌점 " + data.penalties.total + "점" });
+      notices.push({ kind: "standing", title: standing.label, detail: "누적 벌점 " + data.penalties.total + "점" });
     }
     for (const task of data.tasks || []) {
       const exemption = exemptionFor(task, studentId, data.exemptions);
@@ -341,19 +341,19 @@
       if (exemption?.status === "approved") continue;
       if (submission?.review_status === "returned") {
         const closedDaily = task.kind === "daily_fitness" && now >= new Date(task.due_at);
-        notices.push({ title: (closedDaily ? "검수 반려 · " : "다시 제출 · ") + task.title,
+        notices.push({ kind: "returned", taskId: task.id, title: (closedDaily ? "검수 반려 · " : "다시 제출 · ") + task.title,
           detail: submission.review_note || "제출물을 확인해 주세요." });
         continue;
       }
       if (submission || (task.kind === "weekly_exam" && (!task.exam_id || data.examStatus?.[task.exam_id]))) continue;
       const remaining = Date.parse(task.due_at) - now.getTime();
       if (remaining <= 0 || remaining > DAY_MS || now < new Date(task.opens_at)) continue;
-      notices.push({ title: "마감 예정 · " + task.title, detail: formatKstDateTime(task.due_at) + "까지" });
+      notices.push({ kind: "deadline", taskId: task.id, title: "마감 예정 · " + task.title, detail: formatKstDateTime(task.due_at) + "까지" });
     }
     for (const row of data.exemptions || []) {
       if (row.status === "pending" || now.getTime() - Date.parse(row.decided_at) > 30 * DAY_MS) continue;
       const task = data.tasks.find((item) => item.id === (row.task_id || row.daily_task_id));
-      notices.push({ title: (row.status === "approved" ? "면제 승인" : "면제 반려") + " · " + (task?.title || "과제"),
+      notices.push({ kind: row.status === "approved" ? "approved" : "rejected", title: (row.status === "approved" ? "면제 승인" : "면제 반려") + " · " + (task?.title || "과제"),
         detail: row.decision_note || "면제·예외 신청에서 확인할 수 있어요." });
     }
     return notices;
