@@ -179,7 +179,6 @@ function renderOnlineManagedHome(student) {
     data ? renderOmStudyChecklist(student, data) : null,
     data ? renderOmWeekRemaining(pending, todayDue) : null,
     renderStudentImportantNoticeCard(),
-    renderInterviewRegistrationHomeEntry(),
   ]);
 }
 

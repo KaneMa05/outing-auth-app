@@ -3249,7 +3249,6 @@ function renderStudentHome() {
           el("p", {}, `${formatExamDate(COAST_GUARD_EXAM_DATE)} 시험 기준`),
         ]),
     onlineMode ? renderStudyCafeHomeCard(student) : null,
-    renderInterviewRegistrationHomeEntry(),
     onlineMode ? null : renderStudentImportantNoticeCard(),
     !onlineMode && holiday && !todayAttendance
       ? el("section", { className: "student-summary-card" }, [
@@ -3467,7 +3466,6 @@ function renderLectureStudentHome(student) {
   const notices = getStudentImportantNotices();
   return el("div", { className: "grid student-view student-home lecture-student-home" }, [
     renderStudyCafeHomeCard(student),
-    renderInterviewRegistrationHomeEntry(),
     renderQuestionBoardHomePreview(student),
     renderCriminalLawOxLocalEntry(),
     el("section", { className: "lecture-home-shortcuts-card" }, [
@@ -4118,20 +4116,8 @@ function openFinalScopePlanGuide() {
   });
 }
 
-function renderInterviewRegistrationHomeEntry() {
-  return el("a", {
-    className: "lecture-home-shortcut student-interview-registration",
-    href: isStandaloneStudentApp() ? "/interview?app=1" : "/interview",
-  }, [
-    el("span", { className: "lecture-home-shortcut-icon", ariaHidden: "true" }, [
-      el("span", { className: "footer-icon footer-icon-mypage" }),
-    ]),
-    el("span", { className: "lecture-home-shortcut-copy" }, [
-      el("strong", {}, "면접반 등록"),
-      el("span", {}, "수강 신청 및 등록 상태 확인"),
-    ]),
-    el("span", { className: "lecture-home-shortcut-chevron", ariaHidden: "true" }, "›"),
-  ]);
+function openInterviewApp() {
+  location.assign(isStandaloneStudentApp() ? "/interview?app=1" : "/interview");
 }
 
 function getLectureHomeSummary() {
@@ -4560,6 +4546,13 @@ function renderStudentMypage() {
           el("span", { className: "student-settings-chevron", ariaHidden: "true" }, "›"),
         ])
       : null,
+    button("", "student-history-button-card student-settings-link student-interview-link", "button", openInterviewApp, [
+      el("div", { className: "student-history-head" }, [
+        el("h2", {}, "면접반 이동"),
+        el("span", {}, "면접반 앱으로 이동합니다"),
+      ]),
+      el("span", { className: "student-settings-chevron", ariaHidden: "true" }, "›"),
+    ]),
     !isOnlineStudentExperience(student) ? renderStudentOutingHistoryButton(student.id) : null,
     category !== "lecture" ? renderStudentPenaltyHistoryButton(student.id) : null,
     renderStudentPushNotificationCard(student, profile),
