@@ -433,7 +433,7 @@
 
   function studyChecklistFor(lessons, options = {}) {
     if (!lessons.length) return [];
-    if (options.orientation) return [{ key: "lecture", label: "이론 강의", hint: "오늘 진도 강의를 모두 시청해 주세요." }];
+    if (options.orientation) return [{ key: "lecture", label: "OT 강의 시청", hint: "오리엔테이션은 기출 분석·MBT가 없어요." }];
     const hasCrim = lessons.some((lesson) => lesson.key === "crim");
     return [
       { key: "lecture", label: "이론 강의", hint: "오늘 진도 강의를 모두 시청해 주세요." },

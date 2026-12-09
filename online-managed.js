@@ -138,6 +138,8 @@ function omTaskStatus(task, data = omState.data) {
   const opens = new Date(task.opens_at);
   const due = new Date(task.due_at);
   if (OnlineManagedRules.exemptionFor(task, getAuthedStudent()?.id, data?.exemptions)?.status === 'approved') return { key: 'excused' };
+  // 시험이 아직 연결되지 않은 주간평가는 답안을 낼 수 없고 자동 벌점도 없다. 마감 뒤에는 목록에서 뺀다.
+  if (task.kind === "weekly_exam" && !task.exam_id) return { key: now > due ? "unlinked-closed" : now < opens ? "upcoming" : "unlinked" };
   if (task.kind === "weekly_exam") {
     const exam = task.exam_id ? data?.examStatus?.[task.exam_id] : null;
     if (exam?.submittedAt) return { key: new Date(exam.submittedAt) > due ? "late" : "done", at: exam.submittedAt };
@@ -190,14 +192,48 @@ function renderOnlineManagedHome(student) {
     .filter((task) => (task.task_date || OnlineManagedRules.kstDateKey(task.due_at)) === todayKey)
     .sort((a, b) => new Date(a.due_at) - new Date(b.due_at))[0];
   // 시안: 홈은 '오늘 마감' 하나와 오늘의 공부만. 알림은 상단 종, 나머지는 과제 탭.
+  const todayDone = weekTasks.filter((task) => (task.task_date || OnlineManagedRules.kstDateKey(task.due_at)) === todayKey
+    && ["done", "late"].includes(omTaskStatus(task).key));
+  const toast = omState.homeToast && Date.now() < omState.homeToast.until ? omState.homeToast.text : "";
   return el("div", { className: "grid student-view student-home om-home" }, [
     omSyncHeaderBell(),
+    toast ? el("div", { className: "om-toast", role: "status" }, toast) : null,
+    data && week === 1 ? renderOmWeekOneCard(data) : null,
     omRenderDdayCard(),
     !data && omState.error ? omErrorCard() : null,
     !data && !omState.error ? el("section", { className: "om-card om-skeleton", ariaLabel: "과제 정보를 불러오는 중" }, [el("span"), el("span"), el("span")]) : null,
     data && todayDue ? renderOmTodayDueCard(todayDue) : null,
+    data && !todayDue && todayDone.length ? renderOmTodayDoneCard(todayDone) : null,
     data ? renderOmStudyChecklist(student, data) : null,
     data ? renderOmWeekRemaining(pending, todayDue) : null,
+  ]);
+}
+
+// 시안: 1주차 홈 안내(적응 주간, 첫 주간평가 마감).
+function renderOmWeekOneCard(data) {
+  const R = OnlineManagedRules;
+  const firstExam = (data.tasks || []).filter((task) => task.kind === "weekly_exam").sort((a, b) => new Date(a.due_at) - new Date(b.due_at))[0];
+  return el("section", { className: "om-card om-week-one", ariaLabel: "1주차 안내" }, [
+    el("span", { className: "om-week-one-kicker" }, "온라인 관리반 1주차"),
+    el("strong", {}, "이번 주는 적응 주간이에요"),
+    el("p", {}, [
+      "주간평가와 오답노트는 다음 주부터 시작해요.",
+      firstExam ? el("br") : null,
+      firstExam ? `첫 주간평가: ${omDateLabel(R.kstDateKey(firstExam.due_at))} ${R.formatKstDateTime(firstExam.due_at, { timeOnly: true })} 마감` : null,
+    ]),
+  ]);
+}
+
+// 시안: 오늘 마감을 모두 냈을 때의 완료 카드.
+function renderOmTodayDoneCard(tasks) {
+  const latest = [...tasks].sort((a, b) => String(omTaskStatus(b).at || "").localeCompare(String(omTaskStatus(a).at || "")))[0];
+  const status = omTaskStatus(latest);
+  return el("section", { className: "om-card om-today-done", ariaLabel: "오늘 마감 완료" }, [
+    el("span", { className: "om-today-done-mark", ariaHidden: "true" }, "✓"),
+    el("div", {}, [
+      el("strong", {}, "오늘 마감 과제 완료"),
+      el("p", { className: "om-muted" }, `${omTaskLabel(latest)} · ${OnlineManagedRules.formatKstDateTime(status.at, { timeOnly: true })} 제출${tasks.length > 1 ? ` 외 ${tasks.length - 1}개` : ""}`),
+    ]),
   ]);
 }
 
@@ -417,7 +453,8 @@ async function omFlushStudyCheck() {
 }
 
 function renderOmWeekRemaining(pending, todayDue) {
-  const rest = pending.filter((task) => task !== todayDue);
+  const R = OnlineManagedRules;
+  const rest = pending.filter((task) => task !== todayDue).sort((a, b) => new Date(a.due_at) - new Date(b.due_at));
   if (!rest.length && !todayDue) {
     return el("section", { className: "om-card om-week-left om-all-done" }, [
       el("div", {}, [el("strong", {}, "이번 주 과제를 모두 냈어요"), el("p", { className: "om-muted" }, "다음 과제가 열리면 여기에 보여드려요.")]),
@@ -425,17 +462,34 @@ function renderOmWeekRemaining(pending, todayDue) {
     ]);
   }
   if (!rest.length) return null;
-  return el("section", { className: "om-card om-week-left" }, [
+  if (todayDue) {
+    return el("section", { className: "om-card om-week-left" }, [
+      el("div", {}, [
+        el("strong", {}, `이번 주 남은 과제 ${rest.length}개`),
+        el("p", { className: "om-muted" }, rest.map((task) => `${R.TASK_LABELS[task.kind]} (${omDueText(task).replace(" 마감", "")})`).join(" · ")),
+      ]),
+      button("과제 탭 →", "om-link", "button", () => navigate("online-tasks")),
+    ]);
+  }
+  // 시안: 오늘 마감이 없으면 가장 가까운 다음 마감 하나를 바로 낼 수 있게 보여 준다.
+  const next = rest[0];
+  const days = Math.round((Date.parse(`${R.kstDateKey(next.due_at)}T00:00:00Z`) - Date.parse(`${R.kstDateKey(omNow())}T00:00:00Z`)) / 86400000);
+  const dueKey = R.kstDateKey(next.due_at);
+  const chip = `${R.DOW_LABELS[R.kstWeekday(dueKey)]} ${R.formatKstDateTime(next.due_at, { timeOnly: true })}`;
+  const action = next.kind === "wrong_note" ? "제출하기" : next.kind === "weekly_exam" ? "답안 입력" : "입력하기";
+  return el("section", { className: "om-card om-next-card" }, [
     el("div", {}, [
-      el("strong", {}, `이번 주 남은 과제 ${rest.length}개`),
-      el("p", { className: "om-muted" }, rest.map((task) => `${OnlineManagedRules.TASK_LABELS[task.kind]} (${omDueText(task).replace(" 마감", "")})`).join(" · ")),
+      el("span", { className: "om-eyebrow" }, `다음 마감 · ${days <= 0 ? "오늘" : `${days}일 남음`}`),
+      el("strong", {}, [omTaskLabel(next), el("span", { className: "om-chip om-chip-soft" }, chip)]),
     ]),
-    button("과제 탭 →", "om-link", "button", () => navigate("online-tasks")),
+    button(action, "btn om-primary om-small", "button", () => omOpenTask(next)),
   ]);
 }
 
 function omOpenTask(task) {
   if (task.kind === "weekly_exam") return omOpenWeeklyExam(task);
+  // 홈·알림에서 연 과제는 뒤로 가기와 제출 후에 연 화면으로 돌아간다(시안: 홈에서 제출 후 홈).
+  omState.taskBack = currentRoute === "online-tasks" ? "list" : (currentRoute || "list");
   omState.view = task.kind;
   omState.taskId = task.id;
   omState.photos = [];
@@ -491,7 +545,8 @@ function renderOnlineManagedTasks() {
   }
   const task = omState.taskId ? (data.tasks || []).find((item) => item.id === omState.taskId) : null;
   if (omState.view === "wrong_note" && task) return renderOmWrongNote(task, data);
-  if (["weekly_fitness", "daily_fitness"].includes(omState.view) && task) return renderOmFitness(task, data);
+  if (omState.view === "daily_fitness" && task) return renderOmDailyFitness(task, data);
+  if (omState.view === "weekly_fitness" && task) return renderOmFitness(task, data);
   if (omState.view === "timetable") return renderOmTimetable(data);
   if (omState.view === "exception") return renderOmExceptionForm(data);
   if (omState.view === "exception-done") return renderOmExceptionDone(data);
@@ -508,16 +563,22 @@ function renderOmTaskList(data) {
   const sunday = R.addDays(monday, 6);
   const tasks = omTasksForWeek(week, data);
   const lastWeekOpen = omTasksForWeek(week - 1, data).filter((task) => ["open", "returned"].includes(omTaskStatus(task).key));
-  const all = [...lastWeekOpen, ...tasks];
+  const today = R.kstDateKey(omNow());
+  // 일일 체력은 오늘 것 한 줄만 보여 준다(앞으로 열릴 날은 숨기고, 지난 미제출은 한 줄로 묶는다).
+  const weekAll = [...lastWeekOpen, ...tasks];
+  const dailyAll = weekAll.filter((task) => task.kind === "daily_fitness");
+  const dailyToday = dailyAll.find((task) => task.task_date === today);
+  const dailyMissed = dailyAll.filter((task) => omTaskStatus(task).key === "missed");
+  const all = [...weekAll.filter((task) => task.kind !== "daily_fitness"), ...(dailyToday ? [dailyToday] : [])];
   // 지금 낼 수 있는 과제(마감 빠른 순)를 먼저, 아직 열리지 않은 과제는 열리는 순으로 마지막에 둔다.
-  const todo = all.filter((task) => ["open", "returned", "upcoming"].includes(omTaskStatus(task).key))
-    .map((task, index) => ({ task, index, upcoming: omTaskStatus(task).key === "upcoming" }))
+  const todo = all.filter((task) => ["open", "returned", "upcoming", "unlinked"].includes(omTaskStatus(task).key))
+    .map((task, index) => ({ task, index, upcoming: ["upcoming", "unlinked"].includes(omTaskStatus(task).key) }))
     .sort((a, b) => Number(a.upcoming) - Number(b.upcoming)
       || (a.upcoming ? new Date(a.task.opens_at) - new Date(b.task.opens_at) : new Date(a.task.due_at) - new Date(b.task.due_at))
       || a.index - b.index)
     .map(({ task }) => task);
   const done = all.filter((task) => ["done", "late", "excused"].includes(omTaskStatus(task).key));
-  const missed = all.filter((task) => omTaskStatus(task).key === "missed");
+  const missed = all.filter((task) => task.kind !== "daily_fitness" && omTaskStatus(task).key === "missed");
   const threshold = data.config.consultThreshold || 10;
   const beforeStart = omCurrentWeek(data) < 1;
   const penaltyChip = button("", "om-penalty-chip", "button", () => omGo("records"), [`벌점 ${data.penalties.total} / ${threshold}점 `, el("span", { ariaHidden: "true" }, "›")]);
@@ -535,12 +596,9 @@ function renderOmTaskList(data) {
           el("span", { className: "om-eyebrow" }, `해야 할 과제 ${todo.length}`),
           ...todo.map((task) => renderOmTaskRow(task)),
         ])
-      : el("section", { className: "om-card om-all-done-card" }, [
-          el("span", { className: "om-done-mark", ariaHidden: "true" }, "✓"),
-          el("strong", {}, done.length ? "이번 주 과제를 모두 냈어요" : "이번 주 과제가 아직 없어요"),
-          el("p", { className: "om-muted" }, "다음 과제가 열리면 알려드릴게요."),
-        ]),
-    done.length || missed.length
+      : renderOmAllDoneCard(data, done),
+    !todo.length && done.length ? renderOmDoneFullList(done) : null,
+    todo.length && (done.length || missed.length || dailyMissed.length)
       ? el("section", { className: "om-card om-done-list", ariaLabel: "완료한 과제" }, [
           ...done.map((task) => {
             const status = omTaskStatus(task);
@@ -555,6 +613,10 @@ function renderOmTaskList(data) {
             el("span", { className: "om-missed-mark", ariaHidden: "true" }, "!"),
             el("span", {}, `미제출 · ${omTaskLabel(task)} (마감 ${R.formatKstDateTime(task.due_at)})`),
           ])),
+          dailyMissed.length ? el("div", { className: "om-done-row om-missed-row" }, [
+            el("span", { className: "om-missed-mark", ariaHidden: "true" }, "!"),
+            el("span", {}, `미제출 · 일일 체력 과제 ${dailyMissed.length}일 (${dailyMissed.map((task) => task.task_date.slice(5).replace("-", "/")).join(", ")})`),
+          ]) : null,
         ])
       : null,
     beforeStart ? null : omLinkCard("이번 주 시간표·진도", () => omGo("timetable")),
@@ -710,6 +772,8 @@ function omExceptionTasks(data, from, to) {
     const date = task.task_date || R.kstDateKey(task.due_at);
     if (date < from || date > to) return false;
     const exemption = R.exemptionFor(task, studentId, data.exemptions);
+    // 제때 낸 과제와 시험이 연결되지 않아 끝난 주간평가는 신청할 필요가 없다(늦게 낸 과제는 지각 벌점 취소를 위해 남긴다).
+    if (["done", "unlinked-closed"].includes(omTaskStatus(task, data).key)) return false;
     return !exemption || exemption.status === "rejected";
   }).sort((a, b) => new Date(a.due_at) - new Date(b.due_at));
 }
@@ -946,44 +1010,99 @@ function renderOmReportPage() {
 function renderOmTaskRow(task) {
   const status = omTaskStatus(task);
   const R = OnlineManagedRules;
+  const data = omState.data;
+  const daily = task.kind === "daily_fitness";
   const fitness = ["weekly_fitness", "daily_fitness"].includes(task.kind);
-  const icon = status.key === "returned" ? "!" : status.key === "upcoming" ? "–" : fitness ? "0/3" : "!";
+  const items = data?.config?.fitnessItems || [];
+  let icon = status.key === "returned" ? "!" : ["upcoming", "unlinked"].includes(status.key) ? "–" : fitness ? `0/${items.length || 3}` : "!";
   let meta = omDueText(task);
   if (status.key === "open") {
     const remaining = R.remainingLabel(task.due_at, omNow());
     if (R.kstDateKey(task.due_at) === R.kstDateKey(omNow()) && remaining) meta = `${meta} · ${remaining}`;
   }
   if (status.key === "upcoming") meta = `${R.formatKstDateTime(task.opens_at)}에 열려요`;
+  if (status.key === "unlinked") meta = "시험 준비 중이에요 · 답안 입력은 시험이 연결되면 열려요";
   if (status.key === "returned") meta = `다시 제출해 주세요 · ${status.submission?.review_note || "조교 확인 필요"}`;
-  const urgent = status.key === "returned" || (status.key === "open" && R.kstDateKey(task.due_at) === R.kstDateKey(omNow()));
-  const actionLabel = task.kind === "weekly_exam" ? "답안 입력" : task.kind === "wrong_note" ? (status.key === "returned" ? "다시 제출" : "제출") : "입력";
-  return el("div", { className: `om-task-row om-status-${status.key}` }, [
-    el("span", { className: `om-task-icon ${urgent ? "urgent" : ""}`, ariaHidden: "true" }, icon),
+  if (daily) {
+    // 시안: 일일 체력 한 줄 = 이번 주 진행(낸 날 / 전체 날), 오늘 23:59 마감 · 목표 개수.
+    const week = (data?.tasks || []).filter((item) => item.kind === "daily_fitness" && item.source_task_id === task.source_task_id);
+    const sent = week.filter((item) => ["done", "late", "excused"].includes(omTaskStatus(item).key)).length;
+    icon = `${sent}/${week.length}`;
+    const targets = items.filter((item) => task.targets?.[item.key]).map((item) => `${item.short || item.label} ${task.targets[item.key]}개`).join(" · ");
+    if (status.key === "open") meta = `오늘 23:59 마감${targets ? ` · ${targets}` : ""}`;
+  }
+  const urgent = status.key === "returned" || (status.key === "open" && (daily || R.kstDateKey(task.due_at) === R.kstDateKey(omNow())));
+  const actionLabel = task.kind === "weekly_exam" ? "답안 입력" : task.kind === "wrong_note" ? (status.key === "returned" ? "다시 제출" : "제출") : daily ? "올리기" : "입력";
+  return el("div", { className: `om-task-row om-status-${status.key}${daily ? " om-daily" : ""}` }, [
+    el("span", { className: `om-task-icon ${urgent && !daily ? "urgent" : ""}`, ariaHidden: "true" }, icon),
     el("div", { className: "om-task-copy" }, [
-      el("strong", {}, [omTaskLabel(task), fitness ? el("span", { className: "om-chip om-chip-soft" }, task.kind === 'daily_fitness' ? '매일' : "주 1회") : null]),
-      el("small", { className: urgent ? "om-urgent" : "" }, meta),
+      el("strong", {}, [daily ? "일일 체력 과제" : omTaskLabel(task), fitness ? el("span", { className: `om-chip ${daily ? "om-chip-daily" : "om-chip-soft"}` }, daily ? "매일" : "주 1회") : null]),
+      el("small", { className: urgent ? (daily ? "om-urgent-daily" : "om-urgent") : "" }, meta),
     ]),
-    status.key === "upcoming"
+    ["upcoming", "unlinked"].includes(status.key)
       ? null
       : button(actionLabel, urgent ? "btn om-primary om-small" : "btn secondary om-small", "button", () => omOpenTask(task)),
   ]);
 }
 
+// 시안: 이번 주 과제를 모두 끝냈을 때 다음 과제를 알려 준다.
+function renderOmAllDoneCard(data, done) {
+  const R = OnlineManagedRules;
+  const now = omNow();
+  const next = (data.tasks || []).filter((task) => task.kind !== "daily_fitness" && new Date(task.due_at) > now
+    && ["open", "upcoming", "unlinked", "returned"].includes(omTaskStatus(task).key)).sort((a, b) => new Date(a.due_at) - new Date(b.due_at))[0];
+  return el("section", { className: "om-card om-all-done-card" }, [
+    el("span", { className: "om-done-mark", ariaHidden: "true" }, "✓"),
+    el("strong", {}, done.length ? "이번 주 과제를 모두 끝냈어요" : "이번 주 과제가 아직 없어요"),
+    next
+      ? el("p", { className: "om-muted" }, [`다음 과제는 ${omTaskLabel(next).replace(" 답안", "")}예요.`, el("br"),
+          el("strong", {}, `${omDateLabel(R.kstDateKey(next.due_at))} ${R.formatKstDateTime(next.due_at, { timeOnly: true })} 마감`)])
+      : el("p", { className: "om-muted" }, "다음 과제가 열리면 알려드릴게요."),
+  ]);
+}
 
-function renderOmBackHead(title, chip) {
+// 시안: 모두 완료한 주의 완료 목록(제출 시각과 상태).
+function renderOmDoneFullList(done) {
+  const R = OnlineManagedRules;
+  return el("section", { className: "om-card om-done-full", ariaLabel: "완료한 과제" }, [
+    el("span", { className: "om-eyebrow" }, `완료 ${done.length}`),
+    ...done.map((task) => {
+      const status = omTaskStatus(task);
+      const chip = status.key === "excused" ? ["면제", "om-chip-info"]
+        : status.key === "late" ? ["기한 후 제출", "om-chip-soft"]
+        : status.submission?.review_status === "ok" ? ["확인 완료", "om-chip-info"]
+        : task.kind === "weekly_exam" ? ["완료", "om-chip-info"] : ["제출 완료", "om-chip-info"];
+      const sub = status.key === "excused" ? "병가·경조사 승인"
+        : `${omDateLabel(R.kstDateKey(status.at))} ${R.formatKstDateTime(status.at, { timeOnly: true })} 제출${task.kind === "weekly_exam" ? " · 결과는 성적 탭" : ""}`;
+      return el("div", { className: "om-done-full-row" }, [
+        el("span", { className: "om-done-full-mark", ariaHidden: "true" }, "✓"),
+        el("div", {}, [el("strong", {}, task.kind === "daily_fitness" ? "일일 체력 과제" : omTaskLabel(task).replace(" 답안", "")), el("small", {}, sub)]),
+        el("span", { className: `om-chip ${chip[1]}` }, chip[0]),
+      ]);
+    }),
+  ]);
+}
+
+function renderOmBackHead(title, chip, tone = "warn") {
   return el("div", { className: "om-back-head" }, [
     (() => {
-      const back = button("‹", "om-back", "button", () => {
-        omState.view = "list";
-        omState.taskId = "";
-        render();
-      });
-      back.setAttribute("aria-label", "과제 목록으로");
+      const back = button("‹", "om-back", "button", omLeaveTask);
+      back.setAttribute("aria-label", "뒤로");
       return back;
     })(),
     el("h2", {}, title),
-    chip ? el("span", { className: "om-chip om-chip-warn" }, chip) : null,
+    chip ? el("span", { className: `om-chip om-chip-${tone}` }, chip) : null,
   ]);
+}
+
+function omLeaveTask() {
+  const back = omState.taskBack || "list";
+  omState.view = "list";
+  omState.taskId = "";
+  omState.taskBack = "list";
+  if (back !== "list") navigate(back);
+  else render();
+  window.scrollTo?.(0, 0);
 }
 
 function omWrongQuestions(task) {
@@ -1055,6 +1174,7 @@ function renderOmWrongNote(task) {
         ]),
     closed ? null : el("label", { className: "om-confirm" }, [confirmInput, el("span", {}, wrong.length ? `틀린 ${wrong.length}문항을 모두 정리했습니다.` : "틀린 문항을 모두 정리했습니다.")]),
     closed ? null : submitButton,
+    closed ? null : el("p", { className: "om-footnote" }, `${OnlineManagedRules.formatKstDateTime(task.due_at, { timeOnly: true })} 전까지는 다시 제출할 수 있어요.`),
   ]);
 }
 
@@ -1117,11 +1237,20 @@ async function omSubmit(task, payload) {
     } else {
       await omRequest(task.kind === 'daily_fitness' ? 'daily-submit' : "submit", { taskId: task.id, payload });
     }
-    notify("제출했어요.");
+    const back = omState.taskBack || "list";
     omState.view = "list";
     omState.taskId = "";
+    omState.taskBack = "list";
     omState.loadedAt = 0;
     ensureOnlineManagedOverview({ force: true });
+    if (back === "home") {
+      // 시안: 홈에서 낸 과제는 홈으로 돌아와 안내와 '오늘 마감 과제 완료' 카드를 보여 준다.
+      omState.homeToast = { text: `${omTaskLabel(task).replace(/^\d{2}\/\d{2} /, "")}를 제출했어요.`, until: Date.now() + 6000 };
+      navigate("home");
+    } else {
+      notify("제출했어요.");
+      if (back !== "list") navigate(back);
+    }
   } catch (error) {
     notify(omSubmitErrorMessage(error));
   } finally {
@@ -1291,4 +1420,85 @@ if (typeof document !== "undefined") {
     omState.view = "list";
     omState.taskId = "";
   }, true);
+}
+
+// 알림 화면을 어디서 열었는지 기억한다(상단 종, 스터디카페 헤더 알림 등 경로와 상관없이). 뒤로 가기가 그곳으로 돌아간다.
+if (typeof window !== "undefined") {
+  window.addEventListener("hashchange", (event) => {
+    const routeOf = (url) => { try { return new URL(url).hash.slice(1).split("?")[0]; } catch { return ""; } };
+    const to = routeOf(event.newURL), from = routeOf(event.oldURL);
+    if (to === "notifications" && from && from !== "notifications") omState.notifyBack = from;
+  });
+}
+
+// ===== 일일 체력 과제 (시안: DailyFitness). 전 주 주간 체력 목표 개수를 매일 낸다(확정 규칙: 전 주 목표 그대로). =====
+function renderOmDailyFitness(task, data) {
+  const R = OnlineManagedRules;
+  const status = omTaskStatus(task);
+  const closed = ["missed", "excused", "upcoming"].includes(status.key) || (["done", "late"].includes(status.key) && omNow() >= new Date(task.due_at));
+  const items = (data.config.fitnessItems || []).filter((item) => task.targets?.[item.key]);
+  const allItems = data.config.fitnessItems || [];
+  const previous = status.submission?.payload?.counts || {};
+  allItems.forEach((item) => {
+    if (omState.counts[item.key] === undefined && previous[item.key] !== undefined) omState.counts[item.key] = String(previous[item.key]);
+  });
+  const source = (data.tasks || []).find((item) => item.id === task.source_task_id);
+  const cafeInput = el("input", { type: "checkbox", checked: omState.cafeUploaded });
+  const submitButton = button(omState.submitting ? "제출하는 중…" : "오늘 일일 체력 제출", "btn om-primary om-block om-daily-btn", "button", () => {
+    omSubmit(task, { counts: omState.counts, cafeUploaded: omState.cafeUploaded === true });
+  });
+  const marks = {};
+  const refresh = () => {
+    const current = R.evaluateFitness(allItems, task.targets || {}, omState.counts, []);
+    current.rows.forEach((row) => {
+      const mark = marks[row.key];
+      if (!mark) return;
+      mark.className = row.value === null ? "om-count-mark" : row.met ? "om-count-mark ok daily" : "om-count-mark short";
+      mark.textContent = row.value === null ? "" : row.met ? "✓" : String(row.diff);
+    });
+    submitButton.disabled = omState.submitting || !current.complete || !omState.cafeUploaded || closed;
+  };
+  cafeInput.addEventListener("change", () => { omState.cafeUploaded = cafeInput.checked; refresh(); });
+  const rows = R.evaluateFitness(allItems, task.targets || {}, omState.counts, []).rows.map((row) => {
+    const input = el("input", { type: "number", inputMode: "numeric", min: "0", max: "999", value: omState.counts[row.key] ?? "", ariaLabel: `${row.label} 개수`, disabled: closed });
+    input.addEventListener("input", () => { omState.counts[row.key] = input.value; refresh(); });
+    marks[row.key] = el("span", { className: "om-count-mark" });
+    return el("div", { className: "om-count-row" }, [el("strong", {}, `${row.label} (${row.minutes}분)`), input, marks[row.key]]);
+  });
+  // 이번 주 진행: 같은 주간 체력에서 생긴 일일 과제(월~일)를 요일별로 보여 준다.
+  const weekDays = (data.tasks || []).filter((item) => item.kind === "daily_fitness" && item.source_task_id === task.source_task_id)
+    .sort((a, b) => a.task_date.localeCompare(b.task_date));
+  const today = R.kstDateKey(omNow());
+  refresh();
+  return el("div", { className: "grid student-view om-tasks om-detail om-daily-page" }, [
+    renderOmBackHead("일일 체력 과제", closed ? "마감" : task.task_date === today ? "오늘 23:59 마감" : `${omDateLabel(task.task_date)} 23:59 마감`, "daily"),
+    el("section", { className: "om-card om-daily-hero", ariaLabel: "오늘 목표" }, [
+      el("span", {}, `오늘 목표 · ${omDateLabel(task.task_date)}`),
+      el("div", { className: "om-daily-targets" }, items.length
+        ? items.map((item) => el("div", {}, [el("strong", {}, `${task.targets[item.key]}개`), el("small", {}, `${item.short || item.label} · ${item.minutes}분`)]))
+        : [el("small", {}, "목표가 아직 정해지지 않았어요.")]),
+      el("p", {}, `${source ? `${source.week_number}주차 ` : "전 주 "}주간 체력에서 목표에 미달해 받은 과제예요.`),
+    ]),
+    ["done", "late"].includes(status.key)
+      ? el("section", { className: "om-card om-submitted" }, [el("strong", {}, "오늘 제출했어요"),
+          el("p", { className: "om-muted" }, `${R.formatKstDateTime(status.at, { timeOnly: true })} 제출${closed ? "" : " · 자정 전까지 고칠 수 있어요"}`)])
+      : null,
+    el("section", { className: "om-card om-count-card", ariaLabel: "오늘 한 개수" }, rows),
+    closed ? null : el("section", { className: "om-card" }, [
+      el("a", { className: "om-cafe-link", href: OM_CAFE_URL, target: "_blank", rel: "noopener" }, "카페 개인게시판에 영상 올리기"),
+      el("label", { className: "om-confirm" }, [cafeInput, el("span", {}, "오늘 영상을 카페에 올렸어요")]),
+    ]),
+    weekDays.length ? el("section", { className: "om-card", ariaLabel: "이번 주 진행" }, [
+      el("strong", {}, "이번 주 진행"),
+      el("div", { className: "om-daily-week" }, weekDays.map((day) => {
+        const key = omTaskStatus(day).key;
+        const isToday = day.task_date === today;
+        const cls = ["done", "late"].includes(key) ? "done" : key === "excused" ? "excused" : key === "missed" ? "missed" : isToday ? "today" : "";
+        const mark = cls === "done" ? "✓" : cls === "excused" ? "면" : cls === "missed" ? "!" : isToday ? "오늘" : "";
+        return el("div", {}, [R.DOW_LABELS[R.kstWeekday(day.task_date)], el("span", { className: `om-daily-day ${cls}` }, mark)]);
+      })),
+    ]) : null,
+    closed ? null : submitButton,
+    el("p", { className: "om-footnote" }, "23:59까지 안 올리면 벌점 1점이 기록돼요. 입력한 개수와 영상이 다르면 벌점 2점"),
+  ]);
 }

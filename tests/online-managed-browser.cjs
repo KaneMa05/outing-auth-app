@@ -92,17 +92,22 @@ const Curriculum = require('../online-managed-curriculum.js');
     await page.goto(`http://127.0.0.1:${server.address().port}/`);
     // 시안: 과제 탭에는 경고 카드·버튼 묶음·면제 카드가 없고, 시간표 카드 한 줄과 아래 글자 링크만 있다.
     assert.equal(await page.getByText('최종 경고 · 누적 13점',{exact:true}).count(),0);
-    assert.ok(await page.getByText(/^오늘 자정 마감/).isVisible());
+    // 일일 체력은 오늘 것 한 줄: 진행(낸 날/전체), 오늘 23:59 마감 · 목표, 올리기.
+    assert.ok(await page.getByText(/^오늘 23:59 마감 · 팔굽 50개/).isVisible());
+    assert.equal(await page.locator('.om-task-row.om-daily').count(),1);
+    assert.equal(await page.locator('.om-task-row.om-daily .om-task-icon').textContent(),'0/1');
     assert.ok(await page.getByRole('button',{name:/이번 주 시간표·진도/}).isVisible());
     assert.ok(await page.getByRole('button',{name:'지난 기록',exact:true}).isVisible());
     assert.equal(await page.locator('.om-stage3-links, .om-exemption-head').count(),0);
     await page.screenshot({path:path.join(output,'student-tasks.png'),fullPage:true});
-    await page.getByRole('button',{name:'입력',exact:true}).click();
-    assert.ok(await page.getByText('당일 자정 마감',{exact:true}).isVisible());
+    await page.getByRole('button',{name:'올리기',exact:true}).click();
+    assert.ok(await page.getByText('오늘 23:59 마감',{exact:true}).isVisible());
+    assert.ok(await page.getByText('오늘 목표 · 1/18(월)',{exact:true}).isVisible());
+    assert.ok(await page.getByText('3주차 주간 체력에서 목표에 미달해 받은 과제예요.',{exact:true}).isVisible());
     await page.getByLabel('팔굽혀펴기 개수').fill('50');await page.getByLabel('윗몸일으키기 개수').fill('55');await page.getByLabel('스쿼트 개수').fill('50');
-    await page.getByText('카페에 종목별 영상을 올렸어요',{exact:true}).click();
+    await page.getByText('오늘 영상을 카페에 올렸어요',{exact:true}).click();
     await page.screenshot({path:path.join(output,'student-daily.png'),fullPage:true});
-    await page.getByRole('button',{name:'개수 제출하기',exact:true}).click();
+    await page.getByRole('button',{name:'오늘 일일 체력 제출',exact:true}).click();
     await page.waitForFunction(()=>window.lastNotice==='제출했어요.');
     assert.ok(requests.some(r=>r.action==='daily-submit'&&r.payload.counts.pushup==='50'));
     // 병가·경조사 신청서(별도 화면): 기간에 걸린 과제를 고르고, 과제마다 신청한다.
@@ -112,7 +117,8 @@ const Curriculum = require('../online-managed-curriculum.js');
     await page.getByText('사유를 2자 이상 적어주세요.',{exact:true}).waitFor();
     await page.getByLabel('시작일').fill('2027-01-17');
     await page.getByText(/1\/17\(일\) 3주차 주간 체력 과제/).waitFor();
-    await page.getByText(/1\/18\(월\) 01\/18 일일 체력 과제/).click();
+    // 방금 제때 낸 1/18 일일 체력은 신청할 필요가 없어 목록에 나오지 않는다.
+    assert.equal(await page.getByText(/1\/18\(월\) 01\/18 일일 체력 과제/).count(),0);
     await page.getByRole('textbox',{name:'사유',exact:true}).fill('병원 진료로 면제를 신청합니다.');
     await page.getByRole('button',{name:'예외 신청하기',exact:true}).click();
     await page.getByText('예외 신청이 접수됐어요',{exact:true}).waitFor();
@@ -166,6 +172,10 @@ const Curriculum = require('../online-managed-curriculum.js');
     await page.getByText('최종 경고',{exact:true}).waitFor();
     assert.equal(await page.locator('.om-notice-new').count(),0,'이미 본 알림은 새 알림이 아니다');
     await page.getByRole('button',{name:'뒤로',exact:true}).click();
+    // 스터디카페 헤더의 알림 버튼처럼 다른 경로로 알림을 열어도 뒤로 가기는 연 화면으로 돌아간다.
+    const notifyBack = await page.evaluate(()=>{window.dispatchEvent(new HashChangeEvent('hashchange',{oldURL:location.origin+'/#study-cafe',newURL:location.origin+'/#notifications'}));return omState.notifyBack;});
+    assert.equal(notifyBack,'study-cafe');
+    await page.evaluate(()=>{omState.notifyBack='online-tasks';});
     // 하단 '과제' 탭을 누르면 마지막에 보던 화면(과제 기록)이 아니라 과제 목록부터 보인다.
     await page.getByRole('button',{name:/벌점 13 \/ 10점/}).click();
     await page.getByRole('heading',{name:'과제 기록',exact:true}).waitFor();
@@ -201,10 +211,49 @@ const Curriculum = require('../online-managed-curriculum.js');
         t('u1','wrong_note','2027-01-18T15:00:00Z','2027-01-19T04:00:00Z','4주차 오답노트'),
         t('o1','weekly_fitness','2027-01-17T15:00:00Z','2027-01-24T03:00:00Z','4주차 주간 체력 과제'),
         t('u0','weekly_exam','2027-01-18T05:00:00Z','2027-01-18T06:00:00Z','4주차 주간평가'),
-        t('o0','daily_fitness','2027-01-17T15:00:00Z','2027-01-18T15:00:00Z','01/18 일일 체력 과제')]};
+        {...t('o0','daily_fitness','2027-01-17T15:00:00Z','2027-01-18T15:00:00Z','01/18 일일 체력 과제'),task_date:'2027-01-18',source_task_id:'s3'},
+        {...t('o2','daily_fitness','2027-01-18T15:00:00Z','2027-01-19T15:00:00Z','01/19 일일 체력 과제'),task_date:'2027-01-19',source_task_id:'s3'}]};
       return [...renderOmTaskList(data).querySelectorAll('.om-task-row strong')].map(n=>n.firstChild.textContent);
     });
-    assert.deepEqual(order,['01/18 일일 체력 과제','주간 체력 과제','4주차 주간평가 답안','4주차 오답노트']);
+    // 내일 일일 체력(1/19)은 목록에 나오지 않는다.
+    assert.deepEqual(order,['일일 체력 과제','주간 체력 과제','4주차 주간평가 답안','4주차 오답노트']);
+    // 홈: 오늘 마감을 낸 뒤에는 완료 카드와 다음 마감 카드, 홈에서 연 과제는 뒤로 가기·제출 후 홈으로 돌아간다.
+    const home = await page.evaluate(()=>{
+      window.COAST_GUARD_EXAM_LABEL='해양경찰 필기시험';window.COAST_GUARD_EXAM_DATE='2027-03-14';window.formatDday=()=>'D-55';window.formatExamDate=d=>d;
+      const saved={data:omState.data,loadedAt:omState.loadedAt};
+      const t=(id,kind,week,opens,due,title,extra={})=>({id,kind,week_number:week,title,opens_at:opens,due_at:due,targets:{pushup:50},is_active:true,exam_id:kind==='weekly_exam'?'e':null,...extra});
+      const note=t('n4','wrong_note',4,'2027-01-17T15:00:00Z','2027-01-18T04:00:00Z','3주차 오답노트');
+      const fit=t('f4','weekly_fitness',4,'2027-01-17T15:00:00Z','2027-01-24T03:00:00Z','4주차 주간 체력 과제');
+      const unlinked=t('x4','weekly_exam',4,'2027-01-17T15:00:00Z','2027-01-18T06:00:00Z','4주차 주간평가',{exam_id:null});
+      const base={...saved.data,exemptions:[],examStatus:{},penalties:{total:0,recent:[]},tasks:[note,fit,unlinked],submissions:[{id:'s1',task_id:'n4',submitted_at:'2027-01-18T02:02:00Z',is_late:false,review_status:'unchecked'}]};
+      Object.assign(omState,{data:base,loadedAt:Date.now(),homeToast:{text:'3주차 오답노트를 제출했어요.',until:Date.now()+5000}});
+      const h=renderOnlineManagedHome(qaStudent);
+      const list=renderOmTaskList(base);
+      const unlinkedRow=[...list.querySelectorAll('.om-task-row')].find(r=>r.textContent.includes('주간평가'));
+      // 모두 낸 주: 다음 과제 안내와 완료 목록.
+      const allDone={...base,tasks:[note,fit,t('e5','weekly_exam',5,'2027-01-24T15:00:00Z','2027-01-25T06:00:00Z','5주차 주간평가')],submissions:[...base.submissions,{id:'s2',task_id:'f4',submitted_at:'2027-01-18T02:30:00Z',is_late:false,review_status:'ok'}]};
+      omState.data=allDone;const doneList=renderOmTaskList(allDone);
+      // 1주차 홈: 적응 주간 안내.
+      const weekOne={...base,config:{...base.config,startDate:'2027-01-18'},tasks:[t('e2','weekly_exam',2,'2027-01-24T15:00:00Z','2027-01-25T06:00:00Z','2주차 주간평가')],submissions:[]};
+      Object.assign(omState,{data:weekOne});
+      const h1=renderOnlineManagedHome(qaStudent);
+      // 홈에서 연 과제의 뒤로 가기는 홈으로.
+      omState.data=base;currentRoute='home';omOpenTask(fit);const openedView=omState.view;omLeaveTask();const backRoute=currentRoute;
+      Object.assign(omState,{data:saved.data,loadedAt:saved.loadedAt,homeToast:null});currentRoute='online-tasks';render();
+      return {toast:h.querySelector('.om-toast')?.textContent, done:h.querySelector('.om-today-done')?.textContent, next:h.querySelector('.om-next-card')?.textContent,
+        unlinked:unlinkedRow?.textContent, unlinkedButton:!!unlinkedRow?.querySelector('button'),
+        allDone:doneList.querySelector('.om-all-done-card')?.textContent, doneChips:[...doneList.querySelectorAll('.om-done-full-row .om-chip')].map(n=>n.textContent),
+        weekOne:h1.querySelector('.om-week-one')?.textContent, openedView, backRoute};
+    });
+    assert.equal(home.toast,'3주차 오답노트를 제출했어요.');
+    assert.match(home.done,/오늘 마감 과제 완료3주차 오답노트 · 11:02 제출/);
+    assert.match(home.next,/다음 마감 · 6일 남음주간 체력 과제일 12:00입력하기/);
+    assert.match(home.unlinked,/시험 준비 중이에요/);
+    assert.equal(home.unlinkedButton,false,'시험이 연결되지 않은 주간평가는 답안 입력 버튼이 없다');
+    assert.match(home.allDone,/이번 주 과제를 모두 끝냈어요다음 과제는 5주차 주간평가예요\.1\/25\(월\) 15:00 마감/);
+    assert.deepEqual(home.doneChips,['제출 완료','확인 완료']);
+    assert.match(home.weekOne,/이번 주는 적응 주간이에요.*첫 주간평가: 1\/25\(월\) 15:00 마감/);
+    assert.deepEqual([home.openedView,home.backRoute],['weekly_fitness','home']);
     // 오늘의 공부 3개를 빠르게 체크해도 하나도 풀리지 않고, 저장은 겹치지 않게 최신 상태로 나간다.
     // 1/19(화)는 월요일 현장 강의(해경학개론)를 보는 날이라 체크리스트 3개가 나온다.
     await page.evaluate(()=>{omNow=()=>new Date('2027-01-19T03:00:00Z');render=()=>document.querySelector('#fixture').replaceChildren(renderOmStudyChecklist(qaStudent,omState.data));omState.data.studyCheck={};render();});

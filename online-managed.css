@@ -326,3 +326,46 @@ body.student-online-managed-tasks-mode .normal-student-footer [data-route="study
 .om-my-row-copy small { font-size: 12.5px; color: #64748b; }
 .om-notice-group { margin: 4px 4px -4px; }
 .om-inbox-list .om-inbox-unread { box-shadow: inset 3px 0 0 #075da4; }
+
+/* ===== 시안 대조 보완: 일일 체력(보라), 홈 안내·완료·다음 마감, 모두 완료 목록, 1주차 안내 ===== */
+.om-chip-daily { background: #efe8fb; color: #5b3fa6; margin-left: 6px; }
+.om-daily .om-task-icon { background: #efe8fb; color: #5b3fa6; }
+.om-task-copy small.om-urgent-daily { color: #5b3fa6; font-weight: 700; }
+.om-status-unlinked .om-task-icon { background: #eef3f9; color: #94a3b8; }
+.om-toast { background: #132238; color: #fff; border-radius: 10px; padding: 11px 14px; font-size: 13.5px; font-weight: 700; }
+.om-today-done { display: flex; align-items: center; gap: 12px; }
+.om-today-done > div { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.om-today-done strong { font-size: 16px; }
+.om-today-done-mark { width: 40px; height: 40px; border-radius: 50%; background: #075da4; color: #fff; display: grid; place-items: center; font-size: 20px; font-weight: 800; flex: none; }
+.om-next-card { display: flex; align-items: center; gap: 10px; }
+.om-next-card > div { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.om-next-card strong { font-size: 15px; display: flex; align-items: center; flex-wrap: wrap; }
+.om-week-one { background: #075da4; border-color: #075da4; color: #fff; gap: 6px; }
+.om-week-one-kicker { font-size: 12.5px; font-weight: 800; color: #cfe5fb; }
+.om-week-one strong { font-size: 19px; }
+.om-week-one p { margin: 0; font-size: 13.5px; line-height: 1.6; color: #e3f0fc; }
+.om-done-full { gap: 0; padding: 12px 18px 4px; }
+.om-done-full-row { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid #e8eef5; }
+.om-done-full > .om-eyebrow + .om-done-full-row { border-top: 0; }
+.om-done-full-row > div { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.om-done-full-row strong { font-size: 14.5px; }
+.om-done-full-row small { font-size: 12.5px; color: #64748b; }
+.om-done-full-mark { width: 32px; height: 32px; border-radius: 9px; background: #075da4; color: #fff; display: grid; place-items: center; font-weight: 800; font-size: 13px; flex: none; }
+.om-chip-daily.om-chip { margin-left: 6px; }
+.om-back-head .om-chip-daily { margin-left: auto; }
+.om-daily-hero { background: #5b3fa6; border-color: #5b3fa6; color: #fff; gap: 8px; }
+.om-daily-hero > span { font-size: 12.5px; font-weight: 800; color: #e4dbfa; }
+.om-daily-hero p { margin: 0; font-size: 12.5px; color: #e4dbfa; }
+.om-daily-targets { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+.om-daily-targets > div { display: flex; align-items: baseline; gap: 6px; }
+.om-daily-targets strong { font-size: 26px; }
+.om-daily-targets small { font-size: 13px; color: #e4dbfa; }
+.om-count-mark.ok.daily { color: #5b3fa6; }
+.om-daily-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; margin-top: 10px; }
+.om-daily-week > div { text-align: center; font-size: 11.5px; color: #64748b; }
+.om-daily-day { margin: 5px auto 0; width: 34px; height: 34px; border-radius: 8px; background: #efe8fb; color: #5b3fa6; display: grid; place-items: center; font-weight: 800; font-size: 12px; box-sizing: border-box; }
+.om-daily-day.done { background: #5b3fa6; color: #fff; font-size: 15px; }
+.om-daily-day.today { background: #fff; border: 2px solid #5b3fa6; font-size: 11px; }
+.om-daily-day.missed { background: #f8e4e0; color: #b64235; }
+.om-daily-day.excused { background: #dcecff; color: #06386f; }
+.om-daily-btn { background: #5b3fa6; border-color: #5b3fa6; }
