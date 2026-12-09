@@ -1176,3 +1176,101 @@ test('curriculum weeks follow the configured start date (QA start earlier than t
   const week2 = Rules.studyWeek(Curriculum, config, 2, gongchae, [], '2026-12-09');
   assert.ok(week2.some((day) => day.date === '2026-12-09' && day.lessons.some((l) => l.subject === '해사법규')));
 });
+
+// ===== 발급형 월간 리포트 =====
+function reportFixture(hidden = true) {
+  const f = stage2Fixture(hidden);
+  const sid = f.student.id;
+  // 2·3·4주차 주간평가에 시험을 연결하고 저장된 전체 석차를 둔다.
+  [2, 3, 4].forEach((week, i) => {
+    const exam = taskOf(f.tables, week, 'weekly_exam');
+    exam.exam_id = `55555555-5555-4555-8555-00000000000${week}`;
+    (f.tables.online_managed_weekly_ranks = f.tables.online_managed_weekly_ranks || []).push({ task_id: exam.id, student_id: sid, exam_id: exam.exam_id,
+      week_number: week, score: [60, 70, 80][i], wrong_count: [20, 14, 9][i], rank: [40, 25, 12][i], total: 150 });
+  });
+  f.tables.online_managed_reports = [];
+  f.tables.study_cafe_sessions = [
+    { id: '66666666-6666-4666-8666-000000000001', student_id: sid, elapsed_seconds: 7200, started_at: '2027-01-05T01:00:00Z' },
+    { id: '66666666-6666-4666-8666-000000000002', student_id: sid, elapsed_seconds: 3600, started_at: '2027-01-20T01:00:00Z' },
+    { id: '66666666-6666-4666-8666-000000000003', student_id: sid, elapsed_seconds: 999999, started_at: '2027-03-20T01:00:00Z' },
+  ];
+  f.state.now = new Date('2027-01-25T03:00:00Z'); // 1회차(1~4주차, 12/28~1/24)가 끝난 뒤
+  return f;
+}
+
+test('monthly reports: admin drafts, comments and publishes; students only see issued snapshots', async () => {
+  const f = reportFixture(true);
+  await assert.rejects(f.service.reportBoard(taActor, {}), /admin|forbidden|permission/i);
+  const board = await f.service.reportBoard(adminActor, {});
+  assert.equal(board.period.index, 1);
+  assert.deepEqual([board.period.weekFrom, board.period.weekTo, board.period.from, board.period.to], [1, 4, '2026-12-28', '2027-01-24']);
+  assert.equal(board.ended, true);
+  assert.deepEqual(board.students.map((s) => s.student.id), ['99001'], '숨김 모드: 99001만');
+  const draft = await f.service.reportDraft(adminActor, { period: 1 });
+  assert.deepEqual([draft.created, draft.updated, draft.skipped], [1, 0, 0]);
+  const row = f.tables.online_managed_reports[0];
+  assert.equal(row.status, 'draft');
+  assert.deepEqual(row.data.exams.series.map((s) => [s.week, s.wrongCount, s.rank]), [[2, 20, 40], [3, 14, 25], [4, 9, 12]]);
+  assert.equal(row.data.study.seconds, 10800, '회차 기간 안의 순공시간만');
+  assert.match(row.comment_draft, /20개였던 주간평가 틀린 개수가 9개까지 줄었어요/);
+  assert.match(row.comment_draft, /40위에서 12위로 올랐어요/);
+  // 발행 전에는 학생에게 보이지 않는다.
+  assert.deepEqual((await f.service.studentReports(f.student)).reports, []);
+  assert.deepEqual((await f.service.studentOverview(f.student)).reports, []);
+  await assert.rejects(f.service.studentReport(f.student, { id: row.id }), /report_not_found/);
+  // 코멘트 저장 → 발행.
+  await f.service.reportSave(adminActor, { id: row.id, comment: '꾸준히 잘했어요. 다음 회차도 법규 회독 유지!' });
+  assert.ok(row.reviewed_at);
+  const pub = await f.service.reportPublish(adminActor, { period: 1 });
+  assert.equal(pub.published, 1);
+  assert.deepEqual([row.status, row.edition, row.comment], ['published', 1, '꾸준히 잘했어요. 다음 회차도 법규 회독 유지!']);
+  // 학생: 목록·새 알림·열람 기록.
+  const overview = await f.service.studentOverview(f.student);
+  assert.equal(overview.reports.length, 1);
+  const notices = Rules.buildNotices({ studentId: f.student.id, data: overview, now: f.state.now });
+  assert.ok(notices.some((n) => n.kind === 'report' && n.reportId === row.id));
+  const opened = await f.service.studentReport(f.student, { id: row.id });
+  assert.equal(opened.report.comment, '꾸준히 잘했어요. 다음 회차도 법규 회독 유지!');
+  assert.ok(row.viewed_at, '처음 열면 열람 시각을 남긴다');
+  // 발행본은 고정: 석차가 바뀌어도 그대로, 초안 다시 만들기도 건너뛴다.
+  f.tables.online_managed_weekly_ranks[2].rank = 99;
+  assert.equal((await f.service.studentReport(f.student, { id: row.id })).report.data.exams.series[2].rank, 12);
+  assert.equal((await f.service.reportDraft(adminActor, { period: 1 })).skipped, 1);
+  // 다시 발행하면 지금 숫자로 새 판이 되고 다시 새 리포트가 된다.
+  await f.service.reportPublish(adminActor, { period: 1, ids: [row.id], republish: true });
+  assert.deepEqual([row.edition, row.viewed_at, row.data.exams.series[2].rank], [2, null, 99]);
+});
+
+test('monthly reports: hidden mode and ownership guard every report action', async () => {
+  const f = reportFixture(true);
+  await f.service.reportDraft(adminActor, { period: 1 });
+  await f.service.reportPublish(adminActor, { period: 1 });
+  const row = f.tables.online_managed_reports[0];
+  // 다른 학생(일반 온관반 99002)은 API 자체에 들어올 수 없고, 남의 리포트 id도 못 연다.
+  const other = await f.call({ action: 'report-list', studentId: '99002', deviceToken: 'device-99002' });
+  assert.equal(other.code, 403);
+  const otherRow = { ...row, id: '77777777-7777-4777-8777-000000000099', student_id: '99002' };
+  f.tables.online_managed_reports.push(otherRow);
+  await assert.rejects(f.service.studentReport(f.student, { id: otherRow.id }), /report_not_found/);
+  await assert.rejects(f.service.reportGet(adminActor, { id: otherRow.id }), /not_found/, '숨김 대상 밖 학생의 리포트는 관리자도 못 연다');
+  await assert.rejects(f.service.reportSave(adminActor, { id: row.id, comment: 'x'.repeat(2001) }), /comment_too_long/);
+  await assert.rejects(f.service.reportBoard(adminActor, { period: 99 }), /invalid_period/);
+  const student = await f.call({ action: 'report-get', studentId: '99001', deviceToken: 'device-99001', id: row.id });
+  assert.equal(student.code, 200);
+});
+
+test('monthly report migration is additive, service-role only, and published rows need an issue time', async (t) => {
+  const fs = require('node:fs');
+  const { PGlite } = require(process.env.PGLITE_MODULE || 'C:/Users/Public/Documents/ESTsoft/CreatorTemp/ox-db-tools/node_modules/@electric-sql/pglite');
+  const db = new PGlite();
+  t.after(() => db.close());
+  await db.exec("create role anon; create role authenticated; create role service_role bypassrls; create table students(id text primary key); insert into students values ('99001');");
+  await db.exec(fs.readFileSync('supabase/migrations/20261209170000_online_managed_reports.sql', 'utf8'));
+  const g = (await db.query("select relrowsecurity rls, has_table_privilege('anon','public.online_managed_reports','SELECT') anon_read, has_table_privilege('authenticated','public.online_managed_reports','SELECT') auth_read, has_table_privilege('service_role','public.online_managed_reports','INSERT') svc from pg_class where oid='public.online_managed_reports'::regclass")).rows[0];
+  assert.deepEqual(g, { rls: true, anon_read: false, auth_read: false, svc: true });
+  await db.exec('grant usage on schema public to service_role; set role service_role');
+  await db.exec("insert into online_managed_reports(student_id,cohort,period_index,week_from,week_to,period_from,period_to) values ('99001','99',1,1,4,'2026-12-28','2027-01-24')");
+  await assert.rejects(db.query("update online_managed_reports set status='published'"), /check/, '발행에는 발행 시각과 판 번호가 필요');
+  await db.exec("update online_managed_reports set status='published', published_at=now(), edition=1");
+  await assert.rejects(db.query("insert into online_managed_reports(student_id,cohort,period_index,week_from,week_to,period_from,period_to) values ('99001','99',1,1,4,'2026-12-28','2027-01-24')"), /unique|duplicate/);
+});

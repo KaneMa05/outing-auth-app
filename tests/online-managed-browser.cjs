@@ -12,6 +12,20 @@ const Curriculum = require('../online-managed-curriculum.js');
   const student={id:'99001',name:'온관 테스트',category:'online_managed',student_category:'online_managed',track:'경찰직 - 공채(순경)'};
   const studentData={ok:true,now:'2027-01-18T03:00:00Z',config,tasks:[source,daily],submissions:[],exemptions:[],examStatus:{},studyCheck:{},penalties:{total:13,recent:[]}};
   const adminData={...studentData,students:[student],week:4,isAdmin:true,canWrite:true,dailyTasks:[daily],dailySubmissions:[],penalties:[],exams:[]};
+  // 발급형 월간 리포트: 발행된 1회차 리포트 하나(학생)와 회차 현황(관리자).
+  const reportId='88888888-8888-4888-8888-000000000001';
+  const issued={id:reportId,period_index:1,week_from:1,week_to:4,period_from:'2026-12-28',period_to:'2027-01-24',status:'published',edition:1,published_at:'2027-01-25T01:00:00Z',viewed_at:null,
+    comment:'처음 20개였던 틀린 개수가 9개까지 줄었어요. 다음 회차도 법규 회독을 유지해 봅시다.',comment_draft:'자동 초안 문장',
+    data:{student:{name:'온관 테스트',group:'공채'},period:{index:1,weekFrom:1,weekTo:4,from:'2026-12-28',to:'2027-01-24'},
+      exams:{series:[{week:2,title:'2주차 주간평가',score:60,wrongCount:20,rank:40,total:150,inPeriod:true},{week:3,title:'3주차 주간평가',score:70,wrongCount:14,rank:25,total:150,inPeriod:true},{week:4,title:'4주차 주간평가',score:80,wrongCount:9,rank:12,total:150,inPeriod:true}]},
+      tasks:{submitted:9,late:1,missing:1,excused:0,total:11,rate:91},study:{completed:30,planned:36,seconds:198000},
+      fitness:{week:4,items:[{key:'pushup',label:'팔굽혀펴기',target:50,count:52},{key:'situp',label:'윗몸일으키기',target:55,count:48},{key:'squat',label:'스쿼트',target:50,count:50}]},
+      penalties:{periodPoints:1,total:13,items:[],consultThreshold:10}}};
+  studentData.reports=[{id:reportId,period_index:1,week_from:1,week_to:4,period_from:'2026-12-28',period_to:'2027-01-24',status:'published',edition:1,published_at:issued.published_at,viewed_at:null}];
+  const adminReportRow={...issued,status:'draft',edition:0,published_at:null,comment:null,studentName:'온관 테스트'};
+  const reportBoard={ok:true,today:'2027-01-25',ended:true,periods:[{index:1,weekFrom:1,weekTo:4,from:'2026-12-28',to:'2027-01-24'},{index:2,weekFrom:5,weekTo:8,from:'2027-01-25',to:'2027-02-21'}],
+    period:{index:1,weekFrom:1,weekTo:4,from:'2026-12-28',to:'2027-01-24'},counts:{students:1,drafted:1,reviewed:0,published:0},
+    students:[{student:{id:'99001',name:'온관 테스트',track:'경찰직 - 공채(순경)'},report:{id:reportId,status:'draft',edition:0,reviewed:false},summary:{avgWrong:14,rank:12,total:150,rate:91,penaltyTotal:13},priority:2}]};
   const requests=[];
   const studyCalls=[];
   const consultations=[];
@@ -60,6 +74,12 @@ const Curriculum = require('../online-managed-curriculum.js');
         result={ok:true,week,weekCount:4,today:'2027-01-18',days:Rules.studyWeek(Curriculum,config,week,student.track,[],'2027-01-18')};
       }
       if(body.action==='monthly-report')result={...monthReport,month:body.month||monthReport.month};
+      if(body.action==='report-get'){studentData.reports[0].viewed_at='2027-01-25T02:00:00Z';result={ok:true,report:{...issued,viewed_at:'2027-01-25T02:00:00Z'}};}
+      if(body.action==='admin-report-board')result=reportBoard;
+      if(body.action==='admin-report-get')result={ok:true,report:adminReportRow};
+      if(body.action==='admin-report-save'){adminReportRow.comment=body.comment;result={ok:true,report:{...adminReportRow,reviewed_at:'2027-01-25T02:00:00Z'}};}
+      if(body.action==='admin-report-publish')result={ok:true,published:1};
+      if(body.action==='admin-report-draft')result={ok:true,created:0,updated:1,skipped:0};
       if(body.action==='admin-student-detail')result={ok:true,student,report:monthReport,consultations,today:'2027-01-18'};
       if(body.action==='admin-consultation-add') {
         const row={id:body.requestId,consulted_on:body.date,consulted_at:`${body.date}T${body.time}:00+09:00`,method:body.method,summary:body.summary,follow_up:body.followUp,created_by:'admin',created_at:studentData.now};
@@ -132,14 +152,23 @@ const Curriculum = require('../online-managed-curriculum.js');
     assert.ok(await page.getByText('최종 경고 · 누적 13점',{exact:true}).isVisible());
     await page.getByText('검토 중',{exact:true}).waitFor();
     await page.screenshot({path:path.join(output,'student-records.png'),fullPage:true});
-    await page.getByRole('button',{name:/월간 리포트/}).click();
-    await page.getByText('3위 / 20명 · 83점',{exact:true}).waitFor();
+    // 월간 리포트(발급형): 발행된 리포트가 도착하면 NEW 카드, 누르면 시안 모양의 발행본.
+    assert.match(await page.locator('.om-report-link').textContent(),/^NEW1~4주차 리포트가 도착했어요/);
+    await page.locator('.om-report-link').click();
+    await page.getByText('론박 온관반 월간 개인 리포트',{exact:true}).waitFor();
+    assert.ok(await page.getByText('공채 · 1~4주차',{exact:true}).isVisible());
+    assert.ok(await page.getByText(/제1회 · 2027\.01\.25.* 발행|제1회 · .*발행/).first().isVisible());
+    assert.equal(await page.locator('.om-issued-chart svg').count(),2,'틀린 개수·전체 석차 꺾은선');
+    assert.ok(await page.getByText('평균 14개',{exact:true}).isVisible());
+    assert.ok(await page.locator('.om-issued-block-head strong',{hasText:'12위'}).isVisible());
+    assert.ok(await page.getByText('55시간',{exact:true}).isVisible(),'순공시간 누적');
+    assert.ok(await page.getByText('48 / 55',{exact:true}).isVisible(),'체력 · 마지막 주');
+    assert.ok(await page.getByText(/처음 20개였던 틀린 개수가 9개까지/).isVisible());
+    assert.ok(await page.getByRole('button',{name:'이미지로 저장',exact:true}).isVisible());
     await page.screenshot({path:path.join(output,'student-monthly.png'),fullPage:true});
-    await page.getByLabel('리포트 월').fill('2026-12');
-    await page.getByLabel('리포트 월').waitFor();
-    assert.ok(requests.some(row=>row.action==='monthly-report'&&row.month==='2026-12'));
     await page.getByRole('button',{name:'뒤로',exact:true}).click();
     await page.getByRole('heading',{name:'과제 기록',exact:true}).waitFor();
+    assert.equal(await page.getByText('NEW',{exact:true}).count(),0,'열어 본 리포트는 NEW가 사라진다');
     await page.getByRole('button',{name:'뒤로',exact:true}).click();
     // 시간표·진도(별도 화면): 오늘 강조, 주차 이동.
     await page.getByRole('button',{name:/이번 주 시간표·진도/}).click();
@@ -283,6 +312,21 @@ const Curriculum = require('../online-managed-curriculum.js');
     assert.equal(await page.evaluate(()=>window.lastNotice),'반려 사유를 적어주세요.');
     await page.getByRole('button',{name:'승인',exact:true}).click();
     await page.waitForFunction(()=>window.lastNotice?.startsWith('면제를 승인했어요.'));
+    // 관리자 월간 리포트 탭: 회차 현황 → 학생 선택(미리보기) → 코멘트 저장 → 이 학생만 발행.
+    await page.getByRole('button',{name:'월간 리포트',exact:true}).click();
+    await page.getByText('학생별 리포트',{exact:false}).first().waitFor();
+    assert.ok(await page.getByRole('button',{name:'학생 앱에 일괄 발행 (1명)',exact:true}).isVisible());
+    await page.locator('.om-report-admin-layout').getByRole('button',{name:'온관 테스트',exact:true}).click();
+    await page.getByText('미리보기 · 아직 학생에게 보이지 않아요',{exact:true}).waitFor();
+    await page.getByRole('textbox',{name:'담당 코멘트'}).fill('관리자가 고친 코멘트예요.');
+    await page.getByRole('button',{name:'저장',exact:true}).click();
+    await page.waitForFunction(()=>window.lastNotice==='코멘트를 저장했어요.');
+    assert.ok(requests.some(r=>r.action==='admin-report-save'&&r.comment==='관리자가 고친 코멘트예요.'));
+    page.once('dialog',d=>d.accept());
+    await page.getByRole('button',{name:'이 학생만 발행',exact:true}).click();
+    await page.waitForFunction(()=>window.lastNotice==='발행했어요.');
+    assert.ok(requests.some(r=>r.action==='admin-report-publish'&&r.ids?.[0]===reportId));
+    await page.screenshot({path:path.join(output,'admin-reports.png'),fullPage:true});
     await page.getByRole('button',{name:'일일 체력',exact:true}).click();
     await page.screenshot({path:path.join(output,'admin-daily.png'),fullPage:true});
     assert.ok(await page.getByText('면제',{exact:true}).isVisible());

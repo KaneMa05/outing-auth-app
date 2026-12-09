@@ -389,3 +389,44 @@ body.student-online-managed-tasks-mode.student-online-mode .normal-student-foote
 body.student-online-managed-tasks-mode.student-online-mode .normal-student-footer a.active,
 body.student-online-managed-tasks-mode.student-online-mode .normal-student-footer button:active,
 body.student-online-managed-tasks-mode.student-online-mode .normal-student-footer a:active { background: var(--accent-soft); color: var(--accent-strong); }
+
+/* ===== 발급형 월간 리포트(시안: Report) ===== */
+.om-issued { display: grid; gap: 12px; min-width: 0; }
+.om-issued-preview { margin: 0; padding: 8px 12px; border-radius: 10px; background: #fdf1dd; color: #7a4a0b; font-size: 13px; font-weight: 700; }
+.om-issued-head { position: relative; gap: 4px; padding: 14px 18px; }
+.om-issued-kicker { font-size: 12.5px; color: #64748b; font-weight: 800; }
+.om-issued-name { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.om-issued-name strong { font-size: 18px; }
+.om-issued-name span { font-size: 13px; color: #64748b; white-space: nowrap; }
+.om-issued-issued { font-size: 11.5px; color: #94a3b8; }
+.om-issued-stamp { position: absolute; top: 10px; right: 14px; transform: rotate(-8deg); border: 2px solid #b64235; color: #b64235; border-radius: 8px; padding: 1px 7px; font-size: 12px; font-weight: 800; opacity: 0.75; }
+.om-issued-head:has(.om-issued-stamp) .om-issued-kicker { padding-right: 52px; }
+.om-issued-section { gap: 0; padding: 6px 18px 10px; }
+.om-issued-section > .om-eyebrow { margin: 10px 0 2px; }
+.om-issued-block { padding: 6px 0 4px; }
+.om-issued-block-head { display: flex; align-items: baseline; gap: 8px; }
+.om-issued-block-head span { flex: 1; font-size: 14px; }
+.om-issued-block-head small { font-size: 12.5px; color: #64748b; }
+.om-issued-block-head strong { font-size: 16px; }
+.om-issued-chart { margin-top: 4px; }
+.om-issued-chart svg { display: block; }
+.om-issued-divider { border-top: 1px solid #edf2f8; margin: 4px 0; }
+.om-issued-note { margin: 2px 0 0; font-size: 11.5px; color: #94a3b8; }
+.om-issued-metric { display: flex; align-items: baseline; gap: 10px; padding: 9px 0; border-bottom: 1px solid #edf2f8; }
+.om-issued-metric:last-child { border-bottom: 0; }
+.om-issued-metric span { flex: 1; font-size: 14px; }
+.om-issued-metric small { font-size: 12.5px; color: #64748b; }
+.om-issued-metric strong { font-size: 16px; min-width: 64px; text-align: right; }
+.om-issued-comment { gap: 6px; padding: 14px 18px; }
+.om-issued-comment p { margin: 0; font-size: 14px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.om-issued-save { display: flex; align-items: center; justify-content: center; min-height: 44px; border-radius: 8px; border: 1px solid #d9e5f2; background: #fff; color: #132238; font: inherit; font-weight: 700; font-size: 14px; cursor: pointer; }
+.om-new-chip { background: #075da4; color: #fff; margin-right: 6px; }
+.om-report-link.has-new { border: 2px solid #075da4; }
+/* 관리자 월간 리포트 탭 */
+.om-report-admin-layout { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(320px, 1fr); gap: 16px; align-items: start; }
+.om-report-editor { position: sticky; top: 12px; }
+.om-report-comment { display: grid; gap: 6px; font-weight: 700; }
+.om-report-comment textarea { box-sizing: border-box; width: 100%; padding: 10px 12px; border: 1px solid #d9e5f2; border-radius: 8px; font: inherit; font-weight: 400; resize: vertical; }
+.om-report-preview { max-width: 390px; padding: 12px; border-radius: 12px; background: #f3f7fb; }
+.om-table tr.om-row-selected td { background: #f3f8fe; }
+@media (max-width: 1100px) { .om-report-admin-layout { grid-template-columns: 1fr; } .om-report-editor { position: static; } }

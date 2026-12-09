@@ -350,6 +350,12 @@
       if (remaining <= 0 || remaining > DAY_MS || now < new Date(task.opens_at)) continue;
       notices.push({ kind: "deadline", taskId: task.id, title: "마감 예정 · " + task.title, detail: formatKstDateTime(task.due_at) + "까지" });
     }
+    // 발행됐지만 아직 열어 보지 않은 월간 리포트.
+    for (const row of data.reports || []) {
+      if (row.viewed_at || !row.published_at) continue;
+      notices.push({ kind: "report", reportId: row.id, title: "월간 리포트 도착 · " + row.week_from + "~" + row.week_to + "주차",
+        detail: "담당 선생님 코멘트와 이번 회차 기록을 확인해 보세요." });
+    }
     for (const row of data.exemptions || []) {
       if (row.status === "pending" || now.getTime() - Date.parse(row.decided_at) > 30 * DAY_MS) continue;
       const task = data.tasks.find((item) => item.id === (row.task_id || row.daily_task_id));

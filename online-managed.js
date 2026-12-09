@@ -303,7 +303,7 @@ function omMarkNoticesSeen(notices) {
 }
 
 // 과제 탭 안의 화면 전환. back은 뒤로 가기가 돌아갈 곳: 과제 탭 안의 화면 이름이거나 앱 경로(home, mypage).
-const OM_TASK_VIEWS = new Set(["list", "timetable", "exception", "exception-done", "records", "report"]);
+const OM_TASK_VIEWS = new Set(["list", "timetable", "exception", "exception-done", "records", "reports", "report"]);
 function omGo(view, back = "list", extra = {}) {
   omState.backOf = { ...(omState.backOf || {}), [view]: back };
   Object.assign(omState, { view, back, ...extra });
@@ -551,7 +551,8 @@ function renderOnlineManagedTasks() {
   if (omState.view === "exception") return renderOmExceptionForm(data);
   if (omState.view === "exception-done") return renderOmExceptionDone(data);
   if (omState.view === "records") return renderOmRecords(data);
-  if (omState.view === "report") return renderOmReportPage();
+  if (omState.view === "reports") return renderOmReportList(data);
+  if (omState.view === "report") return renderOmIssuedReportPage(data);
   omState.view = "list";
   return renderOmTaskList(data);
 }
@@ -692,14 +693,15 @@ function renderOmNoticeRows(data) {
   // 화면을 열면 지금 보이는 과제 알림을 읽은 것으로 기록하고, 새로 온 알림만 파란 점으로 표시한다.
   const unseen = new Set(omUnseenNotices(notices).map(omNoticeKey));
   omMarkNoticesSeen(notices);
-  const icons = { deadline: ["!", "warn"], returned: ["!", "warn"], approved: ["✓", "info"], rejected: ["반", "muted"], standing: ["+", "warn"] };
+  const icons = { deadline: ["!", "warn"], returned: ["!", "warn"], approved: ["✓", "info"], rejected: ["반", "muted"], standing: ["+", "warn"], report: ["월", "info"] };
   if (!notices.length) return el("section", { className: "om-card" }, [el("p", { className: "om-muted" }, "새 과제 알림이 없어요. 마감이 다가오거나 검수·신청 결과가 나오면 여기에 보여드려요.")]);
   return el("div", { className: "om-notice-list" }, notices.map((notice) => {
     const [mark, tone] = icons[notice.kind] || ["!", "info"];
     const open = notice.taskId ? () => {
       const task = data.tasks.find((item) => item.id === notice.taskId);
       if (task) omOpenTask(task);
-    } : notice.kind === "standing" ? () => omGo("records", "notifications") : null;
+    } : notice.kind === "standing" ? () => omGo("records", "notifications")
+      : notice.kind === "report" ? () => omGo("report", "notifications", { reportId: notice.reportId }) : null;
     const body = [
       el("span", { className: `om-notice-mark om-tone-${tone}`, ariaHidden: "true" }, mark),
       el("span", { className: "om-notice-copy" }, [el("strong", {}, notice.title), el("span", {}, notice.detail)]),
@@ -928,10 +930,7 @@ function renderOmRecords(data) {
           el("strong", {}, `${standing.label} · 누적 ${data.penalties.total}점`),
           el("p", {}, `${threshold}점 원장님 상담 · 13점 최종 경고 · 15점 강퇴 대상(관리자 확인 후 처리)`),
         ]),
-    button("", "om-card om-link-card om-report-link", "button", () => omGo("report", "records"), [
-      el("span", {}, [el("strong", {}, "월간 리포트"), el("small", {}, "이달 과제·공부 체크·주간평가 전체 석차")]),
-      el("span", { className: "om-link-chevron", ariaHidden: "true" }, "›"),
-    ]),
+    omReportLinkCard(data),
     el("section", { className: "om-card om-week-records", ariaLabel: "주차별 기록" }, [
       el("strong", {}, "주차별 기록"),
       ...(weeks.length ? weeks.map((number) => {
@@ -971,40 +970,61 @@ function renderOmRecords(data) {
   ]);
 }
 
-// ===== 월간 리포트 (과제 기록에서 진입) =====
-function renderOmReportPage() {
-  const host = el("div", { className: "om-report", ariaLive: "polite" });
-  omState.reportCache = omState.reportCache || {};
-  const load = async (month) => {
-    omState.reportMonth = month || omState.reportMonth || "";
-    // 다른 이유로 화면을 다시 그릴 때마다 다시 요청하지 않도록 월별로 보관한다(과제 정보를 새로 불러오면 비운다).
-    const cached = omState.reportCache[omState.reportMonth || "current"];
-    if (cached) { host.replaceChildren(omReportMonthInput(cached, load), renderOmMonthlyReport(cached)); return; }
-    host.replaceChildren(el("p", { className: "om-muted" }, "불러오는 중…"));
-    try {
-      let report;
-      if (omIsLocalMock()) {
-        const data = omState.data;
-        const now = omNow();
-        const selected = omState.reportMonth || OnlineManagedRules.kstDateKey(now).slice(0, 7);
-        const records = data.tasks.map((task) =>
-          OnlineManagedRules.taskRecord(task, getAuthedStudent().id, now, data.submissions, data.exemptions, false))
-          .filter((record) => record.date.startsWith(selected));
-        report = { month: selected, firstMonth: data.config.startDate.slice(0, 7),
-          lastMonth: OnlineManagedRules.weekMonday(data.config, data.config.weekCount + 1).slice(0, 7),
-          records, progress: { completed: 0, planned: 0 }, rankHistory: [], penalties: [], penaltyTotal: data.penalties.total };
-      } else report = await omRequest("monthly-report", omState.reportMonth ? { month: omState.reportMonth } : {});
-      omState.reportCache[omState.reportMonth || "current"] = report;
-      host.replaceChildren(omReportMonthInput(report, load), renderOmMonthlyReport(report));
-    } catch {
-      host.replaceChildren(el("p", {}, "리포트를 불러오지 못했어요."), button("다시 시도", "btn secondary", "button", () => load(month)));
-    }
-  };
-  load();
+// ===== 월간 리포트(발급형): 과제 기록 → 보관함 → 발행본 =====
+// 학생은 관리자가 발행한 리포트만 본다(4주 단위 회차, 발행 시점 숫자로 고정).
+function omReportLinkCard(data) {
+  const reports = data.reports || [];
+  const latest = reports[0];
+  const unread = reports.filter((row) => !row.viewed_at).length;
+  const title = latest && !latest.viewed_at ? `${latest.week_from}~${latest.week_to}주차 리포트가 도착했어요` : "월간 리포트";
+  const sub = !reports.length ? "4주차가 끝나면 담당 선생님이 발행해요" : `보관함 ${reports.length}개 · 1주차부터의 성장과 담당 코멘트`;
+  return button("", `om-card om-link-card om-report-link${unread ? " has-new" : ""}`, "button", () => omGo(reports.length === 1 ? "report" : "reports", "records", { reportId: latest?.id || "" }), [
+    el("span", {}, [el("strong", {}, [unread ? el("span", { className: "om-chip om-new-chip" }, "NEW") : null, title]), el("small", {}, sub)]),
+    el("span", { className: "om-link-chevron", ariaHidden: "true" }, "›"),
+  ]);
+}
+
+function renderOmReportList(data) {
+  const reports = data.reports || [];
+  const R = OnlineManagedRules;
   return el("div", { className: "grid student-view om-tasks om-page" }, [
     renderOmPageHead("월간 리포트"),
-    el("section", { className: "om-card" }, host),
+    reports.length
+      ? el("section", { className: "om-card om-my-group", ariaLabel: "리포트 보관함" }, [
+          el("span", { className: "om-eyebrow" }, "보관함"),
+          ...reports.map((row) => button("", "om-my-row", "button", () => omGo("report", "reports", { reportId: row.id }), [
+            el("span", { className: "om-my-row-copy" }, [
+              el("strong", {}, [!row.viewed_at ? el("span", { className: "om-chip om-new-chip" }, "NEW") : null, `제${row.period_index}회 · ${row.week_from}~${row.week_to}주차`]),
+              el("small", {}, `${R.formatKstDateTime(row.published_at).split(" ")[0]} 발행${row.edition > 1 ? ` · ${row.edition}판` : ""}`),
+            ]),
+            el("span", { className: "om-link-chevron", ariaHidden: "true" }, "›"),
+          ])),
+        ])
+      : el("section", { className: "om-card" }, [el("p", { className: "om-muted" }, "아직 발행된 리포트가 없어요. 4주차가 끝나면 담당 선생님이 확인하고 발행해요.")]),
   ]);
+}
+
+function renderOmIssuedReportPage(data) {
+  const id = omState.reportId || (data.reports || [])[0]?.id || "";
+  const host = el("div", { className: "om-report", ariaLive: "polite" });
+  omState.issuedCache = omState.issuedCache || {};
+  const show = (row) => host.replaceChildren(renderOmIssuedReport(row));
+  if (!id) host.replaceChildren(el("p", { className: "om-muted" }, "아직 발행된 리포트가 없어요."));
+  else if (omState.issuedCache[id]) show(omState.issuedCache[id]);
+  else {
+    host.replaceChildren(el("p", { className: "om-muted" }, "리포트를 불러오는 중…"));
+    omRequest("report-get", { id }).then((result) => {
+      omState.issuedCache[id] = result.report;
+      // 열어 본 리포트는 새 알림·NEW 표시에서 뺀다.
+      const listed = (omState.data?.reports || []).find((row) => row.id === id);
+      if (listed && !listed.viewed_at) listed.viewed_at = result.report.viewed_at || new Date().toISOString();
+      if (host.isConnected) show(result.report);
+      omSyncHeaderBell();
+    }).catch(() => {
+      if (host.isConnected) host.replaceChildren(el("p", {}, "리포트를 불러오지 못했어요."), button("다시 시도", "btn secondary", "button", () => render()));
+    });
+  }
+  return el("div", { className: "grid student-view om-tasks om-page" }, [renderOmPageHead("월간 리포트"), host]);
 }
 
 function renderOmTaskRow(task) {

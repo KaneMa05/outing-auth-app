@@ -14,7 +14,7 @@ const {
 const BUCKET = "online-managed-submissions";
 const MAX_BODY_BYTES = 3 * 1024 * 1024;
 const MAX_PHOTO_BYTES = 2 * 1024 * 1024;
-const STUDENT_ACTIONS = new Set(["overview", "upload-photo", "submit", "study-check", "exemption-request", "daily-submit", "study-week", "monthly-report"]);
+const STUDENT_ACTIONS = new Set(["overview", "upload-photo", "submit", "study-check", "exemption-request", "daily-submit", "study-week", "monthly-report", "report-list", "report-get"]);
 const ADMIN_ACTIONS = new Set([
   "admin-board",
   "admin-review",
@@ -29,6 +29,11 @@ const ADMIN_ACTIONS = new Set([
   "admin-daily-review",
   "admin-student-detail",
   "admin-consultation-add",
+  "admin-report-board",
+  "admin-report-draft",
+  "admin-report-get",
+  "admin-report-save",
+  "admin-report-publish",
 ]);
 const STUDENT_SELECT = "id,name,track,cohort,class_name,student_category,is_active,account_type,created_at";
 // 정시 판정은 최근 마감분만 다시 본다(매시 cron 기준). 더 오래된 과제는 이전 실행에서 이미 판정됐다.
@@ -102,6 +107,10 @@ function createService(deps = {}) {
   const paging = createPaging(store);
   const stage2 = require('../lib/online-managed-stage2.cjs').createStage2({
     store, clock, loadConfig, loadTasks, loadOnlineStudents, hasStudentAccess, isOnlineManagedStudent, requireAdmin,
+  });
+  const reports = require("../lib/online-managed-reports.cjs").createReports({
+    store, clock, loadConfig, loadTasks, loadOnlineStudents, examSubmissionsFor, requireAdmin, stage2,
+    isEligible: (student, config) => isOnlineManagedStudent(student) && hasStudentAccess(student) && inCohort(student, config),
   });
   const stage3 = require("../lib/online-managed-stage3.cjs").createStage3({
     store, clock, loadConfig, loadTasks, loadStudent, examSubmissionsFor, requireAdmin, stage2,
@@ -359,6 +368,8 @@ function createService(deps = {}) {
         })),
       },
       studyCheck: checks?.[0]?.items || {},
+      // 발행된 월간 리포트 목록(새 리포트 알림·보관함). 내용은 report-get으로 연다.
+      reports: await reports.studentList(student),
       today,
     };
   }
@@ -720,6 +731,13 @@ function createService(deps = {}) {
     monthlyReport: stage3.monthlyReport,
     studentDetail: stage3.studentDetail,
     addConsultation: stage3.addConsultation,
+    reportBoard: reports.adminBoard,
+    reportDraft: reports.adminDraft,
+    reportGet: reports.adminGet,
+    reportSave: reports.adminSave,
+    reportPublish: reports.adminPublish,
+    studentReports: reports.studentReports,
+    studentReport: reports.studentReport,
     isOnlineManagedStudent,
   };
 }
@@ -764,6 +782,8 @@ function createHandler(service = createService()) {
         if (action === "daily-submit") return res.status(200).json(await service.submitDaily(student, body));
         if (action === "study-week") return res.status(200).json(await service.studyWeek(student, body));
         if (action === "monthly-report") return res.status(200).json(await service.monthlyReport(student, body));
+        if (action === "report-list") return res.status(200).json(await service.studentReports(student, body));
+        if (action === "report-get") return res.status(200).json(await service.studentReport(student, body));
       }
       if (ADMIN_ACTIONS.has(action)) {
         const session = readTeacherSession(req);
@@ -784,6 +804,11 @@ function createHandler(service = createService()) {
           "admin-exemption-decide": service.decideExemption,
           "admin-daily-review": service.reviewDaily,
           "admin-student-detail": service.studentDetail,
+          "admin-report-board": service.reportBoard,
+          "admin-report-draft": service.reportDraft,
+          "admin-report-get": service.reportGet,
+          "admin-report-save": service.reportSave,
+          "admin-report-publish": service.reportPublish,
           "admin-consultation-add": service.addConsultation,
         };
         return res.status(200).json(await map[action](session, body));
