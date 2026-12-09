@@ -299,7 +299,7 @@
     const monday = weekMonday(config, week);
     return Array.from({ length: 7 }, (_, day) => {
       const date = addDays(monday, day);
-      const { lessons, offDay } = lessonsForDate(curriculum, date, track);
+      const { lessons, offDay } = lessonsForDate(curriculum, date, track, config.startDate);
       const orientation = lessons.length === 1 && /오리엔테이션|OT/.test(lessons[0].text);
       const items = studyChecklistFor(lessons, { orientation }).map(({ key, label }) => ({
         key, label, completed: recorded.get(date)?.[key] === true,
@@ -396,11 +396,13 @@
   }
 
   // 온관반 시청일 기준 오늘의 강의. 현장 강의 다음날 보고, 토요일 강의는 다음 주 월요일에 본다.
-  function lessonsForDate(curriculum, dateKey, track) {
+  // startDate(운영 설정의 1주차 월요일)를 주면 설정의 N주차를 커리큘럼 N주차로 본다. 실제 개강(커리큘럼 시작일)과 같으면 결과가 같고,
+  // QA처럼 시작일을 앞당기면 진도도 그 주차를 따라간다(휴강 표시도 주차 기준). 없으면 커리큘럼 시작일을 쓴다.
+  function lessonsForDate(curriculum, dateKey, track, startDate) {
     if (!curriculum?.weeks) return { offDay: false, lessons: [] };
     const group = trackGroup(track);
     const allowed = curriculum.trackGroups?.[group] || [];
-    const config = { startDate: curriculum.startDate };
+    const config = { startDate: isDateKey(startDate) && kstWeekday(startDate) === 0 ? startDate : curriculum.startDate };
     const weekday = kstWeekday(dateKey);
     const lessons = [];
     let offDay = false;

@@ -1158,3 +1158,21 @@ test('consultation method migration is additive, keeps old rows and limits metho
   const granted = (await db.query("select has_table_privilege('anon','public.online_managed_consultations','SELECT') anon_read, has_table_privilege('authenticated','public.online_managed_consultations','INSERT') student_write")).rows[0];
   assert.deepEqual(granted, { anon_read: false, student_write: false });
 });
+
+test('curriculum weeks follow the configured start date (QA start earlier than the real opening)', () => {
+  const gongchae = '경찰직 - 공채(순경)';
+  // 커리큘럼 기준(1주차 12/28)으로는 12/9가 개강 전이라 강의가 없다.
+  assert.equal(Rules.lessonsForDate(Curriculum, '2026-12-09', gongchae).lessons.length, 0);
+  // 운영 설정 1주차가 11/30이면 12/9(수)는 2주차 수요일: 화요일 현장 강의(해사법규)를 본다.
+  const qa = Rules.lessonsForDate(Curriculum, '2026-12-09', gongchae, '2026-11-30').lessons;
+  assert.deepEqual(qa.map((l) => [l.subject, l.week]), [['해사법규', 2]]);
+  // 실제 개강일과 같으면 기존 결과와 같다.
+  assert.deepEqual(Rules.lessonsForDate(Curriculum, '2026-12-29', gongchae, '2026-12-28'), Rules.lessonsForDate(Curriculum, '2026-12-29', gongchae));
+  // 월요일이 아닌 값이나 잘못된 값은 커리큘럼 시작일로 돌아간다.
+  assert.equal(Rules.lessonsForDate(Curriculum, '2026-12-09', gongchae, '2026-12-01').lessons.length, 0);
+  assert.equal(Rules.lessonsForDate(Curriculum, '2026-12-09', gongchae, 'not-a-date').lessons.length, 0);
+  // 주간 시간표(study-week)도 같은 기준을 쓴다.
+  const config = Rules.normalizeConfig({ startDate: '2026-11-30', weekCount: 14 });
+  const week2 = Rules.studyWeek(Curriculum, config, 2, gongchae, [], '2026-12-09');
+  assert.ok(week2.some((day) => day.date === '2026-12-09' && day.lessons.some((l) => l.subject === '해사법규')));
+});

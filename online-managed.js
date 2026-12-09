@@ -286,7 +286,7 @@ function renderOmTodayDueCard(task) {
 function renderOmStudyChecklist(student, data) {
   if (!window.ONLINE_MANAGED_CURRICULUM) return null;
   const today = OnlineManagedRules.kstDateKey(omNow());
-  const { lessons } = OnlineManagedRules.lessonsForDate(window.ONLINE_MANAGED_CURRICULUM, today, student.track);
+  const { lessons } = OnlineManagedRules.lessonsForDate(window.ONLINE_MANAGED_CURRICULUM, today, student.track, data.config?.startDate);
   const orientation = lessons.length === 1 && /오리엔테이션|OT/.test(lessons[0].text);
   const items = OnlineManagedRules.studyChecklistFor(lessons, { orientation });
   if (!items.length) return null;
