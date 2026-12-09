@@ -4504,6 +4504,10 @@ function getStudentHomeAction(outing) {
 
 function renderStudentMypage() {
   const student = getAuthedStudent();
+  // 과제 기능이 켜진 온관반 학생만 묶음 정리된 마이 탭을 쓴다(online-managed.js). 다른 학생은 아래 기존 화면 그대로.
+  if (typeof isOnlineManagedTasksStudent === "function" && isOnlineManagedTasksStudent(student) && typeof renderOnlineManagedMypage === "function") {
+    return renderOnlineManagedMypage(student);
+  }
   const profile = getStudentProfile(student.id) || {};
   const category = getStudentCategory(student);
   const infoEditMessage = category === "lecture"
@@ -5022,6 +5026,10 @@ function ensureStudentNotificationInboxLoaded(student = getAuthedStudent(), opti
 
 function renderStudentNotifications() {
   const student = getAuthedStudent();
+  // 과제 기능이 켜진 온관반 학생은 과제 알림과 받은 알림을 함께 보는 알림 화면(online-managed.js)을 쓴다.
+  if (typeof isOnlineManagedTasksStudent === "function" && isOnlineManagedTasksStudent(student) && typeof renderOnlineManagedNotificationsPage === "function") {
+    return renderOnlineManagedNotificationsPage();
+  }
   ensureStudentNotificationInboxLoaded(student);
   if (studentNotificationInboxState.loading && !studentNotificationInboxState.loaded) {
     return el("div", { className: "grid student-view student-notification-page" }, [

@@ -25,7 +25,7 @@ const Curriculum = require('../online-managed-curriculum.js');
     shared.slice(shared.indexOf('function openInfoModal('),shared.indexOf('\nfunction openLoadingModal(')),
     shared.slice(shared.indexOf('function closeInfoModal('),shared.indexOf('\nfunction closePhotoModal(')),
   ].join('\n');
-  const html=`<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/online-managed.css"><body class="student-online-managed-tasks-mode"><aside class="sidebar"><div class="brand"><div class="brand-mark">R</div><div class="brand-copy"><strong>론박스터디</strong><span>관리반 학생 전용</span></div></div></aside><main id="fixture"></main><footer class="student-footer-menu normal-student-footer"><a href="#home" data-route="home"><span>홈</span></a><a href="#study-cafe" data-route="study-cafe"><span>스터디카페</span></a><a href="#attendance" data-route="attendance" hidden><span>출석</span></a></footer><script>
+  const html=`<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/online-managed.css"><body class="student-online-managed-tasks-mode"><aside class="sidebar"><div class="brand"><div class="brand-mark">R</div><div class="brand-copy"><strong>론박스터디</strong><span>관리반 학생 전용</span></div></div></aside><main id="fixture"></main><footer class="student-footer-menu normal-student-footer"><a href="#home" data-route="home"><span>홈</span></a><a href="#online-tasks" data-route="online-tasks" onclick="event.preventDefault()"><span>과제</span></a><a href="#study-cafe" data-route="study-cafe"><span>스터디카페</span></a><a href="#attendance" data-route="attendance" hidden><span>출석</span></a></footer><script>
     window.OUTING_APP_CONFIG={onlineManagedTasksEnabled:false,supabaseUrl:'local-fixture'};
     let qaStudent=${JSON.stringify(student)}, qaAdmin=true, currentRoute='online-tasks';
     function getAuthedStudent(){return qaStudent;} function getStudentCategory(s){return s?.category;}
@@ -34,7 +34,7 @@ const Curriculum = require('../online-managed-curriculum.js');
     function notify(s){window.lastNotice=s;} function closeLoadingModal(){} function resetStudentPullRefresh(){}
     function panel(title,children){return el('section',{},[el('h2',{},title),...children]);}
     function renderStudentHome(){return el('p',{},'기존 학생 화면');}
-    function navigate(route){currentRoute=route;render();} function render(){document.querySelector('#fixture').replaceChildren(currentRoute==='online-managed-admin'?renderOnlineManagedAdmin():renderOnlineManagedTasks());}
+    function navigate(route){currentRoute=route;render();} function render(){document.querySelector('#fixture').replaceChildren(currentRoute==='online-managed-admin'?renderOnlineManagedAdmin():currentRoute==='notifications'?renderOnlineManagedNotificationsPage():currentRoute==='mypage'?renderOnlineManagedMypage(qaStudent):renderOnlineManagedTasks());}
   </script><script>${helpers}</script><script src="/online-managed-rules.js"></script><script src="/online-managed-curriculum.js"></script><script src="/online-managed-report.js"></script><script src="/online-managed.js"></script><script src="/online-managed-admin.js"></script><script>
     omNow=()=>new Date('2027-01-18T03:00:00Z');
     Object.assign(omState,{data:${JSON.stringify(studentData)},studentId:'99001',loadedAt:Date.now()});
@@ -143,21 +143,46 @@ const Curriculum = require('../online-managed-curriculum.js');
     await page.getByText('3주차',{exact:true}).waitFor();
     await page.screenshot({path:path.join(output,'student-study-week.png'),fullPage:true});
     await page.getByRole('button',{name:'뒤로',exact:true}).click();
-    // 알림 목록(홈 종 아이콘으로 여는 화면).
-    await page.evaluate(()=>omGo('notifications','list'));
-    await page.getByRole('heading',{name:'알림',exact:true}).waitFor();
-    await page.getByText('최종 경고',{exact:true}).waitFor();
-    await page.getByRole('button',{name:'뒤로',exact:true}).click();
     // 시안의 상단은 앱 공통 상단 하나뿐이다. 화면 안에 헤더를 또 그리지 않고, 공통 상단에 알림 종만 붙인다.
     const header = await page.evaluate(()=>({brands:[...document.querySelectorAll('strong')].filter(n=>n.textContent==='론박스터디').length,
       inner:document.querySelectorAll('#fixture .om-app-header, #fixture .om-app-title').length,
       bells:document.querySelectorAll('.sidebar .brand .om-brand-bell').length,
       label:document.querySelector('.om-brand-bell')?.getAttribute('aria-label'),
+      dot:!document.querySelector('.om-brand-bell .om-bell-dot').hidden,
       visible:getComputedStyle(document.querySelector('.om-brand-bell')).display!=='none'}));
-    assert.deepEqual(header,{brands:1,inner:0,bells:1,label:'알림 1건',visible:true});
+    assert.deepEqual(header,{brands:1,inner:0,bells:1,label:'새 알림 1건',dot:true,visible:true});
+    // 알림은 과제 탭 안이 아니라 별도 알림 화면(notifications 경로)으로 열리고, 보고 나면 빨간 점이 사라진다.
     await page.locator('.om-brand-bell').click();
     await page.getByRole('heading',{name:'알림',exact:true}).waitFor();
+    assert.equal(await page.evaluate(()=>currentRoute),'notifications');
+    await page.getByText('과제 알림',{exact:true}).waitFor();
+    await page.getByText('최종 경고',{exact:true}).waitFor();
+    assert.equal(await page.locator('.om-notice-new').count(),1,'처음 보는 알림은 파란 점으로 표시');
     await page.getByRole('button',{name:'뒤로',exact:true}).click();
+    assert.equal(await page.evaluate(()=>currentRoute),'online-tasks');
+    const afterSeen = await page.evaluate(()=>({dot:!document.querySelector('.om-brand-bell .om-bell-dot').hidden,label:document.querySelector('.om-brand-bell').getAttribute('aria-label')}));
+    assert.deepEqual(afterSeen,{dot:false,label:'알림'});
+    await page.locator('.om-brand-bell').click();
+    await page.getByText('최종 경고',{exact:true}).waitFor();
+    assert.equal(await page.locator('.om-notice-new').count(),0,'이미 본 알림은 새 알림이 아니다');
+    await page.getByRole('button',{name:'뒤로',exact:true}).click();
+    // 하단 '과제' 탭을 누르면 마지막에 보던 화면(과제 기록)이 아니라 과제 목록부터 보인다.
+    await page.getByRole('button',{name:/벌점 13 \/ 10점/}).click();
+    await page.getByRole('heading',{name:'과제 기록',exact:true}).waitFor();
+    await page.locator('.normal-student-footer [data-route="online-tasks"]').click();
+    await page.evaluate(()=>render());
+    await page.getByRole('heading',{name:'4주차 과제',exact:true}).waitFor();
+    // 마이 탭: 학습·설정·기타 묶음. 과제 기록은 마이에서 열면 뒤로 가기가 마이로 돌아온다.
+    await page.evaluate(()=>navigate('mypage'));
+    const groups = await page.locator('.om-my-group > .om-eyebrow').allTextContents();
+    assert.deepEqual(groups,['학습','설정']);
+    assert.ok(await page.getByText('온관 테스트',{exact:true}).isVisible());
+    await page.getByRole('button',{name:/과제 기록·벌점/}).click();
+    await page.getByRole('heading',{name:'과제 기록',exact:true}).waitFor();
+    await page.getByRole('button',{name:'뒤로',exact:true}).click();
+    assert.equal(await page.evaluate(()=>currentRoute),'mypage');
+    await page.screenshot({path:path.join(output,'student-mypage.png'),fullPage:true});
+    await page.evaluate(()=>navigate('online-tasks'));
     const badges = await page.evaluate(()=>[
       renderOnlineManagedCafeBadge({isMine:true})?.getAttribute('aria-label'),
       renderOnlineManagedCafeBadge({isMine:true},true)?.textContent,

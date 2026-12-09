@@ -129,7 +129,7 @@ function ensureOnlineManagedOverview(options = {}) {
     })
     .finally(() => {
       omState.loading = false;
-      if (["home", "online-tasks"].includes(currentRoute)) render();
+      if (["home", "online-tasks", "mypage", "notifications"].includes(currentRoute)) render();
     });
 }
 
@@ -208,20 +208,68 @@ function omSyncHeaderBell() {
   if (!brand) return null;
   let bell = brand.querySelector(".om-brand-bell");
   if (!bell) {
-    bell = button("", "om-bell om-brand-bell", "button", () => omGo("notifications", currentRoute === "home" ? "home" : "list"), [
+    bell = button("", "om-bell om-brand-bell", "button", omOpenNotificationsPage, [
       el("span", { className: "om-bell-icon", ariaHidden: "true" }),
       el("span", { className: "om-bell-dot", ariaHidden: "true" }),
     ]);
     brand.appendChild(bell);
   }
-  const count = omState.data ? omNotices(omState.data).length : 0;
-  bell.querySelector(".om-bell-dot").hidden = !count;
-  bell.setAttribute("aria-label", count ? `알림 ${count}건` : "알림");
+  // 빨간 점은 알림 화면에서 아직 보지 않은 과제 알림이나 읽지 않은 받은 알림이 있을 때만 보인다.
+  const unseen = (omState.data ? omUnseenNotices(omNotices(omState.data)).length : 0) + omUnreadInboxCount();
+  bell.querySelector(".om-bell-dot").hidden = !unseen;
+  bell.setAttribute("aria-label", unseen ? `새 알림 ${unseen}건` : "알림");
   return null;
 }
 
-// 과제 탭 안의 화면 전환. back은 뒤로 가기가 돌아갈 곳(home 또는 과제 탭의 다른 화면).
+// 앱 공통 받은 알림(관리자 안내 등) 중 읽지 않은 수. 앱이 불러온 목록만 센다.
+function omUnreadInboxCount() {
+  const student = getAuthedStudent();
+  if (typeof studentNotificationInboxState === "undefined" || typeof getReadStudentNotificationIds !== "function") return 0;
+  if (studentNotificationInboxState.studentId !== String(student?.id || "")) return 0;
+  const read = getReadStudentNotificationIds(student.id);
+  return (studentNotificationInboxState.messages || []).filter((message) => !read.has(String(message.id))).length;
+}
+
+// 알림은 과제 탭 안이 아니라 앱의 알림 화면(notifications 경로)으로 연다. 뒤로 가기는 연 곳으로 돌아간다.
+function omOpenNotificationsPage() {
+  if (currentRoute !== "notifications") omState.notifyBack = currentRoute || "home";
+  navigate("notifications");
+}
+
+// 알림 읽음 기록(이 기기). 알림마다 내용으로 키를 만들어, 내용이 바뀌면(예: 누적 벌점 변경) 다시 새 알림이 된다.
+const OM_SEEN_NOTICES_KEY = "ronpark_om_seen_notices_v1";
+function omNoticeKey(notice) {
+  return [notice.kind || "", notice.taskId || "", notice.title || "", notice.detail || ""].join("|");
+}
+function omSeenNoticeKeys() {
+  try {
+    const all = JSON.parse(localStorage.getItem(OM_SEEN_NOTICES_KEY) || "{}");
+    return new Set(Array.isArray(all[getAuthedStudent()?.id]) ? all[getAuthedStudent()?.id] : []);
+  } catch {
+    return new Set();
+  }
+}
+function omUnseenNotices(notices) {
+  const seen = omSeenNoticeKeys();
+  return notices.filter((notice) => !seen.has(omNoticeKey(notice)));
+}
+function omMarkNoticesSeen(notices) {
+  const studentId = getAuthedStudent()?.id;
+  if (!studentId) return;
+  try {
+    const all = JSON.parse(localStorage.getItem(OM_SEEN_NOTICES_KEY) || "{}");
+    const keys = [...new Set([...notices.map(omNoticeKey), ...(Array.isArray(all[studentId]) ? all[studentId] : [])])].slice(0, 200);
+    all[studentId] = keys;
+    localStorage.setItem(OM_SEEN_NOTICES_KEY, JSON.stringify(all));
+  } catch {
+    // 저장소를 쓸 수 없으면 점이 계속 보일 수 있지만 기능은 그대로 동작한다.
+  }
+}
+
+// 과제 탭 안의 화면 전환. back은 뒤로 가기가 돌아갈 곳: 과제 탭 안의 화면 이름이거나 앱 경로(home, mypage).
+const OM_TASK_VIEWS = new Set(["list", "timetable", "exception", "exception-done", "records", "report"]);
 function omGo(view, back = "list", extra = {}) {
+  omState.backOf = { ...(omState.backOf || {}), [view]: back };
   Object.assign(omState, { view, back, ...extra });
   if (currentRoute !== "online-tasks") navigate("online-tasks");
   else render();
@@ -229,15 +277,15 @@ function omGo(view, back = "list", extra = {}) {
 }
 
 function omGoBack() {
-  const back = omState.back || "list";
+  const back = omState.backOf?.[omState.view] || omState.back || "list";
   omState.taskId = "";
-  if (back === "home") {
+  if (!OM_TASK_VIEWS.has(back)) {
     omState.view = "list";
-    navigate("home");
+    navigate(back);
     return;
   }
   omState.view = back;
-  omState.back = back === "report" ? "records" : "list";
+  omState.back = omState.backOf?.[back] || "list";
   render();
   window.scrollTo?.(0, 0);
 }
@@ -444,7 +492,6 @@ function renderOnlineManagedTasks() {
   const task = omState.taskId ? (data.tasks || []).find((item) => item.id === omState.taskId) : null;
   if (omState.view === "wrong_note" && task) return renderOmWrongNote(task, data);
   if (["weekly_fitness", "daily_fitness"].includes(omState.view) && task) return renderOmFitness(task, data);
-  if (omState.view === "notifications") return renderOmNotifications(data);
   if (omState.view === "timetable") return renderOmTimetable(data);
   if (omState.view === "exception") return renderOmExceptionForm(data);
   if (omState.view === "exception-done") return renderOmExceptionDone(data);
@@ -539,27 +586,65 @@ function omLinkCard(label, onClick) {
   ]);
 }
 
-// ===== 알림 (시안: 알림 목록) =====
-function renderOmNotifications(data) {
-  const notices = omNotices(data);
-  const icons = { deadline: ["!", "warn"], returned: ["!", "warn"], approved: ["✓", "info"], rejected: ["반", "muted"], standing: ["+", "warn"] };
-  return el("div", { className: "grid student-view om-tasks om-page" }, [
-    renderOmPageHead("알림"),
-    notices.length
-      ? el("div", { className: "om-notice-list" }, notices.map((notice) => {
-          const [mark, tone] = icons[notice.kind] || ["!", "info"];
-          const open = notice.taskId ? () => {
-            const task = data.tasks.find((item) => item.id === notice.taskId);
-            if (task) omOpenTask(task);
-          } : notice.kind === "standing" ? () => omGo("records", "notifications") : null;
-          const body = [
-            el("span", { className: `om-notice-mark om-tone-${tone}`, ariaHidden: "true" }, mark),
-            el("span", { className: "om-notice-copy" }, [el("strong", {}, notice.title), el("span", {}, notice.detail)]),
-          ];
-          return open ? button("", "om-card om-notice-row", "button", open, body) : el("div", { className: "om-card om-notice-row" }, body);
-        }))
-      : el("section", { className: "om-card" }, [el("p", { className: "om-muted" }, "새 알림이 없어요. 마감이 다가오거나 검수·신청 결과가 나오면 여기에 보여드려요.")]),
+// ===== 알림 화면 (시안: 알림 목록). 과제 기능이 켜진 온관반 학생이 앱의 알림 경로를 열 때 쓴다. =====
+// 위에는 과제 알림(마감·반려·신청 결과·벌점 상태), 아래에는 앱 공통 받은 알림(관리자 안내 등)을 보여 준다.
+function renderOnlineManagedNotificationsPage() {
+  const student = getAuthedStudent();
+  ensureOnlineManagedOverview();
+  if (typeof ensureStudentNotificationInboxLoaded === "function") ensureStudentNotificationInboxLoaded(student);
+  const data = omState.data;
+  const back = button("", "om-page-back", "button", () => navigate(omState.notifyBack && omState.notifyBack !== "notifications" ? omState.notifyBack : "home"), [el("span", { ariaHidden: "true" }, "‹")]);
+  back.setAttribute("aria-label", "뒤로");
+  const inbox = typeof studentNotificationInboxState !== "undefined" && studentNotificationInboxState.studentId === String(student?.id || "")
+    ? studentNotificationInboxState : null;
+  const inboxMessages = inbox?.messages || [];
+  const readIds = typeof getReadStudentNotificationIds === "function" ? getReadStudentNotificationIds(student?.id) : new Set();
+  const unreadInbox = new Set(inboxMessages.filter((message) => !readIds.has(String(message.id))).map((message) => String(message.id)));
+  if (inbox?.loaded && typeof markStudentNotificationsRead === "function") {
+    markStudentNotificationsRead(student.id, inboxMessages);
+    if (typeof updateStudentNotificationBadge === "function") window.requestAnimationFrame(() => updateStudentNotificationBadge(student));
+  }
+  const taskSection = data ? renderOmNoticeRows(data) : el("section", { className: "om-card om-skeleton" }, [el("span"), el("span")]);
+  omSyncHeaderBell();
+  return el("div", { className: "grid student-view om-tasks om-page om-notifications-page" }, [
+    el("div", { className: "om-page-head" }, [back, el("h2", {}, "알림")]),
+    el("span", { className: "om-eyebrow om-notice-group" }, "과제 알림"),
+    taskSection,
+    inbox ? el("span", { className: "om-eyebrow om-notice-group" }, "받은 알림") : null,
+    !inbox ? null
+      : inbox.loading && !inbox.loaded ? el("p", { className: "om-muted" }, "알림을 불러오는 중이에요.")
+      : inbox.error ? el("section", { className: "om-card" }, [el("p", { className: "om-muted" }, "알림 목록을 불러오지 못했어요."),
+          button("다시 불러오기", "btn secondary", "button", () => ensureStudentNotificationInboxLoaded(student, { force: true }))])
+      : inboxMessages.length && typeof renderStudentNotificationItem === "function"
+        ? el("section", { className: "student-notification-list om-inbox-list" }, inboxMessages.map((message) => {
+            const item = renderStudentNotificationItem(message);
+            if (unreadInbox.has(String(message.id))) item.classList.add("om-inbox-unread");
+            return item;
+          }))
+        : el("section", { className: "om-card" }, [el("p", { className: "om-muted" }, "받은 알림이 없어요.")]),
   ]);
+}
+
+function renderOmNoticeRows(data) {
+  const notices = omNotices(data);
+  // 화면을 열면 지금 보이는 과제 알림을 읽은 것으로 기록하고, 새로 온 알림만 파란 점으로 표시한다.
+  const unseen = new Set(omUnseenNotices(notices).map(omNoticeKey));
+  omMarkNoticesSeen(notices);
+  const icons = { deadline: ["!", "warn"], returned: ["!", "warn"], approved: ["✓", "info"], rejected: ["반", "muted"], standing: ["+", "warn"] };
+  if (!notices.length) return el("section", { className: "om-card" }, [el("p", { className: "om-muted" }, "새 과제 알림이 없어요. 마감이 다가오거나 검수·신청 결과가 나오면 여기에 보여드려요.")]);
+  return el("div", { className: "om-notice-list" }, notices.map((notice) => {
+    const [mark, tone] = icons[notice.kind] || ["!", "info"];
+    const open = notice.taskId ? () => {
+      const task = data.tasks.find((item) => item.id === notice.taskId);
+      if (task) omOpenTask(task);
+    } : notice.kind === "standing" ? () => omGo("records", "notifications") : null;
+    const body = [
+      el("span", { className: `om-notice-mark om-tone-${tone}`, ariaHidden: "true" }, mark),
+      el("span", { className: "om-notice-copy" }, [el("strong", {}, notice.title), el("span", {}, notice.detail)]),
+      unseen.has(omNoticeKey(notice)) ? el("span", { className: "om-notice-new", ariaLabel: "새 알림" }) : null,
+    ];
+    return open ? button("", "om-card om-notice-row", "button", open, body) : el("div", { className: "om-card om-notice-row" }, body);
+  }));
 }
 
 // ===== 주간 시간표·진도 (시안: Curriculum) =====
@@ -1120,4 +1205,90 @@ function renderOmFitness(task, data) {
     closed ? null : submitButton,
     el("p", { className: "om-footnote" }, "입력한 개수와 영상이 다르면 벌점 2점"),
   ]);
+}
+
+// ===== 마이 탭 (과제 기능이 켜진 온관반 학생만). 흩어진 카드를 학습·설정·기타 묶음으로 정리한다. =====
+// 다른 수강생 유형과 일반 온관반의 마이 탭(app.js renderStudentMypage)은 그대로다.
+function renderOnlineManagedMypage(student) {
+  ensureOnlineManagedOverview();
+  const data = omState.data;
+  const profile = (typeof getStudentProfile === "function" ? getStudentProfile(student.id) : null) || {};
+  const track = typeof normalizeCoastGuardTrack === "function" ? normalizeCoastGuardTrack(profile.track || student.track) : (profile.track || student.track);
+  const threshold = data?.config?.consultThreshold || 10;
+  const row = (title, sub, onClick, extra = null) => {
+    const node = button("", "om-my-row", "button", onClick, [
+      el("span", { className: "om-my-row-copy" }, [el("strong", {}, title), sub ? el("small", {}, sub) : null]),
+      extra,
+      el("span", { className: "om-link-chevron", ariaHidden: "true" }, "›"),
+    ]);
+    return node;
+  };
+  const group = (title, rows) => {
+    const items = rows.filter(Boolean);
+    return items.length ? el("section", { className: "om-card om-my-group", ariaLabel: title }, [el("span", { className: "om-eyebrow" }, title), ...items]) : null;
+  };
+  const onlineExperience = typeof isOnlineStudentExperience === "function" && isOnlineStudentExperience(student);
+  const rewardEligible = typeof studentRewardsState !== "undefined" && studentRewardsState.studentId === student.id && studentRewardsState.eligible;
+  if (typeof ensureStudentPushNotificationLoaded === "function") ensureStudentPushNotificationLoaded(student, profile);
+  const pushOff = typeof studentPushNotificationState !== "undefined" && !studentPushNotificationState.subscribed;
+  const blockList = onlineExperience && typeof isStudentContentSafetyEnabled === "function" && isStudentContentSafetyEnabled() && typeof openStudentContentBlockList === "function";
+  const standalone = typeof isRunningStandalone === "function" ? isRunningStandalone() : true;
+  return el("div", { className: "grid student-view om-tasks om-mypage" }, [
+    omSyncHeaderBell(),
+    el("section", { className: "om-card om-my-profile" }, [
+      el("span", { className: "om-my-avatar", ariaHidden: "true" }, String(student.name || "?").slice(0, 1)),
+      el("div", {}, [
+        el("strong", {}, student.name),
+        el("small", {}, ["온라인 관리반", track, student.id].filter(Boolean).join(" · ")),
+      ]),
+      button("정보 수정", "om-my-edit", "button", () => notify("정보 수정은 사무실에 문의해주세요.")),
+    ]),
+    group("학습", [
+      row("과제 기록·벌점", data ? `누적 ${data.penalties.total} / ${threshold}점 · 월간 리포트` : "주차별 기록 · 벌점 내역 · 월간 리포트", () => omGo("records", "mypage")),
+      onlineExperience ? row("캐릭터", "스터디카페 캐릭터 꾸미기", () => navigate("study-character")) : null,
+      rewardEligible && typeof openStudentRewardHistory === "function" ? row("포인트", "적립 내역 · 포인트 받는 방법", openStudentRewardHistory) : null,
+    ]),
+    group("설정", [
+      row("앱 알림 설정", pushOff ? "꺼짐" : "마감·검수·신청 결과 알림", () => navigate("push-settings")),
+      row("기타 설정", "화면 및 앱 사용 설정", () => navigate("other-settings")),
+      typeof mountStudentDeviceManagement === "function" ? row("기기 등록·관리", "휴대폰·태블릿 등록 및 교체", omOpenDeviceManagement) : null,
+      blockList ? row("차단한 사용자", "", openStudentContentBlockList) : null,
+      !standalone && typeof installToHomeScreen === "function" ? row("앱처럼 사용하기", "홈 화면에 추가", installToHomeScreen) : null,
+    ]),
+    group("기타", [
+      typeof openInterviewApp === "function" ? row("면접반 이동", "면접반 앱으로 이동합니다", openInterviewApp) : null,
+    ]),
+    el("nav", { className: "student-policy-links", ariaLabel: "개인정보 및 계정 안내" }, [
+      el("a", { href: "./app-privacy.html" }, "개인정보처리방침"),
+      el("span", { ariaHidden: "true" }, "·"),
+      el("a", { href: "./community-guidelines.html" }, "커뮤니티 이용 규칙"),
+      el("span", { ariaHidden: "true" }, "·"),
+      el("a", { href: "./account-deletion.html", onclick: (event) => { event.preventDefault(); if (typeof openStudentAccountDeletion === "function") openStudentAccountDeletion(); } }, "계정 및 데이터 삭제"),
+    ]),
+  ]);
+}
+
+// 기기 등록·관리: 기존 마이 탭은 카드 안에서 펼치지만, 묶음 목록에서는 창으로 연다(같은 관리 화면을 쓴다).
+function omOpenDeviceManagement() {
+  const student = getAuthedStudent();
+  const profile = getStudentProfile(student?.id);
+  const panel = el("div", {});
+  let controller = null;
+  const { modal } = openInfoModal({ title: "기기 등록·관리", className: "om-modal", content: panel }) || {};
+  mountStudentDeviceManagement(panel, { studentId: student?.id, deviceToken: profile?.deviceToken }).then((value) => { controller = value; });
+  // 창을 닫으면 관리 화면을 정리한다.
+  const observer = new MutationObserver(() => {
+    if (!panel.isConnected) { controller?.destroy?.(); observer.disconnect(); }
+  });
+  observer.observe(document.body, { childList: true, subtree: true });
+  return modal;
+}
+
+// 하단 '과제' 탭을 누르면 마지막에 보던 과제 탭 안 화면(기록·시간표 등)이 아니라 항상 과제 목록부터 보여 준다.
+if (typeof document !== "undefined") {
+  document.addEventListener("click", (event) => {
+    if (!event.target?.closest?.('.student-footer-menu [data-route="online-tasks"]')) return;
+    omState.view = "list";
+    omState.taskId = "";
+  }, true);
 }
