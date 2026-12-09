@@ -178,7 +178,6 @@ function renderOnlineManagedHome(student) {
     data && todayDue ? renderOmTodayDueCard(todayDue) : null,
     data ? renderOmStudyChecklist(student, data) : null,
     data ? renderOmWeekRemaining(pending, todayDue) : null,
-    renderStudentImportantNoticeCard(),
   ]);
 }
 

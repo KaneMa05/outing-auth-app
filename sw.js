@@ -1,11 +1,11 @@
-const CACHE_NAME = "outing-auth-app-v598-interview-entry";
+const CACHE_NAME = "outing-auth-app-v599-om-home-notice";
 const APP_SHELL = [
   "/app.js?v=20261209-interview-entry",
   "/student.js?v=20261209-online-managed-stage1",
   "/online-managed.css?v=20261209-online-managed-stage1",
   "/online-managed-rules.js?v=20261209-online-managed-stage1",
   "/online-managed-curriculum.js?v=20261209-online-managed-stage1",
-  "/online-managed.js?v=20261209-interview-entry",
+  "/online-managed.js?v=20261209-om-home-notice",
   "/online-managed-admin.js?v=20261209-online-managed-stage1",
   "/app.js?v=20261120-pending-reflection",
   "/student-content-safety.js?v=20261028-safety-fallback",
