@@ -111,10 +111,14 @@ function ensureOnlineManagedOverview(options = {}) {
   const fresh = omState.data && Date.now() - omState.loadedAt < OM_OVERVIEW_MAX_AGE_MS;
   if (omState.loading || (fresh && !options.force)) return;
   omState.loading = true;
+  const studyVersion = omStudySave.version;
   const request = omIsLocalMock() ? Promise.resolve(omBuildMockOverview(student)) : omRequest("overview");
   request
     .then((data) => {
       if (getAuthedStudent()?.id !== student.id) return;
+      // 요청을 보낸 뒤 체크를 바꿨거나 저장 중이면, 응답에 담긴 예전 체크 상태로 화면을 되돌리지 않는다.
+      if (omState.data && (omStudyCheckDirty() || omStudySave.version !== studyVersion)) data.studyCheck = omState.data.studyCheck;
+      else omStudySave.confirmed = { ...(data.studyCheck || {}) };
       omState.data = data;
       omState.error = "";
       omState.loadedAt = Date.now();
@@ -313,24 +317,54 @@ function renderOmStudyChecklist(student, data) {
   ]);
 }
 
-async function omToggleStudyItem(key, value) {
+// 오늘의 공부 체크 저장. 빠르게 여러 개를 눌러도 응답 도착 순서 때문에 체크가 풀리지 않도록,
+// 저장은 한 번에 하나씩 보내고 항상 화면의 최신 상태를 보낸다. 서버 응답으로 화면을 덮어쓰지 않는다.
+const omStudySave = { version: 0, savedVersion: 0, inflight: false, confirmed: {} };
+
+function omStudyCheckDirty() {
+  return omStudySave.inflight || omStudySave.savedVersion < omStudySave.version;
+}
+
+function omToggleStudyItem(key, value) {
   const data = omState.data;
   if (!data) return;
-  const previous = { ...(data.studyCheck || {}) };
-  data.studyCheck = { ...previous, [key]: value };
-  if (!value) delete data.studyCheck[key];
+  const next = { ...(data.studyCheck || {}) };
+  if (value) next[key] = true;
+  else delete next[key];
+  data.studyCheck = next;
+  omStudySave.version += 1;
   render();
   if (omIsLocalMock()) {
-    omState.mockStudyCheck = data.studyCheck;
+    omState.mockStudyCheck = next;
+    omStudySave.savedVersion = omStudySave.version;
+    omStudySave.confirmed = next;
     return;
   }
+  omFlushStudyCheck();
+}
+
+async function omFlushStudyCheck() {
+  if (omStudySave.inflight) return; // 진행 중인 저장이 끝나면 아래 반복문이 최신 상태를 이어서 보낸다.
+  omStudySave.inflight = true;
   try {
-    const result = await omRequest("study-check", { items: data.studyCheck });
-    data.studyCheck = result.items;
-  } catch {
-    data.studyCheck = previous;
-    notify("체크를 저장하지 못했어요. 다시 시도해주세요.");
-    render();
+    while (omStudySave.savedVersion < omStudySave.version) {
+      const version = omStudySave.version;
+      const items = { ...(omState.data?.studyCheck || {}) };
+      try {
+        await omRequest("study-check", { items });
+        omStudySave.savedVersion = version;
+        omStudySave.confirmed = items;
+      } catch {
+        // 저장에 실패하면 마지막으로 저장된 상태로 되돌린다.
+        if (omState.data) omState.data.studyCheck = { ...omStudySave.confirmed };
+        omStudySave.savedVersion = omStudySave.version;
+        notify("체크를 저장하지 못했어요. 다시 시도해주세요.");
+        render();
+        break;
+      }
+    }
+  } finally {
+    omStudySave.inflight = false;
   }
 }
 
@@ -428,7 +462,13 @@ function renderOmTaskList(data) {
   const tasks = omTasksForWeek(week, data);
   const lastWeekOpen = omTasksForWeek(week - 1, data).filter((task) => ["open", "returned"].includes(omTaskStatus(task).key));
   const all = [...lastWeekOpen, ...tasks];
-  const todo = all.filter((task) => ["open", "returned", "upcoming"].includes(omTaskStatus(task).key));
+  // 지금 낼 수 있는 과제(마감 빠른 순)를 먼저, 아직 열리지 않은 과제는 열리는 순으로 마지막에 둔다.
+  const todo = all.filter((task) => ["open", "returned", "upcoming"].includes(omTaskStatus(task).key))
+    .map((task, index) => ({ task, index, upcoming: omTaskStatus(task).key === "upcoming" }))
+    .sort((a, b) => Number(a.upcoming) - Number(b.upcoming)
+      || (a.upcoming ? new Date(a.task.opens_at) - new Date(b.task.opens_at) : new Date(a.task.due_at) - new Date(b.task.due_at))
+      || a.index - b.index)
+    .map(({ task }) => task);
   const done = all.filter((task) => ["done", "late", "excused"].includes(omTaskStatus(task).key));
   const missed = all.filter((task) => omTaskStatus(task).key === "missed");
   const threshold = data.config.consultThreshold || 10;

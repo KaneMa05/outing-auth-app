@@ -13,6 +13,7 @@ const Curriculum = require('../online-managed-curriculum.js');
   const studentData={ok:true,now:'2027-01-18T03:00:00Z',config,tasks:[source,daily],submissions:[],exemptions:[],examStatus:{},studyCheck:{},penalties:{total:13,recent:[]}};
   const adminData={...studentData,students:[student],week:4,isAdmin:true,canWrite:true,dailyTasks:[daily],dailySubmissions:[],penalties:[],exams:[]};
   const requests=[];
+  const studyCalls=[];
   const consultations=[];
   const monthReport={ok:true,month:'2027-01',firstMonth:'2026-12',lastMonth:'2027-01',progress:{completed:7,planned:9},
     records:[{date:'2027-01-18',title:daily.title,kind:daily.kind,status:'submitted'}],
@@ -24,7 +25,7 @@ const Curriculum = require('../online-managed-curriculum.js');
     shared.slice(shared.indexOf('function openInfoModal('),shared.indexOf('\nfunction openLoadingModal(')),
     shared.slice(shared.indexOf('function closeInfoModal('),shared.indexOf('\nfunction closePhotoModal(')),
   ].join('\n');
-  const html=`<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/online-managed.css"><body class="student-online-managed-tasks-mode"><aside class="sidebar"><div class="brand"><div class="brand-mark">R</div><div class="brand-copy"><strong>론박스터디</strong><span>관리반 학생 전용</span></div></div></aside><main id="fixture"></main><script>
+  const html=`<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/online-managed.css"><body class="student-online-managed-tasks-mode"><aside class="sidebar"><div class="brand"><div class="brand-mark">R</div><div class="brand-copy"><strong>론박스터디</strong><span>관리반 학생 전용</span></div></div></aside><main id="fixture"></main><footer class="student-footer-menu normal-student-footer"><a href="#home" data-route="home"><span>홈</span></a><a href="#study-cafe" data-route="study-cafe"><span>스터디카페</span></a><a href="#attendance" data-route="attendance" hidden><span>출석</span></a></footer><script>
     window.OUTING_APP_CONFIG={onlineManagedTasksEnabled:false,supabaseUrl:'local-fixture'};
     let qaStudent=${JSON.stringify(student)}, qaAdmin=true, currentRoute='online-tasks';
     function getAuthedStudent(){return qaStudent;} function getStudentCategory(s){return s?.category;}
@@ -34,7 +35,7 @@ const Curriculum = require('../online-managed-curriculum.js');
     function panel(title,children){return el('section',{},[el('h2',{},title),...children]);}
     function renderStudentHome(){return el('p',{},'기존 학생 화면');}
     function navigate(route){currentRoute=route;render();} function render(){document.querySelector('#fixture').replaceChildren(currentRoute==='online-managed-admin'?renderOnlineManagedAdmin():renderOnlineManagedTasks());}
-  </script><script>${helpers}</script><script src="/online-managed-rules.js"></script><script src="/online-managed-report.js"></script><script src="/online-managed.js"></script><script src="/online-managed-admin.js"></script><script>
+  </script><script>${helpers}</script><script src="/online-managed-rules.js"></script><script src="/online-managed-curriculum.js"></script><script src="/online-managed-report.js"></script><script src="/online-managed.js"></script><script src="/online-managed-admin.js"></script><script>
     omNow=()=>new Date('2027-01-18T03:00:00Z');
     Object.assign(omState,{data:${JSON.stringify(studentData)},studentId:'99001',loadedAt:Date.now()});
     Object.assign(omAdmin,{data:${JSON.stringify(adminData)},week:4});render();
@@ -45,6 +46,14 @@ const Curriculum = require('../online-managed-curriculum.js');
       const body=JSON.parse(raw);requests.push(body);res.setHeader('Content-Type','application/json');
       let result={ok:true};
       if(body.action==='overview')result=studentData;
+      if(body.action==='study-check') {
+        // 앞선 요청일수록 늦게 응답해 도착 순서가 뒤바뀌는 상황을 만든다.
+        studyCalls.push({items:{...body.items},start:Date.now()});
+        const delay=Math.max(0,3-studyCalls.length)*250;
+        await new Promise(r=>setTimeout(r,delay));
+        studyCalls[studyCalls.length-1].end=Date.now();
+        result={ok:true,items:body.items};
+      }
       if(body.action==='admin-board')result=adminData;
       if(body.action==='study-week') {
         const week=body.week||4;
@@ -155,6 +164,34 @@ const Curriculum = require('../online-managed-curriculum.js');
       renderOnlineManagedCafeBadge({isMine:false})===null,
     ]);
     assert.deepEqual(badges,['온라인 관리반','온관반',true]);
+    // 하단 스터디카페 탭: 과제 기능 온관반 화이트 테마에서도 허용되면 보이고, 숨김(hidden)이면 계속 숨는다.
+    const footer = await page.evaluate(()=>{const cafe=document.querySelector('.normal-student-footer [data-route="study-cafe"]');const shown=getComputedStyle(cafe).display;cafe.hidden=true;const hidden=getComputedStyle(cafe).display;cafe.hidden=false;
+      document.body.classList.remove('student-online-managed-tasks-mode');const other=getComputedStyle(cafe).display;document.body.classList.add('student-online-managed-tasks-mode');
+      return {shown,hidden,other};});
+    assert.deepEqual(footer,{shown:'grid',hidden:'none',other:'none'},'다른 학생 유형의 하단 탭 표시는 그대로');
+    // 해야 할 과제: 지금 낼 수 있는 과제가 먼저, 아직 안 열린 과제는 마지막.
+    const order = await page.evaluate(()=>{
+      const t=(id,kind,opens,due,title)=>({id,kind,week_number:4,title,opens_at:opens,due_at:due,targets:{},is_active:true,exam_id:kind==='weekly_exam'?'e':null});
+      const data={...omState.data,submissions:[],exemptions:[],examStatus:{},tasks:[
+        t('u1','wrong_note','2027-01-18T15:00:00Z','2027-01-19T04:00:00Z','4주차 오답노트'),
+        t('o1','weekly_fitness','2027-01-17T15:00:00Z','2027-01-24T03:00:00Z','4주차 주간 체력 과제'),
+        t('u0','weekly_exam','2027-01-18T05:00:00Z','2027-01-18T06:00:00Z','4주차 주간평가'),
+        t('o0','daily_fitness','2027-01-17T15:00:00Z','2027-01-18T15:00:00Z','01/18 일일 체력 과제')]};
+      return [...renderOmTaskList(data).querySelectorAll('.om-task-row strong')].map(n=>n.firstChild.textContent);
+    });
+    assert.deepEqual(order,['01/18 일일 체력 과제','주간 체력 과제','4주차 주간평가 답안','4주차 오답노트']);
+    // 오늘의 공부 3개를 빠르게 체크해도 하나도 풀리지 않고, 저장은 겹치지 않게 최신 상태로 나간다.
+    // 1/19(화)는 월요일 현장 강의(해경학개론)를 보는 날이라 체크리스트 3개가 나온다.
+    await page.evaluate(()=>{omNow=()=>new Date('2027-01-19T03:00:00Z');render=()=>document.querySelector('#fixture').replaceChildren(renderOmStudyChecklist(qaStudent,omState.data));omState.data.studyCheck={};render();});
+    const boxes=page.locator('.om-checklist input[type="checkbox"]');
+    assert.equal(await boxes.count(),3);
+    for(let i=0;i<3;i++) await boxes.nth(i).click();
+    await page.waitForFunction(()=>omStudySave.savedVersion===omStudySave.version&&!omStudySave.inflight,null,{timeout:5000});
+    assert.deepEqual(await page.evaluate(()=>omState.data.studyCheck),{lecture:true,analysis:true,mbt:true});
+    assert.equal(await page.locator('.om-checklist input:checked').count(),3);
+    assert.deepEqual(studyCalls[studyCalls.length-1].items,{lecture:true,analysis:true,mbt:true});
+    for(let i=1;i<studyCalls.length;i++) assert.ok(studyCalls[i].start>=studyCalls[i-1].end,'저장 요청이 겹치지 않는다');
+    await page.evaluate(()=>{omNow=()=>new Date('2027-01-18T03:00:00Z');render=()=>document.querySelector('#fixture').replaceChildren(currentRoute==='online-managed-admin'?renderOnlineManagedAdmin():renderOnlineManagedTasks());});
     await page.setViewportSize({width:1280,height:900});
     await page.evaluate(()=>{currentRoute='online-managed-admin';omAdmin.data=null;omAdmin.error='';render();});
     await page.getByRole('button',{name:'면제·예외 신청'}).waitFor();

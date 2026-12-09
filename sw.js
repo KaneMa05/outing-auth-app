@@ -1,12 +1,12 @@
-const CACHE_NAME = "outing-auth-app-v605-om-study-start";
+const CACHE_NAME = "outing-auth-app-v606-om-tab-order";
 const APP_SHELL = [
   "/app.js?v=20261209-online-managed-stage3",
   "/student.js?v=20261209-online-managed-stage3",
-  "/online-managed.css?v=20261209-om-single-header",
+  "/online-managed.css?v=20261209-om-tab-order",
   "/online-managed-rules.js?v=20261209-om-study-start",
   "/online-managed-report.js?v=20261209-online-managed-stage3",
   "/online-managed-curriculum.js?v=20261209-online-managed-stage3",
-  "/online-managed.js?v=20261209-om-study-start",
+  "/online-managed.js?v=20261209-om-tab-order",
   "/online-managed-admin.js?v=20261209-online-managed-fixes",
   "/app.js?v=20261120-pending-reflection",
   "/student-content-safety.js?v=20261028-safety-fallback",

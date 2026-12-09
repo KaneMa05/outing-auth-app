@@ -306,3 +306,6 @@ body:not([data-app-mode="teacher"]) .om-tasks.student-view { gap: 12px; }
 body.student-online-managed-tasks-mode:not(.student-online-mode) .om-brand-bell { display: grid; }
 .brand .om-bell span { margin-top: 0; }
 .om-bell-dot[hidden] { display: none; }
+/* 하단 스터디카페 탭: 공통 CSS는 네이비 테마(student-online-mode)에서만 보여 준다.
+   과제 기능이 켜진 온관반 화이트 테마에서도 허용된 경우(hidden이 아닐 때) 보이게 한다. */
+body.student-online-managed-tasks-mode .normal-student-footer [data-route="study-cafe"]:not([hidden]) { display: grid; }
