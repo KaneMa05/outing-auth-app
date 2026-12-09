@@ -24,7 +24,7 @@ const Curriculum = require('../online-managed-curriculum.js');
     shared.slice(shared.indexOf('function openInfoModal('),shared.indexOf('\nfunction openLoadingModal(')),
     shared.slice(shared.indexOf('function closeInfoModal('),shared.indexOf('\nfunction closePhotoModal(')),
   ].join('\n');
-  const html=`<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/online-managed.css"><body><main id="fixture"></main><script>
+  const html=`<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/online-managed.css"><body class="student-online-managed-tasks-mode"><aside class="sidebar"><div class="brand"><div class="brand-mark">R</div><div class="brand-copy"><strong>론박스터디</strong><span>관리반 학생 전용</span></div></div></aside><main id="fixture"></main><script>
     window.OUTING_APP_CONFIG={onlineManagedTasksEnabled:false,supabaseUrl:'local-fixture'};
     let qaStudent=${JSON.stringify(student)}, qaAdmin=true, currentRoute='online-tasks';
     function getAuthedStudent(){return qaStudent;} function getStudentCategory(s){return s?.category;}
@@ -139,8 +139,16 @@ const Curriculum = require('../online-managed-curriculum.js');
     await page.getByRole('heading',{name:'알림',exact:true}).waitFor();
     await page.getByText('최종 경고',{exact:true}).waitFor();
     await page.getByRole('button',{name:'뒤로',exact:true}).click();
-    const header = await page.evaluate(()=>{const h=renderOmAppHeader({bell:true});return {title:h.querySelector('strong').textContent,bell:h.querySelector('.om-bell')?.getAttribute('aria-label')};});
-    assert.deepEqual(header,{title:'론박스터디',bell:'알림 1건'});
+    // 시안의 상단은 앱 공통 상단 하나뿐이다. 화면 안에 헤더를 또 그리지 않고, 공통 상단에 알림 종만 붙인다.
+    const header = await page.evaluate(()=>({brands:[...document.querySelectorAll('strong')].filter(n=>n.textContent==='론박스터디').length,
+      inner:document.querySelectorAll('#fixture .om-app-header, #fixture .om-app-title').length,
+      bells:document.querySelectorAll('.sidebar .brand .om-brand-bell').length,
+      label:document.querySelector('.om-brand-bell')?.getAttribute('aria-label'),
+      visible:getComputedStyle(document.querySelector('.om-brand-bell')).display!=='none'}));
+    assert.deepEqual(header,{brands:1,inner:0,bells:1,label:'알림 1건',visible:true});
+    await page.locator('.om-brand-bell').click();
+    await page.getByRole('heading',{name:'알림',exact:true}).waitFor();
+    await page.getByRole('button',{name:'뒤로',exact:true}).click();
     const badges = await page.evaluate(()=>[
       renderOnlineManagedCafeBadge({isMine:true})?.getAttribute('aria-label'),
       renderOnlineManagedCafeBadge({isMine:true},true)?.textContent,

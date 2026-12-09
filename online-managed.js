@@ -187,7 +187,7 @@ function renderOnlineManagedHome(student) {
     .sort((a, b) => new Date(a.due_at) - new Date(b.due_at))[0];
   // 시안: 홈은 '오늘 마감' 하나와 오늘의 공부만. 알림은 상단 종, 나머지는 과제 탭.
   return el("div", { className: "grid student-view student-home om-home" }, [
-    renderOmAppHeader({ bell: true }),
+    omSyncHeaderBell(),
     omRenderDdayCard(),
     !data && omState.error ? omErrorCard() : null,
     !data && !omState.error ? el("section", { className: "om-card om-skeleton", ariaLabel: "과제 정보를 불러오는 중" }, [el("span"), el("span"), el("span")]) : null,
@@ -197,23 +197,23 @@ function renderOnlineManagedHome(student) {
   ]);
 }
 
-// 시안의 상단 헤더(론박스터디 · 관리반 학생 전용). 화이트 테마 온관반에는 앱 공통 헤더가 없어 화면 안에 둔다.
-function renderOmAppHeader({ bell = false } = {}) {
-  const data = omState.data;
-  const notices = data && bell ? omNotices(data) : [];
-  let bellButton = null;
-  if (bell) {
-    bellButton = button("", "om-bell", "button", () => omGo("notifications", "home"), [
+// 시안의 상단 헤더는 앱 공통 상단(.sidebar의 '론박스터디 · 관리반 학생 전용')이다. 같은 헤더를 화면 안에 또 그리지 않고,
+// 과제 기능이 켜진 온관반 학생에게만 그 오른쪽에 알림 종을 붙인다(CSS가 이 모드에서만 보이게 한다).
+function omSyncHeaderBell() {
+  const brand = document.querySelector(".sidebar .brand");
+  if (!brand) return null;
+  let bell = brand.querySelector(".om-brand-bell");
+  if (!bell) {
+    bell = button("", "om-bell om-brand-bell", "button", () => omGo("notifications", currentRoute === "home" ? "home" : "list"), [
       el("span", { className: "om-bell-icon", ariaHidden: "true" }),
-      notices.length ? el("span", { className: "om-bell-dot", ariaHidden: "true" }) : null,
+      el("span", { className: "om-bell-dot", ariaHidden: "true" }),
     ]);
-    bellButton.setAttribute("aria-label", notices.length ? `알림 ${notices.length}건` : "알림");
+    brand.appendChild(bell);
   }
-  return el("header", { className: "om-app-header" }, [
-    el("span", { className: "om-app-mark", ariaHidden: "true" }, "R"),
-    el("span", { className: "om-app-title" }, [el("strong", {}, "론박스터디"), el("span", {}, "관리반 학생 전용")]),
-    bellButton,
-  ]);
+  const count = omState.data ? omNotices(omState.data).length : 0;
+  bell.querySelector(".om-bell-dot").hidden = !count;
+  bell.setAttribute("aria-label", count ? `알림 ${count}건` : "알림");
+  return null;
 }
 
 // 과제 탭 안의 화면 전환. back은 뒤로 가기가 돌아갈 곳(home 또는 과제 탭의 다른 화면).
@@ -435,7 +435,7 @@ function renderOmTaskList(data) {
   const beforeStart = omCurrentWeek(data) < 1;
   const penaltyChip = button("", "om-penalty-chip", "button", () => omGo("records"), [`벌점 ${data.penalties.total} / ${threshold}점 `, el("span", { ariaHidden: "true" }, "›")]);
   return el("div", { className: "grid student-view om-tasks" }, [
-    renderOmAppHeader(),
+    omSyncHeaderBell(),
     el("section", { className: "om-tasks-head" }, [
       el("div", {}, [
         el("h2", {}, beforeStart ? "개강 전" : `${week}주차 과제`),

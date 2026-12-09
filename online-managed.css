@@ -300,3 +300,9 @@ div.om-notice-row { cursor: default; }
 body:not([data-app-mode="teacher"]) .om-tasks.student-view { gap: 12px; }
 .om-radio input[type="radio"] { width: 18px; height: 18px; min-height: 0; padding: 0; flex: none; }
 .om-ex-tasks input[type="checkbox"] { min-height: 0; padding: 0; }
+
+/* 알림 종: 앱 공통 상단(론박스터디) 오른쪽. 과제 기능이 켜진 온관반 학생 화면에서만 보인다. */
+.om-brand-bell { display: none; }
+body.student-online-managed-tasks-mode:not(.student-online-mode) .om-brand-bell { display: grid; }
+.brand .om-bell span { margin-top: 0; }
+.om-bell-dot[hidden] { display: none; }
