@@ -257,6 +257,7 @@ const routePermissions = {
   "interview-prep-admin": "interview.read",
   "data-analytics": "analytics.read",
   notices: "notices.read",
+  "online-managed-admin": "penalties.read",
   "teacher-accounts": "accounts.write",
   managers: "managers.read",
   students: "students.read",

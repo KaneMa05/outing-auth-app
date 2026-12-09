@@ -1,0 +1,652 @@
+// 온라인 관리반 과제·제출·자동 벌점 API.
+// 학생: studentId + deviceToken(기기 인증) / 관리자: teacher_session 쿠키.
+// 새 표는 RLS로 막혀 있어 이 API(서비스 역할)만 읽고 쓴다.
+const crypto = require("crypto");
+const Rules = require("../online-managed-rules.js");
+const {
+  COOKIE_NAME,
+  getConfig,
+  hasPermission,
+  readCookie,
+  readSessionToken,
+} = require("./teacher-auth-utils");
+
+const BUCKET = "online-managed-submissions";
+const MAX_BODY_BYTES = 3 * 1024 * 1024;
+const MAX_PHOTO_BYTES = 2 * 1024 * 1024;
+const STUDENT_ACTIONS = new Set(["overview", "upload-photo", "submit", "study-check"]);
+const ADMIN_ACTIONS = new Set([
+  "admin-board",
+  "admin-review",
+  "admin-penalty-update",
+  "admin-penalty-cancel",
+  "admin-penalty-add",
+  "admin-config-save",
+  "admin-generate-tasks",
+  "admin-task-update",
+  "admin-photo-urls",
+]);
+const STUDENT_SELECT = "id,name,track,cohort,class_name,student_category,is_active,account_type,created_at";
+const PENALTY_SELECT = "id,student_id,student_name,points,reason,manager_name,created_at,deleted_at,deleted_by,source,online_task_id,rule_key,original_points,original_reason,edited_at,edited_by";
+
+function storeConfig() {
+  const url = String(process.env.SUPABASE_URL || "").replace(/\/$/, "");
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
+  if (!url || !key) {
+    const error = new Error("store_unavailable");
+    error.status = 503;
+    throw error;
+  }
+  return { url, key };
+}
+
+async function requestStore(method, path, body, headers = {}) {
+  const { url, key } = storeConfig();
+  const response = await fetch(`${url}/rest/v1/${path}`, {
+    method,
+    signal: AbortSignal.timeout(10000),
+    headers: { apikey: key, Authorization: `Bearer ${key}`, "Content-Type": "application/json", ...headers },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (!response.ok) {
+    const error = new Error("store_error");
+    error.status = response.status;
+    error.detail = await response.text().catch(() => "");
+    throw error;
+  }
+  if (response.status === 204) return null;
+  const text = await response.text();
+  return text ? JSON.parse(text) : null;
+}
+
+async function requestStorage(method, path, body, headers = {}) {
+  const { url, key } = storeConfig();
+  const response = await fetch(`${url}/storage/v1/${path}`, {
+    method,
+    signal: AbortSignal.timeout(15000),
+    headers: { apikey: key, Authorization: `Bearer ${key}`, ...headers },
+    body,
+  });
+  if (!response.ok) {
+    const error = new Error("storage_error");
+    error.status = response.status;
+    error.detail = await response.text().catch(() => "");
+    throw error;
+  }
+  const text = await response.text();
+  return text ? JSON.parse(text) : null;
+}
+
+function createService(deps = {}) {
+  const store = deps.requestStore || requestStore;
+  const storage = deps.requestStorage || requestStorage;
+  const clock = deps.now || (() => new Date());
+  const q = encodeURIComponent;
+
+  async function loadConfig() {
+    const rows = await store("GET", "online_managed_config?id=eq.default&select=data,updated_at&limit=1");
+    return Rules.normalizeConfig(rows?.[0]?.data || {});
+  }
+
+  function isOnlineManagedStudent(student) {
+    if (!student || student.is_active === false) return false;
+    if (student.account_type && student.account_type !== "student") return false;
+    const category = String(student.student_category || "").trim().toLowerCase();
+    if (category) return category === "online_managed";
+    return String(student.class_name || "").includes("온라인");
+  }
+
+  function inCohort(student, config) {
+    if (!config.cohort) return true;
+    return String(student.cohort ?? "") === String(config.cohort);
+  }
+
+  async function authenticateStudent(body) {
+    const { studentId, deviceToken } = body || {};
+    if (typeof studentId !== "string" || !studentId.trim() || studentId.length > 64
+      || typeof deviceToken !== "string" || !deviceToken || deviceToken.length > 256) {
+      const error = new Error("invalid_request");
+      error.status = 400;
+      throw error;
+    }
+    const validation = await store("POST", "rpc/validate_student_device", {
+      p_student_id: studentId,
+      p_device_token_hash: crypto.createHash("sha256").update(deviceToken).digest("hex"),
+      p_client_display_mode: String(body.client?.displayMode || "").slice(0, 40) || null,
+      p_client_user_agent: String(body.client?.userAgent || "").slice(0, 500) || null,
+    });
+    if (validation?.valid !== true) {
+      const error = new Error("device_not_active");
+      error.status = 403;
+      throw error;
+    }
+    const rows = await store("GET", `students?id=eq.${q(studentId)}&select=${STUDENT_SELECT}&limit=1`);
+    const student = rows?.[0];
+    if (!isOnlineManagedStudent(student)) {
+      const error = new Error("online_managed_only");
+      error.status = 403;
+      throw error;
+    }
+    return student;
+  }
+
+  async function loadTasks(config, filter = "") {
+    const cohort = q(config.cohort);
+    return (await store("GET", `online_managed_tasks?cohort=eq.${cohort}&is_active=eq.true${filter}&select=*&order=due_at.asc`)) || [];
+  }
+
+  async function loadOnlineStudents(config) {
+    const rows = (await store("GET", `students?is_active=eq.true&select=${STUDENT_SELECT}&order=id.asc&limit=2000`)) || [];
+    return rows.filter((student) => isOnlineManagedStudent(student) && inCohort(student, config));
+  }
+
+  async function penaltyTotal(studentId) {
+    const rows = (await store("GET", `penalties?student_id=eq.${q(studentId)}&deleted_at=is.null&select=${PENALTY_SELECT}&order=created_at.desc&limit=200`)) || [];
+    return { total: rows.reduce((sum, row) => sum + (Number(row.points) || 0), 0), rows };
+  }
+
+  async function examSubmissionsFor(examId, studentIds) {
+    const sections = (await store("GET", `exam_sections?exam_id=eq.${q(examId)}&select=id,question_count,track,subject,is_active`)) || [];
+    if (!sections.length) return { sections, submissions: [] };
+    const ids = sections.map((section) => section.id).join(",");
+    const studentFilter = studentIds ? `&student_id=in.(${studentIds.map(q).join(",")})` : "";
+    const submissions = (await store(
+      "GET",
+      `exam_submissions?exam_section_id=in.(${ids})${studentFilter}&select=student_id,status,score,correct_count,submitted_at,created_at,exam_section_id&limit=10000`
+    )) || [];
+    return { sections, submissions };
+  }
+
+  // 마감이 지난 과제의 미제출·지각을 자동 벌점으로 기록한다. 이미 있는(취소 포함) 같은 벌점은 다시 만들지 않는다.
+  async function judgeTasks(tasks, students) {
+    const now = clock();
+    const due = tasks.filter((task) => new Date(task.due_at) < now && (task.kind !== "weekly_exam" || task.exam_id));
+    if (!due.length || !students.length) return { created: 0 };
+    const taskIds = due.map((task) => task.id).join(",");
+    const studentIds = students.map((student) => student.id);
+    const [existing, submissions] = await Promise.all([
+      store("GET", `penalties?online_task_id=in.(${taskIds})&source=eq.auto&select=student_id,online_task_id,rule_key&limit=10000`),
+      store("GET", `online_managed_submissions?task_id=in.(${taskIds})&select=task_id,student_id,submitted_at&limit=10000`),
+    ]);
+    const existingKeys = new Set((existing || []).map((row) => `${row.online_task_id}:${row.student_id}:${row.rule_key}`));
+    const studentMap = new Map(students.map((student) => [student.id, student]));
+    const inserts = [];
+    for (const task of due) {
+      let examSubmissions = [];
+      if (task.kind === "weekly_exam") examSubmissions = (await examSubmissionsFor(task.exam_id, studentIds)).submissions;
+      for (const item of Rules.judgeTask(task, students, { now, submissions: submissions || [], examSubmissions })) {
+        const key = `${task.id}:${item.student_id}:${item.rule_key}`;
+        // 미제출 벌점이 있으면 뒤늦게 내도 지각 벌점을 또 주지 않는다.
+        if (existingKeys.has(key) || existingKeys.has(`${task.id}:${item.student_id}:missing`)) continue;
+        const student = studentMap.get(item.student_id);
+        inserts.push({
+          student_id: item.student_id,
+          student_name: student?.name || "",
+          class_name: student?.class_name || "온라인 관리반",
+          points: item.points,
+          reason: item.reason,
+          manager_name: "자동",
+          source: "auto",
+          online_task_id: task.id,
+          rule_key: item.rule_key,
+        });
+      }
+    }
+    let created = 0;
+    for (const row of inserts) {
+      try {
+        await store("POST", "penalties", row, { Prefer: "return=minimal" });
+        created += 1;
+      } catch (error) {
+        if (error.status !== 409) throw error; // 동시에 판정한 다른 요청이 먼저 넣은 경우.
+      }
+    }
+    return { created };
+  }
+
+  async function refreshWeeklyRanks(tasks, students) {
+    const now = clock();
+    const recent = tasks.filter((task) => task.kind === "weekly_exam" && task.exam_id
+      && new Date(task.due_at) < now && now - new Date(task.due_at) < 21 * 24 * 60 * 60 * 1000);
+    const onlineIds = new Set(students.map((student) => student.id));
+    for (const task of recent) {
+      const { sections, submissions } = await examSubmissionsFor(task.exam_id, null);
+      const rows = Rules.computeWeeklyRanks(sections, submissions)
+        .filter((row) => onlineIds.has(row.student_id))
+        .map((row) => ({ ...row, task_id: task.id, exam_id: task.exam_id, week_number: task.week_number, computed_at: now.toISOString() }));
+      if (rows.length) {
+        await store("POST", "online_managed_weekly_ranks?on_conflict=task_id,student_id", rows, {
+          Prefer: "resolution=merge-duplicates,return=minimal",
+        });
+      }
+    }
+  }
+
+  async function studentOverview(student) {
+    const config = await loadConfig();
+    const tasks = await loadTasks(config);
+    await judgeTasks(tasks, [student]);
+    const today = Rules.kstDateKey(clock());
+    const [submissions, penalties, checks] = await Promise.all([
+      store("GET", `online_managed_submissions?student_id=eq.${q(student.id)}&select=id,task_id,submitted_at,is_late,payload,review_status,review_note,reviewed_at&limit=500`),
+      penaltyTotal(student.id),
+      store("GET", `online_managed_study_checks?student_id=eq.${q(student.id)}&study_date=eq.${today}&select=items&limit=1`),
+    ]);
+    const examIds = [...new Set(tasks.filter((task) => task.kind === "weekly_exam" && task.exam_id).map((task) => task.exam_id))];
+    const examStatus = {};
+    for (const examId of examIds) {
+      const { submissions: rows } = await examSubmissionsFor(examId, [student.id]);
+      const submitted = rows.filter((row) => row.status === "submitted");
+      examStatus[examId] = submitted.length
+        ? { submittedAt: submitted.map((row) => row.submitted_at || row.created_at).sort().pop(), count: submitted.length }
+        : null;
+    }
+    return {
+      ok: true,
+      now: clock().toISOString(),
+      config: {
+        startDate: config.startDate,
+        weekCount: config.weekCount,
+        consultThreshold: config.consultThreshold,
+        fitnessItems: config.fitnessItems,
+      },
+      tasks,
+      submissions: submissions || [],
+      examStatus,
+      penalties: {
+        total: penalties.total,
+        recent: penalties.rows.slice(0, 20).map((row) => ({
+          id: row.id, points: row.points, reason: row.reason, created_at: row.created_at, source: row.source || "manual",
+        })),
+      },
+      studyCheck: checks?.[0]?.items || {},
+      today,
+    };
+  }
+
+  async function uploadPhoto(student, body) {
+    const taskId = String(body.taskId || "");
+    const tasks = await store("GET", `online_managed_tasks?id=eq.${q(taskId)}&is_active=eq.true&select=id,kind,opens_at&limit=1`);
+    const task = tasks?.[0];
+    if (!task || task.kind !== "wrong_note") throw Object.assign(new Error("task_not_found"), { status: 404 });
+    if (new Date(task.opens_at) > clock()) throw Object.assign(new Error("not_open"), { status: 409 });
+    const match = /^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/.exec(String(body.dataUrl || ""));
+    if (!match) throw Object.assign(new Error("invalid_photo"), { status: 400 });
+    const bytes = Buffer.from(match[2], "base64");
+    if (!bytes.length || bytes.length > MAX_PHOTO_BYTES) throw Object.assign(new Error("photo_too_large"), { status: 413 });
+    const ext = match[1] === "jpeg" ? "jpg" : match[1];
+    const path = `${task.id}/${student.id}/${crypto.randomUUID()}.${ext}`;
+    await storage("POST", `object/${BUCKET}/${path}`, bytes, {
+      "Content-Type": `image/${match[1]}`,
+      "x-upsert": "false",
+      "cache-control": "31536000",
+    });
+    return { ok: true, path };
+  }
+
+  async function submit(student, body) {
+    const taskId = String(body.taskId || "");
+    const tasks = await store("GET", `online_managed_tasks?id=eq.${q(taskId)}&is_active=eq.true&select=*&limit=1`);
+    const task = tasks?.[0];
+    if (!task || !["wrong_note", "weekly_fitness"].includes(task.kind)) throw Object.assign(new Error("task_not_found"), { status: 404 });
+    const now = clock();
+    if (new Date(task.opens_at) > now) throw Object.assign(new Error("not_open"), { status: 409 });
+    const config = await loadConfig();
+    const validation = Rules.validateSubmissionPayload(task.kind, body.payload, {
+      fitnessItems: config.fitnessItems,
+      targets: task.targets || {},
+      exemptKeys: [],
+    });
+    if (!validation.ok) throw Object.assign(new Error(validation.error), { status: 400 });
+    if (task.kind === "wrong_note") {
+      const prefix = `${task.id}/${student.id}/`;
+      if (!validation.payload.photos.every((path) => path.startsWith(prefix) && !path.includes(".."))) {
+        throw Object.assign(new Error("invalid_photo"), { status: 400 });
+      }
+    }
+    const existing = await store("GET", `online_managed_submissions?task_id=eq.${q(task.id)}&student_id=eq.${q(student.id)}&select=id,submitted_at,is_late,review_status&limit=1`);
+    const previous = existing?.[0];
+    const late = now > new Date(task.due_at);
+    // 기한 안에 낸 제출을 마감 뒤에 고치면 지각이 된다. 단, 조교가 반려한 제출은 다시 내도 기한 판정을 유지한다.
+    const keepOnTime = previous && previous.review_status === "returned" && previous.is_late === false;
+    const row = {
+      task_id: task.id,
+      student_id: student.id,
+      submitted_at: now.toISOString(),
+      is_late: keepOnTime ? false : late,
+      payload: validation.payload,
+      review_status: "unchecked",
+      review_note: null,
+      reviewed_by: null,
+      reviewed_at: null,
+      updated_at: now.toISOString(),
+    };
+    if (previous && late && !keepOnTime && previous.is_late === false) {
+      throw Object.assign(new Error("already_submitted_on_time"), { status: 409 });
+    }
+    const saved = await store("POST", "online_managed_submissions?on_conflict=task_id,student_id", row, {
+      Prefer: "resolution=merge-duplicates,return=representation",
+    });
+    return { ok: true, submission: saved?.[0] || row };
+  }
+
+  async function saveStudyCheck(student, body) {
+    const today = Rules.kstDateKey(clock());
+    const date = String(body.date || today);
+    if (date !== today) throw Object.assign(new Error("today_only"), { status: 400 });
+    const items = {};
+    for (const key of ["lecture", "analysis", "mbt"]) {
+      if (body.items?.[key] === true) items[key] = true;
+    }
+    await store("POST", "online_managed_study_checks?on_conflict=student_id,study_date", {
+      student_id: student.id,
+      study_date: date,
+      items,
+      updated_at: clock().toISOString(),
+    }, { Prefer: "resolution=merge-duplicates,return=minimal" });
+    return { ok: true, items };
+  }
+
+  async function adminBoard(session, body) {
+    const config = await loadConfig();
+    const [tasks, students] = await Promise.all([loadTasks(config), loadOnlineStudents(config)]);
+    await judgeTasks(tasks, students);
+    await refreshWeeklyRanks(tasks, students).catch((error) => console.error("online_managed_rank_refresh_failed", error.message));
+    const nowWeek = Rules.weekOfDate(config, Rules.kstDateKey(clock()));
+    const week = Rules.isDateKey(body.date)
+      ? Rules.weekOfDate(config, body.date)
+      : Math.min(Math.max(Number(body.week) || nowWeek || 1, 1), config.weekCount);
+    const weekTasks = tasks.filter((task) => task.week_number === week);
+    const taskIds = weekTasks.map((task) => task.id);
+    const studentIds = students.map((student) => student.id);
+    const [submissions, penalties, exams] = await Promise.all([
+      taskIds.length
+        ? store("GET", `online_managed_submissions?task_id=in.(${taskIds.join(",")})&select=*&limit=5000`)
+        : [],
+      studentIds.length
+        ? store("GET", `penalties?student_id=in.(${studentIds.map(q).join(",")})&deleted_at=is.null&select=${PENALTY_SELECT}&order=created_at.desc&limit=5000`)
+        : [],
+      store("GET", "exams?select=id,name,cohort,week_number,start_at,is_published&order=week_number.desc&limit=200"),
+    ]);
+    const examStatus = {};
+    for (const task of weekTasks.filter((item) => item.kind === "weekly_exam" && item.exam_id)) {
+      const { submissions: rows } = await examSubmissionsFor(task.exam_id, studentIds);
+      examStatus[task.id] = {};
+      rows.filter((row) => row.status === "submitted").forEach((row) => {
+        const current = examStatus[task.id][row.student_id];
+        const at = row.submitted_at || row.created_at;
+        examStatus[task.id][row.student_id] = { submittedAt: !current || at > current.submittedAt ? at : current.submittedAt, count: (current?.count || 0) + 1 };
+      });
+    }
+    return {
+      ok: true,
+      now: clock().toISOString(),
+      canWrite: session.role === "admin" || hasPermission(session, "penalties.write"),
+      isAdmin: session.role === "admin",
+      config,
+      week,
+      currentWeek: nowWeek,
+      tasks,
+      students,
+      submissions: submissions || [],
+      penalties: penalties || [],
+      exams: exams || [],
+      examStatus,
+    };
+  }
+
+  function requireWrite(session) {
+    if (session.role !== "admin" && !hasPermission(session, "penalties.write")) {
+      throw Object.assign(new Error("forbidden"), { status: 403 });
+    }
+  }
+
+  function requireAdmin(session) {
+    if (session.role !== "admin") throw Object.assign(new Error("forbidden"), { status: 403 });
+  }
+
+  async function adminReview(session, body) {
+    requireWrite(session);
+    const ids = (Array.isArray(body.submissionIds) ? body.submissionIds : []).map(String).filter((id) => /^[0-9a-f-]{36}$/i.test(id)).slice(0, 500);
+    if (!ids.length || !["ok", "returned", "unchecked"].includes(body.decision)) throw Object.assign(new Error("invalid_request"), { status: 400 });
+    const note = String(body.note || "").trim().slice(0, 500) || null;
+    if (body.decision === "returned" && !note) throw Object.assign(new Error("note_required"), { status: 400 });
+    const updated = await store("PATCH", `online_managed_submissions?id=in.(${ids.join(",")})`, {
+      review_status: body.decision,
+      review_note: note,
+      reviewed_by: session.username || "admin",
+      reviewed_at: clock().toISOString(),
+      updated_at: clock().toISOString(),
+    }, { Prefer: "return=representation" });
+    return { ok: true, updated: updated || [] };
+  }
+
+  async function adminPenaltyAdd(session, body) {
+    requireWrite(session);
+    const points = Math.floor(Number(body.points));
+    const reason = String(body.reason || "").trim().slice(0, 200);
+    const ruleKey = ["format", "false_submission", "other"].includes(body.ruleKey) ? body.ruleKey : "other";
+    if (!Number.isFinite(points) || points < 1 || points > 10 || !reason) throw Object.assign(new Error("invalid_request"), { status: 400 });
+    const rows = await store("GET", `students?id=eq.${q(String(body.studentId || ""))}&select=${STUDENT_SELECT}&limit=1`);
+    const student = rows?.[0];
+    if (!isOnlineManagedStudent(student)) throw Object.assign(new Error("student_not_found"), { status: 404 });
+    const taskId = /^[0-9a-f-]{36}$/i.test(String(body.taskId || "")) ? body.taskId : null;
+    const saved = await store("POST", "penalties", {
+      student_id: student.id,
+      student_name: student.name,
+      class_name: student.class_name || "온라인 관리반",
+      points,
+      reason,
+      manager_name: String(body.managerName || session.username || "조교").slice(0, 40),
+      source: "ta",
+      online_task_id: taskId,
+      rule_key: ruleKey,
+    }, { Prefer: "return=representation" });
+    return { ok: true, penalty: saved?.[0] || null };
+  }
+
+  async function loadEditablePenalty(id) {
+    if (!/^[0-9a-f-]{36}$/i.test(String(id || ""))) throw Object.assign(new Error("invalid_request"), { status: 400 });
+    const rows = await store("GET", `penalties?id=eq.${q(id)}&select=${PENALTY_SELECT}&limit=1`);
+    const penalty = rows?.[0];
+    if (!penalty || penalty.deleted_at) throw Object.assign(new Error("not_found"), { status: 404 });
+    if (!["auto", "ta"].includes(penalty.source)) throw Object.assign(new Error("not_online_managed_penalty"), { status: 409 });
+    return penalty;
+  }
+
+  async function adminPenaltyUpdate(session, body) {
+    requireWrite(session);
+    const penalty = await loadEditablePenalty(body.id);
+    const points = Math.floor(Number(body.points));
+    const reason = String(body.reason || "").trim().slice(0, 200);
+    if (!Number.isFinite(points) || points < 1 || points > 10 || !reason) throw Object.assign(new Error("invalid_request"), { status: 400 });
+    const updated = await store("PATCH", `penalties?id=eq.${q(penalty.id)}`, {
+      points,
+      reason,
+      original_points: penalty.original_points ?? penalty.points,
+      original_reason: penalty.original_reason ?? penalty.reason,
+      edited_at: clock().toISOString(),
+      edited_by: session.username || "admin",
+    }, { Prefer: "return=representation" });
+    return { ok: true, penalty: updated?.[0] || null };
+  }
+
+  async function adminPenaltyCancel(session, body) {
+    requireWrite(session);
+    const penalty = await loadEditablePenalty(body.id);
+    const reason = String(body.reason || "").trim().slice(0, 200);
+    if (!reason) throw Object.assign(new Error("reason_required"), { status: 400 });
+    const updated = await store("PATCH", `penalties?id=eq.${q(penalty.id)}`, {
+      deleted_at: clock().toISOString(),
+      deleted_by: `${session.username || "admin"}: ${reason}`.slice(0, 240),
+    }, { Prefer: "return=representation" });
+    return { ok: true, penalty: updated?.[0] || null };
+  }
+
+  async function adminConfigSave(session, body) {
+    requireAdmin(session);
+    const config = Rules.normalizeConfig(body.config || {});
+    await store("POST", "online_managed_config?on_conflict=id", {
+      id: "default",
+      data: config,
+      updated_by: session.username || "admin",
+      updated_at: clock().toISOString(),
+    }, { Prefer: "resolution=merge-duplicates,return=minimal" });
+    return { ok: true, config };
+  }
+
+  // 설정으로 주차별 과제를 만든다. 이미 있는 과제는 마감이 지나지 않은 것만 시각·목표를 맞추고, 시험 연결은 유지한다.
+  async function adminGenerateTasks(session) {
+    requireAdmin(session);
+    const config = await loadConfig();
+    const plan = Rules.buildTaskPlan(config);
+    const existing = (await store("GET", `online_managed_tasks?cohort=eq.${q(config.cohort)}&select=id,week_number,kind,due_at`)) || [];
+    const existingMap = new Map(existing.map((task) => [`${task.week_number}:${task.kind}`, task]));
+    const now = clock();
+    let created = 0;
+    let updated = 0;
+    for (const item of plan) {
+      const current = existingMap.get(`${item.week_number}:${item.kind}`);
+      if (!current) {
+        await store("POST", "online_managed_tasks", item, { Prefer: "return=minimal" });
+        created += 1;
+      } else if (new Date(current.due_at) > now) {
+        await store("PATCH", `online_managed_tasks?id=eq.${q(current.id)}`, {
+          title: item.title, opens_at: item.opens_at, due_at: item.due_at, targets: item.targets, is_active: true, updated_at: now.toISOString(),
+        }, { Prefer: "return=minimal" });
+        updated += 1;
+      }
+    }
+    return { ok: true, created, updated, total: plan.length };
+  }
+
+  async function adminTaskUpdate(session, body) {
+    requireAdmin(session);
+    const id = String(body.taskId || "");
+    if (!/^[0-9a-f-]{36}$/i.test(id)) throw Object.assign(new Error("invalid_request"), { status: 400 });
+    const patch = { updated_at: clock().toISOString() };
+    if (body.examId !== undefined) patch.exam_id = /^[0-9a-f-]{36}$/i.test(String(body.examId || "")) ? body.examId : null;
+    if (body.dueAt !== undefined) {
+      const due = new Date(body.dueAt);
+      if (!Number.isFinite(due.getTime())) throw Object.assign(new Error("invalid_due"), { status: 400 });
+      patch.due_at = due.toISOString();
+    }
+    if (body.isActive !== undefined) patch.is_active = body.isActive === true;
+    if (body.targets && typeof body.targets === "object") {
+      const targets = {};
+      Object.entries(body.targets).forEach(([key, value]) => {
+        const number = Math.floor(Number(value));
+        if (/^[a-z_]{1,20}$/.test(key) && Number.isFinite(number) && number > 0 && number < 1000) targets[key] = number;
+      });
+      patch.targets = targets;
+    }
+    const updated = await store("PATCH", `online_managed_tasks?id=eq.${q(id)}`, patch, { Prefer: "return=representation" });
+    return { ok: true, task: updated?.[0] || null };
+  }
+
+  async function adminPhotoUrls(session, body) {
+    const id = String(body.submissionId || "");
+    if (!/^[0-9a-f-]{36}$/i.test(id)) throw Object.assign(new Error("invalid_request"), { status: 400 });
+    const rows = await store("GET", `online_managed_submissions?id=eq.${q(id)}&select=payload&limit=1`);
+    const photos = Array.isArray(rows?.[0]?.payload?.photos) ? rows[0].payload.photos : [];
+    if (!photos.length) return { ok: true, urls: [] };
+    const signed = await storage("POST", `object/sign/${BUCKET}`, JSON.stringify({ expiresIn: 600, paths: photos }), {
+      "Content-Type": "application/json",
+    });
+    const { url } = storeConfig();
+    return {
+      ok: true,
+      urls: (signed || []).map((item) => (item.signedURL ? `${url}/storage/v1${item.signedURL}` : "")).filter(Boolean),
+    };
+  }
+
+  return {
+    authenticateStudent,
+    studentOverview,
+    uploadPhoto,
+    submit,
+    saveStudyCheck,
+    adminBoard,
+    adminReview,
+    adminPenaltyAdd,
+    adminPenaltyUpdate,
+    adminPenaltyCancel,
+    adminConfigSave,
+    adminGenerateTasks,
+    adminTaskUpdate,
+    adminPhotoUrls,
+    judgeTasks,
+    isOnlineManagedStudent,
+  };
+}
+
+async function readBody(req) {
+  if (req.body !== undefined) return typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body;
+  let raw = "";
+  for await (const chunk of req) {
+    raw += chunk;
+    if (raw.length > MAX_BODY_BYTES) throw Object.assign(new Error("body_too_large"), { status: 413 });
+  }
+  return JSON.parse(raw || "{}");
+}
+
+function readTeacherSession(req) {
+  const { secret } = getConfig();
+  return readSessionToken(readCookie(req, COOKIE_NAME), secret);
+}
+
+function createHandler(service = createService()) {
+  return async function handler(req, res) {
+    res.setHeader("Cache-Control", "no-store");
+    if (req.method !== "POST") {
+      res.setHeader("Allow", "POST");
+      return res.status(405).json({ ok: false, error: "method_not_allowed" });
+    }
+    let body;
+    try {
+      body = await readBody(req);
+    } catch (error) {
+      return res.status(error.status || 400).json({ ok: false, error: error.status === 413 ? "body_too_large" : "invalid_body" });
+    }
+    const action = String(body?.action || "");
+    try {
+      if (STUDENT_ACTIONS.has(action)) {
+        const student = await service.authenticateStudent(body);
+        if (action === "overview") return res.status(200).json(await service.studentOverview(student));
+        if (action === "upload-photo") return res.status(200).json(await service.uploadPhoto(student, body));
+        if (action === "submit") return res.status(200).json(await service.submit(student, body));
+        if (action === "study-check") return res.status(200).json(await service.saveStudyCheck(student, body));
+      }
+      if (ADMIN_ACTIONS.has(action)) {
+        const session = readTeacherSession(req);
+        if (!session) return res.status(401).json({ ok: false, error: "unauthorized" });
+        if (session.role !== "admin" && !hasPermission(session, "penalties.read")) {
+          return res.status(403).json({ ok: false, error: "forbidden" });
+        }
+        const map = {
+          "admin-board": service.adminBoard,
+          "admin-review": service.adminReview,
+          "admin-penalty-add": service.adminPenaltyAdd,
+          "admin-penalty-update": service.adminPenaltyUpdate,
+          "admin-penalty-cancel": service.adminPenaltyCancel,
+          "admin-config-save": service.adminConfigSave,
+          "admin-generate-tasks": service.adminGenerateTasks,
+          "admin-task-update": service.adminTaskUpdate,
+          "admin-photo-urls": service.adminPhotoUrls,
+        };
+        return res.status(200).json(await map[action](session, body));
+      }
+      return res.status(400).json({ ok: false, error: "unknown_action" });
+    } catch (error) {
+      const status = error.status && error.status >= 400 && error.status < 600 ? error.status : 500;
+      if (status >= 500) console.error("online_managed_api_error", action, error.message, error.detail || "");
+      // 저장소 내부 오류 내용은 학생에게 보내지 않는다.
+      const publicError = status >= 500 || error.message === "store_error" || error.message === "storage_error"
+        ? "online_managed_unavailable" : error.message;
+      return res.status(status >= 500 ? 503 : status).json({ ok: false, error: publicError });
+    }
+  };
+}
+
+module.exports = createHandler();
+module.exports._private = { createService, createHandler, readBody };

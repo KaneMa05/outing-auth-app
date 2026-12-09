@@ -60,6 +60,7 @@ const apiHandlers = {
   "/api/student-content-safety": require("./api/student-content-safety"),
   "/api/student-push": require("./api/student-push"),
   "/api/student-rewards": require("./api/student-rewards"),
+  "/api/online-managed": require("./api/online-managed"),
   "/api/study-cafe": require("./api/study-cafe"),
   "/api/study-cafe-rooms": require("./api/study-cafe-rooms"),
   "/api/question-board": require("./api/question-board"),

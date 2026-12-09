@@ -1,5 +1,12 @@
-const CACHE_NAME = "outing-auth-app-v596-ios-footer-edge";
+const CACHE_NAME = "outing-auth-app-v597-online-managed-stage1";
 const APP_SHELL = [
+  "/app.js?v=20261209-online-managed-stage1",
+  "/student.js?v=20261209-online-managed-stage1",
+  "/online-managed.css?v=20261209-online-managed-stage1",
+  "/online-managed-rules.js?v=20261209-online-managed-stage1",
+  "/online-managed-curriculum.js?v=20261209-online-managed-stage1",
+  "/online-managed.js?v=20261209-online-managed-stage1",
+  "/online-managed-admin.js?v=20261209-online-managed-stage1",
   "/app.js?v=20261120-pending-reflection",
   "/student-content-safety.js?v=20261028-safety-fallback",
   "/question-board.js?v=20261028-safety-fallback",

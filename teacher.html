@@ -23,6 +23,7 @@
     <link rel="stylesheet" href="./final-scope-admin.css?v=20260921-final-scope-admin">
     <link rel="stylesheet" href="./interview-admin-shell.css?v=20261020-mode">
     <link rel="stylesheet" href="./interview-review.css?v=20261120-board-delete">
+    <link rel="stylesheet" href="./online-managed.css?v=20261209-online-managed-stage1">
   </head>
   <body data-app-mode="teacher">
     <div class="app-frame">
@@ -57,6 +58,8 @@
           <button data-route="final-scope-admin">회독 플랜 관리</button>
           <button data-route="criminal-law-ox-admin">형사법 OX 관리</button>
           <button data-route="notices">공지 관리</button>
+          <p class="nav-section" data-online-managed-admin-nav hidden>온라인 관리반</p>
+          <button data-route="online-managed-admin" data-online-managed-admin-nav hidden>온관반 과제 관리</button>
           <p class="nav-section">운영 도구</p>
           <button data-route="data-analytics">데이터 분석</button>
           <button data-route="teacher-accounts">선생님 계정</button>
@@ -132,6 +135,8 @@
     <script src="./data-analytics-admin.js?v=20261001-analytics" defer></script>
     <script src="./feedback-hub.js?v=20260911-feedback-free-only" defer></script>
     <script src="./interview-prep.js?v=20261130-result-examples" defer></script>
-    <script src="./app.js?v=20261028-ios-lecture-edges" defer></script>
+    <script src="./online-managed-rules.js?v=20261209-online-managed-stage1" defer></script>
+    <script src="./online-managed-admin.js?v=20261209-online-managed-stage1" defer></script>
+    <script src="./app.js?v=20261209-online-managed-stage1" defer></script>
   </body>
 </html>

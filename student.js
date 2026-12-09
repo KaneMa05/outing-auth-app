@@ -2725,6 +2725,8 @@ function getStudentFirstMissingAnswerPage(visibleAnswers, answers) {
 
 async function startStudentSectionAnswer(section) {
   clearStudentExamSaveNotices();
+  // 온라인 관리반(과제 기능이 켜진 배포)만: 주간평가 마감 뒤에는 답안 입력을 막는다.
+  if (typeof onlineManagedExamClosedFor === "function" && onlineManagedExamClosedFor(section.examId)) return;
   const student = getAuthedStudent();
   const submission = student ? getStudentSectionSubmission(student.id, section.id) : null;
   const answersVerified = student && submission
@@ -2950,6 +2952,7 @@ function confirmStudentExamSubmit(section, student, missing, questionCount = sec
 
 async function submitStudentSectionAnswers(section, student) {
   if (studentExamDraft.saving) return notify("답안을 저장 중입니다. 완료될 때까지 기다려주세요.");
+  if (typeof onlineManagedExamClosedFor === "function" && onlineManagedExamClosedFor(section.examId)) return;
   const existingSubmission = getStudentSectionSubmission(student.id, section.id);
   const canRepairMissingAnswers = Boolean(
     existingSubmission?.status === "submitted" &&

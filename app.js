@@ -14,6 +14,7 @@ const routeTitles = {
   attendance: "출석 관리",
   "study-cafe-admin": "온라인 스터디카페",
   "study-cafe-history": "순공시간 조회",
+  "online-managed-admin": "온관반 과제 관리",
   "question-board": "게시판",
   "question-board-admin": "게시판 관리",
   "inquiry-board": "문의하기",
@@ -35,6 +36,7 @@ const routeTitles = {
   "study-ranking": "순공시간 랭킹",
   "study-character": "캐릭터",
   "study-shop": "스터디 상점",
+  "online-tasks": "과제",
   curriculum: "커리큘럼 퀘스트",
   "criminal-law-ox": "형사법 OX",
   teacher: "외출 관리",
@@ -208,6 +210,19 @@ let studentScreenWakeLock = null;
 let studentScreenWakeLockRequest = null;
 let studentScreenWakeLockError = "";
 
+// 온관반 과제 기능이 켜진 배포: 홈 · 과제 · (스터디카페) · 성적 · 마이. 출석·외출은 쓰지 않는다.
+function getOnlineManagedTaskRoutes() {
+  const routes = new Set(["home", "online-tasks", "grades", "mypage", "push-settings", "other-settings", "notifications", "notices", "feedback", "study-todo"]);
+  if (isOnlineManagedStudyCafeEnabled()) {
+    ["study-cafe", "study-character", "study-shop"].forEach((route) => routes.add(route));
+  }
+  return routes;
+}
+
+function isOnlineManagedTasksFooterRoute(route) {
+  return ["home", "online-tasks", "study-cafe", "grades", "mypage"].includes(route);
+}
+
 function isOnlineManagedStudyCafeEnabled() {
   return state.settings.onlineManagedStudyCafeEnabled === true;
 }
@@ -218,6 +233,9 @@ function isCurriculumQuestEnabled() {
 
 function getAllowedStudentRoutes(category) {
   const routes = STUDENT_CATEGORY_ROUTES[category] || STUDENT_CATEGORY_ROUTES.offline;
+  if (category === "online_managed" && typeof isOnlineManagedTasksEnabled === "function" && isOnlineManagedTasksEnabled()) {
+    return getOnlineManagedTaskRoutes();
+  }
   if (category === "online_managed" && !isOnlineManagedStudyCafeEnabled()) {
     return new Set([...STUDENT_CATEGORY_ROUTES.offline, "study-todo"]);
   }
@@ -681,7 +699,7 @@ function normalizeRoute(route) {
   };
   const normalized = legacy[routeName] || routeName;
   if (APP_MODE === "teacher") {
-    const teacherRoutes = ["home", "outing", "weekly-exams", "weekly-absences", "grades", "fitness", "penalties", "seats", "attendance", "study-cafe-admin", "study-cafe-history", "question-board-admin", "inquiry-board-admin", "curriculum-admin", "final-scope-admin", "criminal-law-ox-admin", "interview-prep-admin", "data-analytics", "notices", "teacher-accounts", "managers", "students", "student-exam-numbers", "student-push", "device-history", "student-preview", "track-options", "track-subjects", "duplicates", "trash"];
+    const teacherRoutes = ["home", "outing", "weekly-exams", "weekly-absences", "grades", "fitness", "penalties", "seats", "attendance", "study-cafe-admin", "study-cafe-history", "question-board-admin", "inquiry-board-admin", "curriculum-admin", "final-scope-admin", "criminal-law-ox-admin", "interview-prep-admin", "data-analytics", "notices", "online-managed-admin", "teacher-accounts", "managers", "students", "student-exam-numbers", "student-push", "device-history", "student-preview", "track-options", "track-subjects", "duplicates", "trash"];
     if (!teacherRoutes.includes(normalized)) return "home";
     return teacherAuth.checked && teacherAuth.authenticated && !canUseRoute(normalized) ? firstAllowedTeacherRoute() : normalized;
   }
@@ -690,7 +708,7 @@ function normalizeRoute(route) {
   if (normalized === "interview-prep") return normalized;
   if (normalized === "criminal-law-ox") return normalized;
   if (normalized === "curriculum" && !isCurriculumQuestEnabled()) return "home";
-  const studentRoutes = ["home", "student", "student-verify", "student-return", "student-done", "attendance", "grades", "mypage", "faq", "push-settings", "other-settings", "notifications", "curriculum", "study-todo", "study-cafe", "feedback", "question-board", "inquiry-board", "study-timer", "study-ranking", "study-character", "study-shop", "notices"];
+  const studentRoutes = ["home", "student", "student-verify", "student-return", "student-done", "attendance", "grades", "mypage", "faq", "push-settings", "other-settings", "notifications", "curriculum", "study-todo", "study-cafe", "feedback", "question-board", "inquiry-board", "study-timer", "study-ranking", "study-character", "study-shop", "notices", "online-tasks"];
   const authedStudent = getAuthedStudent();
   if (authedStudent) {
     const category = getStudentCategory(authedStudent);
@@ -819,6 +837,8 @@ function render() {
   }
   if (APP_MODE === "teacher") {
     if(typeof syncInterviewAdminMode==="function")syncInterviewAdminMode();
+    if (typeof syncOnlineManagedAdminNav === "function") syncOnlineManagedAdminNav();
+    else document.querySelectorAll("[data-online-managed-admin-nav]").forEach((node) => { node.hidden = true; });
     updateTeacherNavSections();
   }
 
@@ -876,6 +896,7 @@ function render() {
           "interview-prep-admin": () => typeof renderInterviewPrepAdmin === "function" ? renderInterviewPrepAdmin() : renderForbidden(),
           "data-analytics": () => renderDataAnalyticsAdmin(),
           notices: renderNoticesAdmin,
+          "online-managed-admin": () => typeof renderOnlineManagedAdmin === "function" ? renderOnlineManagedAdmin() : renderForbidden(),
           "teacher-accounts": renderTeacherAccountsAdmin,
           managers: renderManagersAdmin,
           students: renderStudentsAdmin,
@@ -913,6 +934,7 @@ function render() {
           "study-ranking": () => requireStudentAuth(renderStudentStudyRanking),
           "study-character": () => requireStudentAuth(renderStudentStudyCharacter),
           "study-shop": () => requireStudentAuth(renderStudentStudyShop),
+          "online-tasks": () => requireStudentAuth(() => typeof renderOnlineManagedTasks === "function" ? renderOnlineManagedTasks() : renderStudentHome()),
           notices: () => requireStudentAuth(renderStudentNoticeList),
         };
 
@@ -3208,6 +3230,7 @@ function getStudentDeviceLabel() {
 function renderStudentHome() {
   const student = getAuthedStudent();
   if (getStudentCategory(student) === "lecture") return renderLectureStudentHome(student);
+  if (typeof isOnlineManagedTasksStudent === "function" && isOnlineManagedTasksStudent(student)) return renderOnlineManagedHome(student);
   const onlineMode = isOnlineStudentExperience(student);
   const activeOuting = !onlineMode && student ? getActiveOuting(student.id) : null;
   const todayAttendance = !onlineMode && student ? getStudentAttendanceForDate(student.id) : null;
@@ -5469,9 +5492,13 @@ function updateStudentNavigationVisibility() {
   const category = student ? getStudentCategory(student) : "offline";
   const lectureMode = category === "lecture";
   window.__studentViewport?.update(category);
-  const onlineManagedMode = category === "online_managed" && isOnlineManagedStudyCafeEnabled();
+  const onlineManagedTasksMode = category === "online_managed" && typeof isOnlineManagedTasksEnabled === "function" && isOnlineManagedTasksEnabled();
+  // 과제 기능이 켜진 온관반은 화이트 테마를 쓰고, 스터디카페 화면에서만 네이비로 바뀐다.
+  const onlineManagedMode = category === "online_managed" && isOnlineManagedStudyCafeEnabled()
+    && (!onlineManagedTasksMode || ["study-cafe", "study-timer", "study-ranking", "study-character", "study-shop", "feedback"].includes(currentRoute));
   const onlineMode = lectureMode || onlineManagedMode;
   const studyMode = lectureMode;
+  document.body.classList.toggle("student-online-managed-tasks-mode", onlineManagedTasksMode);
   document.documentElement.classList.toggle("student-online-mode", onlineMode);
   document.body.classList.toggle("student-online-mode", onlineMode);
   document.body.classList.toggle("student-online-managed-mode", onlineManagedMode);
@@ -5484,7 +5511,8 @@ function updateStudentNavigationVisibility() {
   else document.querySelectorAll("[data-student-notification-badge]").forEach((badge) => { badge.hidden = true; });
   document.querySelectorAll(".normal-student-footer [data-route]").forEach((item) => {
     const allowedRoutes = getAllowedStudentRoutes(category);
-    item.hidden = lectureMode || !allowedRoutes.has(item.dataset.route);
+    item.hidden = lectureMode || !allowedRoutes.has(item.dataset.route)
+      || (onlineManagedTasksMode && !isOnlineManagedTasksFooterRoute(item.dataset.route));
   });
   document.querySelectorAll(".study-cafe-footer-menu [data-route]").forEach((item) => {
     const visibleLectureTabs = new Set(["home", "study-todo", "study-cafe", "mypage"]);

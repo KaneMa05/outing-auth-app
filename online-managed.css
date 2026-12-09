@@ -1,0 +1,168 @@
+/* 온라인 관리반 과제 화면 (화이트 테마). .om- 접두사로 다른 화면과 겹치지 않게 한다. */
+.om-card {
+  background: #fff;
+  border: 1px solid #e3ecf6;
+  border-radius: 18px;
+  padding: 18px;
+  box-shadow: 0 10px 28px rgba(10, 41, 78, 0.06);
+  display: grid;
+  gap: 10px;
+  color: #132238;
+}
+.om-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.om-eyebrow { font-size: 13px; color: #64748b; font-weight: 700; }
+.om-muted { color: #64748b; font-size: 13px; margin: 0; line-height: 1.5; }
+.om-chip { display: inline-flex; align-items: center; border-radius: 999px; padding: 3px 9px; font-size: 12px; font-weight: 800; white-space: nowrap; }
+.om-chip-warn { background: #fde8e4; color: #a53a2c; }
+.om-chip-soft { background: #fff3d6; color: #8a5a00; margin-left: 6px; }
+.om-count { color: #075da4; font-weight: 800; font-size: 13px; }
+.om-primary { background: #075da4; color: #fff; border-color: #075da4; border-radius: 8px; }
+.om-primary:disabled { opacity: 0.45; }
+.om-block { width: 100%; min-height: 50px; font-size: 16px; }
+.om-small { min-height: 40px; padding: 0 14px; font-size: 14px; flex: none; }
+.om-link, .om-text-link { background: none; border: 0; color: #075da4; font-weight: 800; font-size: 14px; padding: 6px 0; cursor: pointer; }
+.om-text-link { color: #64748b; text-decoration: underline; font-weight: 500; }
+.om-today-title { font-size: 19px; }
+.om-today .btn { min-height: 46px; }
+.om-study-subject { font-size: 18px; }
+.om-study-units { border-bottom: 1px solid #e8eef6; padding-bottom: 10px; }
+.om-checklist { list-style: none; margin: 0; padding: 0; display: grid; }
+.om-checklist li + li { border-top: 1px solid #e8eef6; }
+.om-checklist label { display: flex; gap: 12px; align-items: flex-start; padding: 12px 0; cursor: pointer; }
+.om-checklist input { width: 22px; height: 22px; margin: 2px 0 0; accent-color: #075da4; flex: none; }
+.om-checklist label span { display: grid; gap: 3px; }
+.om-checklist strong { font-size: 15px; }
+.om-checklist small { color: #64748b; font-size: 12.5px; }
+.om-checklist label.done strong { text-decoration: line-through; color: #64748b; }
+.om-week-left { grid-template-columns: 1fr auto; align-items: center; }
+.om-error { border-color: #f3c7bf; }
+.om-skeleton { min-height: 120px; }
+.om-skeleton span { display: block; height: 14px; border-radius: 6px; background: linear-gradient(90deg, #eef3f9, #f7fafd, #eef3f9); }
+.om-skeleton span:nth-child(2) { width: 70%; }
+.om-skeleton span:nth-child(3) { width: 45%; }
+
+.om-tasks-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 4px 4px 0; }
+.om-tasks-head h2 { margin: 0; font-size: 22px; color: #132238; }
+.om-penalty-chip { border: 0; background: #dcecff; color: #06386f; font-weight: 800; font-size: 13px; border-radius: 999px; padding: 8px 12px; cursor: pointer; white-space: nowrap; }
+.om-task-card { gap: 0; }
+.om-task-card .om-eyebrow { margin-bottom: 4px; }
+.om-task-row { display: grid; grid-template-columns: 36px 1fr auto; gap: 12px; align-items: center; padding: 14px 0; }
+.om-task-row + .om-task-row { border-top: 1px solid #e8eef6; }
+.om-task-icon { width: 36px; height: 36px; border-radius: 10px; background: #fff3d6; color: #8a5a00; display: grid; place-items: center; font-weight: 800; font-size: 12px; }
+.om-task-icon.urgent { background: #fde8e4; color: #a53a2c; font-size: 15px; }
+.om-status-upcoming .om-task-icon { background: #eef3f9; color: #94a3b8; }
+.om-task-copy { display: grid; gap: 4px; min-width: 0; }
+.om-task-copy strong { font-size: 15.5px; display: flex; align-items: center; flex-wrap: wrap; }
+.om-task-copy small { color: #64748b; font-size: 12.5px; }
+.om-task-copy small.om-urgent { color: #a53a2c; font-weight: 700; }
+.om-done-list { gap: 8px; }
+.om-done-row { display: flex; gap: 10px; align-items: center; font-size: 14px; color: #475569; }
+.om-done-check, .om-missed-mark { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; flex: none; font-weight: 800; font-size: 13px; }
+.om-done-check { background: #dcecff; color: #075da4; }
+.om-missed-mark { background: #eef3f9; color: #64748b; }
+.om-all-done-card { justify-items: center; text-align: center; padding: 26px 18px; }
+.om-done-mark { width: 52px; height: 52px; border-radius: 50%; background: #dcecff; color: #075da4; display: grid; place-items: center; font-size: 24px; font-weight: 800; }
+.om-task-links { text-align: center; }
+
+.om-back-head { display: flex; align-items: center; gap: 8px; padding: 2px 0; }
+.om-back-head h2 { margin: 0; font-size: 21px; flex: 1; color: #132238; }
+.om-back { border: 0; background: none; font-size: 28px; line-height: 1; color: #132238; padding: 4px 8px 4px 0; cursor: pointer; }
+.om-wrong-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.om-wrong-chips span { background: #fde8e4; color: #a53a2c; border-radius: 8px; padding: 8px 12px; font-size: 13px; font-weight: 700; }
+.om-photo-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.om-photo, .om-photo-add { position: relative; aspect-ratio: 3 / 4; border-radius: 10px; overflow: hidden; background: #eef4fb; }
+.om-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.om-photo-remove { position: absolute; top: 6px; right: 6px; width: 26px; height: 26px; border-radius: 50%; border: 0; background: rgba(19, 34, 56, 0.72); color: #fff; font-size: 16px; line-height: 1; cursor: pointer; }
+.om-photo-add { border: 1.5px dashed #8db6e0; display: grid; place-content: center; justify-items: center; gap: 4px; color: #075da4; cursor: pointer; }
+.om-photo-add span { font-size: 26px; line-height: 1; }
+.om-photo-add strong { font-size: 13px; }
+.om-file-input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.om-confirm { display: flex; gap: 10px; align-items: center; font-size: 14.5px; color: #132238; padding: 4px 2px; cursor: pointer; }
+.om-confirm input { width: 22px; height: 22px; accent-color: #075da4; flex: none; margin: 0; }
+.om-returned { border-color: #f3c7bf; background: #fff7f5; }
+.om-returned p { margin: 0; color: #a53a2c; font-size: 14px; }
+.om-submitted { background: #f3f8ff; border-color: #cfe1f5; }
+.om-target-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.om-target-grid div { background: #eef5fd; border-radius: 12px; padding: 12px 6px; text-align: center; display: grid; gap: 2px; }
+.om-target-grid strong { font-size: 24px; color: #06386f; }
+.om-target-grid small { font-size: 12px; color: #64748b; }
+.om-count-card { gap: 0; }
+.om-count-row { display: grid; grid-template-columns: 1fr 86px 34px; align-items: center; gap: 10px; padding: 12px 0; }
+.om-count-row + .om-count-row { border-top: 1px solid #e8eef6; }
+.om-count-row strong { font-size: 15px; }
+.om-count-row input { height: 48px; border: 1px solid #d9e5f2; border-radius: 10px; text-align: center; font-size: 18px; font-weight: 700; color: #132238; width: 100%; box-sizing: border-box; }
+.om-count-mark { font-weight: 800; text-align: center; font-size: 13px; }
+.om-count-mark.ok { color: #075da4; font-size: 18px; }
+.om-count-mark.short { color: #b45309; }
+.om-warn-box { background: #fff6e5; border-color: #f6dfae; }
+.om-warn-box p { margin: 0; color: #8a5a00; font-size: 13.5px; line-height: 1.6; }
+.om-cafe-link { display: flex; justify-content: center; align-items: center; min-height: 46px; border: 1.5px solid #03c75a; border-radius: 10px; color: #058a3f; font-weight: 800; text-decoration: none; }
+.om-footnote { text-align: center; color: #64748b; font-size: 13px; margin: 2px 0 0; }
+.om-modal .om-modal-copy { display: grid; gap: 10px; }
+.om-penalty-list, .om-history-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; max-height: 50vh; overflow: auto; }
+.om-penalty-list li { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; align-items: center; font-size: 14px; }
+.om-penalty-list li small { grid-column: 2; }
+.om-history-list li { display: flex; justify-content: space-between; gap: 10px; font-size: 14px; }
+.om-history-missed { color: #a53a2c; font-weight: 700; }
+.om-history-late { color: #b45309; }
+.om-history-done { color: #075da4; }
+
+/* 하단 탭 '과제' 아이콘 */
+.footer-icon-online-tasks {
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='5' y='4' width='14' height='17' rx='2'/%3E%3Cpath d='M9 4V3h6v1M9 11l2 2 4-4M9 17h6'/%3E%3C/svg%3E") center / 22px 22px no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='5' y='4' width='14' height='17' rx='2'/%3E%3Cpath d='M9 4V3h6v1M9 11l2 2 4-4M9 17h6'/%3E%3C/svg%3E") center / 22px 22px no-repeat;
+  background: currentColor;
+}
+
+/* 관리자 */
+.om-admin { display: grid; gap: 16px; }
+.om-admin-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+.om-admin-tabs button { border: 1px solid #d9e5f2; background: #fff; border-radius: 8px; padding: 9px 14px; font-weight: 700; color: #475569; cursor: pointer; }
+.om-admin-tabs button.active { background: #dcecff; color: #06386f; border-color: #b8d5f5; }
+.om-admin-tabs .om-badge { background: #b64235; color: #fff; border-radius: 999px; font-size: 11px; padding: 1px 7px; margin-left: 6px; }
+.om-summary-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.om-summary { background: #fff; border: 1px solid #d9e5f2; border-radius: 8px; padding: 16px; display: grid; gap: 6px; }
+.om-summary small { color: #64748b; }
+.om-summary strong { font-size: 26px; color: #132238; }
+.om-summary strong span { font-size: 15px; color: #64748b; font-weight: 600; }
+.om-panel { background: #fff; border: 1px solid #d9e5f2; border-radius: 8px; padding: 18px; box-shadow: 0 18px 46px rgba(10, 41, 78, 0.06); display: grid; gap: 12px; }
+.om-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.om-panel-head h3 { margin: 0; font-size: 17px; }
+.om-filters { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.om-filters select, .om-filters input { height: 38px; border: 1px solid #d9e5f2; border-radius: 8px; padding: 0 10px; background: #fff; width: auto; min-width: 120px; margin: 0; }
+.om-filters .btn { width: auto; min-height: 38px; margin: 0; }
+.om-panel-head > div:first-child { min-width: 0; }
+.om-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.om-table th { text-align: left; color: #64748b; font-weight: 600; padding: 10px 8px; border-bottom: 1px solid #e3ecf6; white-space: nowrap; }
+.om-table td { padding: 11px 8px; border-bottom: 1px solid #eef3f9; vertical-align: middle; }
+.om-cell-missing { color: #b64235; font-weight: 700; }
+.om-cell-late { color: #b45309; font-weight: 700; }
+.om-cell-wait { color: #94a3b8; }
+.om-cell-returned { color: #a53a2c; }
+.om-tag { display: inline-block; border-radius: 999px; padding: 3px 10px; font-size: 12px; font-weight: 800; }
+.om-tag-warn { background: #fde8e4; color: #a53a2c; }
+.om-tag-danger { background: #b64235; color: #fff; }
+.om-tag-info { background: #dcecff; color: #06386f; }
+.om-review-layout { display: grid; grid-template-columns: minmax(260px, 340px) 1fr; gap: 16px; align-items: start; }
+.om-review-list { display: grid; }
+.om-review-item { text-align: left; border: 0; border-bottom: 1px solid #eef3f9; background: #fff; padding: 12px 14px; cursor: pointer; display: grid; gap: 3px; }
+.om-review-item.active { background: #f3f8ff; box-shadow: inset 3px 0 0 #075da4; }
+.om-review-item small { color: #64748b; }
+.om-review-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.om-review-photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; }
+.om-review-photos img { width: 100%; border-radius: 8px; border: 1px solid #e3ecf6; cursor: zoom-in; }
+.om-settings-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
+.om-form-row { display: grid; grid-template-columns: 140px 1fr; gap: 10px; align-items: center; }
+.om-form-row input, .om-form-row select { width: 100%; box-sizing: border-box; margin: 0; height: 38px; border: 1px solid #d9e5f2; border-radius: 8px; padding: 0 10px; }
+.om-target-table input { width: 72px; height: 34px; border: 1px solid #d9e5f2; border-radius: 6px; text-align: center; }
+.om-note { color: #64748b; font-size: 13px; margin: 0; }
+@media (max-width: 900px) {
+  .om-review-layout { grid-template-columns: 1fr; }
+}
+
+/* 과제 기능이 켜진 온관반: 보이는 탭 수(4~5개)에 맞춰 하단 탭을 고르게 나눈다. */
+body.student-online-managed-tasks-mode .normal-student-footer {
+  grid-template-columns: none;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+}
