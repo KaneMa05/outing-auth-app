@@ -202,7 +202,9 @@ function omAdminCellStatus(task, student, data) {
 }
 
 function omAdminPenaltyTotal(data, studentId) {
-  return data.penalties.filter((row) => row.student_id === studentId).reduce((sum, row) => sum + (Number(row.points) || 0), 0);
+  // 조교 화면에서 목록에 보이지 않는 일일 체력 벌점도 누적 합계에는 더한다.
+  const hidden = Number(data.hiddenPenaltyPoints?.[studentId]) || 0;
+  return hidden + data.penalties.filter((row) => row.student_id === studentId).reduce((sum, row) => sum + (Number(row.points) || 0), 0);
 }
 
 function renderOmAdminBoard(data) {
@@ -294,6 +296,12 @@ function omOpenAdminStudent(student) {
       const { report, consultations, today } = detail;
       const standing = OnlineManagedRules.penaltyStanding(report.penaltyTotal, report.consultThreshold);
       const date = el("input", { type: "date", ariaLabel: "상담 날짜", value: today, max: today, required: true });
+      const time = el("input", { type: "time", ariaLabel: "상담 시각", required: true });
+      const methodLabels = { phone: "전화", zoom: "ZOOM", in_person: "대면" };
+      const method = el("select", { ariaLabel: "상담 방식", required: true }, [
+        el("option", { value: "" }, "상담 방식 선택"),
+        ...Object.entries(methodLabels).map(([value, label]) => el("option", { value }, label)),
+      ]);
       const summary = el("textarea", { rows: 3, maxLength: 2000, ariaLabel: "상담 내용", placeholder: "상담 내용 (필수)" });
       const followUp = el("textarea", { rows: 2, maxLength: 1000, ariaLabel: "후속 조치", placeholder: "후속 조치 (선택)" });
       const feedback = el("p", { role: "status", className: "om-muted" });
@@ -302,7 +310,11 @@ function omOpenAdminStudent(student) {
       function renderJournal() {
         journal.replaceChildren(consultations.length ? el("ul", { className: "om-report-items" }, consultations.map((row) =>
           el("li", { className: "om-exemption-row" }, [
-            el("strong", {}, row.consulted_on + " · " + row.created_by),
+            el("strong", {}, [
+              row.consulted_at ? OnlineManagedRules.formatKstDateTime(row.consulted_at) : row.consulted_on,
+              row.method ? " · " + (methodLabels[row.method] || row.method) : "",
+              " · " + row.created_by,
+            ].join("")),
             el("p", {}, row.summary),
             row.follow_up ? el("p", {}, "후속 조치 · " + row.follow_up) : null,
           ]))) : el("p", { className: "om-muted" }, "기록된 상담이 없어요."));
@@ -310,12 +322,12 @@ function omOpenAdminStudent(student) {
       renderJournal();
       const save = button("상담 기록 저장", "btn", "button", async () => {
         if (save.disabled) return;
-        if (!date.value || !date.checkValidity() || summary.value.trim().length < 2) {
-          feedback.textContent = "상담 날짜와 내용을 확인해 주세요.";
+        if (!date.value || !date.checkValidity() || !time.value || !method.value || summary.value.trim().length < 2) {
+          feedback.textContent = "상담 일시·방식·내용을 확인해 주세요.";
           return;
         }
         save.disabled = true;
-        const inputs = { studentId: student.id, date: date.value, summary: summary.value.trim(), followUp: followUp.value.trim() };
+        const inputs = { studentId: student.id, date: date.value, time: time.value, method: method.value, summary: summary.value.trim(), followUp: followUp.value.trim() };
         const signature = JSON.stringify(inputs);
         if (pendingRequest?.signature !== signature) pendingRequest = { signature, id: crypto.randomUUID() };
         try {
@@ -330,7 +342,8 @@ function omOpenAdminStudent(student) {
       });
       function showSavedConsultation(consultation) {
         consultations.unshift(consultation);
-        consultations.sort((a, b) => b.consulted_on.localeCompare(a.consulted_on) || b.created_at.localeCompare(a.created_at));
+        const when = (row) => row.consulted_at ? Date.parse(row.consulted_at) : Date.parse(row.consulted_on + "T00:00:00+09:00");
+        consultations.sort((a, b) => when(b) - when(a) || String(b.created_at).localeCompare(String(a.created_at)));
         renderJournal();
         summary.value = "";
         followUp.value = "";
@@ -342,7 +355,8 @@ function omOpenAdminStudent(student) {
           el("h3", {}, "관리자 상담 기록"),
           journal,
           el("div", { className: "om-exemption-form" }, [
-            el("label", {}, ["상담 날짜", date]), summary, followUp, save, feedback,
+            el("label", {}, ["상담 날짜", date]), el("label", {}, ["상담 시각", time]), el("label", {}, ["상담 방식", method]),
+            summary, followUp, save, feedback,
           ]),
         ]),
         el("section", { className: "om-report" }, [
@@ -687,6 +701,9 @@ function renderOmAdminSettings(data) {
         el("label", { className: "om-form-row" }, ["기수", cohort]),
         el("label", { className: "om-form-row" }, ["상담 기준 벌점", threshold]),
         el("label", { className: "om-form-row" }, ["자동 벌점", el("span", { style: "display:flex;gap:8px;align-items:center" }, [autoPenalty, "마감 후 미제출·지각에 1점 자동 기록"])]),
+        el("p", { className: "om-note" }, config.autoPenaltyEnabled && config.autoPenaltyEnabledAt
+          ? `${R.formatKstDateTime(config.autoPenaltyEnabledAt)}에 켰어요. 이 시각 이후 마감한 과제부터 자동 벌점이 기록돼요.`
+          : "켜면 저장한 시각 이후 마감하는 과제부터 기록돼요. 켜기 전에 마감한 과제는 소급하지 않아요."),
         el("p", { className: "om-note" }, `주간평가·오답노트는 ${config.examStartWeek}주차부터 생겨요. 설 연휴(7주차)는 주간평가 수요일·오답노트 목요일로 정해져 있어요.`),
       ]),
       el("section", { className: "om-panel" }, [

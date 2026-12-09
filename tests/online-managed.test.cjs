@@ -25,7 +25,7 @@ function createMemoryStore(seed = {}) {
       if (key === "on_conflict") { onConflict = value.split(","); continue; }
       filters.push([key, value]);
     }
-    return { table, filters, onConflict, limit: Number(params.get("limit")) || Infinity };
+    return { table, filters, onConflict, limit: Number(params.get("limit")) || Infinity, order: params.get("order") };
   }
   function matches(row, filters) {
     return filters.every(([key, expr]) => {
@@ -58,10 +58,15 @@ function createMemoryStore(seed = {}) {
       }
       return { ok: true, exemption: { ...row }, canceled };
     }
-    const { table, filters, onConflict, limit } = parse(path);
+    const { table, filters, onConflict, limit, order } = parse(path);
     tables[table] = tables[table] || [];
     const rows = tables[table];
-    if (method === "GET") return rows.filter((row) => matches(row, filters)).slice(0, limit).map((row) => ({ ...row }));
+    if (method === "GET") {
+      const found = rows.filter((row) => matches(row, filters));
+      // id 커서 페이지 조회(order=id.asc)를 흉내 낸다.
+      if (order === "id.asc") found.sort((a, b) => String(a.id).localeCompare(String(b.id)));
+      return found.slice(0, limit).map((row) => ({ ...row }));
+    }
     if (method === "POST") {
       const list = Array.isArray(body) ? body : [body];
       const out = [];
@@ -237,7 +242,8 @@ test("weekly exam judgment needs a linked exam and only penalizes students with 
   const service = createService({ requestStore: memory.store, now: () => now });
   await service.adminBoard({ role: "admin", username: "admin" }, { week: 3 });
   const examPenalties = memory.tables.penalties.filter((row) => row.online_task_id === exam.id);
-  assert.deepEqual(examPenalties.map((row) => [row.student_id, row.rule_key]).sort(), [["1901", "missing"], ["1902", "late"]]);
+  // 1902는 마감 뒤에 응시했지만 응시 기록이 있으므로 자동 벌점 대상이 아니다(확정 규칙: 응시 기록이 하나도 없을 때만).
+  assert.deepEqual(examPenalties.map((row) => [row.student_id, row.rule_key]).sort(), [["1901", "missing"]]);
   const ranks = memory.tables.online_managed_weekly_ranks || [];
   const rank1902 = ranks.find((row) => row.student_id === "1902");
   assert.equal(rank1902.rank, 2, "오프라인 학생과 합친 전체 석차");
@@ -850,7 +856,7 @@ test("hidden mode: admin-student-detail and admin-consultation-add restrict the 
   try {
     const fixture = stage2Fixture(true);
     const cookie = (actor) => ({cookie:"teacher_session="+createSessionToken(process.env.TEACHER_SESSION_SECRET,actor)});
-    const record = { action:"admin-consultation-add", studentId:"99001",date:"2027-01-18",summary:"학습 상담 완료",
+    const record = { action:"admin-consultation-add", studentId:"99001",date:"2027-01-18",time:"10:30",method:"zoom",summary:"학습 상담 완료",
       followUp:"다음 주 확인",requestId:"55555555-5555-4555-8555-000000000099" };
     const detail = { action:"admin-student-detail",studentId:"99001",month:"2027-01" };
     for (const body of [record,detail]) {
@@ -862,6 +868,12 @@ test("hidden mode: admin-student-detail and admin-consultation-add restrict the 
     assert.equal((await fixture.call({...record,date:"2027-02-30"},cookie(adminActor))).code,400);
     assert.equal((await fixture.call({...record,date:"2027-01-19"},cookie(adminActor))).code,400);
     assert.equal((await fixture.call({...record,summary:" "},cookie(adminActor))).code,400);
+    // 상담 일시·방식(전화/ZOOM/대면)은 필수이고 미래 시각은 받지 않는다(지금 1/18 12:00 KST).
+    assert.equal((await fixture.call({...record,method:""},cookie(adminActor))).code,400);
+    assert.equal((await fixture.call({...record,method:"email"},cookie(adminActor))).code,400);
+    assert.equal((await fixture.call({...record,time:""},cookie(adminActor))).code,400);
+    assert.equal((await fixture.call({...record,time:"24:00"},cookie(adminActor))).code,400);
+    assert.equal((await fixture.call({...record,time:"12:01"},cookie(adminActor))).code,400);
     const saved = await fixture.call(record,cookie(adminActor));
     assert.equal(saved.code,200);
     assert.equal((await fixture.call(record,cookie(adminActor))).code,200);
@@ -872,6 +884,8 @@ test("hidden mode: admin-student-detail and admin-consultation-add restrict the 
     assert.equal(response.body.student.id,"99001");
     assert.equal(response.body.consultations[0].summary,record.summary);
     assert.equal(response.body.consultations[0].created_by,"admin");
+    assert.equal(response.body.consultations[0].method,"zoom");
+    assert.equal(response.body.consultations[0].consulted_at,"2027-01-18T01:30:00.000Z");
   } finally {
     if (previous === undefined) delete process.env.TEACHER_SESSION_SECRET;
     else process.env.TEACHER_SESSION_SECRET = previous;
@@ -1002,4 +1016,145 @@ test("daily submission reports the DB's deadline decision if the request crossed
     taskId:task.id,payload:{counts:{pushup:50,situp:55,squat:50},cafeUploaded:true}});
   assert.equal(response.code,409);
   assert.equal(response.body.error,"deadline_passed");
+});
+
+
+// ===== 판정 조회 페이지 처리·소급 방지 보완 (Claude, 2026-12-09) =====
+// Supabase max_rows(기본 1000)처럼 모든 GET 응답을 1000행에서 자르는 저장소.
+const cappedStore = (memory, urls = []) => async (method, path, body, headers) => {
+  urls.push(`${method} ${path}`);
+  const rows = await memory.store(method, path, body, headers);
+  return method === 'GET' && Array.isArray(rows) ? rows.slice(0, 1000) : rows;
+};
+const onlineStudent = (id) => ({ id, name: `학생${id}`, track: '경찰직 - 공채(순경)', cohort: 19, class_name: '온라인 관리반',
+  student_category: 'online_managed', is_active: true, account_type: 'student', created_at: '2026-12-01T00:00:00Z' });
+
+test('cron judgment reads every page so on-time students never get a missing penalty when rows exceed max_rows', async () => {
+  const data = seed();
+  const note = taskOf(data, 2, 'wrong_note');
+  const fitness = taskOf(data, 1, 'weekly_fitness');
+  let n = 0;
+  const sid = () => `66666666-6666-4666-8666-${String(n++).padStart(12, '0')}`;
+  for (let i = 0; i < 1200; i++) {
+    const id = `x${String(i).padStart(4, '0')}`;
+    data.students.push(onlineStudent(id));
+    data.online_managed_submissions.push({ id: sid(), task_id: note.id, student_id: id, submitted_at: '2027-01-10T00:00:00Z', is_late: false, payload: {} });
+    data.online_managed_submissions.push({ id: sid(), task_id: fitness.id, student_id: id, submitted_at: '2027-01-03T00:00:00Z', is_late: false, payload: {} });
+  }
+  data.online_managed_submissions.push({ id: 'ffffffff-6666-4666-8666-000000000001', task_id: note.id, student_id: '1901', submitted_at: '2027-01-11T00:00:00Z', is_late: false, payload: {} });
+  data.online_managed_submissions.push({ id: 'ffffffff-6666-4666-8666-000000000002', task_id: fitness.id, student_id: '1901', submitted_at: '2027-01-03T00:00:00Z', is_late: false, payload: {} });
+  const memory = createMemoryStore(data);
+  const urls = [];
+  const service = createService({ requestStore: cappedStore(memory, urls), now: () => new Date(new Date(note.due_at).getTime() + 3600e3) });
+  const result = await service.judgeAll();
+  assert.equal(result.students, 1202, '1000명을 넘는 학생 명단도 끝까지 읽는다');
+  assert.equal(memory.tables.penalties.filter((p) => p.student_id === '1901').length, 0, '제때 낸 학생에게 미제출 벌점이 없어야 한다');
+  assert.equal(memory.tables.penalties.filter((p) => p.student_id.startsWith('x')).length, 0);
+  assert.ok(memory.tables.penalties.some((p) => p.student_id === '1902' && p.rule_key === 'missing'), '실제 미제출자는 그대로 판정한다');
+  assert.ok(Math.max(...urls.map((u) => u.length)) < 6000, '학생·과제 목록을 나눠 URL이 길어지지 않는다');
+});
+
+test('auto penalties only cover tasks due after the admin turned them on', async () => {
+  const f = stage2Fixture();
+  const config = f.tables.online_managed_config[0].data;
+  config.autoPenaltyEnabled = false;
+  await f.service.adminConfigSave(adminActor, { config: { ...config, autoPenaltyEnabled: false } });
+  assert.equal(f.tables.online_managed_config[0].data.autoPenaltyEnabledAt, null);
+  // 4주차 월요일(1/18 12:00 KST)에 처음 켠다.
+  f.state.now = new Date('2027-01-18T03:00:00Z');
+  await f.service.adminConfigSave(adminActor, { config: { ...config, autoPenaltyEnabled: true, autoPenaltyEnabledAt: '2020-01-01T00:00:00Z' } });
+  const saved = f.tables.online_managed_config[0].data;
+  assert.equal(saved.autoPenaltyEnabledAt, '2027-01-18T03:00:00.000Z', '켠 시각은 서버가 정하고 클라이언트 값은 무시한다');
+  await f.service.judgeAll();
+  assert.equal(f.tables.penalties.length, 0, '켜기 전에 마감한 1~3주차는 소급하지 않는다');
+  // 다시 저장해도 처음 켠 시각을 유지한다.
+  f.state.now = new Date('2027-01-19T03:00:00Z');
+  await f.service.adminConfigSave(adminActor, { config: { ...saved, consultThreshold: 11 } });
+  assert.equal(f.tables.online_managed_config[0].data.autoPenaltyEnabledAt, '2027-01-18T03:00:00.000Z');
+  // 켠 뒤 마감한 4주차 오답노트(1/19 13:00 KST) 미제출은 기록한다.
+  f.state.now = new Date('2027-01-19T05:00:00Z');
+  await f.service.judgeAll();
+  const weeks = f.tables.penalties.filter((p) => p.online_task_id).map((p) => f.tables.online_managed_tasks.find((t) => t.id === p.online_task_id)?.week_number);
+  assert.ok(weeks.length > 0 && weeks.every((w) => w === 4), `4주차만 기록: ${weeks}`);
+  const dailyDue = f.tables.penalties.filter((p) => p.online_daily_task_id)
+    .map((p) => f.tables.online_managed_daily_tasks.find((t) => t.id === p.online_daily_task_id).due_at);
+  assert.ok(dailyDue.every((due) => due >= '2027-01-18T03:00:00.000Z'), '일일 체력도 켠 뒤 마감분만 기록한다');
+  // 끄면 켠 시각을 지운다.
+  await f.service.adminConfigSave(adminActor, { config: { ...saved, autoPenaltyEnabled: false } });
+  assert.equal(f.tables.online_managed_config[0].data.autoPenaltyEnabledAt, null);
+});
+
+test('scheduled judgment only revisits tasks due within the lookback window', async () => {
+  const f = stage2Fixture();
+  f.state.now = new Date('2027-03-15T03:00:00Z'); // 1~4주차 마감 후 6주 이상 지난 시점
+  await f.service.judgeAll();
+  assert.equal(f.tables.penalties.length, 0, '42일보다 오래된 마감은 이전 실행에서 판정한 것으로 보고 다시 보지 않는다');
+});
+
+test('daily-task judgment splits id lists so the request URL stays bounded', async () => {
+  const f = stage2Fixture();
+  const urls = [];
+  const service = createRawService({ requestStore: cappedStore(f, urls), now: () => f.state.now, access: { globalEnabled: () => true } });
+  f.state.now = new Date('2027-01-18T03:00:00Z');
+  for (let i = 0; i < 300; i++) {
+    const d = Rules.addDays('2026-12-08', i % 40);
+    f.tables.online_managed_daily_tasks.push({ id: `44444444-4444-4444-8444-${String(i).padStart(12, '0')}`, source_task_id: f.source.id,
+      student_id: '1901', task_date: d, week_number: 4, title: 't', opens_at: Rules.kstDateTime(d).toISOString(),
+      due_at: Rules.kstDateTime(Rules.addDays(d, 1)).toISOString(), targets: {}, is_active: true });
+  }
+  await service.judgeAll();
+  assert.ok(Math.max(...urls.map((u) => u.length)) < 6000, `max URL ${Math.max(...urls.map((u) => u.length))}`);
+});
+
+test('assistant board totals include daily-fitness penalties hidden from the list', async () => {
+  const f = stage2Fixture();
+  const daily = { id: '77777777-7777-4777-8777-000000000001', source_task_id: f.source.id, student_id: '1901', task_date: '2027-01-18',
+    week_number: 4, title: '01/18 일일 체력 과제', opens_at: '2027-01-17T15:00:00.000Z', due_at: '2027-01-18T15:00:00.000Z', targets: {}, is_active: true };
+  f.tables.online_managed_daily_tasks.push(daily);
+  f.tables.penalties.push({ id: '88888888-8888-4888-8888-000000000001', student_id: '1901', points: 1, reason: '일일 체력 미제출 (자동)',
+    source: 'auto', online_daily_task_id: daily.id, rule_key: 'missing', created_at: '2027-01-18T15:01:00Z', deleted_at: null });
+  f.tables.penalties.push({ id: '88888888-8888-4888-8888-000000000002', student_id: '1901', points: 2, reason: '거짓 제출',
+    source: 'ta', online_task_id: f.source.id, rule_key: 'false_submission', created_at: '2027-01-18T02:00:00Z', deleted_at: null });
+  const board = await f.service.adminBoard(taActor, { week: 4 });
+  assert.ok(board.penalties.every((p) => !p.online_daily_task_id), '조교 목록에는 일일 체력 벌점을 보이지 않는다');
+  assert.equal(board.hiddenPenaltyPoints['1901'], 1);
+  const adminBoardData = await f.service.adminBoard(adminActor, { week: 4 });
+  assert.deepEqual(adminBoardData.hiddenPenaltyPoints, {});
+});
+
+test('scheduled rank refresh rereads older exams only once a day', async () => {
+  const data = seed();
+  data.exams.push({ id: '33333333-3333-4333-8333-000000000001', name: '2주차 주간평가', week_number: 2 });
+  data.exam_sections.push({ id: '44444444-4444-4444-8444-000000000001', exam_id: '33333333-3333-4333-8333-000000000001', question_count: 20, track: '전체', subject: '해양경찰학개론', is_active: true });
+  const memory = createMemoryStore(data);
+  const exam = taskOf(memory.tables, 3, 'weekly_exam');
+  exam.exam_id = '33333333-3333-4333-8333-000000000001';
+  const reads = (urls) => urls.filter((u) => u.startsWith('GET exam_submissions') && !u.includes('student_id=')).length;
+  const run = async (iso) => {
+    const urls = [];
+    await createService({ requestStore: cappedStore(memory, urls), now: () => new Date(iso) }).judgeAll();
+    return reads(urls);
+  };
+  assert.equal(await run('2027-01-11T07:00:00Z'), 1, '마감 직후(26시간 이내)에는 매시 다시 계산한다');
+  assert.equal(await run('2027-01-14T07:00:00Z'), 0, '그 뒤에는 매시 실행에서 건너뛴다');
+  assert.equal(await run('2027-01-14T19:00:00Z'), 1, '한국 04시 실행에서 하루 한 번 다시 계산한다');
+});
+
+test('consultation method migration is additive, keeps old rows and limits methods to phone/zoom/in_person', async (t) => {
+  const fs = require('node:fs');
+  const { PGlite } = require(process.env.PGLITE_MODULE || 'C:/Users/Public/Documents/ESTsoft/CreatorTemp/ox-db-tools/node_modules/@electric-sql/pglite');
+  const db = new PGlite();
+  t.after(() => db.close());
+  await db.exec("create role anon; create role authenticated; create role service_role bypassrls; create table students(id text primary key); insert into students values ('99001');");
+  await db.exec(fs.readFileSync('supabase/migrations/20261209140000_online_managed_consultations.sql', 'utf8'));
+  await db.exec("grant usage on schema public to service_role; set role service_role; insert into online_managed_consultations(student_id,consulted_on,summary,created_by) values ('99001','2027-01-17','기존 상담','admin'); reset role;");
+  await db.exec(fs.readFileSync('supabase/migrations/20261209160000_online_managed_consultation_method.sql', 'utf8'));
+  const old = (await db.query('select summary, method, consulted_at from online_managed_consultations')).rows;
+  assert.deepEqual(old, [{ summary: '기존 상담', method: null, consulted_at: null }], '기존 행은 그대로 두고 새 열은 비워 둔다');
+  await db.exec('set role service_role');
+  await db.exec("insert into online_managed_consultations(student_id,consulted_on,consulted_at,method,summary,created_by) values ('99001','2027-01-18','2027-01-18T10:30:00+09:00','zoom','방식 포함 상담','admin')");
+  await assert.rejects(db.query("insert into online_managed_consultations(student_id,consulted_on,method,summary,created_by) values ('99001','2027-01-18','email','잘못된 방식','admin')"), /check/);
+  await db.exec('reset role');
+  const granted = (await db.query("select has_table_privilege('anon','public.online_managed_consultations','SELECT') anon_read, has_table_privilege('authenticated','public.online_managed_consultations','INSERT') student_write")).rows[0];
+  assert.deepEqual(granted, { anon_read: false, student_write: false });
 });

@@ -18,7 +18,9 @@ function createHandler(deps = {}) {
     try {
       const service = deps.service || require('./online-managed.js')._private.createService();
       return res.status(200).json(await service.judgeAll());
-    } catch {
+    } catch (error) {
+      // 응답은 일반화하고, 원인은 Vercel 로그에만 남긴다(학생 정보·DB 상세는 남기지 않는다).
+      console.error('online_managed_judge_failed', error?.status || '', String(error?.message || 'unknown').slice(0, 120));
       return res.status(503).json({ ok: false, error: 'online_managed_unavailable' });
     }
   };

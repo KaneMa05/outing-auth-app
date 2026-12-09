@@ -67,6 +67,9 @@
     config.wrongNoteStartWeek = clampInt(config.wrongNoteStartWeek, 1, 60, base.wrongNoteStartWeek);
     config.consultThreshold = clampInt(config.consultThreshold, 1, 99, base.consultThreshold);
     config.autoPenaltyEnabled = data.autoPenaltyEnabled === true;
+    // 자동 벌점을 켠 시각(서버가 저장). 이 시각 전에 마감한 과제는 자동 판정하지 않는다.
+    const enabledAt = Date.parse(data.autoPenaltyEnabledAt || "");
+    config.autoPenaltyEnabledAt = config.autoPenaltyEnabled && Number.isFinite(enabledAt) ? new Date(enabledAt).toISOString() : null;
     return config;
   }
 
@@ -268,7 +271,8 @@
       }
       if (!submittedAt) {
         result.push({ student_id: student.id, rule_key: "missing", points: 1, reason: `${task.title} 미제출 (자동)` });
-      } else if (submittedAt > due) {
+      } else if (submittedAt > due && task.kind !== "weekly_exam") {
+        // 주간평가는 응시 기록이 하나라도 있으면 자동 벌점을 주지 않는다(늦은 응시는 조교가 판단).
         result.push({ student_id: student.id, rule_key: "late", points: 1, reason: `${task.title} 기한 미준수 (자동)` });
       }
     }

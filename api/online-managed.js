@@ -31,6 +31,10 @@ const ADMIN_ACTIONS = new Set([
   "admin-consultation-add",
 ]);
 const STUDENT_SELECT = "id,name,track,cohort,class_name,student_category,is_active,account_type,created_at";
+// 정시 판정은 최근 마감분만 다시 본다(매시 cron 기준). 더 오래된 과제는 이전 실행에서 이미 판정됐다.
+const JUDGE_LOOKBACK_DAYS = 42;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const { createPaging, chunk } = require("../lib/online-managed-paging.cjs");
 const PENALTY_SELECT = "id,student_id,student_name,points,reason,manager_name,created_at,deleted_at,deleted_by,source,online_task_id,online_daily_task_id,rule_key,original_points,original_reason,edited_at,edited_by";
 
 function storeConfig() {
@@ -95,6 +99,7 @@ function createService(deps = {}) {
   const isGlobal = () => access.globalEnabled() === true;
   const isTestStudent = (student) => access.testStudentIds.includes(String(student?.id ?? "").trim());
   const hasStudentAccess = (student) => isGlobal() || isTestStudent(student);
+  const paging = createPaging(store);
   const stage2 = require('../lib/online-managed-stage2.cjs').createStage2({
     store, clock, loadConfig, loadTasks, loadOnlineStudents, hasStudentAccess, isOnlineManagedStudent, requireAdmin,
   });
@@ -162,7 +167,7 @@ function createService(deps = {}) {
   async function loadOnlineStudents(config) {
     if (!isGlobal() && !access.testStudentIds.length) return [];
     const testFilter = isGlobal() ? "" : `&id=in.(${access.testStudentIds.map(q).join(",")})`;
-    const rows = (await store("GET", `students?is_active=eq.true${testFilter}&select=${STUDENT_SELECT}&order=id.asc&limit=2000`)) || [];
+    const rows = await paging.getAll(`students?is_active=eq.true${testFilter}&select=${STUDENT_SELECT}`);
     return rows.filter((student) => isOnlineManagedStudent(student) && hasStudentAccess(student) && inCohort(student, config));
   }
 
@@ -176,39 +181,60 @@ function createService(deps = {}) {
     const sections = (await store("GET", `exam_sections?exam_id=eq.${q(examId)}&select=id,question_count,track,subject,is_active`)) || [];
     if (!sections.length) return { sections, submissions: [] };
     const ids = sections.map((section) => section.id).join(",");
-    const studentFilter = studentIds ? `&student_id=in.(${studentIds.map(q).join(",")})` : "";
-    const path = `exam_submissions?exam_section_id=in.(${ids})${studentFilter}&status=eq.submitted&select=id,student_id,status,score,correct_count,submitted_at,created_at,exam_section_id&order=id.asc`;
-    const submissions = [];
-    const pageSize = 500;
-    let cursor = "";
-    while (true) {
-      const after = cursor ? `&id=gt.${q(cursor)}` : "";
-      const page = (await store("GET", `${path}${after}&limit=${pageSize}`)) || [];
-      submissions.push(...page);
-      if (page.length < pageSize) break;
-      cursor = page[page.length - 1].id;
-    }
+    const path = (studentFilter) => `exam_submissions?exam_section_id=in.(${ids})${studentFilter}&status=eq.submitted&select=id,student_id,status,score,correct_count,submitted_at,created_at,exam_section_id`;
+    const submissions = studentIds
+      ? await paging.getAllIn(studentIds, (list) => path(`&student_id=in.(${list})`))
+      : await paging.getAll(path(""));
     return { sections, submissions };
   }
 
   // 마감이 지난 과제의 미제출·지각을 자동 벌점으로 기록한다. 이미 있는(취소 포함) 같은 벌점은 다시 만들지 않는다.
+  // 판정할 과제: 마감이 지났고, 최근 JUDGE_LOOKBACK_DAYS 안에 마감했고, 자동 벌점을 켠 시각 이후에 마감한 과제.
+  function judgeableTasks(tasks, config, now) {
+    const enabledAt = Date.parse(config?.autoPenaltyEnabledAt || "");
+    const floor = now.getTime() - JUDGE_LOOKBACK_DAYS * DAY_MS;
+    return tasks.filter((task) => {
+      const due = new Date(task.due_at).getTime();
+      const passed = task.kind === "daily_fitness" ? due <= now.getTime() : due < now.getTime();
+      if (!passed || (task.kind === "weekly_exam" && !task.exam_id)) return false;
+      if (due < floor) return false;
+      // 켜기 전에 마감한 과제는 소급하지 않는다(값이 없는 기존 설정은 이전 동작 유지).
+      if (Number.isFinite(enabledAt) && due < enabledAt) return false;
+      return true;
+    });
+  }
+
   async function judgeTasks(tasks, students, config) {
     if (config && config.autoPenaltyEnabled !== true) return { created: 0, disabled: true };
     const now = clock();
     students = students.filter((s) => isOnlineManagedStudent(s) && hasStudentAccess(s) && (!config || inCohort(s, config)));
-    const due = tasks.filter((task) => (task.kind === 'daily_fitness' ? new Date(task.due_at) <= now : new Date(task.due_at) < now) && (task.kind !== "weekly_exam" || task.exam_id));
+    const due = judgeableTasks(tasks, config, now);
     if (!due.length || !students.length) return { created: 0 };
     const studentIds = students.map((student) => student.id);
-    const studentFilter = `&student_id=in.(${studentIds.map(q).join(",")})`;
+    const allowed = new Set(studentIds);
     const existing = [], submissions = [];
-    for (const daily of [false, true]) {
-      const ids = due.filter(t => (t.kind === 'daily_fitness') === daily).map(t => t.id).join(',');
-      if (!ids) continue;
+    const weeklyIds = due.filter((t) => t.kind !== "daily_fitness").map((t) => t.id);
+    const dailyIds = due.filter((t) => t.kind === "daily_fitness" && allowed.has(t.student_id)).map((t) => t.id);
+    // 1000행 잘림과 URL 한계를 피하도록 학생·과제 목록을 나눠 끝까지 읽는다.
+    for (const sids of chunk(studentIds)) {
+      const sf = `&student_id=in.(${sids.map(q).join(",")})`;
+      for (const tids of chunk(weeklyIds)) {
+        const tf = tids.map(q).join(",");
+        const [penalties, rows] = await Promise.all([
+          paging.getAll(`penalties?online_task_id=in.(${tf})${sf}&source=eq.auto&select=id,student_id,online_task_id,online_daily_task_id,rule_key`),
+          paging.getAll(`online_managed_submissions?task_id=in.(${tf})${sf}&select=id,task_id,student_id,submitted_at,is_late`),
+        ]);
+        existing.push(...penalties); submissions.push(...rows);
+      }
+    }
+    if (dailyIds.length) {
+      // 일일 과제 id는 학생별이라 과제 id만으로 범위가 정해진다.
       const [penalties, rows] = await Promise.all([
-        store('GET', `penalties?${daily ? 'online_daily_task_id' : 'online_task_id'}=in.(${ids})${studentFilter}&source=eq.auto&select=student_id,online_task_id,online_daily_task_id,rule_key&limit=10000`),
-        store('GET', `${daily ? 'online_managed_daily_submissions' : 'online_managed_submissions'}?task_id=in.(${ids})${studentFilter}&select=task_id,student_id,submitted_at,is_late&limit=10000`),
+        paging.getAllIn(dailyIds, (ids) => `penalties?online_daily_task_id=in.(${ids})&source=eq.auto&select=id,student_id,online_task_id,online_daily_task_id,rule_key`),
+        paging.getAllIn(dailyIds, (ids) => `online_managed_daily_submissions?task_id=in.(${ids})&select=id,task_id,student_id,submitted_at,is_late`),
       ]);
-      existing.push(...(penalties || [])); submissions.push(...(rows || []));
+      existing.push(...penalties.filter((row) => allowed.has(row.student_id)));
+      submissions.push(...rows.filter((row) => allowed.has(row.student_id)));
     }
     const exemptions = await stage2.loadExemptions(students);
     const excused = new Set();
@@ -219,6 +245,7 @@ function createService(deps = {}) {
     const studentMap = new Map(students.map((student) => [student.id, student]));
     const inserts = [];
     for (const task of due) {
+      if (task.kind === "daily_fitness" && !allowed.has(task.student_id)) continue;
       let examSubmissions = [];
       if (task.kind === "weekly_exam") examSubmissions = (await examSubmissionsFor(task.exam_id, studentIds)).submissions;
       for (const item of Rules.judgeTask(task, students, { now, submissions, examSubmissions, excused })) {
@@ -255,19 +282,26 @@ function createService(deps = {}) {
   async function judgeAll() {
     const config = await loadConfig();
     const [tasks, students] = await Promise.all([loadTasks(config), loadOnlineStudents(config)]);
-    const extra = await stage2.prepare(tasks, students, config);
+    const since = Rules.addDays(Rules.kstDateKey(clock()), -JUDGE_LOOKBACK_DAYS);
+    const extra = await stage2.prepare(tasks, students, config, { since });
     const result = await judgeTasks([...tasks, ...extra.dailyTasks], students, config);
     if (students.length) {
-      await refreshWeeklyRanks(tasks, students).catch((error) => console.error("online_managed_rank_refresh_failed", error.message));
+      await refreshWeeklyRanks(tasks, students, { scheduled: true }).catch((error) => console.error("online_managed_rank_refresh_failed", error.message));
     }
     return { ok: true, ...result, students: students.length, tasks: tasks.length, dailyTasks: extra.dailyTasks.length };
   }
 
-  async function refreshWeeklyRanks(tasks, students) {
+  // scheduled(매시 cron)에서는 마감 후 26시간 안의 시험만 매번, 나머지(21일 이내)는 하루 한 번(한국 04시)만 다시 계산한다.
+  async function refreshWeeklyRanks(tasks, students, { scheduled = false } = {}) {
     if (!students.length) return;
     const now = clock();
-    const recent = tasks.filter((task) => task.kind === "weekly_exam" && task.exam_id
-      && new Date(task.due_at) < now && now - new Date(task.due_at) < 21 * 24 * 60 * 60 * 1000);
+    const dailyRun = new Date(now.getTime() + 9 * 60 * 60 * 1000).getUTCHours() === 4;
+    const recent = tasks.filter((task) => {
+      if (task.kind !== "weekly_exam" || !task.exam_id) return false;
+      const age = now - new Date(task.due_at);
+      if (!(age > 0 && age < 21 * DAY_MS)) return false;
+      return !scheduled || dailyRun || age < 26 * 60 * 60 * 1000;
+    });
     const onlineIds = new Set(students.map((student) => student.id));
     for (const task of recent) {
       const { sections, submissions } = await examSubmissionsFor(task.exam_id, null);
@@ -431,12 +465,14 @@ function createService(deps = {}) {
     const dailyTasks = visibleDailyTasks.filter((task) => task.week_number === week);
     const taskIds = weekTasks.filter(t => t.kind !== 'daily_fitness').map((task) => task.id);
     const studentIds = students.map((student) => student.id);
+    const taskFilter = taskIds.map(q).join(",");
     const [submissions, penalties, exams] = await Promise.all([
       taskIds.length && studentIds.length
-        ? store("GET", `online_managed_submissions?task_id=in.(${taskIds.join(",")})&student_id=in.(${studentIds.map(q).join(',')})&select=*&limit=5000`)
+        ? paging.getAllIn(studentIds, (ids) => `online_managed_submissions?task_id=in.(${taskFilter})&student_id=in.(${ids})&select=*`)
         : [],
       studentIds.length
-        ? store("GET", `penalties?student_id=in.(${studentIds.map(q).join(",")})&deleted_at=is.null&select=${PENALTY_SELECT}&order=created_at.desc&limit=5000`)
+        ? paging.getAllIn(studentIds, (ids) => `penalties?student_id=in.(${ids})&deleted_at=is.null&select=${PENALTY_SELECT}`)
+            .then((rows) => rows.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))))
         : [],
       store("GET", "exams?select=id,name,cohort,week_number,start_at,is_published&order=week_number.desc&limit=200"),
     ]);
@@ -466,6 +502,11 @@ function createService(deps = {}) {
       students,
       submissions: submissions || [],
       penalties: (penalties || []).filter((row) => isAdmin || !row.online_daily_task_id),
+      // 조교에게 숨긴 일일 체력 벌점도 누적 합계·상담/경고 표시에는 포함한다.
+      hiddenPenaltyPoints: isAdmin ? {} : (penalties || []).filter((row) => row.online_daily_task_id).reduce((sums, row) => {
+        sums[row.student_id] = (sums[row.student_id] || 0) + (Number(row.points) || 0);
+        return sums;
+      }, {}),
       exams: exams || [],
       examStatus,
     };
@@ -569,7 +610,13 @@ function createService(deps = {}) {
 
   async function adminConfigSave(session, body) {
     requireAdmin(session);
+    const previous = await loadConfig();
     const config = Rules.normalizeConfig(body.config || {});
+    // 켠 시각은 서버가 정한다. 계속 켜져 있으면 처음 켠 시각을 유지하고, 끄면 지운다.
+    // 이 값이 생기기 전부터 켜져 있던 설정(값 없음)은 그대로 둬서 기존 판정을 바꾸지 않는다.
+    config.autoPenaltyEnabledAt = !config.autoPenaltyEnabled ? null
+      : previous.autoPenaltyEnabled ? (previous.autoPenaltyEnabledAt || null)
+      : clock().toISOString();
     await store("POST", "online_managed_config?on_conflict=id", {
       id: "default",
       data: config,

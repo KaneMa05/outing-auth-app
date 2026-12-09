@@ -53,7 +53,7 @@ const Curriculum = require('../online-managed-curriculum.js');
       if(body.action==='monthly-report')result={...monthReport,month:body.month||monthReport.month};
       if(body.action==='admin-student-detail')result={ok:true,student,report:monthReport,consultations,today:'2027-01-18'};
       if(body.action==='admin-consultation-add') {
-        const row={id:body.requestId,consulted_on:body.date,summary:body.summary,follow_up:body.followUp,created_by:'admin',created_at:studentData.now};
+        const row={id:body.requestId,consulted_on:body.date,consulted_at:`${body.date}T${body.time}:00+09:00`,method:body.method,summary:body.summary,follow_up:body.followUp,created_by:'admin',created_at:studentData.now};
         consultations.unshift(row);result={ok:true,consultation:row};
       }
       if(body.action==='daily-submit') {
@@ -138,8 +138,16 @@ const Curriculum = require('../online-managed-curriculum.js');
     await page.getByRole('heading',{name:'관리자 상담 기록',exact:true}).waitFor();
     await page.getByLabel('상담 내용').fill('주간 학습 계획을 상담했습니다.');
     await page.getByLabel('후속 조치').fill('다음 주 완료 여부 확인');
+    // 방식·시각 없이 저장하면 막힌다.
+    await page.getByRole('button',{name:'상담 기록 저장',exact:true}).click();
+    await page.getByText('상담 일시·방식·내용을 확인해 주세요.',{exact:true}).waitFor();
+    assert.equal(consultations.length,0);
+    await page.getByLabel('상담 시각').fill('10:30');
+    await page.getByLabel('상담 방식').selectOption('zoom');
     await page.getByRole('button',{name:'상담 기록 저장',exact:true}).click();
     await page.getByText('상담 기록을 저장했어요.',{exact:true}).waitFor();
+    assert.equal(consultations[0].method,'zoom');
+    await page.getByText(/ZOOM · admin/).first().waitFor();
     assert.equal(consultations[0].summary,'주간 학습 계획을 상담했습니다.');
     await page.screenshot({path:path.join(output,'admin-student-detail.png'),fullPage:true});
     await page.evaluate(()=>closeInfoModal());
