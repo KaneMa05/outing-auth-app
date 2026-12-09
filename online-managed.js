@@ -33,6 +33,14 @@ function isOnlineManagedTasksStudent(student = getAuthedStudent()) {
   return Boolean(window.OnlineManagedRules?.isTestStudentId(student.id));
 }
 
+function renderOnlineManagedCafeBadge(member, ranking = false) {
+  if (member?.isMine !== true || !isOnlineManagedTasksStudent()) return null;
+  return ranking
+    ? el("span", { className: "om-cafe-badge om-cafe-ranking-badge", title: "온라인 관리반" }, "온관반")
+    : el("span", { className: "om-cafe-badge", role: "img", ariaLabel: "온라인 관리반", title: "온라인 관리반" },
+        el("span", { className: "om-cafe-badge-check", ariaHidden: "true" }, "✓"));
+}
+
 function omNow() {
   const fake = typeof isLocalStudentPreview === "function" && isLocalStudentPreview()
     ? new URLSearchParams(location.search).get("omNow") : "";
@@ -241,6 +249,7 @@ function renderOnlineManagedHome(student) {
     data && todayDue ? renderOmTodayDueCard(todayDue) : null,
     data ? renderOmStudyChecklist(student, data) : null,
     data ? renderOmWeekRemaining(pending, todayDue) : null,
+    data ? renderOmStage3Links(data) : null,
   ]);
 }
 
@@ -462,6 +471,7 @@ function renderOmTaskList(data) {
       : null,
     el("div", { className: "om-task-links" }, [button("지난 기록", "om-text-link", "button", () => omOpenHistoryModal(data))]),
     renderOmExemptions(data),
+    renderOmStage3Links(data),
   ]);
 }
 
@@ -489,6 +499,92 @@ function renderOmTaskRow(task) {
       ? null
       : button(actionLabel, urgent ? "btn om-primary om-small" : "btn secondary om-small", "button", () => omOpenTask(task)),
   ]);
+}
+
+
+function renderOmStage3Links(data) {
+  const notices = OnlineManagedRules.buildNotices({
+    studentId: getAuthedStudent()?.id, data, now: omNow(),
+  });
+  return el("section", { className: "om-card om-stage3-links", ariaLabel: "학습 기록 및 알림" }, [
+    button("주간 시간표·진도", "btn secondary", "button", omOpenStudyWeek),
+    button("월간 리포트", "btn secondary", "button", omOpenMonthlyReport),
+    button(notices.length ? "과제 알림 " + notices.length + "건" : "과제 알림", "btn secondary", "button", () => omOpenNotices(notices)),
+  ]);
+}
+
+function omOpenNotices(notices) {
+  openInfoModal({
+    title: "과제 알림", className: "om-modal",
+    content: notices.length
+      ? el("ul", { className: "om-report-items" }, notices.map(({ title, detail }) =>
+          el("li", {}, [el("strong", {}, title), el("p", { className: "om-muted" }, detail)])))
+      : el("p", { className: "om-muted" }, "최근 과제 알림이 없어요."),
+  });
+}
+
+function omOpenStudyWeek() {
+  const data = omState.data;
+  const student = getAuthedStudent();
+  const host = el("div", { className: "om-report", ariaLive: "polite" });
+  openInfoModal({ title: "주간 시간표·진도", className: "om-modal om-history-modal", content: host });
+  async function load(week) {
+    host.replaceChildren(el("p", { className: "om-muted" }, "불러오는 중…"));
+    try {
+      const current = week || Math.max(1, Math.min(data.config.weekCount, omCurrentWeek(data)));
+      const result = omIsLocalMock()
+        ? { week: current, weekCount: data.config.weekCount, today: OnlineManagedRules.kstDateKey(omNow()),
+            days: OnlineManagedRules.studyWeek(window.ONLINE_MANAGED_CURRICULUM, data.config, current, student.track) }
+        : await omRequest("study-week", week ? { week } : {});
+      const select = el("select", { ariaLabel: "시간표 주차", className: "om-report-week-select" });
+      select.append(...Array.from({ length: result.weekCount }, (_, index) => el("option", {
+        value: String(index + 1), selected: index + 1 === result.week,
+      }, (index + 1) + "주차")));
+      select.addEventListener("change", () => load(Number(select.value)));
+      const todayItems = result.days.flatMap((day) => day.elapsed ? day.items : []);
+      const completed = todayItems.filter((item) => item.completed).length;
+      host.replaceChildren(select,
+        el("p", { className: "om-muted" }, "오늘까지 공부 체크 " + completed + "/" + todayItems.length),
+        ...result.days.map((day) => el("section", { className: "om-study-day" }, [
+          el("h3", {}, day.date.slice(5) + " (" + OnlineManagedRules.DOW_LABELS[OnlineManagedRules.kstWeekday(day.date)] + ")" +
+            (day.date === result.today ? " · 오늘" : "")),
+          day.lessons.length ? el("ul", { className: "om-report-items" },
+            day.lessons.map(({ subject, text }) => el("li", {}, [el("strong", {}, subject), " · " + text])))
+            : el("p", { className: "om-muted" }, day.offDay ? "휴강" : "예정된 시청 강의 없음"),
+          day.items.length ? el("ul", { className: "om-report-items" }, day.items.map((item) =>
+            el("li", {}, item.label + " · " + (item.completed ? "완료" : day.elapsed ? "미완료" : "예정")))) : null,
+        ])));
+    } catch {
+      host.replaceChildren(el("p", {}, "시간표를 불러오지 못했어요."), button("다시 시도", "btn secondary", "button", () => load(week)));
+    }
+  }
+  load();
+}
+
+function omOpenMonthlyReport() {
+  const host = el("div", { className: "om-report", ariaLive: "polite" });
+  openInfoModal({ title: "월간 리포트", className: "om-modal om-history-modal", content: host });
+  async function load(month) {
+    host.replaceChildren(el("p", { className: "om-muted" }, "불러오는 중…"));
+    try {
+      let report;
+      if (omIsLocalMock()) {
+        const data = omState.data;
+        const now = omNow();
+        const selected = month || OnlineManagedRules.kstDateKey(now).slice(0, 7);
+        const records = data.tasks.map((task) =>
+          OnlineManagedRules.taskRecord(task, getAuthedStudent().id, now, data.submissions, data.exemptions, false))
+          .filter((record) => record.date.startsWith(selected));
+        report = { month: selected, firstMonth: data.config.startDate.slice(0, 7),
+          lastMonth: OnlineManagedRules.weekMonday(data.config, data.config.weekCount + 1).slice(0, 7),
+          records, progress: { completed: 0, planned: 0 }, rankHistory: [], penalties: [], penaltyTotal: data.penalties.total };
+      } else report = await omRequest("monthly-report", month ? { month } : {});
+      host.replaceChildren(omReportMonthInput(report, load), renderOmMonthlyReport(report));
+    } catch {
+      host.replaceChildren(el("p", {}, "리포트를 불러오지 못했어요."), button("다시 시도", "btn secondary", "button", () => load(month)));
+    }
+  }
+  load();
 }
 
 function omOpenPenaltyModal() {

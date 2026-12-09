@@ -14,7 +14,7 @@ const {
 const BUCKET = "online-managed-submissions";
 const MAX_BODY_BYTES = 3 * 1024 * 1024;
 const MAX_PHOTO_BYTES = 2 * 1024 * 1024;
-const STUDENT_ACTIONS = new Set(["overview", "upload-photo", "submit", "study-check", "exemption-request", "daily-submit"]);
+const STUDENT_ACTIONS = new Set(["overview", "upload-photo", "submit", "study-check", "exemption-request", "daily-submit", "study-week", "monthly-report"]);
 const ADMIN_ACTIONS = new Set([
   "admin-board",
   "admin-review",
@@ -27,6 +27,8 @@ const ADMIN_ACTIONS = new Set([
   "admin-photo-urls",
   "admin-exemption-decide",
   "admin-daily-review",
+  "admin-student-detail",
+  "admin-consultation-add",
 ]);
 const STUDENT_SELECT = "id,name,track,cohort,class_name,student_category,is_active,account_type,created_at";
 const PENALTY_SELECT = "id,student_id,student_name,points,reason,manager_name,created_at,deleted_at,deleted_by,source,online_task_id,online_daily_task_id,rule_key,original_points,original_reason,edited_at,edited_by";
@@ -96,6 +98,10 @@ function createService(deps = {}) {
   const stage2 = require('../lib/online-managed-stage2.cjs').createStage2({
     store, clock, loadConfig, loadTasks, loadOnlineStudents, hasStudentAccess, isOnlineManagedStudent, requireAdmin,
   });
+  const stage3 = require("../lib/online-managed-stage3.cjs").createStage3({
+    store, clock, loadConfig, loadTasks, loadStudent, examSubmissionsFor, requireAdmin, stage2,
+    isEligible: (student, config) => isOnlineManagedStudent(student) && hasStudentAccess(student) && inCohort(student, config),
+  });
 
   async function loadConfig() {
     const rows = await store("GET", "online_managed_config?id=eq.default&select=data,updated_at&limit=1");
@@ -113,6 +119,11 @@ function createService(deps = {}) {
   function inCohort(student, config) {
     if (!config.cohort) return true;
     return String(student.cohort ?? "") === String(config.cohort);
+  }
+
+  async function loadStudent(id) {
+    const rows = await store("GET", `students?id=eq.${q(id)}&select=${STUDENT_SELECT}&limit=1`);
+    return rows?.[0] || null;
   }
 
   async function authenticateStudent(body) {
@@ -134,8 +145,7 @@ function createService(deps = {}) {
       error.status = 403;
       throw error;
     }
-    const rows = await store("GET", `students?id=eq.${q(studentId)}&select=${STUDENT_SELECT}&limit=1`);
-    const student = rows?.[0];
+    const student = await loadStudent(studentId);
     if (!isOnlineManagedStudent(student) || !hasStudentAccess(student)) {
       const error = new Error("online_managed_only");
       error.status = 403;
@@ -236,6 +246,9 @@ function createService(deps = {}) {
     const [tasks, students] = await Promise.all([loadTasks(config), loadOnlineStudents(config)]);
     const extra = await stage2.prepare(tasks, students, config);
     const result = await judgeTasks([...tasks, ...extra.dailyTasks], students, config);
+    if (students.length) {
+      await refreshWeeklyRanks(tasks, students).catch((error) => console.error("online_managed_rank_refresh_failed", error.message));
+    }
     return { ok: true, ...result, students: students.length, tasks: tasks.length, dailyTasks: extra.dailyTasks.length };
   }
 
@@ -639,6 +652,10 @@ function createService(deps = {}) {
     decideExemption: stage2.decideExemption,
     submitDaily: stage2.submitDaily,
     reviewDaily: stage2.reviewDaily,
+    studyWeek: stage3.studyWeek,
+    monthlyReport: stage3.monthlyReport,
+    studentDetail: stage3.studentDetail,
+    addConsultation: stage3.addConsultation,
     isOnlineManagedStudent,
   };
 }
@@ -681,6 +698,8 @@ function createHandler(service = createService()) {
         if (action === "study-check") return res.status(200).json(await service.saveStudyCheck(student, body));
         if (action === "exemption-request") return res.status(200).json(await service.requestExemption(student, body));
         if (action === "daily-submit") return res.status(200).json(await service.submitDaily(student, body));
+        if (action === "study-week") return res.status(200).json(await service.studyWeek(student, body));
+        if (action === "monthly-report") return res.status(200).json(await service.monthlyReport(student, body));
       }
       if (ADMIN_ACTIONS.has(action)) {
         const session = readTeacherSession(req);
@@ -700,6 +719,8 @@ function createHandler(service = createService()) {
           "admin-photo-urls": service.adminPhotoUrls,
           "admin-exemption-decide": service.decideExemption,
           "admin-daily-review": service.reviewDaily,
+          "admin-student-detail": service.studentDetail,
+          "admin-consultation-add": service.addConsultation,
         };
         return res.status(200).json(await map[action](session, body));
       }

@@ -7327,6 +7327,7 @@ function renderPrivateStudyRoomSeat(seatNumber, room, student) {
     occupant
       ? el("span", { className: "study-cafe-seat-name", title: `${occupant.name} / ${occupant.track || "온라인 수강"}` }, [
           el("strong", {}, `${occupant.name}${occupant.role === "host" ? " (방장)" : ""}`),
+          typeof renderOnlineManagedCafeBadge === "function" ? renderOnlineManagedCafeBadge(occupant) : null,
           el("em", {}, occupant.track || "온라인 수강"),
         ])
       : null,
@@ -9659,7 +9660,10 @@ function renderStudyRankingPodiumCard(member, rank) {
       el("i", { className: "face" }),
       el("i", { className: "body" }),
     ]),
-    el("strong", { className: "study-ranking-podium-name" }, member.name),
+    el("strong", { className: "study-ranking-podium-name" }, [
+      member.name,
+      typeof renderOnlineManagedCafeBadge === "function" ? renderOnlineManagedCafeBadge(member, true) : null,
+    ]),
     el("time", {}, formatStudyCafeMemberTime(member.seconds)),
   ]);
 }
@@ -9673,6 +9677,7 @@ function renderStudyRankingRow(member) {
     el("div", { className: "study-ranking-row-main" }, [
       el("div", {}, [
         el("strong", {}, member.isMine ? "나" : member.name),
+        typeof renderOnlineManagedCafeBadge === "function" ? renderOnlineManagedCafeBadge(member, true) : null,
         member.isMine ? el("span", {}, "내 순위") : null,
         el("time", {}, formatStudyCafeMemberTime(member.seconds)),
       ]),
@@ -9732,6 +9737,7 @@ function renderStudyCafeSeat(seat, index, student, options = {}) {
             },
             [
               el("strong", {}, occupant.name),
+              typeof renderOnlineManagedCafeBadge === "function" ? renderOnlineManagedCafeBadge(occupant) : null,
             ]
           )
         : null,

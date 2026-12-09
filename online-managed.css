@@ -180,3 +180,24 @@ body.student-online-managed-tasks-mode .normal-student-footer {
 .om-tasks .om-exemption-head > button { width: auto; min-width: 0; flex: 0 0 auto; }
 .om-daily-table { min-width: 640px; }
 .om-daily-table th, .om-daily-table td { white-space: nowrap; }
+.om-stage3-links { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
+.om-stage3-links > .btn { min-width: 0; }
+.info-modal-panel.om-history-modal { width: min(640px, 100%); max-height: min(85dvh, 740px); overflow: auto; }
+.om-report { display: grid; gap: 12px; min-width: 0; }
+.om-report h3 { margin: 0 0 6px; font-size: 1rem; }
+.om-report input[type="month"], .om-report input[type="date"], .om-report-week-select {
+  width: 100%; max-width: 220px; min-height: 40px; padding: 6px 10px;
+  border: 1px solid #d9e5f2; border-radius: 8px; background: #fff; color: #172b46; font: inherit;
+}
+.om-report-totals { display: flex; flex-wrap: wrap; gap: 8px; }
+.om-report-totals > span { padding: 6px 9px; border-radius: 8px; background: #eef5ff; font-size: 0.82rem; }
+.om-report-items { list-style: none; display: grid; gap: 6px; margin: 0; padding: 0; overflow-wrap: anywhere; }
+.om-report-items li { padding: 6px 0; border-bottom: 1px solid #e6edf5; }
+.om-report-items li:last-child { border-bottom: 0; }
+.om-study-day { border-top: 1px solid #dce7f4; padding-top: 9px; }
+.om-report-rank-bar { display: block; height: 6px; margin: 5px 0; border-radius: 6px; background: #e7eff8; overflow: hidden; }
+.om-report-rank-bar > i { display: block; height: 100%; background: #075da4; }
+.om-student-detail-link { text-align: left; }
+.om-cafe-badge { display: inline-flex; align-items: center; vertical-align: middle; margin-inline-start: 4px; }
+.om-cafe-badge-check { display: grid; place-content: center; width: 16px; height: 19px; background: #add6ff; color: #172d44; font: 700 10px/1 sans-serif; clip-path: polygon(0 0, 100% 0, 100% 65%, 50% 100%, 0 65%); }
+.om-cafe-ranking-badge { padding: 1px 5px; border-radius: 5px; background: #dcecff; color: #182d48; font-size: 0.7rem; white-space: nowrap; }

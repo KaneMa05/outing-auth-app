@@ -251,7 +251,9 @@ function renderOmAdminBoard(data) {
     const standing = R.penaltyStanding(total, threshold);
     const tag = standing.label ? el('span', { className: `om-tag ${total >= 13 ? 'om-tag-danger' : 'om-tag-warn'}` }, standing.label) : null;
     return el("tr", {}, [
-      el("td", {}, el("strong", {}, student.name)),
+      el("td", {}, data.isAdmin
+        ? button(student.name, "om-link om-student-detail-link", "button", () => omOpenAdminStudent(student))
+        : el("strong", {}, student.name)),
       el("td", {}, R.trackGroup(student.track)),
       ...kinds.map((kind) => {
         const task = taskOf(kind);
@@ -279,6 +281,79 @@ function renderOmAdminBoard(data) {
         : "자동 벌점이 꺼져 있어요. 마감·과제 설정에서 켜면 마감 후 미제출·기한 미준수에 1점이 기록돼요."),
     ]),
   ]);
+}
+
+
+function omOpenAdminStudent(student) {
+  const host = el("div", { className: "om-report", ariaLive: "polite" });
+  openInfoModal({ title: student.name + " 학생 상세", className: "om-modal om-history-modal", content: host });
+  async function load(month) {
+    host.replaceChildren(el("p", { className: "om-muted" }, "불러오는 중…"));
+    try {
+      const detail = await omAdminRequest("admin-student-detail", { studentId: student.id, month });
+      const { report, consultations, today } = detail;
+      const standing = OnlineManagedRules.penaltyStanding(report.penaltyTotal, report.consultThreshold);
+      const date = el("input", { type: "date", ariaLabel: "상담 날짜", value: today, max: today, required: true });
+      const summary = el("textarea", { rows: 3, maxLength: 2000, ariaLabel: "상담 내용", placeholder: "상담 내용 (필수)" });
+      const followUp = el("textarea", { rows: 2, maxLength: 1000, ariaLabel: "후속 조치", placeholder: "후속 조치 (선택)" });
+      const feedback = el("p", { role: "status", className: "om-muted" });
+      const journal = el("div", {});
+      let pendingRequest;
+      function renderJournal() {
+        journal.replaceChildren(consultations.length ? el("ul", { className: "om-report-items" }, consultations.map((row) =>
+          el("li", { className: "om-exemption-row" }, [
+            el("strong", {}, row.consulted_on + " · " + row.created_by),
+            el("p", {}, row.summary),
+            row.follow_up ? el("p", {}, "후속 조치 · " + row.follow_up) : null,
+          ]))) : el("p", { className: "om-muted" }, "기록된 상담이 없어요."));
+      }
+      renderJournal();
+      const save = button("상담 기록 저장", "btn", "button", async () => {
+        if (save.disabled) return;
+        if (!date.value || !date.checkValidity() || summary.value.trim().length < 2) {
+          feedback.textContent = "상담 날짜와 내용을 확인해 주세요.";
+          return;
+        }
+        save.disabled = true;
+        const inputs = { studentId: student.id, date: date.value, summary: summary.value.trim(), followUp: followUp.value.trim() };
+        const signature = JSON.stringify(inputs);
+        if (pendingRequest?.signature !== signature) pendingRequest = { signature, id: crypto.randomUUID() };
+        try {
+          const result = await omAdminRequest("admin-consultation-add", {
+            ...inputs, requestId: pendingRequest.id,
+          });
+          pendingRequest = null;
+          showSavedConsultation(result.consultation);
+        } catch {
+          feedback.textContent = "저장하지 못했어요. 입력 내용을 확인하고 다시 시도해 주세요.";
+        } finally { save.disabled = false; }
+      });
+      function showSavedConsultation(consultation) {
+        consultations.unshift(consultation);
+        consultations.sort((a, b) => b.consulted_on.localeCompare(a.consulted_on) || b.created_at.localeCompare(a.created_at));
+        renderJournal();
+        summary.value = "";
+        followUp.value = "";
+        feedback.textContent = "상담 기록을 저장했어요.";
+      }
+      host.replaceChildren(
+        el("p", {}, [student.id, " · " + detail.student.track, standing.label ? " · " + standing.label : ""]),
+        el("section", { className: "om-report" }, [
+          el("h3", {}, "관리자 상담 기록"),
+          journal,
+          el("div", { className: "om-exemption-form" }, [
+            el("label", {}, ["상담 날짜", date]), summary, followUp, save, feedback,
+          ]),
+        ]),
+        el("section", { className: "om-report" }, [
+          el("h3", {}, "월간 리포트"), omReportMonthInput(report, load), renderOmMonthlyReport(report),
+        ]),
+      );
+    } catch {
+      host.replaceChildren(el("p", {}, "학생 상세를 불러오지 못했어요."), button("다시 시도", "btn secondary", "button", () => load(month)));
+    }
+  }
+  load();
 }
 
 function omAdminReviewItems(data) {

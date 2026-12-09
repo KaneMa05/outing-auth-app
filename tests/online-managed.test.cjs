@@ -32,6 +32,8 @@ function createMemoryStore(seed = {}) {
       const value = row[key];
       if (expr === "is.null") return value === null || value === undefined;
       if (expr.startsWith("eq.")) return String(value ?? "") === expr.slice(3);
+      if (expr.startsWith("gte.")) return String(value) >= expr.slice(4);
+      if (expr.startsWith("lte.")) return String(value) <= expr.slice(4);
       if (expr.startsWith("in.(")) return expr.slice(4, -1).split(",").includes(String(value));
       throw new Error(`unsupported filter ${key}=${expr}`);
     });
@@ -738,4 +740,137 @@ test('stage2 migration protects new tables and atomically preserves/cancels pena
   const ordinary=(await db.query("insert into penalties(student_id,points,reason,source) values('99002',1,'다른 기능','auto') returning id")).rows;
   assert.equal(ordinary.length,1,'온관반 과제와 관계없는 기존 기능은 그대로');
   await db.exec(fs.readFileSync('docs/online-managed-stage2-verification-20261209.sql','utf8'));
+});
+
+test("hidden mode: study-week shows the test student's track and saved checklist only", async () => {
+  const fixture = stage2Fixture(true);
+  fixture.state.now = new Date("2027-01-19T04:00:00Z");
+  fixture.tables.online_managed_study_checks.push(
+    {student_id:"99001",study_date:"2027-01-19",items:{lecture:true}},
+    {student_id:"99002",study_date:"2027-01-19",items:{analysis:true}},
+  );
+  const action = { action:"study-week", week:4 };
+  for (const id of ["99002","1901","1801"]) {
+    assert.equal((await fixture.call({...action,studentId:id,deviceToken:"device-"+id})).code,403);
+  }
+  const response = await fixture.call({...action,studentId:"99001",deviceToken:"device-99001"});
+  assert.equal(response.code,200);
+  assert.equal(response.body.days.length,7);
+  const tuesday = response.body.days.find((day) => day.date === "2027-01-19");
+  assert.ok(tuesday.lessons.some(({subject}) => subject === "해경학개론"));
+  assert.equal(tuesday.items.find(({key}) => key==="lecture").completed,true);
+  assert.equal(tuesday.items.find(({key}) => key==="analysis").completed,false);
+  assert.equal(response.body.days.find((day) => day.date === "2027-01-20").elapsed,false);
+  assert.equal((await fixture.call({...action,week:0,studentId:"99001",deviceToken:"device-99001"})).code,400);
+  fixture.tables.online_managed_config[0].data.cohort="19";
+  assert.equal((await fixture.call({...action,studentId:"99001",deviceToken:"device-99001"})).code,404);
+});
+
+test("hidden mode: monthly-report includes only the test student's records and KST month totals", async () => {
+  const fixture = stage2Fixture(true);
+  fixture.state.now = new Date("2027-01-20T03:00:00Z");
+  const exam = taskOf(fixture.tables,3,"weekly_exam");
+  exam.exam_id = "exam-3";
+  const unrankedExam = taskOf(fixture.tables,4,"weekly_exam");
+  unrankedExam.exam_id = "exam-4";
+  fixture.tables.exam_sections.push({id:"section-4",exam_id:"exam-4"});
+  fixture.tables.exam_submissions.push({id:"attempt",exam_section_id:"section-4",student_id:"99001",status:"submitted"});
+  fixture.tables.online_managed_weekly_ranks = [
+    {task_id:exam.id,student_id:"99001",score:78,rank:7,total:31},
+    {task_id:exam.id,student_id:"99002",score:100,rank:1,total:31},
+  ];
+  fixture.tables.penalties.push(
+    {id:"before-month",student_id:"99001",points:2,reason:"이전 달",created_at:"2026-12-31T14:59:59Z"},
+    {id:"in-month",student_id:"99001",points:1,reason:"이번 달",created_at:"2026-12-31T15:00:00Z"},
+    {id:"canceled",student_id:"99001",points:5,reason:"취소",created_at:"2027-01-12T05:00:00Z",deleted_at:"2027-01-13T00:00:00Z"},
+    {id:"other",student_id:"99002",points:99,reason:"다른 학생",created_at:"2027-01-12T05:00:00Z"},
+  );
+  fixture.tables.online_managed_consultations = [{student_id:"99001",summary:"관리자만 읽을 수 있는 메모"}];
+  fixture.tables.online_managed_study_checks.push(
+    {student_id:"99001",study_date:"2027-01-19",items:{lecture:true}},
+    {student_id:"99002",study_date:"2027-01-19",items:{analysis:true}},
+  );
+  const call = (studentId, month = "2027-01") => fixture.call({
+    action:"monthly-report",month,studentId,deviceToken:"device-"+studentId,targetStudentId:"99002",
+  });
+  for (const id of ["99002","1901","1801"]) assert.equal((await call(id)).code,403);
+  const response = await call("99001");
+  assert.equal(response.code,200);
+  assert.equal(response.body.month,"2027-01");
+  assert.deepEqual(response.body.rankHistory.map(({rank})=>rank),[7]);
+  assert.equal(response.body.penaltyTotal,3);
+  assert.equal(response.body.progress.completed,1);
+  assert.ok(response.body.progress.planned > 1);
+  assert.deepEqual(response.body.penalties.map(({id})=>id),["in-month"]);
+  assert.equal(response.body.records.find((row)=>row.id===unrankedExam.id).status,"submitted");
+  assert.ok(!JSON.stringify(response.body).includes("관리자만 읽을 수 있는 메모"));
+  assert.equal((await call("99001","2030-01")).code,400);
+});
+
+test("hidden mode: admin-student-detail and admin-consultation-add restrict the target and protect private notes", async () => {
+  const {createSessionToken} = require("../api/teacher-auth-utils.js");
+  const previous = process.env.TEACHER_SESSION_SECRET;
+  process.env.TEACHER_SESSION_SECRET = "stage3-local-test-only";
+  try {
+    const fixture = stage2Fixture(true);
+    const cookie = (actor) => ({cookie:"teacher_session="+createSessionToken(process.env.TEACHER_SESSION_SECRET,actor)});
+    const record = { action:"admin-consultation-add", studentId:"99001",date:"2027-01-18",summary:"학습 상담 완료",
+      followUp:"다음 주 확인",requestId:"55555555-5555-4555-8555-000000000099" };
+    const detail = { action:"admin-student-detail",studentId:"99001",month:"2027-01" };
+    for (const body of [record,detail]) {
+      assert.equal((await fixture.call(body)).code,401);
+      assert.equal((await fixture.call(body,cookie(taActor))).code,403);
+      assert.equal((await fixture.call({...body,studentId:"99002"},cookie(adminActor))).code,404);
+      assert.equal((await fixture.call({...body,studentId:"1801"},cookie(adminActor))).code,404);
+    }
+    assert.equal((await fixture.call({...record,date:"2027-02-30"},cookie(adminActor))).code,400);
+    assert.equal((await fixture.call({...record,date:"2027-01-19"},cookie(adminActor))).code,400);
+    assert.equal((await fixture.call({...record,summary:" "},cookie(adminActor))).code,400);
+    const saved = await fixture.call(record,cookie(adminActor));
+    assert.equal(saved.code,200);
+    assert.equal((await fixture.call(record,cookie(adminActor))).code,200);
+    assert.equal((await fixture.call({...record,summary:"다른 상담 내용"},cookie(adminActor))).code,409);
+    assert.equal(fixture.tables.online_managed_consultations.length,1);
+    const response = await fixture.call(detail,cookie(adminActor));
+    assert.equal(response.code,200);
+    assert.equal(response.body.student.id,"99001");
+    assert.equal(response.body.consultations[0].summary,record.summary);
+    assert.equal(response.body.consultations[0].created_by,"admin");
+  } finally {
+    if (previous === undefined) delete process.env.TEACHER_SESSION_SECRET;
+    else process.env.TEACHER_SESSION_SECRET = previous;
+  }
+});
+
+test("stage3 in-app notices reflect upcoming deadlines, exemptions, returned work and penalty standing", () => {
+  const now = new Date("2027-01-18T03:00:00Z");
+  const task = (id, due, kind = "wrong_note") => ({
+    id,title:id,kind,opens_at:"2027-01-17T15:00:00Z",due_at:due,
+  });
+  const due = "2027-01-18T15:00:00Z";
+  const data = { penalties:{total:13},config:{consultThreshold:10},
+    tasks:[task("오늘",due),task("면제 과제",due),task("반려",due),task("기한 지남","2027-01-18T01:00:00Z","daily_fitness"),
+      task("나중","2027-01-21T03:00:00Z"),task("시험 미연결",due,"weekly_exam")],
+    submissions:[{task_id:"반려",review_status:"returned",review_note:"사진을 다시 올려 주세요."},
+      {task_id:"기한 지남",review_status:"returned",review_note:"영상 확인 필요"}],
+    exemptions:[{student_id:"99001",task_id:"면제 과제",status:"approved",decided_at:"2027-01-18T00:00:00Z"}],
+  };
+  assert.deepEqual(Rules.buildNotices({studentId:"99001",data,now}).map(({title})=>title),
+    ["최종 경고","마감 예정 · 오늘","다시 제출 · 반려","검수 반려 · 기한 지남","면제 승인 · 면제 과제"]);
+});
+
+test("stage3 migration allows only service-role consultation reads and inserts", async (t) => {
+  const fs = require("node:fs");
+  const { PGlite } = require(process.env.PGLITE_MODULE || "C:/Users/Public/Documents/ESTsoft/CreatorTemp/ox-db-tools/node_modules/@electric-sql/pglite");
+  const db = new PGlite();
+  t.after(() => db.close());
+  await db.exec("create role anon; create role authenticated; create role service_role bypassrls; create table students(id text primary key); insert into students values ('99001');");
+  await db.exec(fs.readFileSync("supabase/migrations/20261209140000_online_managed_consultations.sql","utf8"));
+  const granted = await db.query("select relrowsecurity, has_table_privilege('anon',oid,'SELECT') anon_read, has_table_privilege('authenticated',oid,'INSERT') student_write, has_table_privilege('service_role',oid,'UPDATE') service_update from pg_class where oid='public.online_managed_consultations'::regclass");
+  assert.deepEqual(granted.rows,[{relrowsecurity:true,anon_read:false,student_write:false,service_update:false}]);
+  await db.exec("set role service_role");
+  await db.exec("insert into online_managed_consultations(student_id,consulted_on,summary,created_by) values ('99001','2027-01-18','상담 기록','admin')");
+  assert.equal((await db.query("select summary from online_managed_consultations")).rows[0].summary,"상담 기록");
+  await db.exec("reset role; set role authenticated");
+  await assert.rejects(db.query("select summary from online_managed_consultations"),/permission denied/);
 });

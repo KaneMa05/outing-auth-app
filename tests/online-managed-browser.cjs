@@ -3,8 +3,9 @@
 const fs = require('node:fs'), path = require('node:path'), http = require('node:http'), assert = require('node:assert/strict');
 const { chromium } = require('C:/Users/W11/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright');
 const Rules = require('../online-managed-rules.js');
+const Curriculum = require('../online-managed-curriculum.js');
 (async () => {
-  const output = path.resolve('.tmp/online-managed-stage2-qa'); fs.mkdirSync(output, {recursive:true});
+  const output = path.resolve('.tmp/online-managed-stage3-qa'); fs.mkdirSync(output, {recursive:true});
   const config = Rules.normalizeConfig({startDate:'2026-12-28',weekCount:4,cohort:'99',autoPenaltyEnabled:true});
   const source={id:'11111111-1111-4111-8111-000000000001',kind:'weekly_fitness',week_number:3,title:'3주차 주간 체력 과제',opens_at:'2027-01-10T15:00:00Z',due_at:'2027-01-17T03:00:00Z',targets:{pushup:50,situp:55,squat:50}};
   const daily={id:'22222222-2222-4222-8222-000000000001',kind:'daily_fitness',source_task_id:source.id,student_id:'99001',week_number:4,title:'01/18 일일 체력 과제',task_date:'2027-01-18',opens_at:'2027-01-17T15:00:00Z',due_at:'2027-01-18T15:00:00Z',targets:source.targets};
@@ -12,20 +13,28 @@ const Rules = require('../online-managed-rules.js');
   const studentData={ok:true,now:'2027-01-18T03:00:00Z',config,tasks:[source,daily],submissions:[],exemptions:[],examStatus:{},studyCheck:{},penalties:{total:13,recent:[]}};
   const adminData={...studentData,students:[student],week:4,isAdmin:true,canWrite:true,dailyTasks:[daily],dailySubmissions:[],penalties:[],exams:[]};
   const requests=[];
+  const consultations=[];
+  const monthReport={ok:true,month:'2027-01',firstMonth:'2026-12',lastMonth:'2027-01',progress:{completed:7,planned:9},
+    records:[{date:'2027-01-18',title:daily.title,kind:daily.kind,status:'submitted'}],
+    rankHistory:[{rank:3,total:20,score:83,title:'2주차 주간평가'}],penalties:[],penaltyTotal:13,consultThreshold:10};
   const shared=fs.readFileSync('shared.js','utf8');
-  const helpers=shared.slice(shared.indexOf('function el(tag,'))+'\n'+shared.slice(shared.indexOf('function button(text,'),shared.indexOf('\nfunction table(',shared.indexOf('function button(text,')));
+  const helpers=[
+    shared.slice(shared.indexOf('function el(tag,')),
+    shared.slice(shared.indexOf('function button(text,'),shared.indexOf('\nfunction table(',shared.indexOf('function button(text,'))),
+    shared.slice(shared.indexOf('function openInfoModal('),shared.indexOf('\nfunction openLoadingModal(')),
+    shared.slice(shared.indexOf('function closeInfoModal('),shared.indexOf('\nfunction closePhotoModal(')),
+  ].join('\n');
   const html=`<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/online-managed.css"><body><main id="fixture"></main><script>
     window.OUTING_APP_CONFIG={onlineManagedTasksEnabled:false,supabaseUrl:'local-fixture'};
     let qaStudent=${JSON.stringify(student)}, qaAdmin=true, currentRoute='online-tasks';
     function getAuthedStudent(){return qaStudent;} function getStudentCategory(s){return s?.category;}
     function getStudentProfile(){return {deviceToken:'local-device'};} function isStandaloneStudentApp(){return false;}
     function isLocalStudentPreview(){return false;} function isTeacherAdmin(){return qaAdmin;}
-    function notify(s){window.lastNotice=s;} function closeInfoModal(){document.querySelectorAll('[role=dialog]').forEach(n=>n.remove());}
+    function notify(s){window.lastNotice=s;} function closeLoadingModal(){} function resetStudentPullRefresh(){}
     function panel(title,children){return el('section',{},[el('h2',{},title),...children]);}
-    function openInfoModal({title,content}){closeInfoModal();document.body.append(el('section',{role:'dialog',className:'info-modal-panel om-modal'},[el('h2',{},title),content]));}
     function renderStudentHome(){return el('p',{},'기존 학생 화면');}
     function navigate(route){currentRoute=route;render();} function render(){document.querySelector('#fixture').replaceChildren(currentRoute==='online-managed-admin'?renderOnlineManagedAdmin():renderOnlineManagedTasks());}
-  </script><script>${helpers}</script><script src="/online-managed-rules.js"></script><script src="/online-managed.js"></script><script src="/online-managed-admin.js"></script><script>
+  </script><script>${helpers}</script><script src="/online-managed-rules.js"></script><script src="/online-managed-report.js"></script><script src="/online-managed.js"></script><script src="/online-managed-admin.js"></script><script>
     omNow=()=>new Date('2027-01-18T03:00:00Z');
     Object.assign(omState,{data:${JSON.stringify(studentData)},studentId:'99001',loadedAt:Date.now()});
     Object.assign(omAdmin,{data:${JSON.stringify(adminData)},week:4});render();
@@ -37,6 +46,16 @@ const Rules = require('../online-managed-rules.js');
       let result={ok:true};
       if(body.action==='overview')result=studentData;
       if(body.action==='admin-board')result=adminData;
+      if(body.action==='study-week') {
+        const week=body.week||4;
+        result={ok:true,week,weekCount:4,today:'2027-01-18',days:Rules.studyWeek(Curriculum,config,week,student.track,[],'2027-01-18')};
+      }
+      if(body.action==='monthly-report')result={...monthReport,month:body.month||monthReport.month};
+      if(body.action==='admin-student-detail')result={ok:true,student,report:monthReport,consultations,today:'2027-01-18'};
+      if(body.action==='admin-consultation-add') {
+        const row={id:body.requestId,consulted_on:body.date,summary:body.summary,follow_up:body.followUp,created_by:'admin',created_at:studentData.now};
+        consultations.unshift(row);result={ok:true,consultation:row};
+      }
       if(body.action==='daily-submit') {
         const row={id:'33333333-3333-4333-8333-000000000001',task_id:body.taskId,student_id:student.id,submitted_at:studentData.now,is_late:false,payload:body.payload,review_status:'unchecked'};
         studentData.submissions=[row];adminData.dailySubmissions=[row];result={ok:true,submission:row};
@@ -80,6 +99,28 @@ const Rules = require('../online-managed-rules.js');
     await page.getByLabel('면제 신청 사유').fill('병원 진료로 면제를 신청합니다.');
     await page.getByRole('button',{name:'면제 신청하기',exact:true}).click();
     await page.getByText('3주차 주간 체력 과제 · 승인 대기',{exact:true}).waitFor();
+    await page.getByRole('button',{name:'주간 시간표·진도',exact:true}).click();
+    await page.getByRole('heading',{name:'01-18 (월) · 오늘',exact:true}).waitFor();
+    await page.getByLabel('시간표 주차').selectOption('3');
+    await page.getByRole('heading',{name:'01-11 (월)',exact:true}).waitFor();
+    await page.screenshot({path:path.join(output,'student-study-week.png'),fullPage:true});
+    await page.evaluate(()=>closeInfoModal());
+    await page.getByRole('button',{name:'월간 리포트',exact:true}).click();
+    await page.getByText('3위 / 20명 · 83점',{exact:true}).waitFor();
+    await page.screenshot({path:path.join(output,'student-monthly.png'),fullPage:true});
+    await page.getByLabel('리포트 월').fill('2026-12');
+    await page.getByLabel('리포트 월').waitFor();
+    assert.ok(requests.some(row=>row.action==='monthly-report'&&row.month==='2026-12'));
+    await page.evaluate(()=>closeInfoModal());
+    await page.getByRole('button',{name:/과제 알림/}).click();
+    await page.getByRole('dialog').getByText('최종 경고',{exact:true}).waitFor();
+    await page.evaluate(()=>closeInfoModal());
+    const badges = await page.evaluate(()=>[
+      renderOnlineManagedCafeBadge({isMine:true})?.getAttribute('aria-label'),
+      renderOnlineManagedCafeBadge({isMine:true},true)?.textContent,
+      renderOnlineManagedCafeBadge({isMine:false})===null,
+    ]);
+    assert.deepEqual(badges,['온라인 관리반','온관반',true]);
     await page.setViewportSize({width:1280,height:900});
     await page.evaluate(()=>{currentRoute='online-managed-admin';omAdmin.data=null;omAdmin.error='';render();});
     await page.getByRole('button',{name:'면제·예외 신청'}).waitFor();
@@ -92,12 +133,23 @@ const Rules = require('../online-managed-rules.js');
     await page.getByRole('button',{name:'일일 체력',exact:true}).click();
     await page.screenshot({path:path.join(output,'admin-daily.png'),fullPage:true});
     assert.ok(await page.getByText('면제',{exact:true}).isVisible());
+    await page.getByRole('button',{name:'과제 현황',exact:true}).click();
+    await page.getByRole('button',{name:student.name,exact:true}).click();
+    await page.getByRole('heading',{name:'관리자 상담 기록',exact:true}).waitFor();
+    await page.getByLabel('상담 내용').fill('주간 학습 계획을 상담했습니다.');
+    await page.getByLabel('후속 조치').fill('다음 주 완료 여부 확인');
+    await page.getByRole('button',{name:'상담 기록 저장',exact:true}).click();
+    await page.getByText('상담 기록을 저장했어요.',{exact:true}).waitFor();
+    assert.equal(consultations[0].summary,'주간 학습 계획을 상담했습니다.');
+    await page.screenshot({path:path.join(output,'admin-student-detail.png'),fullPage:true});
+    await page.evaluate(()=>closeInfoModal());
     for(const s of [{id:'99002',category:'online_managed'},{id:'99001',category:'offline'},{id:'99001',category:'lecture'}]) {
       await page.evaluate(s=>{qaStudent=s;currentRoute='online-tasks';render();},s);
       assert.ok(await page.getByText('기존 학생 화면',{exact:true}).isVisible());
+      assert.ok(await page.evaluate(()=>renderOnlineManagedCafeBadge({isMine:true})===null));
     }
     await page.evaluate(()=>{qaAdmin=false;currentRoute='online-managed-admin';render();});
     assert.equal(await page.getByRole('button',{name:'면제·예외 신청'}).count(),0);
-    assert.deepEqual(errors,[]);console.log('online-managed browser: student daily submission, exemption request/approval, admin daily status, hidden-mode regression passed');
+    assert.deepEqual(errors,[]);console.log('online-managed browser: stage 2 and 3 flows and hidden-mode regression passed');
   } finally {if(browser)await browser.close();await new Promise(resolve=>server.close(resolve));}
 })().catch(e=>{console.error(e);process.exitCode=1;});

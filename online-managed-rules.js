@@ -290,6 +290,71 @@
     return { key: "normal", label: "" };
   }
 
+  function studyWeek(curriculum, config, week, track, checks = [], throughDate = "") {
+    const recorded = new Map(checks.map((row) => [row.study_date, row.items || {}]));
+    const monday = weekMonday(config, week);
+    return Array.from({ length: 7 }, (_, day) => {
+      const date = addDays(monday, day);
+      const { lessons, offDay } = lessonsForDate(curriculum, date, track);
+      const orientation = lessons.length === 1 && /오리엔테이션|OT/.test(lessons[0].text);
+      const items = studyChecklistFor(lessons, { orientation }).map(({ key, label }) => ({
+        key, label, completed: recorded.get(date)?.[key] === true,
+      }));
+      return { date, lessons, offDay, items, elapsed: !throughDate || date <= throughDate };
+    });
+  }
+
+  function taskRecord(task, studentId, now, submissions, exemptions, rank) {
+    const exemption = exemptionFor(task, studentId, exemptions);
+    const submission = submissions.find((row) => row.task_id === task.id);
+    const due = new Date(task.due_at);
+    const isClosed = task.kind === "daily_fitness" ? now >= due : now > due;
+    let status = isClosed ? "missing" : now < new Date(task.opens_at) ? "upcoming" : "open";
+    if (task.kind === "weekly_exam") {
+      if (!task.exam_id) status = "unlinked";
+      else if (rank) status = "submitted";
+    } else if (submission) {
+      status = submission.review_status === "returned" ? "returned" : submission.is_late ? "late" : "submitted";
+    }
+    if (exemption?.status === "approved") status = "excused";
+    return {
+      id: task.id, title: task.title, kind: task.kind, date: task.task_date || kstDateKey(task.due_at),
+      dueAt: task.due_at, week: task.week_number, status,
+      submittedAt: submission?.submitted_at || null,
+      exemptionStatus: exemption?.status || null,
+    };
+  }
+
+  function buildNotices({ studentId, data, now }) {
+    const notices = [];
+    const standing = penaltyStanding(data.penalties?.total || 0, data.config?.consultThreshold);
+    if (["warning", "removal", "consult"].includes(standing.key)) {
+      notices.push({ title: standing.label, detail: "누적 벌점 " + data.penalties.total + "점" });
+    }
+    for (const task of data.tasks || []) {
+      const exemption = exemptionFor(task, studentId, data.exemptions);
+      const submission = data.submissions?.find((row) => row.task_id === task.id);
+      if (exemption?.status === "approved") continue;
+      if (submission?.review_status === "returned") {
+        const closedDaily = task.kind === "daily_fitness" && now >= new Date(task.due_at);
+        notices.push({ title: (closedDaily ? "검수 반려 · " : "다시 제출 · ") + task.title,
+          detail: submission.review_note || "제출물을 확인해 주세요." });
+        continue;
+      }
+      if (submission || (task.kind === "weekly_exam" && (!task.exam_id || data.examStatus?.[task.exam_id]))) continue;
+      const remaining = Date.parse(task.due_at) - now.getTime();
+      if (remaining <= 0 || remaining > DAY_MS || now < new Date(task.opens_at)) continue;
+      notices.push({ title: "마감 예정 · " + task.title, detail: formatKstDateTime(task.due_at) + "까지" });
+    }
+    for (const row of data.exemptions || []) {
+      if (row.status === "pending" || now.getTime() - Date.parse(row.decided_at) > 30 * DAY_MS) continue;
+      const task = data.tasks.find((item) => item.id === (row.task_id || row.daily_task_id));
+      notices.push({ title: (row.status === "approved" ? "면제 승인" : "면제 반려") + " · " + (task?.title || "과제"),
+        detail: row.decision_note || "면제·예외 신청에서 확인할 수 있어요." });
+    }
+    return notices;
+  }
+
   // 같은 시험의 과목 점수를 합쳐 전체 석차(온·오프 통합)를 만든다. 동점은 같은 등수.
   function computeWeeklyRanks(sections, submissions) {
     const sectionMap = new Map((sections || []).map((section) => [section.id, section]));
@@ -413,6 +478,9 @@
     judgeTask,
     exemptionFor,
     penaltyStanding,
+    studyWeek,
+    taskRecord,
+    buildNotices,
     computeWeeklyRanks,
     trackGroup,
     lessonsForDate,
