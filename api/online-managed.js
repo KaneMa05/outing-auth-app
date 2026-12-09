@@ -82,6 +82,15 @@ function createService(deps = {}) {
   const storage = deps.requestStorage || requestStorage;
   const clock = deps.now || (() => new Date());
   const q = encodeURIComponent;
+  // 전역 스위치(env ONLINE_MANAGED_TASKS_ENABLED=true)가 꺼져 있으면 테스트 학번과 admin 계정만 기능을 쓴다.
+  const access = {
+    globalEnabled: () => process.env.ONLINE_MANAGED_TASKS_ENABLED === "true",
+    testStudentIds: Rules.TEST_STUDENT_IDS,
+    ...(deps.access || {}),
+  };
+  const isGlobal = () => access.globalEnabled() === true;
+  const isTestStudent = (student) => access.testStudentIds.includes(String(student?.id ?? "").trim());
+  const hasStudentAccess = (student) => isGlobal() || isTestStudent(student);
 
   async function loadConfig() {
     const rows = await store("GET", "online_managed_config?id=eq.default&select=data,updated_at&limit=1");
@@ -122,7 +131,7 @@ function createService(deps = {}) {
     }
     const rows = await store("GET", `students?id=eq.${q(studentId)}&select=${STUDENT_SELECT}&limit=1`);
     const student = rows?.[0];
-    if (!isOnlineManagedStudent(student)) {
+    if (!isOnlineManagedStudent(student) || !hasStudentAccess(student)) {
       const error = new Error("online_managed_only");
       error.status = 403;
       throw error;
@@ -137,7 +146,7 @@ function createService(deps = {}) {
 
   async function loadOnlineStudents(config) {
     const rows = (await store("GET", `students?is_active=eq.true&select=${STUDENT_SELECT}&order=id.asc&limit=2000`)) || [];
-    return rows.filter((student) => isOnlineManagedStudent(student) && inCohort(student, config));
+    return rows.filter((student) => isOnlineManagedStudent(student) && hasStudentAccess(student) && inCohort(student, config));
   }
 
   async function penaltyTotal(studentId) {
@@ -350,6 +359,7 @@ function createService(deps = {}) {
   }
 
   async function adminBoard(session, body) {
+    if (!isGlobal()) requireAdmin(session);
     const config = await loadConfig();
     const [tasks, students] = await Promise.all([loadTasks(config), loadOnlineStudents(config)]);
     await judgeTasks(tasks, students, config);
@@ -398,6 +408,7 @@ function createService(deps = {}) {
   }
 
   function requireWrite(session) {
+    if (!isGlobal()) return requireAdmin(session);
     if (session.role !== "admin" && !hasPermission(session, "penalties.write")) {
       throw Object.assign(new Error("forbidden"), { status: 403 });
     }
@@ -431,7 +442,7 @@ function createService(deps = {}) {
     if (!Number.isFinite(points) || points < 1 || points > 10 || !reason) throw Object.assign(new Error("invalid_request"), { status: 400 });
     const rows = await store("GET", `students?id=eq.${q(String(body.studentId || ""))}&select=${STUDENT_SELECT}&limit=1`);
     const student = rows?.[0];
-    if (!isOnlineManagedStudent(student)) throw Object.assign(new Error("student_not_found"), { status: 404 });
+    if (!isOnlineManagedStudent(student) || !hasStudentAccess(student)) throw Object.assign(new Error("student_not_found"), { status: 404 });
     const taskId = /^[0-9a-f-]{36}$/i.test(String(body.taskId || "")) ? body.taskId : null;
     const saved = await store("POST", "penalties", {
       student_id: student.id,
@@ -547,6 +558,7 @@ function createService(deps = {}) {
   }
 
   async function adminPhotoUrls(session, body) {
+    if (!isGlobal()) requireAdmin(session);
     const id = String(body.submissionId || "");
     if (!/^[0-9a-f-]{36}$/i.test(id)) throw Object.assign(new Error("invalid_request"), { status: 400 });
     const rows = await store("GET", `online_managed_submissions?id=eq.${q(id)}&select=payload&limit=1`);

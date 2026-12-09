@@ -2,7 +2,9 @@ const assert = require("node:assert/strict");
 const { test } = require("node:test");
 const Rules = require("../online-managed-rules.js");
 const Curriculum = require("../online-managed-curriculum.js");
-const { createService, createHandler } = require("../api/online-managed.js")._private;
+const { createService: createRawService, createHandler } = require("../api/online-managed.js")._private;
+// 기존 시나리오는 전역 스위치가 켜진 상태를 기준으로 한다. 숨김 모드는 아래 별도 테스트에서 검사한다.
+const createService = (deps = {}) => createRawService({ access: { globalEnabled: () => true }, ...deps });
 
 // PostgREST 호출을 흉내 내는 작은 메모리 저장소 (eq / in / is.null 필터, on_conflict upsert, PATCH).
 function createMemoryStore(seed = {}) {
@@ -300,4 +302,155 @@ test("auto penalties stay off until an admin turns them on, and only for the con
   await service.adminBoard({ role: "admin", username: "admin" }, { week: 3 });
   assert.ok(memory.tables.penalties.length > 0);
   assert.ok(memory.tables.penalties.every((row) => row.student_id === "9901"), "테스트 기수 학생만 판정");
+});
+
+// ---- 숨김 모드: 전역 스위치가 꺼진 운영 배포에서는 테스트 학번과 admin만 쓴다 ----
+function hiddenSeed() {
+  const data = seed();
+  const base = { track: "경찰직 - 공채(순경)", cohort: 99, class_name: "온라인 관리반", student_category: "online_managed", is_active: true, account_type: "student", created_at: "2026-12-01T00:00:00Z" };
+  data.students.push({ id: "99001", name: "테스트학생", ...base }, { id: "99002", name: "일반온관", ...base });
+  data.devices.push(`99001:${hash("device-99001")}`, `99002:${hash("device-99002")}`);
+  data.online_managed_config[0].data = { ...data.online_managed_config[0].data, cohort: "99" };
+  data.online_managed_tasks.forEach((task) => { task.cohort = "99"; });
+  return data;
+}
+
+function makeCaller(service) {
+  const handler = createHandler(service);
+  return async (body, headers = {}) => {
+    const res = { setHeader() {}, status(code) { this.code = code; return this; }, json(value) { this.body = value; } };
+    await handler({ method: "POST", body, headers }, res);
+    return res;
+  };
+}
+
+test("test student ids are fixed to 99001", () => {
+  assert.deepEqual([...Rules.TEST_STUDENT_IDS], ["99001"]);
+  assert.equal(Rules.isTestStudentId("99001"), true);
+  assert.equal(Rules.isTestStudentId(" 99001 "), true);
+  assert.equal(Rules.isTestStudentId("99002"), false);
+  assert.equal(Rules.isTestStudentId(""), false);
+  assert.equal(Rules.isTestStudentId(undefined), false);
+});
+
+test("hidden mode: only the test student reaches the 온관반 API", async () => {
+  const memory = createMemoryStore(hiddenSeed());
+  const service = createRawService({ requestStore: memory.store, now: () => new Date("2027-01-12T05:00:00Z"), access: { globalEnabled: () => false } });
+  const call = makeCaller(service);
+  assert.equal((await call({ action: "overview", studentId: "99001", deviceToken: "device-99001" })).code, 200);
+  assert.equal((await call({ action: "overview", studentId: "99002", deviceToken: "device-99002" })).code, 403, "일반 온관반 학생은 숨김 모드에서 403");
+  assert.equal((await call({ action: "overview", studentId: "1901", deviceToken: "device-1901" })).code, 403);
+  assert.equal((await call({ action: "overview", studentId: "1801", deviceToken: "device-1801" })).code, 403);
+  assert.equal((await call({ action: "submit", studentId: "99002", deviceToken: "device-99002" })).code, 403);
+});
+
+test("hidden mode: global switch on opens the API to every 온관반 student", async () => {
+  const memory = createMemoryStore(hiddenSeed());
+  const service = createRawService({ requestStore: memory.store, now: () => new Date("2027-01-12T05:00:00Z"), access: { globalEnabled: () => true } });
+  const call = makeCaller(service);
+  assert.equal((await call({ action: "overview", studentId: "99002", deviceToken: "device-99002" })).code, 200);
+  assert.equal((await call({ action: "overview", studentId: "1801", deviceToken: "device-1801" })).code, 403, "오프라인 학생은 전역 스위치와 무관하게 불가");
+});
+
+test("hidden mode: the board and auto penalties only cover the test student", async () => {
+  const memory = createMemoryStore(hiddenSeed());
+  const service = createRawService({ requestStore: memory.store, now: () => new Date("2027-01-12T05:00:00Z"), access: { globalEnabled: () => false } });
+  const board = await service.adminBoard({ role: "admin", username: "admin" }, { week: 3 });
+  assert.deepEqual(board.students.map((student) => student.id), ["99001"]);
+  assert.ok(memory.tables.penalties.length > 0);
+  assert.ok(memory.tables.penalties.every((row) => row.student_id === "99001"), "자동 벌점은 테스트 학생만");
+});
+
+test("hidden mode: manual penalties are limited to the test student", async () => {
+  const memory = createMemoryStore(hiddenSeed());
+  const service = createRawService({ requestStore: memory.store, now: () => new Date("2027-01-12T05:00:00Z"), access: { globalEnabled: () => false } });
+  const admin = { role: "admin", username: "admin" };
+  await assert.rejects(service.adminPenaltyAdd(admin, { studentId: "99002", points: 1, reason: "x" }), /student_not_found/);
+  await assert.rejects(service.adminPenaltyAdd(admin, { studentId: "1901", points: 1, reason: "x" }), /student_not_found/);
+  const saved = await service.adminPenaltyAdd(admin, { studentId: "99001", points: 1, reason: "테스트" });
+  assert.equal(saved.penalty.student_id, "99001");
+});
+
+test("hidden mode: assistants with penalty permissions are rejected, admins are not", async () => {
+  const memory = createMemoryStore(hiddenSeed());
+  const service = createRawService({ requestStore: memory.store, now: () => new Date("2027-01-12T05:00:00Z"), access: { globalEnabled: () => false } });
+  const ta = { role: "student_manager", username: "ta", permissions: ["penalties.read", "penalties.write"] };
+  await assert.rejects(service.adminBoard(ta, { week: 3 }), /forbidden/);
+  await assert.rejects(service.adminReview(ta, { submissionIds: ["22222222-2222-4222-8222-000000000001"], decision: "ok" }), /forbidden/);
+  await assert.rejects(service.adminPenaltyAdd(ta, { studentId: "99001", points: 1, reason: "x" }), /forbidden/);
+  await assert.rejects(service.adminPhotoUrls(ta, { submissionId: "22222222-2222-4222-8222-000000000001" }), /forbidden/);
+  assert.equal((await service.adminBoard({ role: "admin" }, { week: 3 })).ok, true);
+  // 전역 스위치가 켜지면 기존처럼 권한이 있는 조교도 쓸 수 있다.
+  const open = createRawService({ requestStore: memory.store, now: () => new Date("2027-01-12T05:00:00Z"), access: { globalEnabled: () => true } });
+  assert.equal((await open.adminBoard(ta, { week: 3 })).ok, true);
+});
+
+test("hidden mode: the default access reads ONLINE_MANAGED_TASKS_ENABLED", async () => {
+  const memory = createMemoryStore(hiddenSeed());
+  const previous = process.env.ONLINE_MANAGED_TASKS_ENABLED;
+  try {
+    const service = createRawService({ requestStore: memory.store, now: () => new Date("2027-01-12T05:00:00Z") });
+    delete process.env.ONLINE_MANAGED_TASKS_ENABLED;
+    assert.equal((await makeCaller(service)({ action: "overview", studentId: "99002", deviceToken: "device-99002" })).code, 403);
+    process.env.ONLINE_MANAGED_TASKS_ENABLED = "false";
+    assert.equal((await makeCaller(service)({ action: "overview", studentId: "99002", deviceToken: "device-99002" })).code, 403);
+    process.env.ONLINE_MANAGED_TASKS_ENABLED = "true";
+    assert.equal((await makeCaller(service)({ action: "overview", studentId: "99002", deviceToken: "device-99002" })).code, 200);
+  } finally {
+    if (previous === undefined) delete process.env.ONLINE_MANAGED_TASKS_ENABLED;
+    else process.env.ONLINE_MANAGED_TASKS_ENABLED = previous;
+  }
+});
+
+function loadClientHelpers(config, { admin = false } = {}) {
+  const fs = require("node:fs");
+  const vm = require("node:vm");
+  const grab = (file, name) => {
+    const source = fs.readFileSync(file, "utf8");
+    const start = source.indexOf(`function ${name}(`);
+    assert.ok(start >= 0, `${name} missing`);
+    const bodyStart = source.indexOf("{", source.indexOf(")", start));
+    let depth = 0;
+    for (let index = bodyStart; index < source.length; index += 1) {
+      if (source[index] === "{") depth += 1;
+      if (source[index] === "}") { depth -= 1; if (depth === 0) return source.slice(start, index + 1); }
+    }
+    throw new Error(`${name} unterminated`);
+  };
+  const context = {
+    window: { OUTING_APP_CONFIG: config, OnlineManagedRules: Rules },
+    location: { search: "" },
+    URLSearchParams,
+    getAuthedStudent: () => null,
+    getStudentCategory: (student) => student.category,
+    isLocalStudentPreview: () => false,
+    isTeacherAdmin: () => admin,
+  };
+  vm.createContext(context);
+  vm.runInContext([
+    grab("online-managed.js", "isOnlineManagedTasksEnabled"),
+    grab("online-managed.js", "isOnlineManagedTasksStudent"),
+    grab("online-managed-admin.js", "omAdminEnabled"),
+  ].join("\n"), context);
+  return context;
+}
+
+test("hidden mode: the student screen only changes for the test student", () => {
+  const hidden = loadClientHelpers({ onlineManagedTasksEnabled: false });
+  assert.equal(hidden.isOnlineManagedTasksStudent({ id: "99001", category: "online_managed" }), true);
+  assert.equal(hidden.isOnlineManagedTasksStudent({ id: "99002", category: "online_managed" }), false);
+  assert.equal(hidden.isOnlineManagedTasksStudent({ id: "1901", category: "online_managed" }), false);
+  assert.equal(hidden.isOnlineManagedTasksStudent({ id: "99001", category: "offline" }), false, "다른 유형은 테스트 학번이어도 영향 없음");
+  assert.equal(hidden.isOnlineManagedTasksStudent({ id: "99001", category: "lecture" }), false);
+  assert.equal(hidden.isOnlineManagedTasksStudent(null), false);
+  const open = loadClientHelpers({ onlineManagedTasksEnabled: true });
+  assert.equal(open.isOnlineManagedTasksStudent({ id: "99002", category: "online_managed" }), true);
+  assert.equal(open.isOnlineManagedTasksStudent({ id: "1801", category: "offline" }), false);
+});
+
+test("hidden mode: the admin menu is shown to admins only", () => {
+  assert.equal(loadClientHelpers({ onlineManagedTasksEnabled: false }, { admin: true }).omAdminEnabled(), true);
+  assert.equal(loadClientHelpers({ onlineManagedTasksEnabled: false }, { admin: false }).omAdminEnabled(), false, "조교에게는 숨김");
+  assert.equal(loadClientHelpers({}, { admin: false }).omAdminEnabled(), false);
+  assert.equal(loadClientHelpers({ onlineManagedTasksEnabled: true }, { admin: false }).omAdminEnabled(), true);
 });

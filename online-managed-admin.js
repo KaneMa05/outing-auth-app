@@ -15,8 +15,11 @@ const omAdmin = {
   saving: false,
 };
 
+// 전역 스위치가 켜진 배포에서는 권한이 있는 교사에게, 꺼진 배포(운영)에서는 admin 계정에게만 보인다.
 function omAdminEnabled() {
-  return window.OUTING_APP_CONFIG?.onlineManagedTasksEnabled === true;
+  if (window.OUTING_APP_CONFIG?.onlineManagedTasksEnabled === true) return true;
+  const hasTestStudents = (window.OnlineManagedRules?.TEST_STUDENT_IDS || []).length > 0;
+  return hasTestStudents && typeof isTeacherAdmin === "function" && isTeacherAdmin();
 }
 
 function syncOnlineManagedAdminNav() {

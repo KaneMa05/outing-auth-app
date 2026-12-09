@@ -233,7 +233,7 @@ function isCurriculumQuestEnabled() {
 
 function getAllowedStudentRoutes(category) {
   const routes = STUDENT_CATEGORY_ROUTES[category] || STUDENT_CATEGORY_ROUTES.offline;
-  if (category === "online_managed" && typeof isOnlineManagedTasksEnabled === "function" && isOnlineManagedTasksEnabled()) {
+  if (category === "online_managed" && typeof isOnlineManagedTasksStudent === "function" && isOnlineManagedTasksStudent(getAuthedStudent())) {
     return getOnlineManagedTaskRoutes();
   }
   if (category === "online_managed" && !isOnlineManagedStudyCafeEnabled()) {
@@ -5492,7 +5492,7 @@ function updateStudentNavigationVisibility() {
   const category = student ? getStudentCategory(student) : "offline";
   const lectureMode = category === "lecture";
   window.__studentViewport?.update(category);
-  const onlineManagedTasksMode = category === "online_managed" && typeof isOnlineManagedTasksEnabled === "function" && isOnlineManagedTasksEnabled();
+  const onlineManagedTasksMode = typeof isOnlineManagedTasksStudent === "function" && isOnlineManagedTasksStudent(student);
   // 과제 기능이 켜진 온관반은 화이트 테마를 쓰고, 스터디카페 화면에서만 네이비로 바뀐다.
   const onlineManagedMode = category === "online_managed" && isOnlineManagedStudyCafeEnabled()
     && (!onlineManagedTasksMode || ["study-cafe", "study-timer", "study-ranking", "study-character", "study-shop", "feedback"].includes(currentRoute));

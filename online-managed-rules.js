@@ -11,6 +11,14 @@
   const TASK_LABELS = { weekly_exam: "주간평가", wrong_note: "오답노트", weekly_fitness: "주간 체력 과제" };
   const DOW_LABELS = ["월", "화", "수", "목", "금", "토", "일"];
 
+  // 운영에 숨겨서 배포할 때 이 학번만 온관반 과제 기능을 쓴다(전역 스위치가 꺼진 동안).
+  // 서버와 화면이 같은 목록을 쓴다. 개강 전 실제 공개 시점에 전역 스위치를 켠다.
+  const TEST_STUDENT_IDS = Object.freeze(["99001"]);
+
+  function isTestStudentId(id) {
+    return TEST_STUDENT_IDS.includes(String(id ?? "").trim());
+  }
+
   const DEFAULT_CONFIG = Object.freeze({
     cohort: "",
     startDate: "2026-12-28",
@@ -379,6 +387,8 @@
     TASK_KINDS,
     TASK_LABELS,
     DOW_LABELS,
+    TEST_STUDENT_IDS,
+    isTestStudentId,
     normalizeConfig,
     buildTaskPlan,
     fitnessTargetsForWeek,
