@@ -189,7 +189,9 @@ function renderOmAdminBoard(data) {
         el("thead", {}, el("tr", {}, ["이름", "직렬", "주간평가", "오답노트", "주간 체력", "누적 벌점", "상태"].map((label) => el("th", {}, label)))),
         el("tbody", {}, rows.length ? rows : [el("tr", {}, el("td", { colSpan: 7 }, data.students.length ? "조건에 맞는 학생이 없어요." : "등록된 온라인 관리반 학생이 없어요."))]),
       ])),
-      el("p", { className: "om-note" }, "마감 후 미제출·기한 미준수는 벌점 1점이 자동으로 기록돼요. 주간평가는 응시 기록이 하나도 없을 때만 자동으로 부여해요."),
+      el("p", { className: "om-note" }, data.config.autoPenaltyEnabled
+        ? "마감 후 미제출·기한 미준수는 벌점 1점이 자동으로 기록돼요. 주간평가는 응시 기록이 하나도 없을 때만 자동으로 부여해요."
+        : "자동 벌점이 꺼져 있어요. 마감·과제 설정에서 켜면 마감 후 미제출·기한 미준수에 1점이 기록돼요."),
     ]),
   ]);
 }
@@ -433,6 +435,8 @@ function renderOmAdminSettings(data) {
   const weeks = input(config.weekCount, { type: "number", min: "1", max: "60" });
   const threshold = input(config.consultThreshold, { type: "number", min: "1", max: "99" });
   const cohort = input(config.cohort, { type: "text", placeholder: "비우면 전체 온관반" });
+  const autoPenalty = el("input", { type: "checkbox", checked: config.autoPenaltyEnabled === true });
+  autoPenalty.disabled = !isAdmin;
   const deadlineInputs = {};
   const deadlineRows = R.TASK_KINDS.map((kind) => {
     const dow = el("select", { disabled: !isAdmin }, R.DOW_LABELS.map((label, index) => el("option", { value: String(index), selected: config.deadlines[kind].dow === index }, label)));
@@ -453,7 +457,7 @@ function renderOmAdminSettings(data) {
     ]);
   });
   const collect = () => {
-    const next = { ...config, startDate: start.value, weekCount: Number(weeks.value), consultThreshold: Number(threshold.value), cohort: cohort.value.trim(), deadlines: {}, fitnessTargets: {} };
+    const next = { ...config, startDate: start.value, weekCount: Number(weeks.value), consultThreshold: Number(threshold.value), cohort: cohort.value.trim(), autoPenaltyEnabled: autoPenalty.checked, deadlines: {}, fitnessTargets: {} };
     R.TASK_KINDS.forEach((kind) => { next.deadlines[kind] = { dow: Number(deadlineInputs[kind].dow.value), time: deadlineInputs[kind].time.value }; });
     Object.entries(targetInputs).forEach(([week, items]) => {
       const values = {};
@@ -515,6 +519,7 @@ function renderOmAdminSettings(data) {
         el("label", { className: "om-form-row" }, ["주차 수", weeks]),
         el("label", { className: "om-form-row" }, ["기수", cohort]),
         el("label", { className: "om-form-row" }, ["상담 기준 벌점", threshold]),
+        el("label", { className: "om-form-row" }, ["자동 벌점", el("span", { style: "display:flex;gap:8px;align-items:center" }, [autoPenalty, "마감 후 미제출·지각에 1점 자동 기록"])]),
         el("p", { className: "om-note" }, `주간평가·오답노트는 ${config.examStartWeek}주차부터 생겨요. 설 연휴(7주차)는 주간평가 수요일·오답노트 목요일로 정해져 있어요.`),
       ]),
       el("section", { className: "om-panel" }, [

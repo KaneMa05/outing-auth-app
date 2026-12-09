@@ -158,7 +158,8 @@ function createService(deps = {}) {
   }
 
   // 마감이 지난 과제의 미제출·지각을 자동 벌점으로 기록한다. 이미 있는(취소 포함) 같은 벌점은 다시 만들지 않는다.
-  async function judgeTasks(tasks, students) {
+  async function judgeTasks(tasks, students, config) {
+    if (config && config.autoPenaltyEnabled !== true) return { created: 0, disabled: true };
     const now = clock();
     const due = tasks.filter((task) => new Date(task.due_at) < now && (task.kind !== "weekly_exam" || task.exam_id));
     if (!due.length || !students.length) return { created: 0 };
@@ -225,7 +226,7 @@ function createService(deps = {}) {
   async function studentOverview(student) {
     const config = await loadConfig();
     const tasks = await loadTasks(config);
-    await judgeTasks(tasks, [student]);
+    if (inCohort(student, config)) await judgeTasks(tasks, [student], config);
     const today = Rules.kstDateKey(clock());
     const [submissions, penalties, checks] = await Promise.all([
       store("GET", `online_managed_submissions?student_id=eq.${q(student.id)}&select=id,task_id,submitted_at,is_late,payload,review_status,review_note,reviewed_at&limit=500`),
@@ -248,6 +249,7 @@ function createService(deps = {}) {
         startDate: config.startDate,
         weekCount: config.weekCount,
         consultThreshold: config.consultThreshold,
+        autoPenaltyEnabled: config.autoPenaltyEnabled,
         fitnessItems: config.fitnessItems,
       },
       tasks,
@@ -350,7 +352,7 @@ function createService(deps = {}) {
   async function adminBoard(session, body) {
     const config = await loadConfig();
     const [tasks, students] = await Promise.all([loadTasks(config), loadOnlineStudents(config)]);
-    await judgeTasks(tasks, students);
+    await judgeTasks(tasks, students, config);
     await refreshWeeklyRanks(tasks, students).catch((error) => console.error("online_managed_rank_refresh_failed", error.message));
     const nowWeek = Rules.weekOfDate(config, Rules.kstDateKey(clock()));
     const week = Rules.isDateKey(body.date)

@@ -18,6 +18,8 @@
     examStartWeek: 2,
     wrongNoteStartWeek: 2,
     consultThreshold: 10,
+    // 자동 벌점은 관리자가 켤 때만 기록한다(테스트 중 실제 학생에게 벌점이 생기지 않게).
+    autoPenaltyEnabled: false,
     deadlines: {
       weekly_exam: { dow: 0, time: "15:00" },
       wrong_note: { dow: 1, time: "13:00" },
@@ -56,6 +58,7 @@
     config.examStartWeek = clampInt(config.examStartWeek, 1, 60, base.examStartWeek);
     config.wrongNoteStartWeek = clampInt(config.wrongNoteStartWeek, 1, 60, base.wrongNoteStartWeek);
     config.consultThreshold = clampInt(config.consultThreshold, 1, 99, base.consultThreshold);
+    config.autoPenaltyEnabled = data.autoPenaltyEnabled === true;
     return config;
   }
 

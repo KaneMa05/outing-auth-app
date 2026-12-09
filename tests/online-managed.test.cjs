@@ -73,7 +73,7 @@ const crypto = require("node:crypto");
 const hash = (token) => crypto.createHash("sha256").update(token).digest("hex");
 
 function seed() {
-  const config = Rules.normalizeConfig({ startDate: "2026-12-28", weekCount: 4, fitnessTargets: { 3: { pushup: 50, situp: 55, squat: 50 } } });
+  const config = Rules.normalizeConfig({ startDate: "2026-12-28", weekCount: 4, autoPenaltyEnabled: true, fitnessTargets: { 3: { pushup: 50, situp: 55, squat: 50 } } });
   const tasks = Rules.buildTaskPlan(config).map((task, index) => ({ id: `11111111-1111-4111-8111-${String(index).padStart(12, "0")}`, is_active: true, exam_id: null, ...task }));
   return {
     online_managed_config: [{ id: "default", data: config }],
@@ -285,4 +285,19 @@ test("the feature flag is never on in production builds", () => {
   assert.equal(run({ VERCEL_ENV: "production", ONLINE_MANAGED_TASKS_ENABLED: "true", VERCEL_GIT_COMMIT_REF: "codex/online-managed-x" }), false);
   assert.equal(run({ VERCEL_ENV: "preview", VERCEL_GIT_COMMIT_REF: "codex/online-managed-stage1-20261209" }), true);
   assert.equal(run({ VERCEL_ENV: "preview", VERCEL_GIT_COMMIT_REF: "codex/other" }), false);
+});
+
+test("auto penalties stay off until an admin turns them on, and only for the configured cohort", async () => {
+  const data = seed();
+  data.online_managed_config[0].data.autoPenaltyEnabled = false;
+  const memory = createMemoryStore(data);
+  const service = createService({ requestStore: memory.store, now: () => new Date("2027-01-12T05:00:00Z") });
+  await service.adminBoard({ role: "admin", username: "admin" }, { week: 3 });
+  assert.equal(memory.tables.penalties.length, 0, "꺼져 있으면 벌점 없음");
+  memory.tables.online_managed_config[0].data = { ...memory.tables.online_managed_config[0].data, autoPenaltyEnabled: true, cohort: "99" };
+  memory.tables.online_managed_tasks.forEach((task) => { task.cohort = "99"; });
+  memory.tables.students.push({ id: "9901", name: "테스트", track: "경찰직 - 공채(순경)", cohort: 99, class_name: "온라인 관리반", student_category: "online_managed", is_active: true, account_type: "student", created_at: "2026-12-01T00:00:00Z" });
+  await service.adminBoard({ role: "admin", username: "admin" }, { week: 3 });
+  assert.ok(memory.tables.penalties.length > 0);
+  assert.ok(memory.tables.penalties.every((row) => row.student_id === "9901"), "테스트 기수 학생만 판정");
 });
