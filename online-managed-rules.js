@@ -8,7 +8,7 @@
   const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
   const DAY_MS = 24 * 60 * 60 * 1000;
   const TASK_KINDS = ["weekly_exam", "wrong_note", "weekly_fitness"];
-  const TASK_LABELS = { weekly_exam: "주간평가", wrong_note: "오답노트", weekly_fitness: "주간 체력 과제" };
+  const TASK_LABELS = { weekly_exam: "주간평가", wrong_note: "오답노트", weekly_fitness: "주간 체력 과제", daily_fitness: "일일 체력 과제" };
   const DOW_LABELS = ["월", "화", "수", "목", "금", "토", "일"];
 
   // 운영에 숨겨서 배포할 때 이 학번만 온관반 과제 기능을 쓴다(전역 스위치가 꺼진 동안).
@@ -222,7 +222,7 @@
       if (data.confirmed !== true) return { ok: false, error: "confirm_required" };
       return { ok: true, payload: { photos, confirmed: true } };
     }
-    if (kind === "weekly_fitness") {
+    if (kind === "weekly_fitness" || kind === "daily_fitness") {
       const items = options.fitnessItems || DEFAULT_CONFIG.fitnessItems;
       const exempt = Array.isArray(options.exemptKeys) ? options.exemptKeys : [];
       const counts = {};
@@ -247,11 +247,12 @@
     const now = context.now ? new Date(context.now) : new Date();
     const due = new Date(task.due_at);
     if (!task.is_active && task.is_active !== undefined) return [];
-    if (!(due < now)) return [];
+    if (task.kind === "daily_fitness" ? !(due <= now) : !(due < now)) return [];
     if (task.kind === "weekly_exam" && !task.exam_id) return [];
     const result = [];
     const label = TASK_LABELS[task.kind];
     for (const student of students) {
+      if (task.student_id && task.student_id !== student.id) continue;
       if (student.created_at && new Date(student.created_at) > due) continue;
       if (context.excused?.has?.(`${task.id}:${student.id}`)) continue;
       let submittedAt = null;
@@ -263,7 +264,7 @@
         if (times.length) submittedAt = new Date(Math.max(...times));
       } else {
         const submission = (context.submissions || []).find((row) => row.task_id === task.id && row.student_id === student.id);
-        if (submission) submittedAt = new Date(submission.submitted_at);
+        if (submission) submittedAt = submission.is_late === false ? new Date(Math.min(due.getTime(), new Date(submission.submitted_at).getTime())) : new Date(submission.submitted_at);
       }
       if (!submittedAt) {
         result.push({ student_id: student.id, rule_key: "missing", points: 1, reason: `${task.title} 미제출 (자동)` });
@@ -272,6 +273,21 @@
       }
     }
     return result;
+  }
+
+  // 승인된 전 주 체력 면제는 그 과제로부터 만들어진 일일 체력에도 적용한다.
+  function exemptionFor(task, studentId, exemptions = []) {
+    const matches = exemptions.filter((row) => row.student_id === studentId &&
+      (row.task_id === task.id || row.daily_task_id === task.id || (task.source_task_id && row.task_id === task.source_task_id)));
+    return matches.find((row) => row.status === "approved") || matches.find((row) => row.status === "pending") || matches[0] || null;
+  }
+
+  function penaltyStanding(total, consultThreshold = 10) {
+    if (total >= 15) return { key: "removal", label: "강퇴 대상 · 관리자 확인 필요" };
+    if (total >= 13) return { key: "warning", label: "최종 경고" };
+    if (total >= consultThreshold) return { key: "consult", label: "상담 필요" };
+    if (total >= consultThreshold - 2) return { key: "near", label: "상담 임박" };
+    return { key: "normal", label: "" };
   }
 
   // 같은 시험의 과목 점수를 합쳐 전체 석차(온·오프 통합)를 만든다. 동점은 같은 등수.
@@ -395,6 +411,8 @@
     evaluateFitness,
     validateSubmissionPayload,
     judgeTask,
+    exemptionFor,
+    penaltyStanding,
     computeWeeklyRanks,
     trackGroup,
     lessonsForDate,

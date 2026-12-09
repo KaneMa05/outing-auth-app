@@ -26,7 +26,7 @@ assert.doesNotMatch(
   "an outing missing from the server must not be restored from a local photo draft"
 );
 assert.match(indexSource, /shared\.js\?v=[^"\s]+/);
-assert.match(indexSource, /student\.js\?v=20261209-online-managed-stage1/);
+assert.match(indexSource, /student\.js\?v=20261209-online-managed-stage2/);
 assert.match(teacherSource, /shared\.js\?v=[^"\s]+/);
 assert.match(serviceWorkerSource, /outing-auth-app-v\d+-[^"\s]+/);
 assert.match(serviceWorkerSource, /\/fonts\/GongGothicLight\.woff/);

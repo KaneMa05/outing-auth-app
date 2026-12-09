@@ -89,8 +89,68 @@ function omBuildMockOverview(student) {
     examStatus: omState.mockExamStatus || {},
     penalties: { total: 1, recent: [{ id: "p1", points: 1, reason: "1주차 주간 체력 과제 미제출 (자동)", created_at: now.toISOString(), source: "auto" }] },
     studyCheck: omState.mockStudyCheck || {},
+    exemptions: omState.mockExemptions || [],
     today: OnlineManagedRules.kstDateKey(now),
   };
+}
+
+function omRenderStanding(data) {
+  const standing = OnlineManagedRules.penaltyStanding(data.penalties.total, data.config.consultThreshold || 10);
+  if (!['warning', 'removal'].includes(standing.key)) return null;
+  return el('section', { className: 'om-card om-warn-box', role: 'status' }, [
+    el('strong', {}, `${standing.label} · 누적 ${data.penalties.total}점`),
+    el('p', {}, '13점 최종 경고 · 15점 강퇴 대상이에요. 관리자와 상담해 주세요.'),
+  ]);
+}
+
+function renderOmExemptions(data) {
+  const labels = { pending: '승인 대기', approved: '면제 승인', rejected: '반려' };
+  const rows = data.exemptions || [];
+  return el('section', { className: 'om-card' }, [
+    el('div', { className: 'om-exemption-head' }, [el('strong', {}, '면제·예외 신청'), button('신청하기', 'btn secondary om-small', 'button', () => omOpenExemptionForm(data))]),
+    el('p', { className: 'om-muted' }, '병가·경조사 등 사유가 있으면 과제별 면제를 신청해 주세요. 승인 전까지 마감은 그대로 적용돼요.'),
+    ...rows.map(row => {
+      const task = data.tasks.find(t => t.id === (row.task_id || row.daily_task_id));
+      return el('div', { className: 'om-exemption-row' }, [
+        el('strong', {}, `${task?.title || '지난 과제'} · ${labels[row.status] || row.status}`),
+        el('p', {}, row.reason),
+        row.decision_note ? el('small', {}, `관리자: ${row.decision_note}`) : null,
+      ]);
+    }),
+  ]);
+}
+
+function omOpenExemptionForm(data) {
+  const tasks = [...data.tasks].sort((a, b) => Math.abs(new Date(a.due_at) - omNow()) - Math.abs(new Date(b.due_at) - omNow()));
+  if (!tasks.length) return notify('신청할 과제가 아직 없어요.');
+  const target = el('select', { ariaLabel: '면제 신청 과제' }, tasks.map(task => el('option', { value: task.id }, `${task.title} (${omDueText(task)})`)));
+  const kind = el('select', { ariaLabel: '면제 사유 유형' }, [['sick','병가'],['family','경조사'],['other','기타']].map(([value, label]) => el('option', { value }, label)));
+  const reason = el('textarea', { rows: 4, maxLength: 1000, placeholder: '면제 신청 사유를 2자 이상 적어주세요.', ariaLabel: '면제 신청 사유' });
+  const error = el('p', { className: 'om-muted', role: 'status' });
+  const submit = button('면제 신청하기', 'btn om-primary', 'button', async () => {
+    if (submit.disabled) return;
+    if (reason.value.trim().length < 2) { error.textContent = '사유를 2자 이상 적어주세요.'; return; }
+    submit.disabled = true;
+    const task = tasks.find(t => t.id === target.value);
+    try {
+      if (omIsLocalMock()) {
+        const rows = omState.mockExemptions || (omState.mockExemptions = []);
+        if (rows.some(e => (e.task_id || e.daily_task_id) === task.id && e.status !== 'rejected')) throw new Error('exemption_exists');
+        rows.unshift({ id: `mock-ex-${Date.now()}`, student_id: getAuthedStudent().id, task_id: task.kind === 'daily_fitness' ? null : task.id,
+          daily_task_id: task.kind === 'daily_fitness' ? task.id : null, kind: kind.value, reason: reason.value.trim(), status: 'pending' });
+      } else await omRequest('exemption-request', { taskId: task.id, daily: task.kind === 'daily_fitness', kind: kind.value, reason: reason.value.trim() });
+      closeInfoModal();
+      notify('면제 신청을 보냈어요.');
+      ensureOnlineManagedOverview({ force: true });
+    } catch (e) {
+      error.textContent = e.message === 'exemption_exists' ? '이미 신청 중이거나 승인된 과제예요.' : '신청하지 못했어요. 다시 시도해 주세요.';
+      submit.disabled = false;
+    }
+  });
+  openInfoModal({ title: '면제·예외 신청', className: 'om-modal', content: el('div', { className: 'om-exemption-form' }, [
+    el('label', {}, ['과제', target]), el('label', {}, ['사유 유형', kind]), el('label', {}, ['신청 사유', reason]),
+    el('p', { className: 'om-muted' }, '승인되면 해당 과제의 자동 벌점이 취소돼요. 전 주 주간 체력 면제는 연결된 일일 체력에도 적용돼요.'), error, submit,
+  ]) });
 }
 
 function ensureOnlineManagedOverview(options = {}) {
@@ -123,6 +183,7 @@ function omTaskStatus(task, data = omState.data) {
   const now = new Date(data?.now ? Math.max(new Date(data.now).getTime(), omNow().getTime()) : omNow().getTime());
   const opens = new Date(task.opens_at);
   const due = new Date(task.due_at);
+  if (OnlineManagedRules.exemptionFor(task, getAuthedStudent()?.id, data?.exemptions)?.status === 'approved') return { key: 'excused' };
   if (task.kind === "weekly_exam") {
     const exam = task.exam_id ? data?.examStatus?.[task.exam_id] : null;
     if (exam?.submittedAt) return { key: new Date(exam.submittedAt) > due ? "late" : "done", at: exam.submittedAt };
@@ -132,7 +193,7 @@ function omTaskStatus(task, data = omState.data) {
     if (submission) return { key: submission.is_late ? "late" : "done", at: submission.submitted_at, submission };
   }
   if (now < opens) return { key: "upcoming" };
-  if (now > due) return { key: "missed" };
+  if (task.kind === 'daily_fitness' ? now >= due : now > due) return { key: "missed" };
   return { key: "open" };
 }
 
@@ -153,7 +214,8 @@ function omTaskLabel(task) {
 
 function omDueText(task) {
   const R = OnlineManagedRules;
-  const dueKey = R.kstDateKey(task.due_at);
+  const dueKey = task.task_date || R.kstDateKey(task.due_at);
+  if (task.kind === 'daily_fitness') return `${dueKey === R.kstDateKey(omNow()) ? '오늘' : dueKey.slice(5).replace('-', '/')} 자정 마감`;
   const today = R.kstDateKey(omNow());
   const time = R.formatKstDateTime(task.due_at, { timeOnly: true });
   if (dueKey === today) return `오늘 ${time} 마감`;
@@ -169,10 +231,11 @@ function renderOnlineManagedHome(student) {
   const pending = weekTasks.filter((task) => ["open", "returned"].includes(omTaskStatus(task).key));
   const todayKey = OnlineManagedRules.kstDateKey(omNow());
   const todayDue = pending
-    .filter((task) => OnlineManagedRules.kstDateKey(task.due_at) === todayKey)
+    .filter((task) => (task.task_date || OnlineManagedRules.kstDateKey(task.due_at)) === todayKey)
     .sort((a, b) => new Date(a.due_at) - new Date(b.due_at))[0];
   return el("div", { className: "grid student-view student-home om-home" }, [
     omRenderDdayCard(),
+    data ? omRenderStanding(data) : null,
     !data && omState.error ? omErrorCard() : null,
     !data && !omState.error ? el("section", { className: "om-card om-skeleton", ariaLabel: "과제 정보를 불러오는 중" }, [el("span"), el("span"), el("span")]) : null,
     data && todayDue ? renderOmTodayDueCard(todayDue) : null,
@@ -210,7 +273,7 @@ function renderOmTodayDueCard(task) {
       remaining ? el("span", { className: "om-chip om-chip-warn" }, remaining) : null,
     ]),
     el("strong", { className: "om-today-title" }, status.key === "returned" ? `${omTaskLabel(task)} 다시 제출` : `${omTaskLabel(task)} 제출`),
-    el("p", { className: "om-muted" }, `${OnlineManagedRules.formatKstDateTime(task.due_at, { timeOnly: true })}까지`),
+    el("p", { className: "om-muted" }, task.kind === 'daily_fitness' ? '오늘 자정까지' : `${OnlineManagedRules.formatKstDateTime(task.due_at, { timeOnly: true })}까지`),
     button(copy, "btn om-primary", "button", () => omOpenTask(task)),
   ]);
 }
@@ -341,7 +404,7 @@ function renderOnlineManagedTasks() {
   }
   const task = omState.taskId ? (data.tasks || []).find((item) => item.id === omState.taskId) : null;
   if (omState.view === "wrong_note" && task) return renderOmWrongNote(task, data);
-  if (omState.view === "weekly_fitness" && task) return renderOmFitness(task, data);
+  if (["weekly_fitness", "daily_fitness"].includes(omState.view) && task) return renderOmFitness(task, data);
   omState.view = "list";
   return renderOmTaskList(data);
 }
@@ -359,11 +422,12 @@ function renderOmTaskList(data) {
   const lastWeekOpen = omTasksForWeek(week - 1, data).filter((task) => ["open", "returned"].includes(omTaskStatus(task).key));
   const all = [...lastWeekOpen, ...tasks];
   const todo = all.filter((task) => ["open", "returned", "upcoming"].includes(omTaskStatus(task).key));
-  const done = all.filter((task) => ["done", "late"].includes(omTaskStatus(task).key));
+  const done = all.filter((task) => ["done", "late", "excused"].includes(omTaskStatus(task).key));
   const missed = all.filter((task) => omTaskStatus(task).key === "missed");
   const threshold = data.config.consultThreshold || 10;
   const beforeStart = omCurrentWeek(data) < 1;
   return el("div", { className: "grid student-view om-tasks" }, [
+    omRenderStanding(data),
     el("section", { className: "om-tasks-head" }, [
       el("div", {}, [
         el("h2", {}, beforeStart ? "개강 전" : `${week}주차 과제`),
@@ -387,7 +451,7 @@ function renderOmTaskList(data) {
             const status = omTaskStatus(task);
             return el("div", { className: "om-done-row" }, [
               el("span", { className: "om-done-check", ariaHidden: "true" }, "✓"),
-              el("span", {}, `완료 · ${omTaskLabel(task)} (${R.formatKstDateTime(status.at)} 제출${status.key === "late" ? " · 기한 후" : ""})`),
+              el("span", {}, status.key === 'excused' ? `면제 · ${omTaskLabel(task)}` : `완료 · ${omTaskLabel(task)} (${R.formatKstDateTime(status.at)} 제출${status.key === "late" ? " · 기한 후" : ""})`),
             ]);
           }),
           ...missed.map((task) => el("div", { className: "om-done-row om-missed-row" }, [
@@ -397,13 +461,14 @@ function renderOmTaskList(data) {
         ])
       : null,
     el("div", { className: "om-task-links" }, [button("지난 기록", "om-text-link", "button", () => omOpenHistoryModal(data))]),
+    renderOmExemptions(data),
   ]);
 }
 
 function renderOmTaskRow(task) {
   const status = omTaskStatus(task);
   const R = OnlineManagedRules;
-  const fitness = task.kind === "weekly_fitness";
+  const fitness = ["weekly_fitness", "daily_fitness"].includes(task.kind);
   const icon = status.key === "returned" ? "!" : status.key === "upcoming" ? "–" : fitness ? "0/3" : "!";
   let meta = omDueText(task);
   if (status.key === "open") {
@@ -417,7 +482,7 @@ function renderOmTaskRow(task) {
   return el("div", { className: `om-task-row om-status-${status.key}` }, [
     el("span", { className: `om-task-icon ${urgent ? "urgent" : ""}`, ariaHidden: "true" }, icon),
     el("div", { className: "om-task-copy" }, [
-      el("strong", {}, [omTaskLabel(task), fitness ? el("span", { className: "om-chip om-chip-soft" }, "주 1회") : null]),
+      el("strong", {}, [omTaskLabel(task), fitness ? el("span", { className: "om-chip om-chip-soft" }, task.kind === 'daily_fitness' ? '매일' : "주 1회") : null]),
       el("small", { className: urgent ? "om-urgent" : "" }, meta),
     ]),
     status.key === "upcoming"
@@ -434,6 +499,7 @@ function omOpenPenaltyModal() {
     className: "om-modal",
     content: el("div", { className: "om-modal-copy" }, [
       el("p", { className: "om-muted" }, `누적 ${threshold}점이 되면 원장님 상담이 진행돼요. 미제출·기한 미준수 1점(자동), 형식 미준수 1점, 거짓 제출 2점.`),
+      el('p', {}, '13점 최종 경고 · 15점 강퇴 대상. 실제 강퇴는 관리자가 확인 후 처리해요.'),
       data.penalties.recent.length
         ? el("ul", { className: "om-penalty-list" }, data.penalties.recent.map((row) => el("li", {}, [
             el("span", { className: "om-chip om-chip-warn" }, `+${row.points}점`),
@@ -448,7 +514,7 @@ function omOpenPenaltyModal() {
 function omOpenHistoryModal(data) {
   const week = omCurrentWeek(data);
   const past = (data.tasks || []).filter((task) => task.week_number < week).sort((a, b) => new Date(b.due_at) - new Date(a.due_at));
-  const labels = { done: "완료", late: "기한 후 제출", missed: "미제출", returned: "다시 제출 필요", open: "진행 중", upcoming: "예정" };
+  const labels = { done: "완료", late: "기한 후 제출", missed: "미제출", returned: "다시 제출 필요", open: "진행 중", upcoming: "예정", excused: "면제" };
   openInfoModal({
     title: "지난 기록",
     className: "om-modal",
@@ -586,6 +652,8 @@ function omSubmitErrorMessage(error) {
     cafe_upload_required: "카페에 영상을 올렸는지 확인해주세요.",
     not_open: "아직 열리지 않은 과제예요.",
     already_submitted_on_time: "기한 안에 낸 제출은 마감 뒤에 바꿀 수 없어요.",
+    deadline_passed: '당일 자정이 지나 제출이 마감됐어요.',
+    task_excused: '면제 승인된 과제예요.',
   };
   return messages[error.message] || "제출하지 못했어요. 네트워크를 확인하고 다시 시도해주세요.";
 }
@@ -604,7 +672,7 @@ async function omSubmit(task, payload) {
       if (index >= 0) list[index] = row;
       else list.push(row);
     } else {
-      await omRequest("submit", { taskId: task.id, payload });
+      await omRequest(task.kind === 'daily_fitness' ? 'daily-submit' : "submit", { taskId: task.id, payload });
     }
     notify("제출했어요.");
     omState.view = "list";
@@ -625,7 +693,8 @@ function omSubmitWrongNote(task) {
 
 function renderOmFitness(task, data) {
   const status = omTaskStatus(task);
-  const closed = status.key === "missed" || (["done", "late"].includes(status.key) && omNow() > new Date(task.due_at));
+  const daily = task.kind === 'daily_fitness';
+  const closed = ['missed', 'excused', 'upcoming'].includes(status.key) || (["done", "late"].includes(status.key) && (daily ? omNow() >= new Date(task.due_at) : omNow() > new Date(task.due_at)));
   const items = data.config.fitnessItems || [];
   const targets = task.targets || {};
   const hasTargets = items.some((item) => targets[item.key]);
@@ -652,7 +721,7 @@ function renderOmFitness(task, data) {
     const short = current.rows.filter((row) => row.target && row.value !== null && row.value < row.target);
     warnBox.hidden = !short.length;
     warnBox.querySelector("p").textContent = short.length
-      ? `${short.map((row) => `${row.label}가 목표보다 ${Math.abs(row.diff)}개`).join(", ")} 적어요. 이대로 내면 다음 주 월~금 일일 체력 과제 대상이 돼요 (벌점 없음).`
+      ? `${short.map((row) => `${row.label}가 목표보다 ${Math.abs(row.diff)}개`).join(", ")} 적어요. ${daily ? '미달한 개수도 기록할 수 있어요.' : '이대로 내면 다음 주 월~일 매일 같은 목표 개수를 제출해야 해요 (목표 미달 자체는 벌점 없음).'}`
       : "";
     submitButton.disabled = omState.submitting || !current.complete || !omState.cafeUploaded || closed;
   };
@@ -665,7 +734,8 @@ function renderOmFitness(task, data) {
   });
   refresh();
   return el("div", { className: "grid student-view om-tasks om-detail" }, [
-    renderOmBackHead("주간 체력 과제", `${OnlineManagedRules.DOW_LABELS[OnlineManagedRules.kstWeekday(OnlineManagedRules.kstDateKey(task.due_at))]} ${OnlineManagedRules.formatKstDateTime(task.due_at, { timeOnly: true })} 마감`),
+    renderOmBackHead(daily ? task.title : "주간 체력 과제", daily ? '당일 자정 마감' : `${OnlineManagedRules.DOW_LABELS[OnlineManagedRules.kstWeekday(OnlineManagedRules.kstDateKey(task.due_at))]} ${OnlineManagedRules.formatKstDateTime(task.due_at, { timeOnly: true })} 마감`),
+    daily ? el('p', { className: 'om-footnote' }, '전 주 미달한 주간 체력의 종목별 목표 개수를 매일 제출해요. 미제출은 벌점 1점이에요.') : null,
     ["done", "late"].includes(status.key)
       ? el("section", { className: "om-card om-submitted" }, [
           el("strong", {}, "제출했어요"),
@@ -673,7 +743,7 @@ function renderOmFitness(task, data) {
         ])
       : null,
     el("section", { className: "om-card" }, [
-      el("span", { className: "om-eyebrow" }, "이번 주 목표"),
+      el("span", { className: "om-eyebrow" }, daily ? '오늘 목표 (전 주 주간 목표)' : "이번 주 목표"),
       hasTargets
         ? el("div", { className: "om-target-grid" }, items.map((item) => el("div", {}, [
             el("strong", {}, targets[item.key] ? String(targets[item.key]) : "–"),

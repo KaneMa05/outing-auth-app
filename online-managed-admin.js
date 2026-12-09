@@ -64,18 +64,20 @@ function renderOnlineManagedAdmin() {
   if (!omAdminEnabled()) return panel("온관반 과제 관리", [el("p", {}, "이 배포에서는 온관반 과제 기능이 꺼져 있어요.")]);
   if (!omAdmin.data && !omAdmin.loading && !omAdmin.error) omAdminLoad();
   const data = omAdmin.data;
-  const unchecked = data ? data.submissions.filter((row) => row.review_status === "unchecked").length : 0;
+  const unchecked = data ? omAdminAllSubmissions(data).filter((row) => row.review_status === "unchecked").length : 0;
   const tabs = [
     ["board", "과제 현황"],
     ["review", "제출물 검수"],
     ["penalties", "벌점"],
     ["settings", "마감·과제 설정"],
+    ...(data?.isAdmin ? [["daily", "일일 체력"], ["exemptions", "면제·예외 신청"]] : []),
   ];
   return el("div", { className: "om-admin" }, [
     el("div", { className: "om-admin-tabs" }, tabs.map(([key, label]) => {
       const node = button("", omAdmin.tab === key ? "active" : "", "button", () => { omAdmin.tab = key; render(); }, [
         label,
         key === "review" && unchecked ? el("span", { className: "om-badge" }, String(unchecked)) : null,
+        key === 'exemptions' && data?.exemptions?.some(e => e.status === 'pending') ? el('span', { className: 'om-badge' }, String(data.exemptions.filter(e => e.status === 'pending').length)) : null,
       ]);
       return node;
     })),
@@ -85,6 +87,8 @@ function renderOnlineManagedAdmin() {
     data && omAdmin.tab === "review" ? renderOmAdminReview(data) : null,
     data && omAdmin.tab === "penalties" ? renderOmAdminPenalties(data) : null,
     data && omAdmin.tab === "settings" ? renderOmAdminSettings(data) : null,
+    data && data.isAdmin && omAdmin.tab === 'daily' ? renderOmAdminDaily(data) : null,
+    data && data.isAdmin && omAdmin.tab === 'exemptions' ? renderOmAdminExemptions(data) : null,
   ]);
 }
 
@@ -92,10 +96,87 @@ function omAdminWeekTasks(data) {
   return data.tasks.filter((task) => task.week_number === data.week);
 }
 
+function omAdminAllSubmissions(data) {
+  return [...data.submissions, ...(data.isAdmin ? data.dailySubmissions || [] : [])];
+}
+
+function renderOmAdminDaily(data) {
+  const R = OnlineManagedRules;
+  const students = new Map(data.students.map(s => [s.id, s]));
+  const week = el('select', { ariaLabel: '일일 체력 주차' }, Array.from({ length: data.taskWeekCount || data.config.weekCount }, (_, i) =>
+    el('option', { value: String(i + 1), selected: i + 1 === data.week }, `${i + 1}주차`)));
+  week.addEventListener('change', () => omAdminLoad({ week: Number(week.value) }));
+  const rows = (data.dailyTasks || []).map(task => {
+    const student = students.get(task.student_id);
+    if (!student) return null;
+    const status = omAdminCellStatus(task, student, data);
+    const submission = (data.dailySubmissions || []).find(s => s.task_id === task.id);
+    return el('tr', {}, [el('td', {}, student.name), el('td', {}, task.task_date),
+      el('td', {}, data.config.fitnessItems.map(item => `${item.short || item.label} ${task.targets[item.key] || '–'}`).join(' / ')),
+      el('td', { className: status.cls }, status.text),
+      el('td', {}, submission ? button('제출물 보기', 'btn secondary om-small', 'button', () => {
+        omAdmin.tab = 'review'; omAdmin.reviewFilter = 'daily_fitness'; omAdmin.reviewId = submission.id; render();
+      }) : '–'),
+    ]);
+  }).filter(Boolean);
+  return el('section', { className: 'om-panel' }, [
+    el('div', { className: 'om-panel-head' }, [el('h3', {}, '일일 체력 과제'), week, button('새로고침', 'btn secondary', 'button', () => omAdminLoad())]),
+    el('p', { className: 'om-note' }, '전 주 주간 체력을 제출했지만 목표에 미달한 학생만 대상이에요. 전 주 목표 개수를 월~일 매일 제출하며 당일 자정 마감, 미제출은 1점이에요.'),
+    el('div', { className: 'table-wrap' }, el('table', { className: 'om-table om-daily-table' }, [
+      el('thead', {}, el('tr', {}, ['학생','날짜 (당일 자정 마감)','종목별 목표','제출 상태','검수'].map(t => el('th', {}, t)))),
+      el('tbody', {}, rows.length ? rows : [el('tr', {}, el('td', { colSpan: 5 }, '이번 주 일일 체력 대상이 없어요.'))]),
+    ])),
+  ]);
+}
+
+function renderOmAdminExemptions(data) {
+  const tasks = new Map(data.tasks.map(t => [t.id, t]));
+  const students = new Map(data.students.map(s => [s.id, s]));
+  const labels = { pending: '승인 대기', approved: '승인', rejected: '반려' };
+  const kinds = { sick: '병가', family: '경조사', other: '기타' };
+  const requests = [...(data.exemptions || [])].sort((a, b) => Number(b.status === 'pending') - Number(a.status === 'pending') || new Date(b.created_at) - new Date(a.created_at));
+  return el('section', { className: 'om-panel' }, [
+    el('div', { className: 'om-panel-head' }, [el('h3', {}, '면제·예외 신청'), button('새로고침', 'btn secondary', 'button', () => omAdminLoad())]),
+    el('p', { className: 'om-note' }, '승인 시 해당 자동 벌점은 이력을 남기고 취소해요. 수동 벌점은 유지해요. 주간 체력 면제는 연결된 일일 체력에도 적용돼요.'),
+    ...requests.map(row => {
+      const task = tasks.get(row.task_id || row.daily_task_id);
+      const student = students.get(row.student_id);
+      const note = el('textarea', { rows: 2, maxLength: 1000, ariaLabel: `${student?.name || row.student_id} 면제 처리 사유`, placeholder: '처리 사유 (반려 시 필수)' });
+      const actions = row.status === 'pending' ? el('div', { className: 'om-review-actions' }, [
+        button('승인', 'btn', 'button', () => omAdminDecideExemption(row, 'approved', note.value)),
+        button('반려', 'btn secondary', 'button', () => omAdminDecideExemption(row, 'rejected', note.value)),
+      ]) : null;
+      return el('div', { className: 'om-exemption-row' }, [
+        el('strong', {}, `${student?.name || row.student_id} · ${task?.title || '지난 과제'} · ${labels[row.status]}`),
+        el('p', {}, `${kinds[row.kind]} · ${row.reason}`),
+        row.decision_note ? el('p', {}, `처리 사유: ${row.decision_note}`) : null,
+        row.decided_at ? el('small', {}, `${row.decided_by} · ${OnlineManagedRules.formatKstDateTime(row.decided_at)}`) : null,
+        row.status === 'pending' ? note : null, actions,
+      ]);
+    }),
+    !requests.length ? el('p', { className: 'om-note' }, '면제 신청이 없어요.') : null,
+  ]);
+}
+
+async function omAdminDecideExemption(row, decision, note) {
+  if (omAdmin.saving) return;
+  if (decision === 'rejected' && !note.trim()) return notify('반려 사유를 적어주세요.');
+  omAdmin.saving = true;
+  try {
+    const result = await omAdminRequest('admin-exemption-decide', { id: row.id, decision, note: note.trim() });
+    Object.assign(row, result.exemption);
+    notify(decision === 'approved' ? `면제를 승인했어요. 자동 벌점 ${result.canceled}건을 취소했어요.` : '면제 신청을 반려했어요.');
+    omAdminLoad();
+  } catch (error) {
+    notify(error.message === 'already_decided' ? '이미 처리된 신청이에요. 새로고침해 주세요.' : '처리하지 못했어요. 다시 시도해 주세요.');
+  } finally { omAdmin.saving = false; render(); }
+}
+
 function omAdminCellStatus(task, student, data) {
   const R = OnlineManagedRules;
   const now = new Date(data.now);
   const due = new Date(task.due_at);
+  if (R.exemptionFor(task, student.id, data.exemptions)?.status === 'approved') return { text: '면제', cls: 'om-cell-wait' };
   if (task.kind === "weekly_exam") {
     if (!task.exam_id) return { text: "시험 연결 필요", cls: "om-cell-wait" };
     const exam = data.examStatus?.[task.id]?.[student.id];
@@ -104,10 +185,10 @@ function omAdminCellStatus(task, student, data) {
       return { text: `${R.formatKstDateTime(exam.submittedAt, { timeOnly: true })}${late ? " 지각" : ""}`, cls: late ? "om-cell-late" : "" };
     }
   } else {
-    const submission = data.submissions.find((row) => row.task_id === task.id && row.student_id === student.id);
+    const submission = omAdminAllSubmissions(data).find((row) => row.task_id === task.id && row.student_id === student.id);
     if (submission) {
       if (submission.review_status === "returned") return { text: "반려", cls: "om-cell-returned", submission };
-      if (task.kind === "weekly_fitness") {
+      if (["weekly_fitness", "daily_fitness"].includes(task.kind)) {
         const counts = submission.payload?.counts || {};
         const text = data.config.fitnessItems.map((item) => counts[item.key] ?? "-").join(" · ");
         return { text: `${text}${submission.is_late ? " 지각" : ""}`, cls: submission.is_late ? "om-cell-late" : "", submission };
@@ -116,7 +197,7 @@ function omAdminCellStatus(task, student, data) {
     }
   }
   if (now < new Date(task.opens_at)) return { text: "대기", cls: "om-cell-wait" };
-  if (now > due) return { text: "미제출", cls: "om-cell-missing" };
+  if (task.kind === 'daily_fitness' ? now >= due : now > due) return { text: "미제출", cls: "om-cell-missing" };
   return { text: "미제출", cls: "om-cell-wait" };
 }
 
@@ -157,7 +238,7 @@ function renderOmAdminBoard(data) {
       el("span", { className: `om-tag ${now > new Date(task.due_at) ? "om-tag-warn" : "om-tag-info"}` }, state),
     ]);
   });
-  const weekSelect = el("select", { ariaLabel: "주차" }, Array.from({ length: data.config.weekCount }, (_, i) => el("option", { value: String(i + 1), selected: i + 1 === data.week }, `${i + 1}주차`)));
+  const weekSelect = el("select", { ariaLabel: "주차" }, Array.from({ length: data.taskWeekCount || data.config.weekCount }, (_, i) => el("option", { value: String(i + 1), selected: i + 1 === data.week }, `${i + 1}주차`)));
   weekSelect.addEventListener("change", () => omAdminLoad({ week: Number(weekSelect.value) }));
   const trackSelect = el("select", { ariaLabel: "직렬" }, [["", "전체 직렬"], ["공채", "공채"], ["간부", "간부"], ["학특", "학특"], ["함정·일반직", "함정·일반직"]].map(([value, label]) => el("option", { value, selected: omAdmin.track === value }, label)));
   trackSelect.addEventListener("change", () => { omAdmin.track = trackSelect.value; render(); });
@@ -167,7 +248,8 @@ function renderOmAdminBoard(data) {
   search.addEventListener("change", () => { omAdmin.search = search.value.trim(); render(); });
   const rows = students.map((student) => {
     const total = omAdminPenaltyTotal(data, student.id);
-    const tag = total >= threshold ? el("span", { className: "om-tag om-tag-danger" }, "상담 필요") : total >= threshold - 2 ? el("span", { className: "om-tag om-tag-warn" }, "상담 임박") : null;
+    const standing = R.penaltyStanding(total, threshold);
+    const tag = standing.label ? el('span', { className: `om-tag ${total >= 13 ? 'om-tag-danger' : 'om-tag-warn'}` }, standing.label) : null;
     return el("tr", {}, [
       el("td", {}, el("strong", {}, student.name)),
       el("td", {}, R.trackGroup(student.track)),
@@ -202,12 +284,12 @@ function renderOmAdminBoard(data) {
 function omAdminReviewItems(data) {
   const taskMap = new Map(data.tasks.map((task) => [task.id, task]));
   const studentMap = new Map(data.students.map((student) => [student.id, student]));
-  return data.submissions
+  return omAdminAllSubmissions(data)
     .filter((row) => row.review_status === "unchecked" && taskMap.has(row.task_id) && studentMap.has(row.student_id))
     .map((row) => {
       const task = taskMap.get(row.task_id);
       let flag = "";
-      if (task.kind === "weekly_fitness") {
+      if (["weekly_fitness", "daily_fitness"].includes(task.kind)) {
         const evaluation = OnlineManagedRules.evaluateFitness(data.config.fitnessItems, task.targets || {}, row.payload?.counts || {}, row.payload?.exempt || []);
         const close = evaluation.rows.some((item) => item.target && item.value !== null && item.value >= item.target && item.value - item.target <= 1);
         if (evaluation.underQuota) flag = "할당량 미달";
@@ -225,13 +307,13 @@ function renderOmAdminReview(data) {
   if (!items.find((item) => item.row.id === omAdmin.reviewId)) omAdmin.reviewId = items[0]?.row.id || "";
   const current = items.find((item) => item.row.id === omAdmin.reviewId);
   const counts = { all: 0, wrong_note: 0, weekly_fitness: 0 };
-  data.submissions.filter((row) => row.review_status === "unchecked").forEach((row) => {
+  omAdminAllSubmissions(data).filter((row) => row.review_status === "unchecked").forEach((row) => {
     const task = data.tasks.find((item) => item.id === row.task_id);
     if (!task) return;
     counts.all += 1;
     counts[task.kind] = (counts[task.kind] || 0) + 1;
   });
-  const filterTabs = el("div", { className: "om-admin-tabs" }, [["all", "전체"], ["wrong_note", "오답노트"], ["weekly_fitness", "체력"]].map(([key, label]) =>
+  const filterTabs = el("div", { className: "om-admin-tabs" }, [["all", "전체"], ["wrong_note", "오답노트"], ["weekly_fitness", "주간 체력"], ...(data.isAdmin ? [["daily_fitness", "일일 체력"]] : [])].map(([key, label]) =>
     button(`${label} ${counts[key] || 0}`, omAdmin.reviewFilter === key ? "active" : "", "button", () => { omAdmin.reviewFilter = key; omAdmin.reviewId = ""; render(); })));
   const bulk = button(`표시된 ${items.length}건 이상 없음 일괄 처리`, "btn secondary", "button", () => omAdminReviewDecision(items.map((item) => item.row.id), "ok"));
   bulk.disabled = !items.length || !data.canWrite;
@@ -260,7 +342,7 @@ function renderOmAdminReviewDetail(item, data) {
   const note = el("textarea", { rows: 3, placeholder: "학생에게 남길 코멘트 (반려 시 필수)", className: "om-review-note" });
   note.style.cssText = "width:100%;border:1px solid #d9e5f2;border-radius:8px;padding:10px;box-sizing:border-box;font:inherit";
   let body;
-  if (task.kind === "weekly_fitness") {
+  if (["weekly_fitness", "daily_fitness"].includes(task.kind)) {
     const evaluation = R.evaluateFitness(data.config.fitnessItems, task.targets || {}, row.payload?.counts || {}, row.payload?.exempt || []);
     body = el("table", { className: "om-table" }, [
       el("thead", {}, el("tr", {}, ["종목", "목표", "입력 개수", "결과"].map((label) => el("th", {}, label)))),
@@ -307,7 +389,7 @@ function renderOmAdminReviewDetail(item, data) {
         el("h3", {}, `${student.name} · ${task.title}`),
         el("p", { className: "om-note" }, `${R.trackGroup(student.track)} · ${R.formatKstDateTime(row.submitted_at)} 제출 · ${row.is_late ? "기한 후" : "기한 내"}`),
       ]),
-      task.kind === "weekly_fitness" ? el("a", { className: "btn secondary", href: "https://cafe.naver.com/2026ronpark2", target: "_blank", rel: "noopener" }, "카페 열기 ↗") : null,
+      ["weekly_fitness", "daily_fitness"].includes(task.kind) ? el("a", { className: "btn secondary", href: "https://cafe.naver.com/2026ronpark2", target: "_blank", rel: "noopener" }, "카페 열기 ↗") : null,
     ]),
     body,
     el("strong", {}, "판정"),
@@ -321,9 +403,14 @@ async function omAdminReviewDecision(ids, decision, note = "") {
   if (!ids.length || omAdmin.saving) return;
   omAdmin.saving = true;
   try {
-    const result = await omAdminRequest("admin-review", { submissionIds: ids, decision, note });
-    const map = new Map(result.updated.map((row) => [row.id, row]));
-    omAdmin.data.submissions = omAdmin.data.submissions.map((row) => map.get(row.id) || row);
+    for (const daily of [false, true]) {
+      const rows = daily ? omAdmin.data.dailySubmissions || [] : omAdmin.data.submissions;
+      const selected = ids.filter(id => rows.some(r => r.id === id));
+      if (!selected.length) continue;
+      const result = await omAdminRequest(daily ? 'admin-daily-review' : 'admin-review', { submissionIds: selected, decision, note });
+      const map = new Map(result.updated.map(row => [row.id, row]));
+      omAdmin.data[daily ? 'dailySubmissions' : 'submissions'] = rows.map(row => map.get(row.id) || row);
+    }
     notify(decision === "ok" ? `${ids.length}건을 확인 완료로 바꿨어요.` : "다시 제출을 요청했어요.");
   } catch (error) {
     notify(error.message === "note_required" ? "반려 사유를 적어주세요." : "저장하지 못했어요.");
@@ -338,12 +425,14 @@ async function omAdminAddPenalty(student, task, points, ruleKey, reason, note, s
   if (!window.confirm(`${student.name} 학생에게 벌점 ${points}점을 기록할까요?\n사유: ${reason}`)) return;
   omAdmin.saving = true;
   try {
-    const result = await omAdminRequest("admin-penalty-add", { studentId: student.id, taskId: task?.id, points, ruleKey, reason: note ? `${reason} - ${note}` : reason });
+    const daily = task?.kind === 'daily_fitness';
+    const result = await omAdminRequest("admin-penalty-add", { studentId: student.id, taskId: task?.id, daily, points, ruleKey, reason: note ? `${reason} - ${note}` : reason });
     if (result.penalty) omAdmin.data.penalties.unshift(result.penalty);
     if (submissionId) {
-      const review = await omAdminRequest("admin-review", { submissionIds: [submissionId], decision: "ok", note: reason });
+      const review = await omAdminRequest(daily ? 'admin-daily-review' : "admin-review", { submissionIds: [submissionId], decision: "ok", note: reason });
       const map = new Map(review.updated.map((row) => [row.id, row]));
-      omAdmin.data.submissions = omAdmin.data.submissions.map((row) => map.get(row.id) || row);
+      const key = daily ? 'dailySubmissions' : 'submissions';
+      omAdmin.data[key] = omAdmin.data[key].map((row) => map.get(row.id) || row);
     }
     notify("벌점을 기록했어요.");
   } catch {

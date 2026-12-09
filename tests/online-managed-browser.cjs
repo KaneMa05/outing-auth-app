@@ -1,0 +1,103 @@
+'use strict';
+// 실제 화면 함수와 DOM 도우미를 로컬 fixture에서 검증한다. 운영 API·DB로 연결하지 않는다.
+const fs = require('node:fs'), path = require('node:path'), http = require('node:http'), assert = require('node:assert/strict');
+const { chromium } = require('C:/Users/W11/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright');
+const Rules = require('../online-managed-rules.js');
+(async () => {
+  const output = path.resolve('.tmp/online-managed-stage2-qa'); fs.mkdirSync(output, {recursive:true});
+  const config = Rules.normalizeConfig({startDate:'2026-12-28',weekCount:4,cohort:'99',autoPenaltyEnabled:true});
+  const source={id:'11111111-1111-4111-8111-000000000001',kind:'weekly_fitness',week_number:3,title:'3주차 주간 체력 과제',opens_at:'2027-01-10T15:00:00Z',due_at:'2027-01-17T03:00:00Z',targets:{pushup:50,situp:55,squat:50}};
+  const daily={id:'22222222-2222-4222-8222-000000000001',kind:'daily_fitness',source_task_id:source.id,student_id:'99001',week_number:4,title:'01/18 일일 체력 과제',task_date:'2027-01-18',opens_at:'2027-01-17T15:00:00Z',due_at:'2027-01-18T15:00:00Z',targets:source.targets};
+  const student={id:'99001',name:'온관 테스트',category:'online_managed',student_category:'online_managed',track:'경찰직 - 공채(순경)'};
+  const studentData={ok:true,now:'2027-01-18T03:00:00Z',config,tasks:[source,daily],submissions:[],exemptions:[],examStatus:{},studyCheck:{},penalties:{total:13,recent:[]}};
+  const adminData={...studentData,students:[student],week:4,isAdmin:true,canWrite:true,dailyTasks:[daily],dailySubmissions:[],penalties:[],exams:[]};
+  const requests=[];
+  const shared=fs.readFileSync('shared.js','utf8');
+  const helpers=shared.slice(shared.indexOf('function el(tag,'))+'\n'+shared.slice(shared.indexOf('function button(text,'),shared.indexOf('\nfunction table(',shared.indexOf('function button(text,')));
+  const html=`<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/online-managed.css"><body><main id="fixture"></main><script>
+    window.OUTING_APP_CONFIG={onlineManagedTasksEnabled:false,supabaseUrl:'local-fixture'};
+    let qaStudent=${JSON.stringify(student)}, qaAdmin=true, currentRoute='online-tasks';
+    function getAuthedStudent(){return qaStudent;} function getStudentCategory(s){return s?.category;}
+    function getStudentProfile(){return {deviceToken:'local-device'};} function isStandaloneStudentApp(){return false;}
+    function isLocalStudentPreview(){return false;} function isTeacherAdmin(){return qaAdmin;}
+    function notify(s){window.lastNotice=s;} function closeInfoModal(){document.querySelectorAll('[role=dialog]').forEach(n=>n.remove());}
+    function panel(title,children){return el('section',{},[el('h2',{},title),...children]);}
+    function openInfoModal({title,content}){closeInfoModal();document.body.append(el('section',{role:'dialog',className:'info-modal-panel om-modal'},[el('h2',{},title),content]));}
+    function renderStudentHome(){return el('p',{},'기존 학생 화면');}
+    function navigate(route){currentRoute=route;render();} function render(){document.querySelector('#fixture').replaceChildren(currentRoute==='online-managed-admin'?renderOnlineManagedAdmin():renderOnlineManagedTasks());}
+  </script><script>${helpers}</script><script src="/online-managed-rules.js"></script><script src="/online-managed.js"></script><script src="/online-managed-admin.js"></script><script>
+    omNow=()=>new Date('2027-01-18T03:00:00Z');
+    Object.assign(omState,{data:${JSON.stringify(studentData)},studentId:'99001',loadedAt:Date.now()});
+    Object.assign(omAdmin,{data:${JSON.stringify(adminData)},week:4});render();
+  </script></body></html>`;
+  const server=http.createServer(async(req,res)=>{
+    if(req.url==='/api/online-managed') {
+      let raw='';for await(const chunk of req)raw+=chunk;
+      const body=JSON.parse(raw);requests.push(body);res.setHeader('Content-Type','application/json');
+      let result={ok:true};
+      if(body.action==='overview')result=studentData;
+      if(body.action==='admin-board')result=adminData;
+      if(body.action==='daily-submit') {
+        const row={id:'33333333-3333-4333-8333-000000000001',task_id:body.taskId,student_id:student.id,submitted_at:studentData.now,is_late:false,payload:body.payload,review_status:'unchecked'};
+        studentData.submissions=[row];adminData.dailySubmissions=[row];result={ok:true,submission:row};
+      }
+      if(body.action==='exemption-request') {
+        const row={id:'44444444-4444-4444-8444-000000000001',student_id:student.id,task_id:body.daily?null:body.taskId,daily_task_id:body.daily?body.taskId:null,kind:body.kind,reason:body.reason,status:'pending',created_at:studentData.now};
+        studentData.exemptions=[row];adminData.exemptions=[row];result={ok:true,exemption:row};
+      }
+      if(body.action==='admin-exemption-decide') {
+        const row=adminData.exemptions.find(e=>e.id===body.id);Object.assign(row,{status:body.decision,decision_note:body.note,decided_by:'admin',decided_at:studentData.now});result={ok:true,exemption:row,canceled:0};
+      }
+      return res.end(JSON.stringify(result));
+    }
+    if(req.url==='/'){res.setHeader('Content-Type','text/html; charset=utf-8');return res.end(html);}
+    const file=path.resolve('.'+req.url);
+    if(!file.startsWith(process.cwd()+path.sep)||!fs.existsSync(file)){res.statusCode=404;return res.end();}
+    res.setHeader('Content-Type',file.endsWith('.js')?'application/javascript': 'text/css');res.end(fs.readFileSync(file));
+  });
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  let browser;
+  try {
+    browser=await chromium.launch({channel:'msedge',headless:true});const page=await browser.newPage({viewport:{width:390,height:844}});
+    const errors=[];page.on('pageerror',e=>errors.push(e.message));
+    await page.route('**/*',route=>new URL(route.request().url()).hostname==='127.0.0.1'?route.continue():route.abort());
+    await page.goto(`http://127.0.0.1:${server.address().port}/`);
+    assert.ok(await page.getByText('최종 경고 · 누적 13점',{exact:true}).isVisible());
+    assert.ok(await page.getByText(/^오늘 자정 마감/).isVisible());
+    const heading = await page.locator('.om-exemption-head > strong').evaluate(n=>({height:n.getBoundingClientRect().height,width:n.getBoundingClientRect().width,buttonWidth:n.nextElementSibling.getBoundingClientRect().width,headWidth:n.parentElement.getBoundingClientRect().width}));
+    assert.ok(heading.height<40,`모바일 면제 제목이 세로로 찌그러지지 않는다: ${JSON.stringify(heading)}`);
+    await page.screenshot({path:path.join(output,'student-tasks.png'),fullPage:true});
+    await page.getByRole('button',{name:'입력',exact:true}).click();
+    assert.ok(await page.getByText('당일 자정 마감',{exact:true}).isVisible());
+    await page.getByLabel('팔굽혀펴기 개수').fill('50');await page.getByLabel('윗몸일으키기 개수').fill('55');await page.getByLabel('스쿼트 개수').fill('50');
+    await page.getByText('카페에 종목별 영상을 올렸어요',{exact:true}).click();
+    await page.screenshot({path:path.join(output,'student-daily.png'),fullPage:true});
+    await page.getByRole('button',{name:'개수 제출하기',exact:true}).click();
+    await page.waitForFunction(()=>window.lastNotice==='제출했어요.');
+    assert.ok(requests.some(r=>r.action==='daily-submit'&&r.payload.counts.pushup==='50'));
+    await page.getByRole('button',{name:'신청하기',exact:true}).click();
+    await page.getByLabel('면제 신청 과제').selectOption(source.id);
+    await page.getByLabel('면제 신청 사유').fill('병원 진료로 면제를 신청합니다.');
+    await page.getByRole('button',{name:'면제 신청하기',exact:true}).click();
+    await page.getByText('3주차 주간 체력 과제 · 승인 대기',{exact:true}).waitFor();
+    await page.setViewportSize({width:1280,height:900});
+    await page.evaluate(()=>{currentRoute='online-managed-admin';omAdmin.data=null;omAdmin.error='';render();});
+    await page.getByRole('button',{name:'면제·예외 신청'}).waitFor();
+    await page.getByRole('button',{name:'면제·예외 신청'}).click();
+    await page.screenshot({path:path.join(output,'admin-exemptions.png'),fullPage:true});
+    await page.getByRole('button',{name:'반려',exact:true}).click();
+    assert.equal(await page.evaluate(()=>window.lastNotice),'반려 사유를 적어주세요.');
+    await page.getByRole('button',{name:'승인',exact:true}).click();
+    await page.waitForFunction(()=>window.lastNotice?.startsWith('면제를 승인했어요.'));
+    await page.getByRole('button',{name:'일일 체력',exact:true}).click();
+    await page.screenshot({path:path.join(output,'admin-daily.png'),fullPage:true});
+    assert.ok(await page.getByText('면제',{exact:true}).isVisible());
+    for(const s of [{id:'99002',category:'online_managed'},{id:'99001',category:'offline'},{id:'99001',category:'lecture'}]) {
+      await page.evaluate(s=>{qaStudent=s;currentRoute='online-tasks';render();},s);
+      assert.ok(await page.getByText('기존 학생 화면',{exact:true}).isVisible());
+    }
+    await page.evaluate(()=>{qaAdmin=false;currentRoute='online-managed-admin';render();});
+    assert.equal(await page.getByRole('button',{name:'면제·예외 신청'}).count(),0);
+    assert.deepEqual(errors,[]);console.log('online-managed browser: student daily submission, exemption request/approval, admin daily status, hidden-mode regression passed');
+  } finally {if(browser)await browser.close();await new Promise(resolve=>server.close(resolve));}
+})().catch(e=>{console.error(e);process.exitCode=1;});

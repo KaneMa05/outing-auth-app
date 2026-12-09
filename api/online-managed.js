@@ -14,7 +14,7 @@ const {
 const BUCKET = "online-managed-submissions";
 const MAX_BODY_BYTES = 3 * 1024 * 1024;
 const MAX_PHOTO_BYTES = 2 * 1024 * 1024;
-const STUDENT_ACTIONS = new Set(["overview", "upload-photo", "submit", "study-check"]);
+const STUDENT_ACTIONS = new Set(["overview", "upload-photo", "submit", "study-check", "exemption-request", "daily-submit"]);
 const ADMIN_ACTIONS = new Set([
   "admin-board",
   "admin-review",
@@ -25,9 +25,11 @@ const ADMIN_ACTIONS = new Set([
   "admin-generate-tasks",
   "admin-task-update",
   "admin-photo-urls",
+  "admin-exemption-decide",
+  "admin-daily-review",
 ]);
 const STUDENT_SELECT = "id,name,track,cohort,class_name,student_category,is_active,account_type,created_at";
-const PENALTY_SELECT = "id,student_id,student_name,points,reason,manager_name,created_at,deleted_at,deleted_by,source,online_task_id,rule_key,original_points,original_reason,edited_at,edited_by";
+const PENALTY_SELECT = "id,student_id,student_name,points,reason,manager_name,created_at,deleted_at,deleted_by,source,online_task_id,online_daily_task_id,rule_key,original_points,original_reason,edited_at,edited_by";
 
 function storeConfig() {
   const url = String(process.env.SUPABASE_URL || "").replace(/\/$/, "");
@@ -91,6 +93,9 @@ function createService(deps = {}) {
   const isGlobal = () => access.globalEnabled() === true;
   const isTestStudent = (student) => access.testStudentIds.includes(String(student?.id ?? "").trim());
   const hasStudentAccess = (student) => isGlobal() || isTestStudent(student);
+  const stage2 = require('../lib/online-managed-stage2.cjs').createStage2({
+    store, clock, loadConfig, loadTasks, loadOnlineStudents, hasStudentAccess, isOnlineManagedStudent, requireAdmin,
+  });
 
   async function loadConfig() {
     const rows = await store("GET", "online_managed_config?id=eq.default&select=data,updated_at&limit=1");
@@ -170,24 +175,35 @@ function createService(deps = {}) {
   async function judgeTasks(tasks, students, config) {
     if (config && config.autoPenaltyEnabled !== true) return { created: 0, disabled: true };
     const now = clock();
-    const due = tasks.filter((task) => new Date(task.due_at) < now && (task.kind !== "weekly_exam" || task.exam_id));
+    students = students.filter((s) => isOnlineManagedStudent(s) && hasStudentAccess(s) && (!config || inCohort(s, config)));
+    const due = tasks.filter((task) => (task.kind === 'daily_fitness' ? new Date(task.due_at) <= now : new Date(task.due_at) < now) && (task.kind !== "weekly_exam" || task.exam_id));
     if (!due.length || !students.length) return { created: 0 };
-    const taskIds = due.map((task) => task.id).join(",");
     const studentIds = students.map((student) => student.id);
-    const [existing, submissions] = await Promise.all([
-      store("GET", `penalties?online_task_id=in.(${taskIds})&source=eq.auto&select=student_id,online_task_id,rule_key&limit=10000`),
-      store("GET", `online_managed_submissions?task_id=in.(${taskIds})&select=task_id,student_id,submitted_at&limit=10000`),
-    ]);
-    const existingKeys = new Set((existing || []).map((row) => `${row.online_task_id}:${row.student_id}:${row.rule_key}`));
+    const existing = [], submissions = [];
+    for (const daily of [false, true]) {
+      const ids = due.filter(t => (t.kind === 'daily_fitness') === daily).map(t => t.id).join(',');
+      if (!ids) continue;
+      const [penalties, rows] = await Promise.all([
+        store('GET', `penalties?${daily ? 'online_daily_task_id' : 'online_task_id'}=in.(${ids})&source=eq.auto&select=student_id,online_task_id,online_daily_task_id,rule_key&limit=10000`),
+        store('GET', `${daily ? 'online_managed_daily_submissions' : 'online_managed_submissions'}?task_id=in.(${ids})&select=task_id,student_id,submitted_at,is_late&limit=10000`),
+      ]);
+      existing.push(...(penalties || [])); submissions.push(...(rows || []));
+    }
+    const exemptions = await stage2.loadExemptions(students);
+    const excused = new Set();
+    due.forEach(t => students.forEach(s => {
+      if (Rules.exemptionFor(t, s.id, exemptions)?.status === 'approved') excused.add(`${t.id}:${s.id}`);
+    }));
+    const existingKeys = new Set(existing.map((row) => `${row.online_task_id || row.online_daily_task_id}:${row.student_id}`));
     const studentMap = new Map(students.map((student) => [student.id, student]));
     const inserts = [];
     for (const task of due) {
       let examSubmissions = [];
       if (task.kind === "weekly_exam") examSubmissions = (await examSubmissionsFor(task.exam_id, studentIds)).submissions;
-      for (const item of Rules.judgeTask(task, students, { now, submissions: submissions || [], examSubmissions })) {
-        const key = `${task.id}:${item.student_id}:${item.rule_key}`;
+      for (const item of Rules.judgeTask(task, students, { now, submissions, examSubmissions, excused })) {
+        const key = `${task.id}:${item.student_id}`;
         // 미제출 벌점이 있으면 뒤늦게 내도 지각 벌점을 또 주지 않는다.
-        if (existingKeys.has(key) || existingKeys.has(`${task.id}:${item.student_id}:missing`)) continue;
+        if (existingKeys.has(key)) continue;
         const student = studentMap.get(item.student_id);
         inserts.push({
           student_id: item.student_id,
@@ -197,7 +213,8 @@ function createService(deps = {}) {
           reason: item.reason,
           manager_name: "자동",
           source: "auto",
-          online_task_id: task.id,
+          online_task_id: task.kind === 'daily_fitness' ? null : task.id,
+          online_daily_task_id: task.kind === 'daily_fitness' ? task.id : null,
           rule_key: item.rule_key,
         });
       }
@@ -205,13 +222,21 @@ function createService(deps = {}) {
     let created = 0;
     for (const row of inserts) {
       try {
-        await store("POST", "penalties", row, { Prefer: "return=minimal" });
-        created += 1;
+        const saved = await store("POST", "penalties", row, { Prefer: "return=representation" });
+        created += saved?.length || 0;
       } catch (error) {
         if (error.status !== 409) throw error; // 동시에 판정한 다른 요청이 먼저 넣은 경우.
       }
     }
     return { created };
+  }
+
+  async function judgeAll() {
+    const config = await loadConfig();
+    const [tasks, students] = await Promise.all([loadTasks(config), loadOnlineStudents(config)]);
+    const extra = await stage2.prepare(tasks, students, config);
+    const result = await judgeTasks([...tasks, ...extra.dailyTasks], students, config);
+    return { ok: true, ...result, students: students.length, tasks: tasks.length, dailyTasks: extra.dailyTasks.length };
   }
 
   async function refreshWeeklyRanks(tasks, students) {
@@ -234,7 +259,9 @@ function createService(deps = {}) {
 
   async function studentOverview(student) {
     const config = await loadConfig();
-    const tasks = await loadTasks(config);
+    const regularTasks = inCohort(student, config) ? await loadTasks(config) : [];
+    const extra = await stage2.prepare(regularTasks, [student], config);
+    const tasks = [...regularTasks, ...extra.dailyTasks];
     if (inCohort(student, config)) await judgeTasks(tasks, [student], config);
     const today = Rules.kstDateKey(clock());
     const [submissions, penalties, checks] = await Promise.all([
@@ -262,7 +289,8 @@ function createService(deps = {}) {
         fitnessItems: config.fitnessItems,
       },
       tasks,
-      submissions: submissions || [],
+      exemptions: extra.exemptions,
+      submissions: [...(submissions || []), ...await stage2.dailySubmissions(extra.dailyTasks, [student])],
       examStatus,
       penalties: {
         total: penalties.total,
@@ -277,8 +305,7 @@ function createService(deps = {}) {
 
   async function uploadPhoto(student, body) {
     const taskId = String(body.taskId || "");
-    const tasks = await store("GET", `online_managed_tasks?id=eq.${q(taskId)}&is_active=eq.true&select=id,kind,opens_at&limit=1`);
-    const task = tasks?.[0];
+    const { task } = await stage2.studentTask(student, taskId);
     if (!task || task.kind !== "wrong_note") throw Object.assign(new Error("task_not_found"), { status: 404 });
     if (new Date(task.opens_at) > clock()) throw Object.assign(new Error("not_open"), { status: 409 });
     const match = /^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/.exec(String(body.dataUrl || ""));
@@ -302,7 +329,9 @@ function createService(deps = {}) {
     if (!task || !["wrong_note", "weekly_fitness"].includes(task.kind)) throw Object.assign(new Error("task_not_found"), { status: 404 });
     const now = clock();
     if (new Date(task.opens_at) > now) throw Object.assign(new Error("not_open"), { status: 409 });
-    const config = await loadConfig();
+    const { config } = await stage2.studentTask(student, taskId);
+    const exemptions = await stage2.loadExemptions([student]);
+    if (Rules.exemptionFor(task, student.id, exemptions)?.status === 'approved') throw Object.assign(new Error('task_excused'), { status: 409 });
     const validation = Rules.validateSubmissionPayload(task.kind, body.payload, {
       fitnessItems: config.fitnessItems,
       targets: task.targets || {},
@@ -361,19 +390,22 @@ function createService(deps = {}) {
   async function adminBoard(session, body) {
     if (!isGlobal()) requireAdmin(session);
     const config = await loadConfig();
-    const [tasks, students] = await Promise.all([loadTasks(config), loadOnlineStudents(config)]);
+    const [regularTasks, students] = await Promise.all([loadTasks(config), loadOnlineStudents(config)]);
+    const extra = await stage2.prepare(regularTasks, students, config);
+    const tasks = [...regularTasks, ...extra.dailyTasks];
     await judgeTasks(tasks, students, config);
     await refreshWeeklyRanks(tasks, students).catch((error) => console.error("online_managed_rank_refresh_failed", error.message));
     const nowWeek = Rules.weekOfDate(config, Rules.kstDateKey(clock()));
+    const taskWeekCount = Math.max(config.weekCount, ...extra.dailyTasks.map(t => t.week_number));
     const week = Rules.isDateKey(body.date)
       ? Rules.weekOfDate(config, body.date)
-      : Math.min(Math.max(Number(body.week) || nowWeek || 1, 1), config.weekCount);
+      : Math.min(Math.max(Number(body.week) || nowWeek || 1, 1), taskWeekCount);
     const weekTasks = tasks.filter((task) => task.week_number === week);
-    const taskIds = weekTasks.map((task) => task.id);
+    const taskIds = weekTasks.filter(t => t.kind !== 'daily_fitness').map((task) => task.id);
     const studentIds = students.map((student) => student.id);
     const [submissions, penalties, exams] = await Promise.all([
-      taskIds.length
-        ? store("GET", `online_managed_submissions?task_id=in.(${taskIds.join(",")})&select=*&limit=5000`)
+      taskIds.length && studentIds.length
+        ? store("GET", `online_managed_submissions?task_id=in.(${taskIds.join(",")})&student_id=in.(${studentIds.map(q).join(',')})&select=*&limit=5000`)
         : [],
       studentIds.length
         ? store("GET", `penalties?student_id=in.(${studentIds.map(q).join(",")})&deleted_at=is.null&select=${PENALTY_SELECT}&order=created_at.desc&limit=5000`)
@@ -397,8 +429,12 @@ function createService(deps = {}) {
       isAdmin: session.role === "admin",
       config,
       week,
+      taskWeekCount,
       currentWeek: nowWeek,
       tasks,
+      exemptions: session.role === 'admin' ? extra.exemptions : [],
+      dailyTasks: extra.dailyTasks.filter(t => t.week_number === week),
+      dailySubmissions: await stage2.dailySubmissions(extra.dailyTasks.filter(t => t.week_number === week), students),
       students,
       submissions: submissions || [],
       penalties: penalties || [],
@@ -424,7 +460,9 @@ function createService(deps = {}) {
     if (!ids.length || !["ok", "returned", "unchecked"].includes(body.decision)) throw Object.assign(new Error("invalid_request"), { status: 400 });
     const note = String(body.note || "").trim().slice(0, 500) || null;
     if (body.decision === "returned" && !note) throw Object.assign(new Error("note_required"), { status: 400 });
-    const updated = await store("PATCH", `online_managed_submissions?id=in.(${ids.join(",")})`, {
+    const students = await loadOnlineStudents(await loadConfig());
+    if (!students.length) return { ok: true, updated: [] };
+    const updated = await store("PATCH", `online_managed_submissions?id=in.(${ids.join(",")})&student_id=in.(${students.map(s => q(s.id)).join(',')})`, {
       review_status: body.decision,
       review_note: note,
       reviewed_by: session.username || "admin",
@@ -444,6 +482,8 @@ function createService(deps = {}) {
     const student = rows?.[0];
     if (!isOnlineManagedStudent(student) || !hasStudentAccess(student)) throw Object.assign(new Error("student_not_found"), { status: 404 });
     const taskId = /^[0-9a-f-]{36}$/i.test(String(body.taskId || "")) ? body.taskId : null;
+    const dailyId = body.daily === true ? taskId : null;
+    if (dailyId) await stage2.studentTask(student, dailyId, true);
     const saved = await store("POST", "penalties", {
       student_id: student.id,
       student_name: student.name,
@@ -452,7 +492,8 @@ function createService(deps = {}) {
       reason,
       manager_name: String(body.managerName || session.username || "조교").slice(0, 40),
       source: "ta",
-      online_task_id: taskId,
+      online_task_id: dailyId ? null : taskId,
+      online_daily_task_id: dailyId,
       rule_key: ruleKey,
     }, { Prefer: "return=representation" });
     return { ok: true, penalty: saved?.[0] || null };
@@ -464,6 +505,7 @@ function createService(deps = {}) {
     const penalty = rows?.[0];
     if (!penalty || penalty.deleted_at) throw Object.assign(new Error("not_found"), { status: 404 });
     if (!["auto", "ta"].includes(penalty.source)) throw Object.assign(new Error("not_online_managed_penalty"), { status: 409 });
+    if (!(await loadOnlineStudents(await loadConfig())).some(s => s.id === penalty.student_id)) throw Object.assign(new Error('not_found'), { status: 404 });
     return penalty;
   }
 
@@ -561,7 +603,9 @@ function createService(deps = {}) {
     if (!isGlobal()) requireAdmin(session);
     const id = String(body.submissionId || "");
     if (!/^[0-9a-f-]{36}$/i.test(id)) throw Object.assign(new Error("invalid_request"), { status: 400 });
-    const rows = await store("GET", `online_managed_submissions?id=eq.${q(id)}&select=payload&limit=1`);
+    const students = await loadOnlineStudents(await loadConfig());
+    if (!students.length) return { ok: true, urls: [] };
+    const rows = await store("GET", `online_managed_submissions?id=eq.${q(id)}&student_id=in.(${students.map(s => q(s.id)).join(',')})&select=payload&limit=1`);
     const photos = Array.isArray(rows?.[0]?.payload?.photos) ? rows[0].payload.photos : [];
     if (!photos.length) return { ok: true, urls: [] };
     const signed = await storage("POST", `object/sign/${BUCKET}`, JSON.stringify({ expiresIn: 600, paths: photos }), {
@@ -590,6 +634,11 @@ function createService(deps = {}) {
     adminTaskUpdate,
     adminPhotoUrls,
     judgeTasks,
+    judgeAll,
+    requestExemption: stage2.requestExemption,
+    decideExemption: stage2.decideExemption,
+    submitDaily: stage2.submitDaily,
+    reviewDaily: stage2.reviewDaily,
     isOnlineManagedStudent,
   };
 }
@@ -630,6 +679,8 @@ function createHandler(service = createService()) {
         if (action === "upload-photo") return res.status(200).json(await service.uploadPhoto(student, body));
         if (action === "submit") return res.status(200).json(await service.submit(student, body));
         if (action === "study-check") return res.status(200).json(await service.saveStudyCheck(student, body));
+        if (action === "exemption-request") return res.status(200).json(await service.requestExemption(student, body));
+        if (action === "daily-submit") return res.status(200).json(await service.submitDaily(student, body));
       }
       if (ADMIN_ACTIONS.has(action)) {
         const session = readTeacherSession(req);
@@ -647,6 +698,8 @@ function createHandler(service = createService()) {
           "admin-generate-tasks": service.adminGenerateTasks,
           "admin-task-update": service.adminTaskUpdate,
           "admin-photo-urls": service.adminPhotoUrls,
+          "admin-exemption-decide": service.decideExemption,
+          "admin-daily-review": service.reviewDaily,
         };
         return res.status(200).json(await map[action](session, body));
       }

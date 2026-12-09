@@ -21,6 +21,7 @@ test('both online types can enter character/shop via My; offline and disabled ma
     isCurriculumQuestEnabled: () => false, el, profileItem: () => null,
     button: (label, className, type, onclick, children) => el('button', { className, onclick }, children),
     navigate: route => { target = route; },
+    openInterviewApp() {},
   });
   for (const name of ['renderStudentOutingHistoryButton','renderStudentPenaltyHistoryButton','renderStudentPushNotificationCard',
     'renderStudentOtherSettingsCard','renderStudentDeviceRegistrationCard','renderHomeScreenInstallCard']) c[name] = () => null;

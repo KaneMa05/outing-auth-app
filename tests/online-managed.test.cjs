@@ -10,7 +10,8 @@ const createService = (deps = {}) => createRawService({ access: { globalEnabled:
 function createMemoryStore(seed = {}) {
   const tables = JSON.parse(JSON.stringify(seed));
   const uniques = {
-    penalties: (row) => row.source === "auto" && row.online_task_id ? `${row.student_id}:${row.online_task_id}:${row.rule_key}` : null,
+    penalties: (row) => row.source === "auto" && (row.online_task_id || row.online_daily_task_id) ? `${row.student_id}:${row.online_task_id || row.online_daily_task_id}:${row.rule_key}` : null,
+    online_managed_exemptions: row => ['pending', 'approved'].includes(row.status) ? `${row.student_id}:${row.task_id || row.daily_task_id}` : null,
   };
   let idCounter = 1;
   const uuid = () => `00000000-0000-4000-8000-${String(idCounter++).padStart(12, "0")}`;
@@ -35,9 +36,24 @@ function createMemoryStore(seed = {}) {
       throw new Error(`unsupported filter ${key}=${expr}`);
     });
   }
-  async function store(method, path, body) {
+  async function store(method, path, body, headers = {}) {
     if (path.startsWith("rpc/validate_student_device")) {
       return { valid: (tables.devices || []).includes(`${body.p_student_id}:${body.p_device_token_hash}`) };
+    }
+    if (path === 'rpc/online_managed_decide_exemption') {
+      const row = (tables.online_managed_exemptions || []).find(e => e.id === body.p_id);
+      if (!row || row.status !== 'pending') return { ok: false };
+      Object.assign(row, { status: body.p_decision, decision_note: body.p_note, decided_by: body.p_actor, decided_at: new Date().toISOString() });
+      let canceled = 0;
+      if (row.status === 'approved') for (const penalty of tables.penalties || []) {
+        const daily = (tables.online_managed_daily_tasks || []).find(d => d.id === penalty.online_daily_task_id);
+        if (penalty.student_id === row.student_id && penalty.source === 'auto' && !penalty.deleted_at &&
+          ((row.task_id && (penalty.online_task_id === row.task_id || daily?.source_task_id === row.task_id)) ||
+          (row.daily_task_id && penalty.online_daily_task_id === row.daily_task_id))) {
+          penalty.deleted_at = new Date().toISOString(); canceled++;
+        }
+      }
+      return { ok: true, exemption: { ...row }, canceled };
     }
     const { table, filters, onConflict, limit } = parse(path);
     tables[table] = tables[table] || [];
@@ -50,7 +66,7 @@ function createMemoryStore(seed = {}) {
         const row = { id: input.id || uuid(), created_at: new Date().toISOString(), deleted_at: null, ...input };
         if (onConflict) {
           const existing = rows.find((item) => onConflict.every((key) => String(item[key]) === String(row[key])));
-          if (existing) { Object.assign(existing, input); out.push({ ...existing }); continue; }
+          if (existing) { if (!headers.Prefer?.includes('ignore-duplicates')) Object.assign(existing, input); out.push({ ...existing }); continue; }
         }
         const uniqueKey = uniques[table]?.(row);
         if (uniqueKey && rows.some((item) => uniques[table](item) === uniqueKey)) {
@@ -453,4 +469,273 @@ test("hidden mode: the admin menu is shown to admins only", () => {
   assert.equal(loadClientHelpers({ onlineManagedTasksEnabled: false }, { admin: false }).omAdminEnabled(), false, "조교에게는 숨김");
   assert.equal(loadClientHelpers({}, { admin: false }).omAdminEnabled(), false);
   assert.equal(loadClientHelpers({ onlineManagedTasksEnabled: true }, { admin: false }).omAdminEnabled(), true);
+});
+
+function stage2Fixture(hidden = false) {
+  const data = hidden ? hiddenSeed() : seed();
+  const studentId = hidden ? '99001' : '1901';
+  const source = taskOf(data, 3, 'weekly_fitness');
+  data.online_managed_submissions.push({ id: '33333333-3333-4333-8333-000000000001', task_id: source.id, student_id: studentId,
+    submitted_at: '2027-01-17T01:00:00Z', is_late: false, review_status: 'unchecked',
+    payload: { counts: { pushup: 49, situp: 55, squat: 50 }, cafeUploaded: true, underQuota: false } });
+  data.online_managed_daily_tasks = []; data.online_managed_daily_submissions = []; data.online_managed_exemptions = [];
+  const memory = createMemoryStore(data);
+  const state = { now: new Date('2027-01-18T03:00:00Z') };
+  const service = createRawService({ requestStore: memory.store, now: () => state.now, access: { globalEnabled: () => !hidden } });
+  return { ...memory, state, service, call: makeCaller(service), source, student: memory.tables.students.find(s => s.id === studentId) };
+}
+const adminActor = { role: 'admin', username: 'admin' };
+const taActor = { role: 'student_manager', username: 'ta', permissions: ['penalties.read','penalties.write'] };
+
+test('cron endpoint requires a 32-character CRON_SECRET Bearer token and never leaks failures', async () => {
+  const { createHandler: createJudgeHandler } = require('../api/online-managed-judge.js');
+  let calls = 0;
+  const run = async (method, token, secret = 'x'.repeat(32), failure = false) => {
+    const res = { headers: {}, setHeader(k,v) { this.headers[k]=v; }, status(c) { this.code=c; return this; }, json(v) { this.body=v; } };
+    await createJudgeHandler({ secret, service: { async judgeAll() { calls++; if (failure) throw Error('private database detail'); return {ok:true, created:1}; } } })({ method, headers: { authorization: token } }, res);
+    assert.equal(res.headers['Cache-Control'], 'no-store'); return res;
+  };
+  assert.equal((await run('POST', 'Bearer '+'x'.repeat(32))).code, 405);
+  for (const token of [undefined, '', 'Bearer wrong', 'Bearer '+'é'.repeat(32), 'x'.repeat(39)]) assert.equal((await run('GET', token)).code, 401);
+  assert.equal((await run('GET','Bearer short','short')).code, 401);
+  assert.equal(calls, 0);
+  assert.deepEqual((await run('GET','Bearer '+'x'.repeat(32))).body, {ok:true,created:1});
+  const failure = await run('GET','Bearer '+'x'.repeat(32), 'x'.repeat(32), true);
+  assert.equal(failure.code, 503); assert.equal(JSON.stringify(failure.body).includes('private'), false);
+  const config = JSON.parse(require('node:fs').readFileSync('vercel.json','utf8'));
+  assert.equal((config.crons || []).some(c => c.path === '/api/online-managed-judge'), false, '예약을 활성화하지 않는다');
+});
+
+test('judgeAll runs without a board or student request, respects deadlines and canceled penalties', async () => {
+  const f = stage2Fixture();
+  f.state.now = new Date('2026-12-28T01:00:00Z');
+  assert.equal((await f.service.judgeAll()).created, 0);
+  assert.equal(f.tables.online_managed_daily_tasks.length, 0);
+  f.state.now = new Date('2027-01-18T03:00:00Z');
+  assert.ok((await f.service.judgeAll()).created > 0);
+  const count = f.tables.penalties.length;
+  const penalty = f.tables.penalties[0];
+  await f.service.adminPenaltyCancel(adminActor, { id: penalty.id, reason: '운영 확인' });
+  assert.equal((await f.service.judgeAll()).created, 0);
+  assert.equal(f.tables.penalties.length, count);
+  assert.ok(penalty.deleted_at);
+  f.tables.online_managed_config[0].data.autoPenaltyEnabled = false;
+  f.state.now = new Date('2027-01-22T03:00:00Z');
+  assert.equal((await f.service.judgeAll()).disabled, true);
+  assert.equal(f.tables.penalties.length, count);
+});
+
+test('hidden mode: authenticated cron judges and generates daily tasks only for 99001 in the configured cohort', async () => {
+  const f = stage2Fixture(true);
+  const result = await f.service.judgeAll();
+  assert.equal(result.students, 1);
+  assert.ok(f.tables.penalties.every(p => p.student_id === '99001'));
+  assert.equal(f.tables.online_managed_daily_tasks.length, 7);
+  assert.ok(f.tables.online_managed_daily_tasks.every(t => t.student_id === '99001'));
+  f.tables.online_managed_config[0].data.cohort = '19';
+  assert.equal((await f.service.judgeAll()).students, 0);
+});
+
+test('daily tasks inherit the prior weekly targets, run Mon–Sun, and exclude missing and successful weekly submissions', async () => {
+  const f = stage2Fixture();
+  f.tables.online_managed_config[0].data.fitnessTargets[4] = { pushup: 99, situp: 99, squat: 99 };
+  await f.service.judgeAll();
+  const tasks = f.tables.online_managed_daily_tasks;
+  assert.equal(tasks.length, 7, '미제출 1902는 대상이 아니다');
+  assert.deepEqual(tasks.map(t => t.task_date), ['2027-01-18','2027-01-19','2027-01-20','2027-01-21','2027-01-22','2027-01-23','2027-01-24']);
+  assert.deepEqual(tasks[0].targets, { pushup:50,situp:55,squat:50 }, '다음 주 목표나 미달분이 아닌 전 주 목표');
+  assert.equal(tasks[0].opens_at, '2027-01-17T15:00:00.000Z');
+  assert.equal(tasks[0].due_at, '2027-01-18T15:00:00.000Z');
+  await f.service.judgeAll(); assert.equal(tasks.length, 7);
+  f.tables.online_managed_submissions.push({ task_id:f.source.id,student_id:'1902',submitted_at:'2027-01-17T01:00:00Z',payload:{counts:{pushup:50,situp:55,squat:50},underQuota:true} });
+  await f.service.judgeAll(); assert.equal(tasks.length, 7, '클라이언트 underQuota 값은 신뢰하지 않는다');
+  const board = await f.service.adminBoard(adminActor,{week:4});
+  assert.equal(board.dailyTasks.length,7);
+  const overview = await f.service.studentOverview(f.student);
+  assert.equal(overview.tasks.filter(t => t.kind === 'daily_fitness').length,7);
+  assert.equal((await f.service.studentOverview(f.tables.students[1])).tasks.filter(t => t.kind === 'daily_fitness').length,0);
+});
+
+test('daily-submit validates ownership, counts, cafe confirmation and the exact midnight boundary', async () => {
+  const f = stage2Fixture(); await f.service.judgeAll();
+  const task = f.tables.online_managed_daily_tasks[0];
+  const payload = { counts:{pushup:50,situp:55,squat:50}, cafeUploaded:true };
+  await assert.rejects(f.service.submitDaily(f.tables.students[1],{taskId:task.id,payload}),/task_not_found/);
+  await assert.rejects(f.service.submitDaily(f.student,{taskId:task.id,payload:{counts:payload.counts}}),/cafe_upload_required/);
+  await assert.rejects(f.service.submitDaily(f.student,{taskId:task.id,payload:{counts:{pushup:50},cafeUploaded:true}}),/count_required/);
+  await assert.rejects(f.service.submitDaily(f.student,{taskId:f.tables.online_managed_daily_tasks[1].id,payload}),/not_open/);
+  f.state.now = new Date('2027-01-18T14:59:59.999Z');
+  const response = await f.call({ action:'daily-submit',studentId:f.student.id,deviceToken:'device-1901',taskId:task.id,payload });
+  assert.equal(response.code,200);
+  f.state.now = new Date('2027-01-18T15:00:00.000Z');
+  await assert.rejects(f.service.submitDaily(f.student,{taskId:task.id,payload}),/deadline_passed/);
+  await f.service.judgeAll(); assert.equal(f.tables.penalties.filter(p => p.online_daily_task_id).length,0);
+  f.state.now = new Date('2027-01-19T15:00:00Z');
+  await f.service.judgeAll();
+  const auto = f.tables.penalties.filter(p => p.online_daily_task_id);
+  assert.equal(auto.length,1); assert.equal(auto[0].points,1);
+  await f.service.adminPenaltyCancel(adminActor,{id:auto[0].id,reason:'취소 확인'});
+  await f.service.judgeAll(); assert.equal(f.tables.penalties.filter(p => p.online_daily_task_id).length,1);
+});
+
+test('daily assignments include the week after the final weekly task and avoid retroactive days for late weekly submissions', async () => {
+  const f=stage2Fixture();
+  const source=taskOf(f.tables,4,'weekly_fitness');
+  source.targets={pushup:50,situp:55,squat:50};
+  f.tables.online_managed_submissions.push({task_id:source.id,student_id:f.student.id,submitted_at:'2027-01-27T01:00:00Z',payload:{counts:{pushup:40,situp:55,squat:50}}});
+  f.state.now=new Date('2027-01-27T03:00:00Z');
+  const board=await f.service.adminBoard(adminActor,{week:5});
+  assert.equal(board.week,5); assert.equal(board.taskWeekCount,5);
+  assert.deepEqual(board.dailyTasks.map(t=>t.task_date),['2027-01-27','2027-01-28','2027-01-29','2027-01-30','2027-01-31']);
+  assert.ok(!f.tables.penalties.some(p=>p.online_daily_task_id&&board.dailyTasks.some(t=>t.id===p.online_daily_task_id)),'늦은 주간 제출로 지난 날짜 벌점을 소급하지 않는다');
+});
+
+test('daily exemption approval is limited to that day and returned on-time submissions retain their on-time judgment', async () => {
+  const f=stage2Fixture(); await f.service.judgeAll();
+  const daily=f.tables.online_managed_daily_tasks[0];
+  const request=await f.service.requestExemption(f.student,{taskId:daily.id,daily:true,kind:'sick',reason:'진료 일정'});
+  await f.service.decideExemption(adminActor,{id:request.exemption.id,decision:'approved'});
+  await assert.rejects(f.service.submitDaily(f.student,{taskId:daily.id,payload:{counts:{pushup:50,situp:55,squat:50},cafeUploaded:true}}),/task_excused/);
+  f.state.now=new Date('2027-01-19T15:00:00Z'); await f.service.judgeAll();
+  const dailyPenalties=f.tables.penalties.filter(p=>p.online_daily_task_id);
+  assert.equal(dailyPenalties.length,1); assert.notEqual(dailyPenalties[0].online_daily_task_id,daily.id);
+  const note=taskOf(f.tables,3,'wrong_note');
+  assert.deepEqual(Rules.judgeTask(note,[f.student],{now:'2027-01-20T00:00:00Z',submissions:[{task_id:note.id,student_id:f.student.id,submitted_at:'2027-01-19T00:00:00Z',is_late:false}]}),[]);
+});
+
+test('exemption-request validates reasons, rejects duplicates and preserves rejected requests on reapplication', async () => {
+  const f=stage2Fixture();
+  const body={taskId:f.source.id,kind:'sick',reason:'병원 진료'};
+  await assert.rejects(f.service.requestExemption(f.student,{...body,reason:''}),/invalid_exemption/);
+  const result=await f.call({action:'exemption-request',studentId:f.student.id,deviceToken:'device-1901',...body});
+  assert.equal(result.code,200); assert.equal(result.body.exemption.status,'pending');
+  await assert.rejects(f.service.requestExemption(f.student,body),/exemption_exists/);
+  await assert.rejects(f.service.decideExemption(adminActor,{id:result.body.exemption.id,decision:'rejected'}),/note_required/);
+  await f.service.decideExemption(adminActor,{id:result.body.exemption.id,decision:'rejected',note:'확인 자료 필요'});
+  await f.service.requestExemption(f.student,body);
+  assert.deepEqual(f.tables.online_managed_exemptions.map(e=>e.status),['rejected','pending']);
+});
+
+test('admin-exemption-decide cancels only matching automatic penalties, retains history, and excludes future judgment', async () => {
+  const f=stage2Fixture(); await f.service.judgeAll();
+  f.state.now=new Date('2027-01-19T03:00:00Z'); await f.service.judgeAll();
+  const daily=f.tables.online_managed_daily_tasks[0];
+  await f.service.adminPenaltyAdd(adminActor,{studentId:f.student.id,taskId:f.source.id,points:2,reason:'수동 확인'});
+  const request=await f.service.requestExemption(f.student,{taskId:f.source.id,kind:'family',reason:'경조사 참석'});
+  const decision=await f.service.decideExemption(adminActor,{id:request.exemption.id,decision:'approved'});
+  assert.equal(decision.canceled,1,'주간 목표 미달 자체는 벌점 없음, 연결된 일일 미제출 벌점만 취소');
+  assert.ok(f.tables.penalties.find(p=>p.online_daily_task_id===daily.id).deleted_at);
+  assert.ok(f.tables.penalties.some(p=>p.online_task_id===f.source.id&&p.source==='ta'&&!p.deleted_at));
+  const count=f.tables.penalties.filter(p=>p.online_daily_task_id).length;
+  f.state.now=new Date('2027-01-22T03:00:00Z'); await f.service.judgeAll();
+  assert.equal(f.tables.penalties.filter(p=>p.online_daily_task_id).length,count);
+  await assert.rejects(f.service.decideExemption(adminActor,{id:request.exemption.id,decision:'approved'}),/already_decided/);
+});
+
+test('hidden mode: exemption-request rejects ordinary and other-type students and inaccessible daily tasks', async () => {
+  const f=stage2Fixture(true); await f.service.judgeAll();
+  for(const id of ['99002','1901','1801']) assert.equal((await f.call({action:'exemption-request',studentId:id,deviceToken:`device-${id}`,taskId:f.source.id,kind:'sick',reason:'병가 신청'})).code,403);
+  const request=await f.call({action:'exemption-request',studentId:'99001',deviceToken:'device-99001',taskId:f.source.id,kind:'sick',reason:'병가 신청'});
+  assert.equal(request.code,200);
+  assert.ok(f.tables.online_managed_exemptions.every(e=>e.student_id==='99001'));
+});
+
+test('hidden mode: daily-submit only accepts the test student and cannot submit another student’s task', async () => {
+  const f=stage2Fixture(true); await f.service.judgeAll();
+  const task=f.tables.online_managed_daily_tasks[0], payload={counts:{pushup:50,situp:55,squat:50},cafeUploaded:true};
+  assert.equal((await f.call({action:'daily-submit',studentId:'99002',deviceToken:'device-99002',taskId:task.id,payload})).code,403);
+  assert.equal((await f.call({action:'daily-submit',studentId:'99001',deviceToken:'device-99001',taskId:task.id,payload})).code,200);
+});
+
+test('hidden mode: admin-exemption-decide requires admin and rejects non-test student records', async () => {
+  const f=stage2Fixture(true);
+  const request=await f.service.requestExemption(f.student,{taskId:f.source.id,kind:'sick',reason:'진료 면제'});
+  const body={id:request.exemption.id,decision:'approved'};
+  await assert.rejects(f.service.decideExemption(taActor,body),/forbidden/);
+  assert.equal((await f.call({action:'admin-exemption-decide',...body})).code,401);
+  f.tables.online_managed_exemptions.push({id:'55555555-5555-4555-8555-000000000001',student_id:'99002',task_id:f.source.id,status:'pending'});
+  await assert.rejects(f.service.decideExemption(adminActor,{...body,id:'55555555-5555-4555-8555-000000000001'}),/not_found/);
+  assert.equal((await f.service.decideExemption(adminActor,body)).ok,true);
+});
+
+test('hidden mode: admin-daily-review requires admin and cannot change non-test submissions', async () => {
+  const f=stage2Fixture(true); await f.service.judgeAll();
+  await f.service.submitDaily(f.student,{taskId:f.tables.online_managed_daily_tasks[0].id,payload:{counts:{pushup:50,situp:55,squat:50},cafeUploaded:true}});
+  const row=f.tables.online_managed_daily_submissions[0];
+  const other={...row,id:'55555555-5555-4555-8555-000000000002',student_id:'99002'};
+  f.tables.online_managed_daily_submissions.push(other);
+  const body={submissionIds:[row.id,other.id],decision:'ok'};
+  await assert.rejects(f.service.reviewDaily(taActor,body),/forbidden/);
+  assert.equal((await f.call({action:'admin-daily-review',...body})).code,401);
+  const result=await f.service.reviewDaily(adminActor,body);
+  assert.deepEqual(result.updated.map(r=>r.id),[row.id]); assert.equal(other.review_status,'unchecked');
+});
+
+test('standing displays final warning at 13 and manual removal candidate at 15', () => {
+  assert.equal(Rules.penaltyStanding(10).key,'consult'); assert.equal(Rules.penaltyStanding(12).key,'consult');
+  assert.equal(Rules.penaltyStanding(13).key,'warning'); assert.equal(Rules.penaltyStanding(15).key,'removal');
+  assert.equal(Rules.penaltyStanding(0).key,'normal');
+});
+
+test('new admin actions route authenticated sessions and block assistants with penalty permissions', async () => {
+  const { createSessionToken } = require('../api/teacher-auth-utils.js');
+  const previous = process.env.TEACHER_SESSION_SECRET;
+  process.env.TEACHER_SESSION_SECRET = 'local-stage2-test-secret';
+  try {
+    const f=stage2Fixture(true); await f.service.judgeAll();
+    const request=await f.service.requestExemption(f.student,{taskId:f.source.id,kind:'other',reason:'사유 확인'});
+    const cookie=actor=>({cookie:`teacher_session=${createSessionToken(process.env.TEACHER_SESSION_SECRET,actor)}`});
+    assert.equal((await f.call({action:'admin-exemption-decide',id:request.exemption.id,decision:'approved'},cookie(taActor))).code,403);
+    assert.equal((await f.call({action:'admin-daily-review',submissionIds:[],decision:'ok'},cookie(taActor))).code,403);
+    assert.equal((await f.call({action:'admin-exemption-decide',id:request.exemption.id,decision:'approved'},cookie(adminActor))).code,200);
+    assert.equal((await f.call({action:'admin-daily-review',submissionIds:[],decision:'ok'},cookie(adminActor))).code,400, '관리자 인증 후 입력 검증까지 도달');
+  } finally { if(previous===undefined)delete process.env.TEACHER_SESSION_SECRET; else process.env.TEACHER_SESSION_SECRET=previous; }
+});
+
+test('stage2 migration protects new tables and atomically preserves/cancels penalties around exemption approval', async t => {
+  const {PGlite}=require(process.env.PGLITE_MODULE || 'C:/Users/Public/Documents/ESTsoft/CreatorTemp/ox-db-tools/node_modules/@electric-sql/pglite');
+  const fs=require('node:fs');
+  const db=new PGlite(); t.after(()=>db.close());
+  await db.exec(`create role anon; create role authenticated; create role service_role bypassrls;
+    create table public.students(id text primary key);
+    create table public.exams(id uuid primary key);
+    create table public.penalties(id uuid primary key default gen_random_uuid(),student_id text references students(id),student_name text,class_name text,points integer,reason text,manager_name text,created_at timestamptz default now(),deleted_at timestamptz,deleted_by text);
+    create schema storage; create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
+    insert into students values('99001'),('99002');
+    insert into penalties(student_id,points,reason) values('99001',3,'기존 수동 벌점');`);
+  await db.exec(fs.readFileSync('supabase/migrations/20261209120000_online_managed_tasks.sql','utf8'));
+  await db.exec(fs.readFileSync('supabase/migrations/20261209130000_online_managed_stage2.sql','utf8'));
+  const tables=['online_managed_daily_tasks','online_managed_daily_submissions','online_managed_exemptions'];
+  for(const table of tables) {
+    const security=(await db.query('select relrowsecurity from pg_class where oid=$1::regclass',[table])).rows[0]; assert.equal(security.relrowsecurity,true);
+    for(const role of ['anon','authenticated']) {
+      for(const op of ['SELECT','INSERT','UPDATE','DELETE']) assert.equal((await db.query('select has_table_privilege($1,$2,$3) allowed',[role,table,op])).rows[0].allowed,false);
+      assert.equal((await db.query("select has_function_privilege($1,'online_managed_decide_exemption(uuid,text,text,text)','EXECUTE') allowed",[role])).rows[0].allowed,false);
+    }
+  }
+  assert.equal((await db.query('select count(*)::int n from penalties')).rows[0].n,1,'마이그레이션이 기존 데이터를 변경하지 않는다');
+  await db.exec('grant usage on schema public to service_role; grant select,insert,update on students,penalties,online_managed_tasks,online_managed_config to service_role; set role service_role;');
+  const source=(await db.query("insert into online_managed_tasks(cohort,week_number,kind,title,opens_at,due_at) values('99',1,'weekly_fitness','체력','2027-01-04T00:00+09','2027-01-10T12:00+09') returning id")).rows[0].id;
+  const daily=(await db.query("insert into online_managed_daily_tasks(source_task_id,student_id,task_date,week_number,title,opens_at,due_at) values($1,'99001','2027-01-11',2,'일일','2027-01-11T00:00+09','2027-01-12T00:00+09') returning id",[source])).rows[0].id;
+  await assert.rejects(db.query("insert into online_managed_daily_submissions(task_id,student_id) values($1,'99002')",[daily]),/foreign key/);
+  const insertAuto=async(taskId,dailyId,rule='missing')=>(await db.query("insert into penalties(student_id,points,reason,source,online_task_id,online_daily_task_id,rule_key) values('99001',1,'자동','auto',$1,$2,$3) returning id",[taskId,dailyId,rule])).rows;
+  assert.equal((await insertAuto(source,null)).length,1);
+  assert.equal((await insertAuto(source,null,'late')).length,0,'같은 과제의 missing/late 중복 방지');
+  assert.equal((await insertAuto(null,daily)).length,1);
+  await db.query("insert into penalties(student_id,points,reason,source,online_task_id) values('99001',2,'조교 벌점','ta',$1)",[source]);
+  const exemption=(await db.query("insert into online_managed_exemptions(student_id,task_id,kind,reason) values('99001',$1,'sick','병원 진료') returning id",[source])).rows[0].id;
+  const decision=(await db.query("select online_managed_decide_exemption($1,'approved','admin','확인') r",[exemption])).rows[0].r;
+  assert.equal(decision.ok,true); assert.equal(decision.canceled,2);
+  assert.equal((await db.query("select count(*)::int n from penalties where source='auto' and deleted_at is not null")).rows[0].n,2);
+  assert.equal((await db.query("select sum(points)::int n from penalties where deleted_at is null")).rows[0].n,5,'기존 수동/조교 벌점 보존');
+  assert.equal((await insertAuto(source,null)).length,0,'승인 뒤 재판정 차단');
+  assert.equal((await insertAuto(null,daily)).length,0,'주간 면제의 일일 과제에도 재판정 차단');
+  assert.equal((await db.query("select online_managed_decide_exemption($1,'approved','admin','') r",[exemption])).rows[0].r.ok,false);
+  const note=(await db.query("insert into online_managed_tasks(cohort,week_number,kind,title,opens_at,due_at) values('99',2,'wrong_note','오답','2027-01-11T00:00+09','2027-01-12T13:00+09') returning id")).rows[0].id;
+  const early=(await db.query("insert into online_managed_exemptions(student_id,task_id,kind,reason) values('99001',$1,'family','경조사 참석') returning id",[note])).rows[0].id;
+  await db.query("select online_managed_decide_exemption($1,'approved','admin','')",[early]);
+  assert.equal((await insertAuto(note,null)).length,0,'벌점 INSERT보다 승인이 먼저 완료된 경우도 안전');
+  const ordinary=(await db.query("insert into penalties(student_id,points,reason,source) values('99002',1,'다른 기능','auto') returning id")).rows;
+  assert.equal(ordinary.length,1,'온관반 과제와 관계없는 기존 기능은 그대로');
+  await db.exec(fs.readFileSync('docs/online-managed-stage2-verification-20261209.sql','utf8'));
 });
