@@ -214,7 +214,8 @@ let studentScreenWakeLockError = "";
 function getOnlineManagedTaskRoutes() {
   const routes = new Set(["home", "online-tasks", "grades", "mypage", "push-settings", "other-settings", "notifications", "notices", "feedback", "study-todo"]);
   if (isOnlineManagedStudyCafeEnabled()) {
-    ["study-cafe", "study-character", "study-shop"].forEach((route) => routes.add(route));
+    // 과제 기능 온관반은 스터디카페의 순공 랭킹과 공부시간 통계(타이머)도 쓴다.
+    ["study-cafe", "study-character", "study-shop", "study-ranking", "study-timer"].forEach((route) => routes.add(route));
   }
   return routes;
 }
@@ -6731,6 +6732,7 @@ function renderStudentStudyCafe() {
           : null,
         el("div", { className: "study-cafe-room-label-actions" }, [
           isOnlineStudyStudent(student) || isStudyCafeLocalPreview()
+            || (typeof isOnlineManagedTasksStudent === "function" && isOnlineManagedTasksStudent(student))
             ? el(
                 "button",
                 {

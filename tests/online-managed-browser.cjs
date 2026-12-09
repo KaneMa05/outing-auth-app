@@ -204,6 +204,11 @@ const Curriculum = require('../online-managed-curriculum.js');
       document.body.classList.remove('student-online-managed-tasks-mode');const other=getComputedStyle(cafe).display;document.body.classList.add('student-online-managed-tasks-mode');
       return {shown,hidden,other};});
     assert.deepEqual(footer,{shown:'grid',hidden:'none',other:'none'},'다른 학생 유형의 하단 탭 표시는 그대로');
+    // 스터디카페(네이비) 화면에서도 과제 기능 온관반의 하단 메뉴는 흰색을 유지하고, 다른 학생은 기존 네이비 그대로.
+    const footerTone = await page.evaluate(()=>{const f=document.querySelector('.normal-student-footer');document.body.classList.add('student-online-mode');const om=getComputedStyle(f).backgroundColor;
+      document.body.classList.remove('student-online-managed-tasks-mode');const other=getComputedStyle(f).backgroundColor;document.body.classList.add('student-online-managed-tasks-mode');document.body.classList.remove('student-online-mode');return {om,other};});
+    assert.equal(footerTone.om,'rgba(255, 255, 255, 0.96)');
+    assert.equal(footerTone.other,'rgba(14, 42, 67, 0.96)');
     // 해야 할 과제: 지금 낼 수 있는 과제가 먼저, 아직 안 열린 과제는 마지막.
     const order = await page.evaluate(()=>{
       const t=(id,kind,opens,due,title)=>({id,kind,week_number:4,title,opens_at:opens,due_at:due,targets:{},is_active:true,exam_id:kind==='weekly_exam'?'e':null});
@@ -228,6 +233,8 @@ const Curriculum = require('../online-managed-curriculum.js');
       const base={...saved.data,exemptions:[],examStatus:{},penalties:{total:0,recent:[]},tasks:[note,fit,unlinked],submissions:[{id:'s1',task_id:'n4',submitted_at:'2027-01-18T02:02:00Z',is_late:false,review_status:'unchecked'}]};
       Object.assign(omState,{data:base,loadedAt:Date.now(),homeToast:{text:'3주차 오답노트를 제출했어요.',until:Date.now()+5000}});
       const h=renderOnlineManagedHome(qaStudent);
+      document.querySelector('#fixture').replaceChildren(h);
+      const nc=h.querySelector('.om-next-card');const nextButtonRatio=nc?nc.querySelector('button').getBoundingClientRect().width/nc.getBoundingClientRect().width:1;
       const list=renderOmTaskList(base);
       const unlinkedRow=[...list.querySelectorAll('.om-task-row')].find(r=>r.textContent.includes('주간평가'));
       // 모두 낸 주: 다음 과제 안내와 완료 목록.
@@ -240,7 +247,7 @@ const Curriculum = require('../online-managed-curriculum.js');
       // 홈에서 연 과제의 뒤로 가기는 홈으로.
       omState.data=base;currentRoute='home';omOpenTask(fit);const openedView=omState.view;omLeaveTask();const backRoute=currentRoute;
       Object.assign(omState,{data:saved.data,loadedAt:saved.loadedAt,homeToast:null});currentRoute='online-tasks';render();
-      return {toast:h.querySelector('.om-toast')?.textContent, done:h.querySelector('.om-today-done')?.textContent, next:h.querySelector('.om-next-card')?.textContent,
+      return {nextButtonRatio,toast:h.querySelector('.om-toast')?.textContent, done:h.querySelector('.om-today-done')?.textContent, next:h.querySelector('.om-next-card')?.textContent,
         unlinked:unlinkedRow?.textContent, unlinkedButton:!!unlinkedRow?.querySelector('button'),
         allDone:doneList.querySelector('.om-all-done-card')?.textContent, doneChips:[...doneList.querySelectorAll('.om-done-full-row .om-chip')].map(n=>n.textContent),
         weekOne:h1.querySelector('.om-week-one')?.textContent, openedView, backRoute};
@@ -248,6 +255,7 @@ const Curriculum = require('../online-managed-curriculum.js');
     assert.equal(home.toast,'3주차 오답노트를 제출했어요.');
     assert.match(home.done,/오늘 마감 과제 완료3주차 오답노트 · 11:02 제출/);
     assert.match(home.next,/다음 마감 · 6일 남음주간 체력 과제일 12:00입력하기/);
+    assert.ok(home.nextButtonRatio<0.5,'다음 마감 버튼이 카드 폭을 덮지 않는다');
     assert.match(home.unlinked,/시험 준비 중이에요/);
     assert.equal(home.unlinkedButton,false,'시험이 연결되지 않은 주간평가는 답안 입력 버튼이 없다');
     assert.match(home.allDone,/이번 주 과제를 모두 끝냈어요다음 과제는 5주차 주간평가예요\.1\/25\(월\) 15:00 마감/);

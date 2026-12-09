@@ -480,9 +480,9 @@ function renderOmWeekRemaining(pending, todayDue) {
   return el("section", { className: "om-card om-next-card" }, [
     el("div", {}, [
       el("span", { className: "om-eyebrow" }, `다음 마감 · ${days <= 0 ? "오늘" : `${days}일 남음`}`),
-      el("strong", {}, [omTaskLabel(next), el("span", { className: "om-chip om-chip-soft" }, chip)]),
+      el("strong", {}, [omTaskLabel(next).replace(" 답안", ""), el("span", { className: "om-chip om-chip-soft" }, chip)]),
     ]),
-    button(action, "btn om-primary om-small", "button", () => omOpenTask(next)),
+    button(action, "btn om-primary om-small om-next-action", "button", () => omOpenTask(next)),
   ]);
 }
 
@@ -1362,7 +1362,7 @@ function renderOnlineManagedMypage(student) {
   const pushOff = typeof studentPushNotificationState !== "undefined" && !studentPushNotificationState.subscribed;
   const blockList = onlineExperience && typeof isStudentContentSafetyEnabled === "function" && isStudentContentSafetyEnabled() && typeof openStudentContentBlockList === "function";
   const standalone = typeof isRunningStandalone === "function" ? isRunningStandalone() : true;
-  return el("div", { className: "grid student-view om-tasks om-mypage" }, [
+  return el("div", { className: "grid student-view om-tasks om-mypage student-mypage" }, [
     omSyncHeaderBell(),
     el("section", { className: "om-card om-my-profile" }, [
       el("span", { className: "om-my-avatar", ariaHidden: "true" }, String(student.name || "?").slice(0, 1)),

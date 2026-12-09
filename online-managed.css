@@ -369,3 +369,23 @@ body.student-online-managed-tasks-mode .normal-student-footer [data-route="study
 .om-daily-day.missed { background: #f8e4e0; color: #b64235; }
 .om-daily-day.excused { background: #dcecff; color: #06386f; }
 .om-daily-btn { background: #5b3fa6; border-color: #5b3fa6; }
+
+/* 다음 마감 카드: 공통 .btn의 전체 폭을 풀어 제목 옆에 붙인다. */
+body:not([data-app-mode="teacher"]) .om-next-card > .om-next-action { width: auto; min-width: 0; flex: 0 0 auto; margin: 0; }
+.om-next-card > div { flex: 1 1 auto; }
+.om-next-card .om-eyebrow { white-space: nowrap; }
+/* 마이 탭 하단 정책 링크는 작게 */
+.om-mypage .student-policy-links { font-size: 12px; gap: 0 8px; padding: 2px 0 8px; }
+.om-mypage .student-policy-links a { min-height: 32px; }
+/* 스터디카페(네이비) 화면에서도 과제 기능 온관반의 하단 메뉴는 시안처럼 흰색을 유지한다. */
+body.student-online-managed-tasks-mode.student-online-mode .normal-student-footer {
+  border-color: #d9e5f2;
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: 0 14px 36px rgba(10, 41, 78, 0.16);
+}
+body.student-online-managed-tasks-mode.student-online-mode .normal-student-footer button,
+body.student-online-managed-tasks-mode.student-online-mode .normal-student-footer a { color: var(--muted); }
+body.student-online-managed-tasks-mode.student-online-mode .normal-student-footer button.active,
+body.student-online-managed-tasks-mode.student-online-mode .normal-student-footer a.active,
+body.student-online-managed-tasks-mode.student-online-mode .normal-student-footer button:active,
+body.student-online-managed-tasks-mode.student-online-mode .normal-student-footer a:active { background: var(--accent-soft); color: var(--accent-strong); }
