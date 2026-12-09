@@ -33,6 +33,7 @@ function createMemoryStore(seed = {}) {
       if (expr === "is.null") return value === null || value === undefined;
       if (expr.startsWith("eq.")) return String(value ?? "") === expr.slice(3);
       if (expr.startsWith("gte.")) return String(value) >= expr.slice(4);
+      if (expr.startsWith("gt.")) return String(value) > expr.slice(3);
       if (expr.startsWith("lte.")) return String(value) <= expr.slice(4);
       if (expr.startsWith("in.(")) return expr.slice(4, -1).split(",").includes(String(value));
       throw new Error(`unsupported filter ${key}=${expr}`);
@@ -694,7 +695,7 @@ test('new admin actions route authenticated sessions and block assistants with p
   } finally { if(previous===undefined)delete process.env.TEACHER_SESSION_SECRET; else process.env.TEACHER_SESSION_SECRET=previous; }
 });
 
-test('stage2 migration protects new tables and atomically preserves/cancels penalties around exemption approval', async t => {
+test('migration chain protects assignment, deadline, exemption and judgment integrity in PostgreSQL', async t => {
   const {PGlite}=require(process.env.PGLITE_MODULE || 'C:/Users/Public/Documents/ESTsoft/CreatorTemp/ox-db-tools/node_modules/@electric-sql/pglite');
   const fs=require('node:fs');
   const db=new PGlite(); t.after(()=>db.close());
@@ -740,6 +741,40 @@ test('stage2 migration protects new tables and atomically preserves/cancels pena
   const ordinary=(await db.query("insert into penalties(student_id,points,reason,source) values('99002',1,'다른 기능','auto') returning id")).rows;
   assert.equal(ordinary.length,1,'온관반 과제와 관계없는 기존 기능은 그대로');
   await db.exec(fs.readFileSync('docs/online-managed-stage2-verification-20261209.sql','utf8'));
+
+  // 보완 SQL 적용 전에 이미 있던 과제·제출을 준비한다.
+  const currentDate = (await db.query("select ((clock_timestamp() at time zone 'Asia/Seoul')::date)::text as date_key")).rows[0].date_key;
+  const independentSource = (await db.query("insert into online_managed_tasks(cohort,week_number,kind,title,opens_at,due_at) " +
+    "values('99',3,'weekly_fitness','체력','2027-01-18T00:00+09','2027-01-24T12:00+09') returning id")).rows[0].id;
+  const createDaily = async (day, sourceId = independentSource) => (await db.query(
+    "insert into online_managed_daily_tasks(source_task_id,student_id,task_date,week_number,title,opens_at,due_at) " +
+    "values($1,'99001',$2::date,2,'자정 검증',($2::date::timestamp at time zone 'Asia/Seoul'),(($2::date+1)::timestamp at time zone 'Asia/Seoul')) returning id",
+    [sourceId,Rules.addDays(currentDate,day)])).rows;
+  const pastSubmitted = (await createDaily(-1))[0].id;
+  const pastMissing = (await createDaily(-2, source))[0].id;
+  const open = (await createDaily(0))[0].id;
+  const future = (await createDaily(1))[0].id;
+  const submit = (id) => db.query("insert into online_managed_daily_submissions(task_id,student_id,submitted_at) " +
+    "values($1,'99001','2000-01-01T00:00:00Z') returning submitted_at,is_late",[id]);
+  await submit(pastSubmitted);
+  await db.exec("reset role");
+  await db.exec(fs.readFileSync('supabase/migrations/20261209140000_online_managed_consultations.sql','utf8'));
+  await db.exec(fs.readFileSync('supabase/migrations/20261209150000_online_managed_judgment_guards.sql','utf8'));
+  await db.exec("set role service_role");
+  assert.deepEqual(await createDaily(-3),[],'처음 생성하는 과제는 DB 시각으로도 소급 방지');
+  await assert.rejects(submit(future),{code:'PT409',message:'not_open'});
+  await assert.rejects(submit(pastMissing),{code:'PT409',message:'deadline_passed'});
+  const accepted = (await submit(open)).rows[0];
+  assert.equal(Rules.kstDateKey(accepted.submitted_at),currentDate,'API가 제공한 시각 대신 실제 DB 접수 시각을 저장');
+  assert.equal(accepted.is_late,false);
+  await db.query("update online_managed_daily_submissions set review_status='ok' where task_id=$1",[pastSubmitted]);
+  assert.equal((await insertAuto(null,pastSubmitted)).length,0,'오래된 판정 조회 결과가 들어와도 제출 확인 후 차단');
+  assert.equal((await insertAuto(null,open)).length,0,'마감 전 벌점 차단');
+  // 기존 테스트의 주간 과제는 면제된 상태이므로 해당 연결을 유지한다.
+  assert.equal((await insertAuto(null,pastMissing)).length,0,'연결된 주간 면제 과제의 벌점 차단');
+  await db.query("update online_managed_daily_tasks set source_task_id=$1 where id=$2",[independentSource,pastMissing]);
+  assert.equal((await insertAuto(null,pastMissing)).length,1,'마감이 지난 실제 미제출의 벌점은 유지');
+  assert.equal((await insertAuto(null,pastMissing)).length,0,'동일 일일 과제 벌점은 한 번만 생성');
 });
 
 test("hidden mode: study-week shows the test student's track and saved checklist only", async () => {
@@ -776,8 +811,9 @@ test("hidden mode: monthly-report includes only the test student's records and K
   fixture.tables.exam_sections.push({id:"section-4",exam_id:"exam-4"});
   fixture.tables.exam_submissions.push({id:"attempt",exam_section_id:"section-4",student_id:"99001",status:"submitted"});
   fixture.tables.online_managed_weekly_ranks = [
-    {task_id:exam.id,student_id:"99001",score:78,rank:7,total:31},
-    {task_id:exam.id,student_id:"99002",score:100,rank:1,total:31},
+    {task_id:exam.id,exam_id:exam.exam_id,student_id:"99001",score:78,rank:7,total:31},
+    {task_id:exam.id,exam_id:exam.exam_id,student_id:"99002",score:100,rank:1,total:31},
+    {task_id:unrankedExam.id,exam_id:"previous-linked-exam",student_id:"99001",score:98,rank:1,total:31},
   ];
   fixture.tables.penalties.push(
     {id:"before-month",student_id:"99001",points:2,reason:"이전 달",created_at:"2026-12-31T14:59:59Z"},
@@ -873,4 +909,97 @@ test("stage3 migration allows only service-role consultation reads and inserts",
   assert.equal((await db.query("select summary from online_managed_consultations")).rows[0].summary,"상담 기록");
   await db.exec("reset role; set role authenticated");
   await assert.rejects(db.query("select summary from online_managed_consultations"),/permission denied/);
+});
+
+test("hidden mode: cron filters by 99001 before the roster or assignment query hits its row limit", async () => {
+  const fixture = stage2Fixture(true);
+  const readPaths = [];
+  const service = createRawService({
+    now: () => fixture.state.now, access: {globalEnabled: () => false},
+    requestStore: async (method, path, body, headers) => {
+      const rows = await fixture.store(method,path,body,headers);
+      if (method !== "GET") return rows;
+      readPaths.push(path);
+      return path.startsWith("students?") ? rows.slice(0,1) : rows;
+    },
+  });
+  const result = await service.judgeAll();
+  assert.equal(result.students,1);
+  assert.ok(readPaths.some(path => path.startsWith("students?") && path.includes("&id=in.(99001)")));
+  assert.ok(readPaths.filter(path => path.startsWith("online_managed_submissions?"))
+    .every(path => path.includes("student_id=in.(99001)")));
+  assert.ok(fixture.tables.penalties.every(row => row.student_id === "99001"));
+});
+
+test("late initialization assigns only today and future days, without dropping previously assigned penalties", async () => {
+  const fixture = stage2Fixture(true);
+  let inserts = 0;
+  const service = createRawService({now:()=>fixture.state.now,access:{globalEnabled:()=>false},
+    requestStore: (method,path,body,headers) => {
+      if (method === "POST" && path.startsWith("online_managed_daily_tasks?")) inserts++;
+      return fixture.store(method,path,body,headers);
+    }});
+  fixture.state.now = new Date("2027-01-20T04:00:00Z");
+  await service.judgeAll();
+  assert.deepEqual(fixture.tables.online_managed_daily_tasks.map(row=>row.task_date),
+    ["2027-01-20","2027-01-21","2027-01-22","2027-01-23","2027-01-24"]);
+  assert.equal(fixture.tables.penalties.filter(row=>row.online_daily_task_id).length,0);
+  fixture.state.now = new Date("2027-01-21T04:00:00Z");
+  await service.judgeAll();
+  assert.equal(inserts,1,"같은 일일 과제를 매번 다시 저장하지 않는다");
+  const dailyPenalties = fixture.tables.penalties.filter(row=>row.online_daily_task_id);
+  assert.equal(dailyPenalties.length,1);
+  assert.equal(dailyPenalties[0].online_daily_task_id,fixture.tables.online_managed_daily_tasks[0].id);
+});
+
+test("global preview assistants cannot read or assign daily-task records through legacy admin actions", async () => {
+  const fixture = stage2Fixture();
+  await fixture.service.judgeAll();
+  const task = fixture.tables.online_managed_daily_tasks[0];
+  await fixture.service.submitDaily(fixture.student,{taskId:task.id,payload:{counts:{pushup:50,situp:55,squat:50},cafeUploaded:true}});
+  const {penalty} = await fixture.service.adminPenaltyAdd(adminActor,{
+    studentId:fixture.student.id,taskId:task.id,daily:true,points:1,reason:"검수 벌점",
+  });
+  const board = await fixture.service.adminBoard(taActor,{week:4});
+  assert.ok(board.tasks.every(row=>row.kind!=="daily_fitness"));
+  assert.deepEqual(board.dailyTasks,[]);
+  assert.deepEqual(board.dailySubmissions,[]);
+  assert.ok(board.penalties.every(row => !row.online_daily_task_id));
+  await assert.rejects(fixture.service.adminPenaltyAdd(taActor,{studentId:fixture.student.id,taskId:task.id,daily:true,points:1,reason:"x"}),/forbidden/);
+  await assert.rejects(fixture.service.adminPenaltyUpdate(taActor,{id:penalty.id,points:2,reason:"수정"}),/forbidden/);
+  await assert.rejects(fixture.service.adminPenaltyCancel(taActor,{id:penalty.id,reason:"취소"}),/forbidden/);
+});
+
+test("weekly ranks include all submitted scores when the exam query needs a second page", async () => {
+  const fixture = stage2Fixture(true);
+  const task = taskOf(fixture.tables,4,"weekly_exam");
+  task.exam_id = "exam-with-pages";
+  fixture.tables.exam_sections.push({id:"section",exam_id:task.exam_id,question_count:100});
+  for (let i=0; i<501; i++) {
+    fixture.tables.exam_submissions.push({id:String(i).padStart(5,"0"),exam_section_id:"section",
+      student_id:i===500 ? "99001" : "p"+i,status:"submitted",score:i,correct_count:80,submitted_at:"2027-01-18T04:00:00Z"});
+  }
+  fixture.state.now = new Date("2027-01-18T07:00:00Z");
+  await fixture.service.judgeAll();
+  assert.equal(fixture.tables.online_managed_weekly_ranks[0].total,501);
+  assert.equal(fixture.tables.online_managed_weekly_ranks[0].rank,1);
+});
+
+test("daily submission reports the DB's deadline decision if the request crossed midnight in transit", async () => {
+  const fixture = stage2Fixture(true);
+  await fixture.service.judgeAll();
+  const task = fixture.tables.online_managed_daily_tasks[0];
+  const service = createRawService({
+    now: ()=>fixture.state.now,access:{globalEnabled:()=>false},
+    requestStore: (method,path,body,headers) => {
+      if (method === "POST" && path.startsWith("online_managed_daily_submissions?")) {
+        throw Object.assign(new Error("store_error"),{status:409,detail:'{"code":"PT409","message":"deadline_passed"}'});
+      }
+      return fixture.store(method,path,body,headers);
+    },
+  });
+  const response = await makeCaller(service)({action:"daily-submit",studentId:"99001",deviceToken:"device-99001",
+    taskId:task.id,payload:{counts:{pushup:50,situp:55,squat:50},cafeUploaded:true}});
+  assert.equal(response.code,409);
+  assert.equal(response.body.error,"deadline_passed");
 });

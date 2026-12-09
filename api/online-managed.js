@@ -160,7 +160,9 @@ function createService(deps = {}) {
   }
 
   async function loadOnlineStudents(config) {
-    const rows = (await store("GET", `students?is_active=eq.true&select=${STUDENT_SELECT}&order=id.asc&limit=2000`)) || [];
+    if (!isGlobal() && !access.testStudentIds.length) return [];
+    const testFilter = isGlobal() ? "" : `&id=in.(${access.testStudentIds.map(q).join(",")})`;
+    const rows = (await store("GET", `students?is_active=eq.true${testFilter}&select=${STUDENT_SELECT}&order=id.asc&limit=2000`)) || [];
     return rows.filter((student) => isOnlineManagedStudent(student) && hasStudentAccess(student) && inCohort(student, config));
   }
 
@@ -170,14 +172,22 @@ function createService(deps = {}) {
   }
 
   async function examSubmissionsFor(examId, studentIds) {
+    if (studentIds?.length === 0) return { sections: [], submissions: [] };
     const sections = (await store("GET", `exam_sections?exam_id=eq.${q(examId)}&select=id,question_count,track,subject,is_active`)) || [];
     if (!sections.length) return { sections, submissions: [] };
     const ids = sections.map((section) => section.id).join(",");
     const studentFilter = studentIds ? `&student_id=in.(${studentIds.map(q).join(",")})` : "";
-    const submissions = (await store(
-      "GET",
-      `exam_submissions?exam_section_id=in.(${ids})${studentFilter}&select=student_id,status,score,correct_count,submitted_at,created_at,exam_section_id&limit=10000`
-    )) || [];
+    const path = `exam_submissions?exam_section_id=in.(${ids})${studentFilter}&status=eq.submitted&select=id,student_id,status,score,correct_count,submitted_at,created_at,exam_section_id&order=id.asc`;
+    const submissions = [];
+    const pageSize = 500;
+    let cursor = "";
+    while (true) {
+      const after = cursor ? `&id=gt.${q(cursor)}` : "";
+      const page = (await store("GET", `${path}${after}&limit=${pageSize}`)) || [];
+      submissions.push(...page);
+      if (page.length < pageSize) break;
+      cursor = page[page.length - 1].id;
+    }
     return { sections, submissions };
   }
 
@@ -189,13 +199,14 @@ function createService(deps = {}) {
     const due = tasks.filter((task) => (task.kind === 'daily_fitness' ? new Date(task.due_at) <= now : new Date(task.due_at) < now) && (task.kind !== "weekly_exam" || task.exam_id));
     if (!due.length || !students.length) return { created: 0 };
     const studentIds = students.map((student) => student.id);
+    const studentFilter = `&student_id=in.(${studentIds.map(q).join(",")})`;
     const existing = [], submissions = [];
     for (const daily of [false, true]) {
       const ids = due.filter(t => (t.kind === 'daily_fitness') === daily).map(t => t.id).join(',');
       if (!ids) continue;
       const [penalties, rows] = await Promise.all([
-        store('GET', `penalties?${daily ? 'online_daily_task_id' : 'online_task_id'}=in.(${ids})&source=eq.auto&select=student_id,online_task_id,online_daily_task_id,rule_key&limit=10000`),
-        store('GET', `${daily ? 'online_managed_daily_submissions' : 'online_managed_submissions'}?task_id=in.(${ids})&select=task_id,student_id,submitted_at,is_late&limit=10000`),
+        store('GET', `penalties?${daily ? 'online_daily_task_id' : 'online_task_id'}=in.(${ids})${studentFilter}&source=eq.auto&select=student_id,online_task_id,online_daily_task_id,rule_key&limit=10000`),
+        store('GET', `${daily ? 'online_managed_daily_submissions' : 'online_managed_submissions'}?task_id=in.(${ids})${studentFilter}&select=task_id,student_id,submitted_at,is_late&limit=10000`),
       ]);
       existing.push(...(penalties || [])); submissions.push(...(rows || []));
     }
@@ -253,6 +264,7 @@ function createService(deps = {}) {
   }
 
   async function refreshWeeklyRanks(tasks, students) {
+    if (!students.length) return;
     const now = clock();
     const recent = tasks.filter((task) => task.kind === "weekly_exam" && task.exam_id
       && new Date(task.due_at) < now && now - new Date(task.due_at) < 21 * 24 * 60 * 60 * 1000);
@@ -405,15 +417,18 @@ function createService(deps = {}) {
     const config = await loadConfig();
     const [regularTasks, students] = await Promise.all([loadTasks(config), loadOnlineStudents(config)]);
     const extra = await stage2.prepare(regularTasks, students, config);
-    const tasks = [...regularTasks, ...extra.dailyTasks];
-    await judgeTasks(tasks, students, config);
-    await refreshWeeklyRanks(tasks, students).catch((error) => console.error("online_managed_rank_refresh_failed", error.message));
+    await judgeTasks([...regularTasks, ...extra.dailyTasks], students, config);
+    await refreshWeeklyRanks(regularTasks, students).catch((error) => console.error("online_managed_rank_refresh_failed", error.message));
+    const isAdmin = session.role === "admin";
+    const visibleDailyTasks = isAdmin ? extra.dailyTasks : [];
+    const tasks = [...regularTasks, ...visibleDailyTasks];
     const nowWeek = Rules.weekOfDate(config, Rules.kstDateKey(clock()));
-    const taskWeekCount = Math.max(config.weekCount, ...extra.dailyTasks.map(t => t.week_number));
+    const taskWeekCount = Math.max(config.weekCount, ...visibleDailyTasks.map(t => t.week_number));
     const week = Rules.isDateKey(body.date)
       ? Rules.weekOfDate(config, body.date)
       : Math.min(Math.max(Number(body.week) || nowWeek || 1, 1), taskWeekCount);
     const weekTasks = tasks.filter((task) => task.week_number === week);
+    const dailyTasks = visibleDailyTasks.filter((task) => task.week_number === week);
     const taskIds = weekTasks.filter(t => t.kind !== 'daily_fitness').map((task) => task.id);
     const studentIds = students.map((student) => student.id);
     const [submissions, penalties, exams] = await Promise.all([
@@ -439,18 +454,18 @@ function createService(deps = {}) {
       ok: true,
       now: clock().toISOString(),
       canWrite: session.role === "admin" || hasPermission(session, "penalties.write"),
-      isAdmin: session.role === "admin",
+      isAdmin,
       config,
       week,
       taskWeekCount,
       currentWeek: nowWeek,
       tasks,
-      exemptions: session.role === 'admin' ? extra.exemptions : [],
-      dailyTasks: extra.dailyTasks.filter(t => t.week_number === week),
-      dailySubmissions: await stage2.dailySubmissions(extra.dailyTasks.filter(t => t.week_number === week), students),
+      exemptions: isAdmin ? extra.exemptions : [],
+      dailyTasks,
+      dailySubmissions: await stage2.dailySubmissions(dailyTasks, students),
       students,
       submissions: submissions || [],
-      penalties: penalties || [],
+      penalties: (penalties || []).filter((row) => isAdmin || !row.online_daily_task_id),
       exams: exams || [],
       examStatus,
     };
@@ -487,13 +502,13 @@ function createService(deps = {}) {
 
   async function adminPenaltyAdd(session, body) {
     requireWrite(session);
+    if (body.daily === true) requireAdmin(session);
     const points = Math.floor(Number(body.points));
     const reason = String(body.reason || "").trim().slice(0, 200);
     const ruleKey = ["format", "false_submission", "other"].includes(body.ruleKey) ? body.ruleKey : "other";
     if (!Number.isFinite(points) || points < 1 || points > 10 || !reason) throw Object.assign(new Error("invalid_request"), { status: 400 });
-    const rows = await store("GET", `students?id=eq.${q(String(body.studentId || ""))}&select=${STUDENT_SELECT}&limit=1`);
-    const student = rows?.[0];
-    if (!isOnlineManagedStudent(student) || !hasStudentAccess(student)) throw Object.assign(new Error("student_not_found"), { status: 404 });
+    const [student, config] = await Promise.all([loadStudent(String(body.studentId || "")), loadConfig()]);
+    if (!isOnlineManagedStudent(student) || !hasStudentAccess(student) || !inCohort(student, config)) throw Object.assign(new Error("student_not_found"), { status: 404 });
     const taskId = /^[0-9a-f-]{36}$/i.test(String(body.taskId || "")) ? body.taskId : null;
     const dailyId = body.daily === true ? taskId : null;
     if (dailyId) await stage2.studentTask(student, dailyId, true);
@@ -512,11 +527,12 @@ function createService(deps = {}) {
     return { ok: true, penalty: saved?.[0] || null };
   }
 
-  async function loadEditablePenalty(id) {
+  async function loadEditablePenalty(id, session) {
     if (!/^[0-9a-f-]{36}$/i.test(String(id || ""))) throw Object.assign(new Error("invalid_request"), { status: 400 });
     const rows = await store("GET", `penalties?id=eq.${q(id)}&select=${PENALTY_SELECT}&limit=1`);
     const penalty = rows?.[0];
     if (!penalty || penalty.deleted_at) throw Object.assign(new Error("not_found"), { status: 404 });
+    if (penalty.online_daily_task_id) requireAdmin(session);
     if (!["auto", "ta"].includes(penalty.source)) throw Object.assign(new Error("not_online_managed_penalty"), { status: 409 });
     if (!(await loadOnlineStudents(await loadConfig())).some(s => s.id === penalty.student_id)) throw Object.assign(new Error('not_found'), { status: 404 });
     return penalty;
@@ -524,7 +540,7 @@ function createService(deps = {}) {
 
   async function adminPenaltyUpdate(session, body) {
     requireWrite(session);
-    const penalty = await loadEditablePenalty(body.id);
+    const penalty = await loadEditablePenalty(body.id, session);
     const points = Math.floor(Number(body.points));
     const reason = String(body.reason || "").trim().slice(0, 200);
     if (!Number.isFinite(points) || points < 1 || points > 10 || !reason) throw Object.assign(new Error("invalid_request"), { status: 400 });
@@ -541,7 +557,7 @@ function createService(deps = {}) {
 
   async function adminPenaltyCancel(session, body) {
     requireWrite(session);
-    const penalty = await loadEditablePenalty(body.id);
+    const penalty = await loadEditablePenalty(body.id, session);
     const reason = String(body.reason || "").trim().slice(0, 200);
     if (!reason) throw Object.assign(new Error("reason_required"), { status: 400 });
     const updated = await store("PATCH", `penalties?id=eq.${q(penalty.id)}`, {

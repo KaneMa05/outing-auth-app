@@ -10,7 +10,7 @@
 
 학생 API는 `study-week`, `monthly-report`다. 관리자 API는 `admin-student-detail`, `admin-consultation-add`다. 각 요청은 기존 학생 기기 또는 관리자 세션으로 인증하고 활성 상태·등록 유형·기수·숨김 대상 범위를 검증한다.
 
-[2단계 SQL](../supabase/migrations/20261209130000_online_managed_stage2.sql)과 [확인 쿼리](online-managed-stage2-verification-20261209.sql)를 먼저 적용·검증한 뒤 [3단계 상담 기록 SQL](../supabase/migrations/20261209140000_online_managed_consultations.sql)을 운영 SQL Editor에서 사용자가 적용한다. 이미 적용한 마이그레이션은 건너뛴다. 3단계 적용 후 다음 읽기 전용 쿼리의 결과에서 RLS와 서비스 역할 조회·추가만 `true`인지 확인한다.
+운영 SQL Editor에서 미적용 파일을 순서대로 실행한다. [2단계 SQL](../supabase/migrations/20261209130000_online_managed_stage2.sql)과 [2단계 확인 쿼리](online-managed-stage2-verification-20261209.sql), [3단계 상담 기록 SQL](../supabase/migrations/20261209140000_online_managed_consultations.sql), [마감·자동 판정 보완 SQL](../supabase/migrations/20261209150000_online_managed_judgment_guards.sql) 순서다. 상담 기록 확인 결과에서 RLS와 서비스 역할 조회·추가만 `true`인지 확인한다.
 
 ```sql
 select
@@ -23,6 +23,19 @@ select
 from pg_class
 where oid = to_regclass('public.online_managed_consultations');
 ```
+
+마감·자동 판정 보완 SQL을 적용한 뒤 아래 조회에서 트리거 세 개의 `tgenabled`가 모두 `O`이고 마지막 확인 값이 `true`인지 확인한다.
+
+```sql
+select tgname, tgenabled from pg_trigger
+where tgname in ('online_managed_daily_assignment_guard',
+    'online_managed_daily_submission_guard', 'online_managed_auto_penalty_guard')
+order by tgname;
+
+select has_table_privilege('service_role', 'public.students', 'UPDATE') as student_row_lock_allowed;
+```
+
+재검토에서 숨김 모드는 학생 조회부터 99001로 한정했다. 일일 과제를 처음 준비할 때는 이미 지났거나 자정을 넘겨 도착한 날짜를 제외한다. 배정된 과제는 계속 판정하고, DB에서 마감 시각과 저장된 제출을 다시 확인한다. 월간 리포트는 가입 전 마감된 과제와 연결이 바뀐 시험의 옛 석차를 제외한다.
 
 숨김 배포에서 99001로 홈의 시간표·리포트·과제 알림과 스터디카페의 본인 좌석·랭킹을 확인한다. 좌석을 사용하지 않거나 랭킹 기록이 없는 날에는 해당 표시가 없다. 관리자 사이트에서는 과제 현황의 학생 이름을 눌러 월을 전환하고 상담 기록을 확인한다. 실제 푸시나 예약 발송 대신 앱 안의 과제 알림을 적용했다. 직렬별 시간표는 1단계에 등록한 커리큘럼을 기준으로 한다.
 
