@@ -72,3 +72,4 @@
 - 2차(d78992a9, run 48470300474): 오래된 릴리스 문단부터 빼서 한도 안으로 맞추고 제출 성공.
   - 버전 1.2.0, 빌드 31(VALID), 상태 WAITING_FOR_REVIEW, 출시 AFTER_APPROVAL(승인 후 자동 출시).
   - submission ID `ae518758-36b9-4f0f-9ac6-1f77e5ece5c9`. 스크린샷 3종 × 4장 유지.
+- 업데이트 안내 통일(사용자 "지금 바꾸기"): 심사 대기 중인 1.2.0을 철회 → 안내 문구를 "작은 버그들을 찾아 고쳤습니다."로 변경 → 재제출 (서명 브랜치 1c8df0f7, run 48470790688). 다시 WAITING_FOR_REVIEW, AFTER_APPROVAL. 이후 제출도 같은 문구를 기본으로 쓴다(`store-public-release.cjs`).
