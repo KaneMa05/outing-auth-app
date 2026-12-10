@@ -52,3 +52,6 @@
   - `POST /api/student-push {"action":"config"}` → `available:true`, `nativeAvailable:true`.
   - SW `v616-ios-native-push`, `app.js?v=20261210-ios-native-push` 확인.
 - 남은 일: Codemagic `ronpark-study-app-store` 프로필 교체, iOS 빌드(1.2.0/10), 실제 기기 알림 확인, 승격.
+- 운영 승격 (사용자 "QA 후 승격"): 후보 스모크 QA(주요 화면·자산 200, 콘솔 오류 없음) 후 `npx vercel promote https://outing-auth-bzymrwhdy-ronpark.vercel.app --yes` → 성공 (dpl_8yyM3ATyr6KCxq1wfA6GBBURoD7r).
+  - 직전 운영은 `outing-auth-3cuh3prnq` (되돌릴 때 이것으로 promote).
+  - `outing-auth-app.vercel.app` 확인: SW `v616-ios-native-push`, `app.js?v=20261210-ios-native-push`, config `available:true`·`nativeAvailable:true`, `onlineManagedTasksEnabled: false`(숨김 모드 유지).
