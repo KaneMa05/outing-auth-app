@@ -11,8 +11,8 @@ settings:
   base:
     SWIFT_VERSION: "5.0"
     SWIFT_STRICT_CONCURRENCY: targeted
-    CURRENT_PROJECT_VERSION: 30
-    MARKETING_VERSION: 1.1.4
+    CURRENT_PROJECT_VERSION: 31
+    MARKETING_VERSION: 1.2.0
 targets:
   RonparkStudy:
     type: application
@@ -22,6 +22,11 @@ targets:
       - Assets.xcassets
     dependencies:
       - package: InterviewNative
+    # 학생 알림(APNs). App ID에 Push Notifications가 켜진 배포 프로필이 필요하다.
+    entitlements:
+      path: RonparkStudy.entitlements
+      properties:
+        aps-environment: production
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.ronpark.study
