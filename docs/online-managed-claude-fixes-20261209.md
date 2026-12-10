@@ -334,3 +334,7 @@
 - **수정**: `online-managed-rules.js` `buildTaskPlan`에서 오답노트 `opens_at`을 주간평가 `opens_at`(시험일 00:00)으로 바꿨다. 주간평가가 없는 주는 예전처럼 그 주 월요일 00:00이다. 마감(화 13:00)은 그대로다. 자산 버전 `online-managed-rules.js` `20261210-om-note-opens`, SW `v621-om-note-opens`.
 - **운영 반영**: 배포 뒤 관리자 과제 설정에서 '과제 만들기·맞추기'를 눌러야 이미 만든 과제의 열림 시각이 바뀐다(마감 전 과제만).
 - **확인**: `npm test`, `node tests/online-managed-browser.cjs`, `npm run build` 통과.
+- **배포 (사용자 "Push and deploy" → "Yes, promote")**: 브랜치 푸시 후 후보 https://outing-auth-85xwy6kb7-ronpark.vercel.app 를 확인하고, 운영이 v620 그대로인 것을 다시 본 뒤 승격했다 (dpl_EY86VP3Ad5AjzTbSSTU36svBHLQn).
+  - `app.ronparkpass.com`·`outing-auth-app.vercel.app`: SW v621, index·teacher의 `online-managed-rules.js?v=20261210-om-note-opens`, `examOpens` 코드 포함.
+  - 되돌릴 곳: 직전 운영 `outing-auth-3k8mua4wl` (dpl_AdDx8BMqXhgShbFFMM4UkZatzeTJ).
+  - 남은 일: 관리자에서 '과제 만들기·맞추기'를 눌러 기존 오답노트 열림 시각을 맞춘다.
