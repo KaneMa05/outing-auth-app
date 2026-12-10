@@ -29,13 +29,11 @@
   - 저장소 외부의 원본 체크아웃을 건드리지 않도록 `면접반관리/work/restore-dec8-validation-20261210` 복제본에서 검증과 테스트 수정을 진행했다. 로컬 저장소의 복구본에는 GitHub `main`(`471810b9`)과 12/8 운영 브랜치(`4ebc5865`)가 모두 포함돼 있다.
 - 비교용 폴더 `.tmp/dec8-baseline`(detached, 12/8 브랜치)은 확인이 끝나면 `git worktree remove`로 지운다.
 
-## 3. 남은 일 (사용자 확인 필요: 푸시·배포는 AGENTS.md에 따라 최종 확인 후)
-1. 후보 배포: `npx vercel deploy --prod --skip-domain --yes`. 배포 소스에 위 테스트 수정이 담긴 복구 커밋이 포함됐는지 확인한다.
-   - 확인: SW `v617-restore-dec8`, `interview-app-ui.js`에 `__ronparkLiveInterviewNative` 포함, `/api/student-identity-photo`가 404가 아님(POST 필요), `POST /api/student-push {"action":"config"}`에서 `nativeAvailable:true`, `config.js`의 `onlineManagedTasksEnabled:false`, `/api/online-managed-judge`가 비밀값 없이 401.
-   - 보호된 후보 주소는 `npx vercel curl <url> --yes -- ...`로 확인한다.
-2. 사용자 QA 후 승격: `npx vercel promote <후보 url> --yes`. 되돌릴 대상은 배포 직전 운영 주소를 확인한다. 12/10 인수인계 기준 `outing-auth-g4vqi8q1p`다.
-3. 승인 후 복구 브랜치를 푸시하고 main으로 PR을 낸 뒤 병합한다. 브랜치 푸시 전 Vercel 미리보기 자동 배포 설정을 확인한다.
-4. 이후 운영 배포 전에 후보와 현재 운영의 SW 버전·주요 API(사진, 실전면접 플래그)를 비교한다. main에 합쳐지지 않은 운영 브랜치가 있는지 확인한다(`git rev-list origin/main..<운영 브랜치>`).
+## 3. 운영 복구와 GitHub 반영
+- `8f10243f`로 배포한 후보 `dpl_Cw6XyZfYuTbNSEDeyeRmprDkqHWC`를 사용자 승인 후 운영으로 승격했다. 두 운영 도메인에서 SW `v617-restore-dec8`, 실전 모의면접 연동 코드, 사진 API, iOS 푸시, 온관반 과제 숨김과 크론 인증을 확인했다. 되돌릴 배포는 `outing-auth-g4vqi8q1p`다.
+- 후보와 운영 자산으로 각각 브라우저 검사 27개를 통과했다. 사용자가 설치 앱에서 실전 모의면접 메뉴를 확인했다.
+- 복구 브랜치 `codex/restore-dec8-20261210`은 푸시나 PR 생성 시 별도 Vercel 배포를 만들지 않도록 설정했다. 앱에 제공되는 코드는 승격한 버전과 같다.
+- 이후 운영 배포 전에 후보와 현재 운영의 SW 버전·주요 API(사진, 실전면접 플래그)를 비교한다. main에 합쳐지지 않은 운영 브랜치가 있는지 확인한다(`git rev-list origin/main..<운영 브랜치>`).
 
 ## 4. 함께 진행 중인 다른 일
 - iOS 1.2.0 (31) 학생 푸시: App Store 심사 대기 중이다(submission `47e8cf28-de9c-4e34-ba41-0dae6d97242e`, AFTER_APPROVAL, 업데이트 안내 "작은 버그들을 찾아 고쳤습니다."). 서명·제출은 GitHub Actions `codex/ios-signed-review-20261109-github`의 `.github/workflows/ios-native-push-release.yml`에서 한다. 출시 여부는 `https://itunes.apple.com/lookup?id=6827374000&country=kr`의 version이 1.2.0인지로 확인한다. (Claude 세션의 백그라운드 확인은 이 세션이 끝나면 멈춘다.)
