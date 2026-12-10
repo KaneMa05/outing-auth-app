@@ -24,7 +24,7 @@
   - `npm test` 전체 통과(exit 0).
   - 브라우저 테스트 통과: interview-live-track-menu(실전 모의면접 메뉴 복구 확인), interview-live-admin, student-photo-album, online-managed, login-entry.
   - interview-practice-menu-browser는 실패하지만 원래 12/8 브랜치에서도 똑같이 실패한다(기존 문제).
-  - student-identity-photo-browser는 병합본에서 한 번 실패했다. 실패한 단계는 "첫 등원 후 사진 등록 팝업"이다. 로컬 테스트 서버에서 클라이언트가 `/api/local-state`를 통째로 다시 저장하면서 테스트가 넣은 출석 기록을 덮어쓴 것으로 확인됐다. 진단 코드를 붙였을 때는 한 번 통과했지만, 그대로 반복 실행하면 2회 연속 실패했다. **배포 전에 원인을 확정하고 고쳐야 한다.** 12/8 브랜치에서는 통과한다. 운영은 Supabase를 쓰므로 이 경로(`scheduleLocalDevSave`)를 타지 않는다. 그래서 테스트 환경 문제일 가능성이 높지만, 병합본의 홈/마이 화면이 렌더 중에 `saveState`를 부르는지 확인해야 한다.
+  - student-identity-photo-browser는 병합본에서 한 번 실패했다. 실패한 단계는 "첫 등원 후 사진 등록 팝업"이다. 로컬 테스트 서버에서 클라이언트가 `/api/local-state`를 통째로 다시 저장하면서 테스트가 넣은 출석 기록을 덮어쓴 것으로 확인됐다. 진단 코드를 붙였을 때는 한 번 통과했지만, 그대로 반복 실행하면 3회 모두 실패했다. **배포 전에 원인을 확정하고 고쳐야 한다.** 12/8 브랜치에서는 통과한다. 운영은 Supabase를 쓰므로 이 경로(`scheduleLocalDevSave`)를 타지 않는다. 그래서 테스트 환경 문제일 가능성이 높지만, 병합본의 홈/마이 화면이 렌더 중에 `saveState`를 부르는지 확인해야 한다.
 - 비교용 폴더 `.tmp/dec8-baseline`(detached, 12/8 브랜치)은 확인이 끝나면 `git worktree remove`로 지운다.
 
 ## 3. 남은 일 (사용자 확인 필요: 푸시·배포는 AGENTS.md에 따라 최종 확인 후)
