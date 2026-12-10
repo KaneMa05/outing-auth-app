@@ -278,3 +278,6 @@
   - 서버: 운영 env `ONLINE_MANAGED_TASKS_ENABLED=true`.
   - 화면: `build-config.js`가 운영(`VERCEL_ENV=production`)에서 `onlineManagedTasksEnabled`를 항상 false로 만든다. 이 줄을 고친 뒤 다시 배포해야 한다.
 - **자동 벌점**: 관리자 과제 설정의 체크박스로 켠다. 켠 시각(`autoPenaltyEnabledAt`) 이후 마감분만 판정한다.
+- **사용자 결정 (2026-12-10)**:
+  - 숨김 모드 해제: 시점 미정. 그때까지 99001과 admin만 기능을 본다.
+  - 자동 벌점: 숨김 모드를 푸는 날 함께 켠다(관리자 과제 설정 체크박스). 그 전까지 꺼 둔다. 켠 시각 이후 마감분만 판정되므로 소급 벌점은 없다.
