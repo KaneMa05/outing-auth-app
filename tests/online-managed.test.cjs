@@ -517,7 +517,7 @@ test('cron endpoint requires a 32-character CRON_SECRET Bearer token and never l
   const failure = await run('GET','Bearer '+'x'.repeat(32), 'x'.repeat(32), true);
   assert.equal(failure.code, 503); assert.equal(JSON.stringify(failure.body).includes('private'), false);
   const config = JSON.parse(require('node:fs').readFileSync('vercel.json','utf8'));
-  assert.equal((config.crons || []).some(c => c.path === '/api/online-managed-judge'), false, '예약을 활성화하지 않는다');
+  assert.deepEqual((config.crons || []).filter(c => c.path === '/api/online-managed-judge'), [{ path: '/api/online-managed-judge', schedule: '1 * * * *' }], '매시 1분에 판정한다');
 });
 
 test('judgeAll runs without a board or student request, respects deadlines and canceled penalties', async () => {
