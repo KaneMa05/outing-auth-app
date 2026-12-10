@@ -256,3 +256,10 @@
 - **QA 방법**:
   1. 관리자에서 "과제 만들기"를 다시 눌러야 월간 체력평가 과제가 생긴다.
   2. 개강일·주차 설정상 마지막 주가 아직 아니라면, 관리자 과제 수정으로 열림 시각을 확인한다.
+- **운영 승격 (사용자 "QA passed, promote")**: `npx vercel promote https://outing-auth-3cuh3prnq-ronpark.vercel.app --yes` → 성공 (dpl_Bv2mrDvRakDLchaPgVivGSL6LRmE).
+  - outing-auth-app.vercel.app에서 확인한 것:
+    - SW: `v615-om-monthly-fitness`
+    - 학생 JS·규칙, 관리자 JS: `20261210-om-monthly-fitness`
+    - 전역 스위치: false (숨김 유지)
+    - 판정 API: secret 없으면 401
+  - 되돌릴 곳: 직전 운영 `outing-auth-bi61vvq6w` (커밋 42c4d069).
