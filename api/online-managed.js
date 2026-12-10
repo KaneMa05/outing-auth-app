@@ -108,9 +108,12 @@ function createService(deps = {}) {
   const stage2 = require('../lib/online-managed-stage2.cjs').createStage2({
     store, clock, loadConfig, loadTasks, loadOnlineStudents, hasStudentAccess, isOnlineManagedStudent, requireAdmin,
   });
+  // 학생 푸시(학습 알림). 실패해도 호출한 작업은 그대로 끝난다.
+  const push = require("../lib/online-managed-push.cjs").createPush({ store, sender: deps.pushSender });
+  const notify = (messages) => (messages.length ? push.notifyStudents(messages, "study") : Promise.resolve({ sent: 0, failed: 0, students: 0, skipped: "no_targets" }));
   const reports = require("../lib/online-managed-reports.cjs").createReports({
     store, clock, loadConfig, loadTasks, loadOnlineStudents, examSubmissionsFor, requireAdmin, stage2,
-    push: require("../lib/online-managed-push.cjs").createPush({ store, sender: deps.pushSender }),
+    push,
     isEligible: (student, config) => isOnlineManagedStudent(student) && hasStudentAccess(student) && inCohort(student, config),
   });
   const stage3 = require("../lib/online-managed-stage3.cjs").createStage3({
@@ -278,15 +281,102 @@ function createService(deps = {}) {
       }
     }
     let created = 0;
+    const messages = [];
     for (const row of inserts) {
       try {
         const saved = await store("POST", "penalties", row, { Prefer: "return=representation" });
         created += saved?.length || 0;
+        for (const penalty of saved || []) messages.push(penaltyMessage(penalty));
       } catch (error) {
         if (error.status !== 409) throw error; // 동시에 판정한 다른 요청이 먼저 넣은 경우.
       }
     }
+    await notify(messages);
     return { created };
+  }
+
+  function penaltyMessage(penalty) {
+    return {
+      studentId: penalty.student_id,
+      title: `벌점 ${penalty.points}점이 기록됐어요`,
+      body: String(penalty.reason || "과제 기록에서 확인해 주세요.").slice(0, 200),
+      url: "/#notifications",
+      tag: `online-managed-penalty-${penalty.id}`,
+    };
+  }
+
+  // 예약 알림(매시 cron): 마감 2시간 안쪽에 아직 내지 않은 과제, 열린 지 하루 안 된 이번 주 주간 체력 목표.
+  // 보낸 알림은 online_managed_push_log에 남겨 두 번 보내지 않는다. 면제·제출한 과제는 보내지 않는다.
+  const REMIND_BEFORE_MS = 2 * 60 * 60 * 1000;
+  // 받침이 있으면 '을', 없으면 '를'.
+  const objectParticle = (text) => {
+    const code = String(text || "").trim().slice(-1).charCodeAt(0) - 0xac00;
+    return code >= 0 && code <= 11171 && code % 28 ? "을" : "를";
+  };
+  async function remindAll(tasks, dailyTasks, students, config) {
+    const now = clock();
+    const exemptions = students.length ? await stage2.loadExemptions(students) : [];
+    const studentIds = new Set(students.map((student) => student.id));
+    const open = (task) => new Date(task.opens_at) <= now && now < new Date(task.due_at);
+    const deadline = [...tasks, ...dailyTasks].filter((task) => open(task) && new Date(task.due_at) - now <= REMIND_BEFORE_MS
+      && !(task.kind === "weekly_exam" && !task.exam_id));
+    const fitness = tasks.filter((task) => task.kind === "weekly_fitness" && open(task) && now - new Date(task.opens_at) < DAY_MS);
+    if (!students.length || (!deadline.length && !fitness.length)) return { candidates: 0, sent: 0 };
+    const weeklyIds = [...new Set([...deadline, ...fitness].filter((task) => task.kind !== "daily_fitness" && task.kind !== "weekly_exam").map((task) => task.id))];
+    const dailyIds = deadline.filter((task) => task.kind === "daily_fitness").map((task) => task.id);
+    const submitted = new Set();
+    for (const sids of chunk([...studentIds])) {
+      const sf = `&student_id=in.(${sids.map(q).join(",")})`;
+      if (weeklyIds.length) {
+        for (const row of await paging.getAllIn(weeklyIds, (ids) => `online_managed_submissions?task_id=in.(${ids})${sf}&select=id,task_id,student_id`)) submitted.add(`${row.task_id}:${row.student_id}`);
+      }
+      if (dailyIds.length) {
+        for (const row of await paging.getAllIn(dailyIds, (ids) => `online_managed_daily_submissions?task_id=in.(${ids})${sf}&select=id,task_id,student_id`)) submitted.add(`${row.task_id}:${row.student_id}`);
+      }
+    }
+    for (const task of deadline.filter((item) => item.kind === "weekly_exam")) {
+      const { submissions } = await examSubmissionsFor(task.exam_id, [...studentIds]);
+      submissions.filter((row) => row.status === "submitted").forEach((row) => submitted.add(`${task.id}:${row.student_id}`));
+    }
+    const pending = (task, student) => !submitted.has(`${task.id}:${student.id}`) && Rules.exemptionFor(task, student.id, exemptions)?.status !== "approved";
+    const candidates = [];
+    const time = (iso) => Rules.formatKstDateTime(iso, { timeOnly: true });
+    for (const task of deadline) {
+      const targets = task.kind === "daily_fitness" ? students.filter((student) => student.id === task.student_id) : students;
+      const label = task.kind === "daily_fitness" ? "일일 체력 과제" : task.kind === "weekly_exam" ? "주간평가 답안" : Rules.TASK_LABELS[task.kind] || "과제";
+      const minutes = Math.max(1, Math.round((new Date(task.due_at) - now) / 60000));
+      const before = minutes >= 60 ? `${Math.round(minutes / 60)}시간 전` : `${minutes}분 전`;
+      for (const student of targets.filter((item) => pending(task, item))) {
+        candidates.push({ key: `deadline_${task.id}_${student.id}`, kind: "deadline", studentId: student.id,
+          title: `${label} 마감 ${before}`, body: `${task.title}${objectParticle(task.title)} ${time(task.due_at)}까지 제출해 주세요.`,
+          url: "/#online-tasks", tag: `online-managed-deadline-${task.id}` });
+      }
+    }
+    for (const task of fitness) {
+      const goals = (config.fitnessItems || []).filter((item) => task.targets?.[item.key]).map((item) => `${item.short || item.label} ${task.targets[item.key]}`).join(" · ");
+      const dueKey = Rules.kstDateKey(task.due_at);
+      const dueText = `${Rules.DOW_LABELS[Rules.kstWeekday(dueKey)]}요일 ${time(task.due_at)} 마감`;
+      for (const student of students.filter((item) => pending(task, item))) {
+        candidates.push({ key: `fitness_target_${task.id}_${student.id}`, kind: "fitness_target", studentId: student.id,
+          title: "이번 주 주간 체력 목표", body: [goals, dueText].filter(Boolean).join(" · "),
+          url: "/#online-tasks", tag: `online-managed-fitness-${task.id}` });
+      }
+    }
+    if (!candidates.length) return { candidates: 0, sent: 0 };
+    const sentKeys = new Set();
+    for (const part of chunk(candidates.map((item) => item.key), 100)) {
+      const rows = (await store("GET", `online_managed_push_log?key=in.(${part.map(q).join(",")})&select=key&limit=100`)) || [];
+      rows.forEach((row) => sentKeys.add(row.key));
+    }
+    const fresh = candidates.filter((item) => !sentKeys.has(item.key));
+    if (!fresh.length) return { candidates: candidates.length, sent: 0 };
+    // 먼저 기록하고 보낸다(보내는 도중 실패해도 다음 실행에서 같은 알림을 또 보내지 않는다).
+    for (const part of chunk(fresh, 100)) {
+      await store("POST", "online_managed_push_log?on_conflict=key", part.map((item) => ({ key: item.key, student_id: item.studentId, kind: item.kind })),
+        { Prefer: "resolution=ignore-duplicates,return=minimal" });
+    }
+    const result = await notify(fresh);
+    return { candidates: candidates.length, queued: fresh.length, sent: result.sent || 0, skipped: result.skipped };
   }
 
   async function judgeAll() {
@@ -298,7 +388,10 @@ function createService(deps = {}) {
     if (students.length) {
       await refreshWeeklyRanks(tasks, students, { scheduled: true }).catch((error) => console.error("online_managed_rank_refresh_failed", error.message));
     }
-    return { ok: true, ...result, students: students.length, tasks: tasks.length, dailyTasks: extra.dailyTasks.length };
+    // 예약 알림은 자동 벌점 설정과 상관없이 보낸다. 실패해도 판정 결과는 그대로 돌려준다.
+    const reminders = await remindAll(tasks, extra.dailyTasks, students, config)
+      .catch((error) => { console.error("online_managed_remind_failed", error?.status || "", String(error?.message || "").slice(0, 120)); return { failed: true }; });
+    return { ok: true, ...result, students: students.length, tasks: tasks.length, dailyTasks: extra.dailyTasks.length, reminders };
   }
 
   // scheduled(매시 cron)에서는 마감 후 26시간 안의 시험만 매번, 나머지(21일 이내)는 하루 한 번(한국 04시)만 다시 계산한다.
@@ -553,7 +646,53 @@ function createService(deps = {}) {
       reviewed_at: clock().toISOString(),
       updated_at: clock().toISOString(),
     }, { Prefer: "return=representation" });
+    const config = await loadConfig();
+    const titles = new Map((await loadTasks(config)).map((task) => [task.id, task.title]));
+    await notify(reviewMessages(updated || [], body, note, (row) => titles.get(row.task_id)));
     return { ok: true, updated: updated || [] };
+  }
+
+  // 검수 알림: 반려는 항상, 이상 없음은 코멘트를 남겼을 때만(벌점과 함께 남기는 판정은 silent로 보내지 않는다).
+  function reviewMessages(rows, body, note, titleOf) {
+    if (!note || body.silent === true || !["returned", "ok"].includes(body.decision)) return [];
+    return rows.map((row) => ({
+      studentId: row.student_id,
+      title: body.decision === "returned" ? "다시 제출해 주세요" : "조교 코멘트가 달렸어요",
+      body: `${titleOf(row) || "과제"}: ${body.decision === "returned" ? note : `"${note}"`}`.slice(0, 200),
+      url: "/#online-tasks",
+      tag: `online-managed-review-${row.id}`,
+    }));
+  }
+
+  async function reviewDailyWithPush(session, body) {
+    const result = await stage2.reviewDaily(session, body);
+    const note = String(body.note || "").trim().slice(0, 1000);
+    const ids = [...new Set((result.updated || []).map((row) => row.task_id))];
+    const titles = new Map();
+    if (ids.length && note) {
+      for (const row of await paging.getAllIn(ids, (list) => `online_managed_daily_tasks?id=in.(${list})&select=id,title`)) titles.set(row.id, row.title);
+    }
+    await notify(reviewMessages(result.updated || [], body, note, (row) => titles.get(row.task_id)));
+    return result;
+  }
+
+  // 면제·예외 결정 알림.
+  async function decideExemptionWithPush(session, body) {
+    const result = await stage2.decideExemption(session, body);
+    const row = result?.exemption;
+    if (row?.student_id && ["approved", "rejected"].includes(row.status)) {
+      const table = row.task_id ? "online_managed_tasks" : "online_managed_daily_tasks";
+      const taskId = row.task_id || row.daily_task_id;
+      const task = taskId ? (await store("GET", `${table}?id=eq.${q(taskId)}&select=title&limit=1`).catch(() => null))?.[0] : null;
+      await notify([{
+        studentId: row.student_id,
+        title: row.status === "approved" ? "면제 신청이 승인됐어요" : "면제 신청이 반려됐어요",
+        body: [task?.title, row.decision_note].filter(Boolean).join(" · ").slice(0, 200) || "면제·예외 신청에서 확인해 주세요.",
+        url: "/#notifications",
+        tag: `online-managed-exemption-${row.id}`,
+      }]);
+    }
+    return result;
   }
 
   async function adminPenaltyAdd(session, body) {
@@ -580,6 +719,7 @@ function createService(deps = {}) {
       online_daily_task_id: dailyId,
       rule_key: ruleKey,
     }, { Prefer: "return=representation" });
+    if (saved?.[0]) await notify([penaltyMessage(saved[0])]);
     return { ok: true, penalty: saved?.[0] || null };
   }
 
@@ -727,9 +867,10 @@ function createService(deps = {}) {
     judgeTasks,
     judgeAll,
     requestExemption: stage2.requestExemption,
-    decideExemption: stage2.decideExemption,
+    decideExemption: decideExemptionWithPush,
     submitDaily: stage2.submitDaily,
-    reviewDaily: stage2.reviewDaily,
+    reviewDaily: reviewDailyWithPush,
+    remindAll,
     studyWeek: stage3.studyWeek,
     monthlyReport: stage3.monthlyReport,
     studentDetail: stage3.studentDetail,

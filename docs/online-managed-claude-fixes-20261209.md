@@ -170,3 +170,29 @@
 - 마이 > 앱 알림 설정의 "전체 앱 알림"은 이번에 바꾸지 않았다(무엇이 동작하지 않는지 사용자 확인 필요).
 - 캐시: `online-managed.js`·`online-managed.css`를 `20261210-om-student-fixes`로, SW를 `v612-om-student-fixes`로 올렸다.
 - 검증: `node tests/online-managed-browser.cjs`에 내 정보 세 줄, 기기 창 간추리기(제목 없음·안내 한 줄·규칙 접힘·이 기기 표시·날짜만), 오늘 마감 문구와 한 줄 스타일, 주간 체력 기본값, overview 기기 저장(학번·날짜 구분), 답안 입력 화면 유지를 추가했다. `npm test` 전체 종료 코드 0(온관반 58개 포함), `npm run build` 통과. 서버 overview 병렬화는 기존 overview 테스트로 확인했다(속도 자체는 운영에서 확인 필요).
+
+## 학생 푸시 알림 (2026-12-10 추가)
+
+사용자 결정: 마이 > 앱 알림 설정이 약속하는 알림을 실제 푸시로 보낸다. 기존 학생 푸시 구독(`student_push_subscriptions`)과 기기 확인을 그대로 쓰고(`lib/online-managed-push.cjs`), 학생이 '학습 알림'을 끄면 보내지 않는다. 푸시가 실패해도 원래 작업(판정·검수·벌점·결정)은 그대로 끝난다. 숨김 모드에서는 지금처럼 99001만 대상이다.
+
+| 알림 | 언제 | 제목 · 본문 (누르면) |
+| --- | --- | --- |
+| 마감 전 | 매시 cron, 마감 2시간 안쪽, 아직 안 냄·면제 아님 | "오답노트 마감 2시간 전" · "4주차 오답노트를 13:00까지 제출해 주세요." (과제 탭). 주간평가 답안·주간 체력·일일 체력도 같다. 시험이 연결 안 된 주간평가는 제외 |
+| 이번 주 주간 체력 목표 | 매시 cron, 주간 체력 과제가 열린 지 24시간 안, 아직 안 냄 | "이번 주 주간 체력 목표" · "팔굽 50 · 윗몸 55 · 스쿼트 50 · 일요일 12:00 마감" (과제 탭) |
+| 벌점 | 자동 판정(cron·학생/관리자 조회 때)이나 조교·관리자가 벌점을 기록할 때 | "벌점 N점이 기록됐어요" · 사유 (알림 화면) |
+| 검수 | 반려할 때, 이상 없음에 코멘트를 남길 때 | "다시 제출해 주세요" / "조교 코멘트가 달렸어요" · "과제명: 내용" (과제 탭). 코멘트 없는 이상 없음·일괄 처리, 벌점과 함께 남기는 판정은 보내지 않는다 |
+| 면제·예외 결정 | 관리자가 승인·반려할 때 | "면제 신청이 승인됐어요/반려됐어요" · "과제명 · 사유" (알림 화면) |
+| 월간 리포트 | 발행할 때(앞 단계) | "월간 리포트가 도착했어요" |
+
+- 예약 알림 두 가지는 **cron이 등록돼야 나간다**(`/api/online-managed-judge`, 아직 미등록). 자동 벌점 설정과는 상관없이 보낸다. 같은 알림을 두 번 보내지 않도록 새 표 `online_managed_push_log`(키·학생·종류·시각만, 내용 없음)에 먼저 기록하고 보낸다.
+- 새 SQL: `supabase/migrations/20261210100000_online_managed_push_log.sql` (추가 전용, RLS, 서비스 역할만 조회·추가·삭제). 운영 반영 전에는 cron의 예약 알림이 실패하고(로그 `online_managed_remind_failed`), 판정은 그대로 성공한다. 확인 쿼리:
+  ```sql
+  select relrowsecurity rls,
+    has_table_privilege('service_role','public.online_managed_push_log','INSERT') svc_insert,
+    has_table_privilege('anon','public.online_managed_push_log','SELECT') anon_read
+  from pg_class where oid = to_regclass('public.online_managed_push_log');
+  ```
+- 관리자 화면: 벌점과 함께 남기는 검수 판정에 `silent`를 보내 학생이 알림을 두 번 받지 않게 했다. 마이 탭 알림 설정 줄 설명을 "마감 2시간 전·검수·벌점·면제 결과·리포트"로 바꿨다. 앱 공통 알림 설정 화면(`app.js`)은 바꾸지 않았다.
+- 캐시: `online-managed.js`·`online-managed-admin.js`를 `20261210-om-push-alerts`로, SW를 `v613-om-push-alerts`로 올렸다.
+- 검증: `tests/online-managed.test.cjs` 61개(새로 3개: cron 예약 알림 1회·이미 낸 과제 제외·숨김 모드, 자동·조교 벌점·반려·코멘트·silent·면제 결정 알림, 발송 기록 표 마이그레이션). 기존 "숨김 모드에서 모든 제출 조회는 99001로 거른다" 테스트도 통과한다. `npm test` 전체 종료 코드 0, `node tests/online-managed-browser.cjs`, `npm run build` 통과. 실제 기기 수신은 확인하지 않았다.
+- 운영 반영 순서(각각 사용자 확인 후): SQL `20261210100000` → 후보 배포·99001 QA(관리자에서 반려·벌점으로 즉시 알림 확인) → cron 등록 후 예약 알림 확인.

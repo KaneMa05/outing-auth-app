@@ -588,7 +588,7 @@ async function omAdminAddPenalty(student, task, points, ruleKey, reason, note, s
     const result = await omAdminRequest("admin-penalty-add", { studentId: student.id, taskId: task?.id, daily, points, ruleKey, reason: note ? `${reason} - ${note}` : reason });
     if (result.penalty) omAdmin.data.penalties.unshift(result.penalty);
     if (submissionId) {
-      const review = await omAdminRequest(daily ? 'admin-daily-review' : "admin-review", { submissionIds: [submissionId], decision: "ok", note: reason });
+      const review = await omAdminRequest(daily ? 'admin-daily-review' : "admin-review", { submissionIds: [submissionId], decision: "ok", note: reason, silent: true });
       const map = new Map(review.updated.map((row) => [row.id, row]));
       const key = daily ? 'dailySubmissions' : 'submissions';
       omAdmin.data[key] = omAdmin.data[key].map((row) => map.get(row.id) || row);

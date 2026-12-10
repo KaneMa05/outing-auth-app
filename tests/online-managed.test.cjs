@@ -1353,6 +1353,95 @@ test('monthly report draft comment reads as short sentences for each situation',
   assert.ok(draftComment({ tasks: { rate: 50, missing: 999, late: 999 } }).length <= 2000);
 });
 
+// ===== 학생 푸시(학습 알림): 예약 알림·검수·벌점·면제 결과 =====
+function pushFixture() {
+  const sent = [];
+  const f = stage2Fixture(true, { pushSender: async (subscription, payload) => { sent.push(JSON.parse(payload)); } });
+  f.tables.student_push_subscriptions = [{ id: 'p1', student_id: '99001', device_token_hash: 'dev-1', endpoint: 'https://push.example/1', p256dh: 'k', auth: 'a', enabled: true, notification_preferences: { study: true } },
+    { id: 'p2', student_id: '99002', device_token_hash: 'dev-2', endpoint: 'https://push.example/2', p256dh: 'k', auth: 'a', enabled: true, notification_preferences: { study: true } }];
+  f.tables.student_devices = [{ student_id: '99001', device_token_hash: 'dev-1', revoked_at: null }, { student_id: '99002', device_token_hash: 'dev-2', revoked_at: null }];
+  f.tables.online_managed_push_log = [];
+  return { ...f, sent };
+}
+
+test('push: hourly cron sends the weekly fitness target and a 2-hour deadline reminder once, skipping submitted tasks', async () => {
+  const f = pushFixture();
+  // 월 12:00(KST): 이번 주 주간 체력 과제가 열린 지 하루가 안 됐다.
+  const first = await f.service.judgeAll();
+  const fitness = f.sent.filter((m) => m.title === '이번 주 주간 체력 목표');
+  assert.equal(fitness.length, 1, '숨김 모드: 99001에게만');
+  assert.match(fitness[0].body, /일요일 12:00 마감/);
+  assert.equal(fitness[0].url, '/#online-tasks');
+  assert.ok(first.reminders.sent >= 1);
+  assert.ok(f.tables.online_managed_push_log.some((row) => row.kind === 'fitness_target' && row.student_id === '99001'));
+  // 같은 시각에 다시 돌아도 다시 보내지 않는다.
+  const before = f.sent.length;
+  await f.service.judgeAll();
+  assert.equal(f.sent.filter((m) => m.title === '이번 주 주간 체력 목표').length, 1);
+  assert.equal(f.sent.length, before);
+  // 화 11:01(KST): 오답노트 마감 2시간 전.
+  const note = taskOf(f.tables, 4, 'wrong_note');
+  f.state.now = new Date(new Date(note.due_at).getTime() - 119 * 60000);
+  await f.service.judgeAll();
+  const reminder = f.sent.filter((m) => m.title === '오답노트 마감 2시간 전');
+  assert.equal(reminder.length, 1);
+  assert.equal(reminder[0].body, `${note.title}를 13:00까지 제출해 주세요.`);
+  await f.service.judgeAll();
+  assert.equal(f.sent.filter((m) => m.title === '오답노트 마감 2시간 전').length, 1, '한 번만');
+  // 이미 낸 과제는 알리지 않는다.
+  f.tables.online_managed_push_log = [];
+  f.tables.online_managed_submissions.push({ id: '33333333-3333-4333-8333-000000000099', task_id: note.id, student_id: '99001', submitted_at: f.state.now.toISOString(), is_late: false, review_status: 'unchecked', payload: {} });
+  f.sent.length = 0;
+  await f.service.judgeAll();
+  assert.equal(f.sent.filter((m) => /마감/.test(m.title) && m.tag === `online-managed-deadline-${note.id}`).length, 0);
+});
+
+test('push: auto and manual penalties, review returns/comments and exemption decisions reach the student', async () => {
+  const f = pushFixture();
+  // 자동 벌점(지난 마감 미제출).
+  await f.service.judgeAll();
+  const auto = f.sent.filter((m) => /^벌점 1점이 기록됐어요$/.test(m.title));
+  assert.ok(auto.length >= 1);
+  assert.ok(auto.every((m) => m.tag.startsWith('online-managed-penalty-')));
+  f.sent.length = 0;
+  // 조교 벌점.
+  const source = f.source;
+  await f.service.adminPenaltyAdd(adminActor, { studentId: '99001', taskId: source.id, points: 2, ruleKey: 'false_submission', reason: '거짓 제출' });
+  assert.deepEqual(f.sent.map((m) => [m.title, m.body]), [['벌점 2점이 기록됐어요', '거짓 제출']]);
+  f.sent.length = 0;
+  // 검수: 반려는 알림, 코멘트 없는 이상 없음·벌점과 함께 남긴 판정(silent)은 알리지 않는다, 코멘트는 알림.
+  const subId = '33333333-3333-4333-8333-000000000001';
+  await f.service.adminReview(adminActor, { submissionIds: [subId], decision: 'ok' });
+  await f.service.adminReview(adminActor, { submissionIds: [subId], decision: 'ok', note: '거짓 제출', silent: true });
+  assert.equal(f.sent.length, 0);
+  await f.service.adminReview(adminActor, { submissionIds: [subId], decision: 'returned', note: '영상 링크가 없어요' });
+  await f.service.adminReview(adminActor, { submissionIds: [subId], decision: 'ok', note: '자세 좋아요' });
+  assert.deepEqual(f.sent.map((m) => [m.title, m.body]), [
+    ['다시 제출해 주세요', `${source.title}: 영상 링크가 없어요`],
+    ['조교 코멘트가 달렸어요', `${source.title}: "자세 좋아요"`],
+  ]);
+  f.sent.length = 0;
+  // 면제 결정.
+  const exam = taskOf(f.tables, 4, 'weekly_exam');
+  const requested = await f.service.requestExemption(f.student, { taskId: exam.id, kind: 'sick', reason: '독감으로 병원 진료' });
+  await f.service.decideExemption(adminActor, { id: requested.exemption.id, decision: 'approved', note: '진단서 확인' });
+  assert.deepEqual(f.sent.map((m) => [m.title, m.body]), [['면제 신청이 승인됐어요', `${exam.title} · 진단서 확인`]]);
+});
+
+test('push log migration is additive and service-role only', async (t) => {
+  const fs = require('node:fs');
+  const { PGlite } = require(process.env.PGLITE_MODULE || 'C:/Users/Public/Documents/ESTsoft/CreatorTemp/ox-db-tools/node_modules/@electric-sql/pglite');
+  const db = new PGlite();
+  t.after(() => db.close());
+  await db.exec("create role anon; create role authenticated; create role service_role bypassrls; create table students(id text primary key); insert into students values ('99001');");
+  await db.exec(fs.readFileSync('supabase/migrations/20261210100000_online_managed_push_log.sql', 'utf8'));
+  const g = (await db.query("select relrowsecurity rls, has_table_privilege('anon','public.online_managed_push_log','SELECT') anon_read, has_table_privilege('authenticated','public.online_managed_push_log','INSERT') auth_write, has_table_privilege('service_role','public.online_managed_push_log','INSERT') svc from pg_class where oid='public.online_managed_push_log'::regclass")).rows[0];
+  assert.deepEqual(g, { rls: true, anon_read: false, auth_write: false, svc: true });
+  await db.exec("insert into online_managed_push_log(key, student_id, kind) values ('deadline_x_99001','99001','deadline') on conflict (key) do nothing; insert into online_managed_push_log(key, student_id, kind) values ('deadline_x_99001','99001','deadline') on conflict (key) do nothing;");
+  assert.equal((await db.query('select count(*)::int n from online_managed_push_log')).rows[0].n, 1);
+  await assert.rejects(db.exec("insert into online_managed_push_log(key, student_id, kind) values ('k','99001','spam')"));
+});
+
 test('monthly report migration is additive, service-role only, and published rows need an issue time', async (t) => {
   const fs = require('node:fs');
   const { PGlite } = require(process.env.PGLITE_MODULE || 'C:/Users/Public/Documents/ESTsoft/CreatorTemp/ox-db-tools/node_modules/@electric-sql/pglite');

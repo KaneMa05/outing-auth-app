@@ -1446,7 +1446,7 @@ function renderOnlineManagedMypage(student) {
       rewardEligible && typeof openStudentRewardHistory === "function" ? row("포인트", "적립 내역 · 포인트 받는 방법", openStudentRewardHistory) : null,
     ]),
     group("설정", [
-      row("앱 알림 설정", pushOff ? "꺼짐" : "마감·검수·신청 결과 알림", () => navigate("push-settings")),
+      row("앱 알림 설정", pushOff ? "꺼짐" : "마감 2시간 전·검수·벌점·면제 결과·리포트", () => navigate("push-settings")),
       row("기타 설정", "화면 및 앱 사용 설정", () => navigate("other-settings")),
       typeof mountStudentDeviceManagement === "function" ? row("기기 등록·관리", "휴대폰·태블릿 등록 및 교체", omOpenDeviceManagement) : null,
       blockList ? row("차단한 사용자", "", openStudentContentBlockList) : null,
