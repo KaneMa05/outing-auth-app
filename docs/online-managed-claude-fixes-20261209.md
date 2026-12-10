@@ -196,3 +196,9 @@
 - 캐시: `online-managed.js`·`online-managed-admin.js`를 `20261210-om-push-alerts`로, SW를 `v613-om-push-alerts`로 올렸다.
 - 검증: `tests/online-managed.test.cjs` 61개(새로 3개: cron 예약 알림 1회·이미 낸 과제 제외·숨김 모드, 자동·조교 벌점·반려·코멘트·silent·면제 결정 알림, 발송 기록 표 마이그레이션). 기존 "숨김 모드에서 모든 제출 조회는 99001로 거른다" 테스트도 통과한다. `npm test` 전체 종료 코드 0, `node tests/online-managed-browser.cjs`, `npm run build` 통과. 실제 기기 수신은 확인하지 않았다.
 - 운영 반영 순서(각각 사용자 확인 후): SQL `20261210100000` → 후보 배포·99001 QA(관리자에서 반려·벌점으로 즉시 알림 확인) → cron 등록 후 예약 알림 확인.
+
+### 운영 반영 기록 (2026-12-10)
+
+- 운영 SQL: `online_managed_push_log`를 사용자 확인 후 RONPARK APP(`ehzrwkvuarertwvwoyus`)에 `apply_migration`으로 적용했다. 확인 결과 RLS `true`, 서비스 역할 조회·추가 `true`, anon·authenticated 조회 `false`.
+- 후보 배포: 커밋 `42c4d069`(이 브랜치, 아직 푸시 안 함)를 운영 환경 변수로 빌드하고 도메인은 붙이지 않았다 → `outing-auth-bi61vvq6w`(https://outing-auth-bi61vvq6w-ronpark.vercel.app, Vercel 로그인 보호). 확인: SW `v613-om-push-alerts`, 학생 `online-managed.js`·관리자 `online-managed-admin.js`가 `20261210-om-push-alerts`, `config.js`의 `onlineManagedTasksEnabled: false`(숨김 모드 유지), `/api/online-managed-judge` 비밀값 없이 401, `/api/student-push` config `available: true`.
+- 운영 승격은 하지 않았다. 지금 운영은 계속 `outing-auth-c4mv8hb5z`(커밋 `8ac5395a`). 승격·푸시·cron 등록은 99001 QA 뒤 사용자 확인 후.
