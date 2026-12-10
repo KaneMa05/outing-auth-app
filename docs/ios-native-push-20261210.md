@@ -42,3 +42,13 @@
 ## 캐시
 - `app.js`는 `20261210-ios-native-push`로 올렸다.
 - SW는 `v616-ios-native-push`로 올렸다.
+
+## 진행 기록 (2026-12-10)
+
+- Apple Developer: App ID `com.ronpark.study`에 Push Notifications 켬. Study App Store 프로필 3개 재생성(모두 유효).
+- APNs 키 "Ronpark Study Push" 생성(Key ID `64W56Q83K2`, Team `3A8HPYVQ7M`, Sandbox & Production, Team Scoped). .p8은 사용자 보관.
+- Vercel Production에 `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_BUNDLE_ID`, `APNS_PRIVATE_KEY` 추가.
+- 후보 배포: `https://outing-auth-bzymrwhdy-ronpark.vercel.app` (커밋 `5537274d`, 운영 도메인 미연결).
+  - `POST /api/student-push {"action":"config"}` → `available:true`, `nativeAvailable:true`.
+  - SW `v616-ios-native-push`, `app.js?v=20261210-ios-native-push` 확인.
+- 남은 일: Codemagic `ronpark-study-app-store` 프로필 교체, iOS 빌드(1.2.0/10), 실제 기기 알림 확인, 승격.
