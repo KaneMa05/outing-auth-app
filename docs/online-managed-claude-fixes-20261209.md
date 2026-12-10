@@ -338,3 +338,4 @@
   - `app.ronparkpass.com`·`outing-auth-app.vercel.app`: SW v621, index·teacher의 `online-managed-rules.js?v=20261210-om-note-opens`, `examOpens` 코드 포함.
   - 되돌릴 곳: 직전 운영 `outing-auth-3k8mua4wl` (dpl_AdDx8BMqXhgShbFFMM4UkZatzeTJ).
   - 남은 일: 관리자에서 '과제 만들기·맞추기'를 눌러 기존 오답노트 열림 시각을 맞춘다.
+- **기존 과제 반영 (21:50 KST, 사용자 "진행을 해주라고")**: 관리자 '과제 만들기·맞추기'가 DB까지 닿지 않아(17:15 이후 관리자 API의 과제 조회·수정 기록 없음, 로그인 쿠키 거절 추정), 운영 DB에서 마감 전 오답노트 13개의 `opens_at`을 같은 주 주간평가 `opens_at`으로 직접 맞췄다. 다른 과제·제출·벌점은 건드리지 않았다.
