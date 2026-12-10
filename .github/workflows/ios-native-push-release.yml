@@ -75,3 +75,25 @@ jobs:
         run: |
           node scripts/ios/store-public-release.cjs prepare
           node scripts/ios/store-public-release.cjs submit
+  resubmit-with-standard-notes:
+    # Approved by the user on 2026-12-10 ("지금 바꾸기"): withdraw the waiting 1.2.0 review,
+    # change only the update note to the standard text, and submit again.
+    if: startsWith(github.event.head_commit.message, 'Resubmit student push App Store 1.2.0 build 31')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: ronpark-app-review-signing-20261109
+    env:
+      RONPARK_PUBLIC_RELEASE_APPROVED: 'true'
+      RONPARK_ASC_KEY_ID: 7MQQAK26JR
+      RONPARK_ASC_ISSUER_ID: 556220a5-e0bb-4510-8e52-213416fbec2b
+      RONPARK_ASC_PRIVATE_KEY_B64: ${{ secrets.RONPARK_ASC_PRIVATE_KEY_B64 }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Withdraw the waiting 1.2.0 review
+        run: node scripts/ios/store-public-release.cjs cancel
+      - name: Set the standard update note and submit again
+        run: |
+          node scripts/ios/store-public-release.cjs prepare
+          node scripts/ios/store-public-release.cjs submit

@@ -75,7 +75,7 @@ async function submit(api){
  const s=await inspect(api),v=s.current;
  if(!v||!s.build||s.build.attributes.processingState!=='VALID'||v.relationships?.build?.data?.id!==s.build.id)throw Error('Selected public build mismatch');
  if(['WAITING_FOR_REVIEW','IN_REVIEW','PENDING_APPLE_RELEASE','PENDING_DEVELOPER_RELEASE','READY_FOR_DISTRIBUTION'].includes(s.summary.versionState))return;
- if(s.summary.versionState!=='PREPARE_FOR_SUBMISSION')throw Error('Version not ready for a fresh submission');
+ if(!['PREPARE_FOR_SUBMISSION','DEVELOPER_REJECTED'].includes(s.summary.versionState))throw Error('Version not ready for a fresh submission');
  if(!s.newReview||!s.newLocales.length||s.newLocales.some(l=>!l.record.attributes.whatsNew||!l.screenshots.some(x=>x.count>0)))throw Error('Review metadata or screenshots incomplete');
  const active=s.submissions.filter(x=>!['COMPLETE','CANCELED'].includes(x.attributes.state));
  if(active.some(x=>x.attributes.state!=='READY_FOR_REVIEW'))throw Error('Another review submission is in progress');
@@ -87,6 +87,24 @@ async function submit(api){
  await api('/v1/reviewSubmissions/'+submission.id,{method:'PATCH',body:{data:{type:'reviewSubmissions',id:submission.id,attributes:{submitted:true}}}});
  await inspect(api);
 }
-async function main(){const mode=process.argv[2],approved=process.env.RONPARK_PUBLIC_RELEASE_APPROVED==='true';if(!['inspect','prepare','submit'].includes(mode)||mode!=='inspect'&&!approved)throw Error('Final public release approval required');const api=createAPI({approved});await ({inspect,prepare,submit})[mode](api);}
+// Withdraws the pending review of this version only (to edit locked metadata), then waits
+// until Apple releases the version back to an editable state.
+async function cancel(api,{wait=ms=>new Promise(r=>setTimeout(r,ms)),attempts=20}={}){
+ let s=await inspect(api);
+ if(['PREPARE_FOR_SUBMISSION','DEVELOPER_REJECTED'].includes(s.summary.versionState))return;
+ if(s.summary.versionState!=='WAITING_FOR_REVIEW')throw Error('Only a version waiting for review can be withdrawn: '+s.summary.versionState);
+ const pending=s.submissions.filter(x=>x.attributes.state==='WAITING_FOR_REVIEW');
+ if(pending.length!==1)throw Error('Expected one waiting review submission');
+ const items=(await api('/v1/reviewSubmissions/'+pending[0].id+'/items',{query:{include:'appStoreVersion'}})).data;
+ if(items.length!==1||items[0].relationships?.appStoreVersion?.data?.id!==s.current.id)throw Error('Waiting submission is not only this version');
+ await api('/v1/reviewSubmissions/'+pending[0].id,{method:'PATCH',body:{data:{type:'reviewSubmissions',id:pending[0].id,attributes:{canceled:true}}}});
+ for(let i=0;i<attempts;i++){
+  await wait(15000);s=await inspect(api);
+  const busy=s.submissions.some(x=>['CANCELING','WAITING_FOR_REVIEW','IN_REVIEW','UNRESOLVED_ISSUES'].includes(x.attributes.state));
+  if(!busy&&['PREPARE_FOR_SUBMISSION','DEVELOPER_REJECTED'].includes(s.summary.versionState))return;
+ }
+ throw Error('Review withdrawal did not finish in time');
+}
+async function main(){const mode=process.argv[2],approved=process.env.RONPARK_PUBLIC_RELEASE_APPROVED==='true';if(!['inspect','prepare','submit','cancel'].includes(mode)||mode!=='inspect'&&!approved)throw Error('Final public release approval required');const api=createAPI({approved});await ({inspect,prepare,submit,cancel})[mode](api);}
 if(require.main===module)main().catch(e=>{console.error(e.message);process.exitCode=1;});
 module.exports={createAPI,inspect,prepare,submit,releaseNotes:notes,fitReviewNotes};
