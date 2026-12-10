@@ -189,6 +189,11 @@ function omAdminCellStatus(task, student, data) {
     const submission = omAdminAllSubmissions(data).find((row) => row.task_id === task.id && row.student_id === student.id);
     if (submission) {
       if (submission.review_status === "returned") return { text: "반려", cls: "om-cell-returned", submission };
+      if (task.kind === "monthly_fitness") {
+        const records = submission.payload?.records || {};
+        const text = R.MONTHLY_FITNESS_ITEMS.map((item) => records[item.key] ?? "-").join(" · ");
+        return { text: `${text}${submission.is_late ? " 지각" : ""}`, cls: submission.is_late ? "om-cell-late" : "", submission };
+      }
       if (["weekly_fitness", "daily_fitness"].includes(task.kind)) {
         const counts = submission.payload?.counts || {};
         const text = data.config.fitnessItems.map((item) => counts[item.key] ?? "-").join(" · ");
@@ -279,8 +284,9 @@ function renderOmAdminBoard(data) {
     const [, m, d] = key.split("-").map(Number);
     return `${m}/${d}(${R.DOW_LABELS[R.kstWeekday(key)]})`;
   };
-  const kinds = ["weekly_exam", "wrong_note", "weekly_fitness"];
   const taskOf = (kind) => tasks.find((task) => task.kind === kind);
+  // 월간 체력평가는 그 달 마지막 주에만 칸을 더한다.
+  const kinds = ["weekly_exam", "wrong_note", "weekly_fitness", ...(taskOf("monthly_fitness") ? ["monthly_fitness"] : [])];
   const threshold = data.config.consultThreshold || 10;
   const students = data.students.filter((student) => {
     if (omAdmin.track && R.trackGroup(student.track) !== omAdmin.track) return false;
@@ -313,7 +319,7 @@ function renderOmAdminBoard(data) {
   statusSelect.addEventListener("change", () => { omAdmin.status = statusSelect.value; render(); });
   const search = el("input", { type: "search", placeholder: "이름 검색", value: omAdmin.search });
   search.addEventListener("change", () => { omAdmin.search = search.value.trim(); render(); });
-  const headers = ["이름", "직렬", "주간평가", "오답노트", "주간 체력", ...(showDaily ? ["일일 체력"] : []), "누적 벌점", "상태"];
+  const headers = ["이름", "직렬", "주간평가", "오답노트", "주간 체력", ...(kinds.includes("monthly_fitness") ? ["월간 체력평가 (팔굽·윗몸·악력)"] : []), ...(showDaily ? ["일일 체력"] : []), "누적 벌점", "상태"];
   const exportRows = [];
   const rows = students.map((student) => {
     const total = omAdminPenaltyTotal(data, student.id);
@@ -465,14 +471,14 @@ function renderOmAdminReview(data) {
   const items = omAdminReviewItems(data);
   if (!items.find((item) => item.row.id === omAdmin.reviewId)) omAdmin.reviewId = items[0]?.row.id || "";
   const current = items.find((item) => item.row.id === omAdmin.reviewId);
-  const counts = { all: 0, wrong_note: 0, weekly_fitness: 0 };
+  const counts = { all: 0, wrong_note: 0, weekly_fitness: 0, monthly_fitness: 0 };
   omAdminAllSubmissions(data).filter((row) => row.review_status === "unchecked").forEach((row) => {
     const task = data.tasks.find((item) => item.id === row.task_id);
     if (!task) return;
     counts.all += 1;
     counts[task.kind] = (counts[task.kind] || 0) + 1;
   });
-  const filterTabs = el("div", { className: "om-admin-tabs" }, [["all", "전체"], ["wrong_note", "오답노트"], ["weekly_fitness", "주간 체력"], ...(data.isAdmin ? [["daily_fitness", "일일 체력"]] : [])].map(([key, label]) =>
+  const filterTabs = el("div", { className: "om-admin-tabs" }, [["all", "전체"], ["wrong_note", "오답노트"], ["weekly_fitness", "주간 체력"], ...(counts.monthly_fitness || omAdmin.reviewFilter === "monthly_fitness" ? [["monthly_fitness", "월간 체력평가"]] : []), ...(data.isAdmin ? [["daily_fitness", "일일 체력"]] : [])].map(([key, label]) =>
     button(`${label} ${counts[key] || 0}`, omAdmin.reviewFilter === key ? "active" : "", "button", () => { omAdmin.reviewFilter = key; omAdmin.reviewId = ""; render(); })));
   const bulk = button(`표시된 ${items.length}건 이상 없음 일괄 처리`, "btn secondary", "button", () => omAdminReviewDecision(items.map((item) => item.row.id), "ok"));
   bulk.disabled = !items.length || !data.canWrite;
@@ -501,7 +507,20 @@ function renderOmAdminReviewDetail(item, data) {
   const note = el("textarea", { rows: 3, placeholder: "학생에게 남길 코멘트 (반려 시 필수)", className: "om-review-note" });
   note.style.cssText = "width:100%;border:1px solid #d9e5f2;border-radius:8px;padding:10px;box-sizing:border-box;font:inherit";
   let body;
-  if (["weekly_fitness", "daily_fitness"].includes(task.kind)) {
+  if (task.kind === "monthly_fitness") {
+    const records = row.payload?.records || {};
+    const recorded = { saved: "체력평가 기록에 반영됨", excluded: "체력평가 제외 학생 · 기록 미반영", kept_offline: "학원 측정 기록이 있어 미반영" }[row.payload?.recorded] || "";
+    body = el("div", {}, [
+      el("table", { className: "om-table" }, [
+        el("thead", {}, el("tr", {}, ["종목", "제출 기록"].map((label) => el("th", {}, label)))),
+        el("tbody", {}, R.MONTHLY_FITNESS_ITEMS.map((item) => el("tr", {}, [
+          el("td", {}, item.optional ? `${item.label} (선택)` : `${item.label} (1분)`),
+          el("td", {}, el("strong", {}, records[item.key] === null || records[item.key] === undefined ? "–" : `${records[item.key]}${item.unit}`)),
+        ]))),
+      ]),
+      recorded ? el("p", { className: "om-note" }, `${recorded} · 반려하면 다시 낼 때까지 순위에서 빠져요.`) : null,
+    ]);
+  } else if (["weekly_fitness", "daily_fitness"].includes(task.kind)) {
     const evaluation = R.evaluateFitness(data.config.fitnessItems, task.targets || {}, row.payload?.counts || {}, row.payload?.exempt || []);
     body = el("table", { className: "om-table" }, [
       el("thead", {}, el("tr", {}, ["종목", "목표", "입력 개수", "결과"].map((label) => el("th", {}, label)))),
@@ -548,7 +567,7 @@ function renderOmAdminReviewDetail(item, data) {
         el("h3", {}, `${student.name} · ${task.title}`),
         el("p", { className: "om-note" }, `${R.trackGroup(student.track)} · ${R.formatKstDateTime(row.submitted_at)} 제출 · ${row.is_late ? "기한 후" : "기한 내"}`),
       ]),
-      ["weekly_fitness", "daily_fitness"].includes(task.kind) ? el("a", { className: "btn secondary", href: "https://cafe.naver.com/2026ronpark2", target: "_blank", rel: "noopener" }, "카페 열기 ↗") : null,
+      ["weekly_fitness", "daily_fitness", "monthly_fitness"].includes(task.kind) ? el("a", { className: "btn secondary", href: "https://cafe.naver.com/2026ronpark2", target: "_blank", rel: "noopener" }, "카페 열기 ↗") : null,
     ]),
     body,
     el("strong", {}, "판정"),

@@ -35,7 +35,7 @@ const ADMIN_ACTIONS = new Set([
   "admin-report-save",
   "admin-report-publish",
 ]);
-const STUDENT_SELECT = "id,name,track,cohort,class_name,student_category,is_active,account_type,created_at";
+const STUDENT_SELECT = "id,name,track,cohort,class_name,student_category,is_active,account_type,created_at,gender,fitness_excluded";
 // 정시 판정은 최근 마감분만 다시 본다(매시 cron 기준). 더 오래된 과제는 이전 실행에서 이미 판정됐다.
 const JUDGE_LOOKBACK_DAYS = 42;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -116,6 +116,7 @@ function createService(deps = {}) {
     push,
     isEligible: (student, config) => isOnlineManagedStudent(student) && hasStudentAccess(student) && inCohort(student, config),
   });
+  const monthlyFitness = require("../lib/online-managed-monthly-fitness.cjs").createMonthlyFitness({ store, paging, q });
   const stage3 = require("../lib/online-managed-stage3.cjs").createStage3({
     store, clock, loadConfig, loadTasks, loadStudent, examSubmissionsFor, requireAdmin, stage2,
     isEligible: (student, config) => isOnlineManagedStudent(student) && hasStudentAccess(student) && inCohort(student, config),
@@ -442,9 +443,13 @@ function createService(deps = {}) {
         ? { submittedAt: submitted.map((row) => row.submitted_at || row.created_at).sort().pop(), count: submitted.length }
         : null;
     });
+    // 낸 월간 체력평가의 종목별 순위(오프라인 학생과 같은 기수·성별 기준). 실패해도 화면은 연다.
+    const monthlyFitnessRanks = await monthlyFitness.ranksFor(student, tasks, submissions || [])
+      .catch((error) => { console.error("online_managed_monthly_rank_failed", error?.status || "", String(error?.message || "").slice(0, 120)); return {}; });
     return {
       ok: true,
       now: clock().toISOString(),
+      monthlyFitness: monthlyFitnessRanks,
       config: {
         startDate: config.startDate,
         weekCount: config.weekCount,
@@ -493,7 +498,7 @@ function createService(deps = {}) {
     const taskId = String(body.taskId || "");
     const tasks = await store("GET", `online_managed_tasks?id=eq.${q(taskId)}&is_active=eq.true&select=*&limit=1`);
     const task = tasks?.[0];
-    if (!task || !["wrong_note", "weekly_fitness"].includes(task.kind)) throw Object.assign(new Error("task_not_found"), { status: 404 });
+    if (!task || !["wrong_note", "weekly_fitness", "monthly_fitness"].includes(task.kind)) throw Object.assign(new Error("task_not_found"), { status: 404 });
     const now = clock();
     if (new Date(task.opens_at) > now) throw Object.assign(new Error("not_open"), { status: 409 });
     const { config } = await stage2.studentTask(student, taskId);
@@ -531,6 +536,8 @@ function createService(deps = {}) {
     if (previous && late && !keepOnTime && previous.is_late === false) {
       throw Object.assign(new Error("already_submitted_on_time"), { status: 409 });
     }
+    // 월간 체력평가는 내는 즉시 체력평가 기록(오프라인과 같은 순위)에 넣는다.
+    if (task.kind === "monthly_fitness") row.payload = { ...row.payload, recorded: await monthlyFitness.record(student, task, validation.payload.records, now) };
     const saved = await store("POST", "online_managed_submissions?on_conflict=task_id,student_id", row, {
       Prefer: "resolution=merge-duplicates,return=representation",
     });
@@ -647,8 +654,15 @@ function createService(deps = {}) {
       updated_at: clock().toISOString(),
     }, { Prefer: "return=representation" });
     const config = await loadConfig();
-    const titles = new Map((await loadTasks(config)).map((task) => [task.id, task.title]));
-    await notify(reviewMessages(updated || [], body, note, (row) => titles.get(row.task_id)));
+    const taskMap = new Map((await loadTasks(config)).map((task) => [task.id, task]));
+    // 반려한 월간 체력평가는 다시 낼 때까지 체력평가 순위에서 뺀다.
+    if (body.decision === "returned") {
+      for (const row of updated || []) {
+        const task = taskMap.get(row.task_id);
+        if (task?.kind === "monthly_fitness") await monthlyFitness.withdraw(row.student_id, task);
+      }
+    }
+    await notify(reviewMessages(updated || [], body, note, (row) => taskMap.get(row.task_id)?.title));
     return { ok: true, updated: updated || [] };
   }
 

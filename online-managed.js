@@ -508,7 +508,7 @@ function renderOmWeekRemaining(pending, todayDue) {
   const days = Math.round((Date.parse(`${R.kstDateKey(next.due_at)}T00:00:00Z`) - Date.parse(`${R.kstDateKey(omNow())}T00:00:00Z`)) / 86400000);
   const dueKey = R.kstDateKey(next.due_at);
   const chip = `${R.DOW_LABELS[R.kstWeekday(dueKey)]} ${R.formatKstDateTime(next.due_at, { timeOnly: true })}`;
-  const action = next.kind === "wrong_note" ? "제출하기" : next.kind === "weekly_exam" ? "답안 입력" : "입력하기";
+  const action = next.kind === "wrong_note" || next.kind === "monthly_fitness" ? "제출하기" : next.kind === "weekly_exam" ? "답안 입력" : "입력하기";
   return el("section", { className: "om-card om-next-card" }, [
     el("div", {}, [
       el("span", { className: "om-eyebrow" }, `다음 마감 · ${days <= 0 ? "오늘" : `${days}일 남음`}`),
@@ -527,6 +527,7 @@ function omOpenTask(task) {
   omState.photos = [];
   omState.confirmed = false;
   omState.counts = {};
+  omState.records = {};
   omState.cafeUploaded = false;
   if (currentRoute !== "online-tasks") navigate("online-tasks");
   else render();
@@ -584,6 +585,7 @@ function renderOnlineManagedTasks() {
   if (omState.view === "wrong_note" && task) return renderOmWrongNote(task, data);
   if (omState.view === "daily_fitness" && task) return renderOmDailyFitness(task, data);
   if (omState.view === "weekly_fitness" && task) return renderOmFitness(task, data);
+  if (omState.view === "monthly_fitness" && task) return renderOmMonthlyFitness(task, data);
   if (omState.view === "timetable") return renderOmTimetable(data);
   if (omState.view === "exception") return renderOmExceptionForm(data);
   if (omState.view === "exception-done") return renderOmExceptionDone(data);
@@ -1070,8 +1072,9 @@ function renderOmTaskRow(task) {
   const data = omState.data;
   const daily = task.kind === "daily_fitness";
   const fitness = ["weekly_fitness", "daily_fitness"].includes(task.kind);
+  const monthly = task.kind === "monthly_fitness";
   const items = data?.config?.fitnessItems || [];
-  let icon = status.key === "returned" ? "!" : ["upcoming", "unlinked"].includes(status.key) ? "–" : fitness ? `0/${items.length || 3}` : "!";
+  let icon = status.key === "returned" ? "!" : ["upcoming", "unlinked"].includes(status.key) ? "–" : fitness ? `0/${items.length || 3}` : monthly ? "1분" : "!";
   let meta = omDueText(task);
   let oneLine = true;
   if (status.key === "open") {
@@ -1097,11 +1100,11 @@ function renderOmTaskRow(task) {
     oneLine = false;
   }
   const urgent = status.key === "returned" || (status.key === "open" && (daily || R.kstDateKey(task.due_at) === R.kstDateKey(omNow())));
-  const actionLabel = task.kind === "weekly_exam" ? "답안 입력" : task.kind === "wrong_note" ? (status.key === "returned" ? "다시 제출" : "제출") : daily ? "올리기" : "입력";
+  const actionLabel = task.kind === "weekly_exam" ? "답안 입력" : task.kind === "wrong_note" || monthly ? (status.key === "returned" ? "다시 제출" : monthly && ["done", "late"].includes(status.key) ? "내 순위" : "제출") : daily ? "올리기" : "입력";
   return el("div", { className: `om-task-row om-status-${status.key}${daily ? " om-daily" : ""}` }, [
     el("span", { className: `om-task-icon ${urgent && !daily ? "urgent" : ""}`, ariaHidden: "true" }, icon),
     el("div", { className: "om-task-copy" }, [
-      el("strong", {}, [daily ? "일일 체력 과제" : omTaskLabel(task), fitness ? el("span", { className: `om-chip ${daily ? "om-chip-daily" : "om-chip-soft"}` }, daily ? "매일" : "주 1회") : null]),
+      el("strong", {}, [daily ? "일일 체력 과제" : omTaskLabel(task), fitness || monthly ? el("span", { className: `om-chip ${daily ? "om-chip-daily" : "om-chip-soft"}` }, daily ? "매일" : monthly ? "월 1회" : "주 1회") : null]),
       el("small", { className: [urgent ? (daily ? "om-urgent-daily" : "om-urgent") : "", oneLine ? "om-meta-line" : ""].filter(Boolean).join(" "), ...(oneLine ? { title: meta } : {}) }, meta),
     ]),
     ["upcoming", "unlinked"].includes(status.key)
@@ -1302,6 +1305,14 @@ async function omSubmit(task, payload) {
     } else {
       await omRequest(task.kind === 'daily_fitness' ? 'daily-submit' : "submit", { taskId: task.id, payload });
     }
+    if (task.kind === "monthly_fitness") {
+      // 월간 체력평가는 낸 뒤 같은 화면에 종목별 내 위치를 보여 준다.
+      omState.records = {};
+      omState.loadedAt = 0;
+      notify("제출했어요. 체력평가 기록에 반영됐어요.");
+      await ensureOnlineManagedOverview({ force: true });
+      return;
+    }
     const back = omState.taskBack || "list";
     omState.view = "list";
     omState.taskId = "";
@@ -1400,6 +1411,90 @@ function renderOmFitness(task, data) {
         ]),
     closed ? null : submitButton,
     el("p", { className: "om-footnote" }, "입력한 개수와 영상이 다르면 벌점 2점"),
+  ]);
+}
+
+// ===== 월간 체력평가 (매월 마지막 주). 오프라인 체력평가와 같은 종목·기록, 낸 뒤 종목별 내 위치. =====
+function renderOmMonthlyFitness(task, data) {
+  const R = OnlineManagedRules;
+  const status = omTaskStatus(task);
+  const submitted = ["done", "late"].includes(status.key);
+  const closed = ["missed", "excused", "upcoming"].includes(status.key) || (submitted && omNow() > new Date(task.due_at));
+  const editing = !closed && (!submitted || omState.monthlyEdit === task.id);
+  const previous = status.submission?.payload?.records || {};
+  const items = R.MONTHLY_FITNESS_ITEMS;
+  omState.records = omState.records || {};
+  items.forEach((item) => {
+    if (omState.records[item.key] === undefined && previous[item.key] !== undefined && previous[item.key] !== null) omState.records[item.key] = String(previous[item.key]);
+  });
+  const cafeInput = el("input", { type: "checkbox", checked: omState.cafeUploaded });
+  const submitButton = button(omState.submitting ? "제출하는 중…" : submitted ? "고쳐서 다시 제출" : "기록 제출하기", "btn om-primary om-block", "button", () => {
+    omState.monthlyEdit = "";
+    omSubmit(task, { records: { ...omState.records }, cafeUploaded: omState.cafeUploaded === true });
+  });
+  const refresh = () => {
+    const check = R.validateSubmissionPayload("monthly_fitness", { records: omState.records, cafeUploaded: true });
+    submitButton.disabled = omState.submitting || !check.ok || !omState.cafeUploaded || closed;
+  };
+  cafeInput.addEventListener("change", () => { omState.cafeUploaded = cafeInput.checked; refresh(); });
+  const rows = items.map((item) => {
+    const input = el("input", { type: "number", inputMode: item.decimals ? "decimal" : "numeric", min: "0", max: String(item.max), step: item.decimals ? "0.1" : "1",
+      value: omState.records[item.key] ?? "", ariaLabel: `${item.label} 기록`, disabled: !editing });
+    input.addEventListener("input", () => { omState.records[item.key] = input.value; refresh(); });
+    return el("label", { className: "om-count-row" }, [
+      el("span", { className: "om-count-label" }, [
+        el("strong", {}, item.label),
+        el("small", {}, item.optional ? "선택 · 악력계가 있을 때만" : "1분 동안 한 개수"),
+      ]),
+      input,
+      el("span", { className: "om-count-unit", ariaHidden: "true" }, item.unit === "kg" ? "kg" : "개"),
+    ]);
+  });
+  refresh();
+  const result = data.monthlyFitness?.[task.id];
+  const recorded = status.submission?.payload?.recorded;
+  const rankCard = submitted
+    ? el("section", { className: "om-card om-monthly-rank", ariaLabel: "종목별 내 위치" }, [
+        el("span", { className: "om-eyebrow" }, `${Number(R.monthlyFitnessMonth(task).slice(5))}월 체력평가 · 종목별 내 위치`),
+        recorded === "excluded"
+          ? el("p", { className: "om-muted" }, "체력평가 순위 대상이 아니에요. 기록은 조교가 확인해요.")
+          : recorded === "kept_offline"
+            ? el("p", { className: "om-muted" }, "이번 달은 학원에서 측정한 기록이 있어 그 기록으로 순위가 나와요.")
+            : el("div", { className: "om-monthly-rank-list" }, items.map((item) => {
+                const rank = result?.ranks?.[item.key];
+                const value = rank?.value ?? previous[item.key];
+                return el("div", { className: "om-monthly-rank-row" }, [
+                  el("strong", {}, item.label),
+                  el("span", {}, value === null || value === undefined ? "기록 없음" : `${value}${item.unit === "kg" ? "kg" : "개"}`),
+                  el("b", {}, rank?.rank ? `${rank.rank}위` : "–"),
+                  el("small", {}, rank?.rank ? `/ ${rank.total}명` : ""),
+                ]);
+              })),
+        el("p", { className: "om-footnote" }, "같은 기수·같은 성별 학생(학원 수강생 포함) 중 위치예요. 다른 학생이 기록을 내면 바뀔 수 있어요."),
+        !closed && !editing ? button("기록 고치기", "btn secondary om-block", "button", () => { omState.monthlyEdit = task.id; render(); }) : null,
+      ])
+    : null;
+  return el("div", { className: "grid student-view om-tasks om-detail" }, [
+    renderOmBackHead(task.title, `${R.DOW_LABELS[R.kstWeekday(R.kstDateKey(task.due_at))]} ${R.formatKstDateTime(task.due_at, { timeOnly: true })} 마감`),
+    status.key === "returned"
+      ? el("section", { className: "om-card om-warn-box", role: "status" }, [el("strong", {}, "다시 제출해 주세요"), el("p", {}, status.submission?.review_note || "조교 확인이 필요해요.")])
+      : null,
+    rankCard,
+    editing || !submitted
+      ? el("section", { className: "om-card" }, [
+          el("span", { className: "om-eyebrow" }, "평가 방법"),
+          el("p", { className: "om-monthly-guide" }, "팔굽혀펴기·윗몸일으키기를 종목마다 1분 동안 하고, 영상으로 찍어 카페 개인게시판에 올려요. 악력은 악력계가 있을 때만 적어요."),
+        ])
+      : null,
+    submitted && !editing ? null : el("section", { className: "om-card om-count-card" }, [el("span", { className: "om-eyebrow" }, "내 기록"), ...rows]),
+    editing
+      ? el("section", { className: "om-card" }, [
+          el("a", { className: "om-cafe-link", href: OM_CAFE_URL, target: "_blank", rel: "noopener" }, "카페 개인게시판에 영상 올리기"),
+          el("label", { className: "om-confirm" }, [cafeInput, el("span", {}, "카페에 종목별 영상을 올렸어요")]),
+        ])
+      : null,
+    editing ? submitButton : null,
+    el("p", { className: "om-footnote" }, "제출하면 바로 체력평가 기록에 들어가요. 영상과 기록이 다르면 벌점 2점, 마감까지 안 내면 벌점 1점이에요."),
   ]);
 }
 

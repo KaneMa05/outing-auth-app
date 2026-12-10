@@ -1457,3 +1457,130 @@ test('monthly report migration is additive, service-role only, and published row
   await db.exec("update online_managed_reports set status='published', published_at=now(), edition=1");
   await assert.rejects(db.query("insert into online_managed_reports(student_id,cohort,period_index,week_from,week_to,period_from,period_to) values ('99001','99',1,1,4,'2026-12-28','2027-01-24')"), /unique|duplicate/);
 });
+
+// ===== 월간 체력평가 =====
+test('monthly fitness falls in the week holding each month\'s last Sunday, due Sunday 12:00', () => {
+  const plan = Rules.buildTaskPlan({ startDate: '2026-12-28', weekCount: 14 });
+  const monthly = plan.filter((task) => task.kind === 'monthly_fitness');
+  assert.deepEqual(monthly.map((task) => [task.week_number, task.title, Rules.formatKstDateTime(task.due_at)]),
+    [[5, '1월 월간 체력평가', Rules.formatKstDateTime('2027-01-31T03:00:00Z')], [9, '2월 월간 체력평가', Rules.formatKstDateTime('2027-02-28T03:00:00Z')], [13, '3월 월간 체력평가', Rules.formatKstDateTime('2027-03-28T03:00:00Z')]]);
+  assert.equal(monthly[0].opens_at, '2027-01-24T15:00:00.000Z');
+  assert.equal(Rules.monthlyFitnessMonth(monthly[1]), '2027-02');
+  assert.equal(plan.filter((task) => task.kind === 'weekly_fitness').length, 14, '그 주에도 주간 체력 과제는 그대로');
+  assert.equal(Rules.buildTaskPlan({ startDate: '2026-12-28', weekCount: 4 }).some((task) => task.kind === 'monthly_fitness'), false);
+});
+
+test('monthly fitness payload: push-ups and sit-ups required, grip optional with one decimal', () => {
+  const v = (records, cafeUploaded = true) => Rules.validateSubmissionPayload('monthly_fitness', { records, cafeUploaded });
+  assert.deepEqual(v({ push_up_count: '40', sit_up_count: 50, grip_strength: '' }).payload, { records: { push_up_count: 40, sit_up_count: 50, grip_strength: null }, cafeUploaded: true });
+  assert.equal(v({ push_up_count: 40, sit_up_count: 50, grip_strength: '45.26' }).payload.records.grip_strength, 45.3);
+  assert.equal(v({ push_up_count: 40, sit_up_count: '' }).error, 'count_required');
+  assert.equal(v({ push_up_count: 40.5, sit_up_count: 50 }).error, 'count_required');
+  assert.equal(v({ push_up_count: 40, sit_up_count: 50, grip_strength: 120 }).error, 'count_required');
+  assert.equal(v({ push_up_count: 40, sit_up_count: 50 }, false).error, 'cafe_upload_required');
+});
+
+test('monthly fitness converted scores match the teacher fitness table', () => {
+  const fs = require('node:fs');
+  const source = fs.readFileSync('teacher-fitness.js', 'utf8');
+  const table = new Function(`${/const FITNESS_SCORE_RULES = \{[\s\S]*?\n\};/.exec(source)[0]}; return FITNESS_SCORE_RULES;`)();
+  const { convertScores } = require('../lib/online-managed-monthly-fitness.cjs');
+  const columns = { sitUp: 'sit_up_count', pushUp: 'push_up_count', grip: 'grip_strength' };
+  for (const gender of ['male', 'female']) {
+    for (const [scoreKey, rules] of Object.entries(table[gender])) {
+      for (const rule of rules) {
+        for (const value of [rule.min, rule.min + 0.5]) {
+          const expected = rules.find((r) => value >= r.min).score;
+          assert.equal(convertScores({ [columns[scoreKey]]: value }, gender === 'female' ? '여' : '남').converted[scoreKey], expected, `${gender} ${scoreKey} ${value}`);
+        }
+      }
+    }
+  }
+  assert.deepEqual(convertScores({ push_up_count: 50, sit_up_count: 46, grip_strength: null }, '남'), { converted: { sitUp: 7, pushUp: 8, grip: 0 }, totalScore: 15 });
+});
+
+function monthlyFixture() {
+  const data = seed();
+  const config = Rules.normalizeConfig({ startDate: '2026-12-28', weekCount: 5, autoPenaltyEnabled: true });
+  data.online_managed_config = [{ id: 'default', data: config }];
+  data.online_managed_tasks = Rules.buildTaskPlan(config).map((task, index) => ({ id: `11111111-1111-4111-8111-${String(index).padStart(12, '0')}`, is_active: true, exam_id: null, ...task }));
+  data.students.forEach((s) => { s.gender = '남'; });
+  data.students.push(
+    { id: '19101', name: '오프남1', cohort: 19, gender: '남', student_category: 'offline', is_active: true, account_type: 'student' },
+    { id: '19102', name: '오프남2', cohort: 19, gender: '남', student_category: 'offline', is_active: true, account_type: 'student' },
+    { id: '19103', name: '오프여', cohort: 19, gender: '여', student_category: 'offline', is_active: true, account_type: 'student' },
+    { id: '18101', name: '다른기수', cohort: 18, gender: '남', student_category: 'offline', is_active: true, account_type: 'student' });
+  data.fitness_scores = [
+    { id: 'fitness-2027-01-19101', assessment_month: '2027-01', student_id: '19101', gender: '남', push_up_count: 60, sit_up_count: 40, grip_strength: 50, memo: null },
+    { id: 'fitness-2027-01-19102', assessment_month: '2027-01', student_id: '19102', gender: '남', push_up_count: 30, sit_up_count: 60, grip_strength: null, memo: null },
+    { id: 'fitness-2027-01-19103', assessment_month: '2027-01', student_id: '19103', gender: '여', push_up_count: 99, sit_up_count: 99, grip_strength: 99, memo: null },
+    { id: 'fitness-2027-01-18101', assessment_month: '2027-01', student_id: '18101', gender: '남', push_up_count: 99, sit_up_count: 99, grip_strength: 99, memo: null },
+    { id: 'fitness-2027-01-1902', assessment_month: '2027-01', student_id: '1902', gender: '남', push_up_count: 10, sit_up_count: 10, grip_strength: 10, memo: '학원 측정' },
+  ];
+  data.online_managed_daily_tasks = []; data.online_managed_daily_submissions = []; data.online_managed_exemptions = [];
+  const memory = createMemoryStore(data);
+  const state = { now: new Date('2027-01-30T01:00:00Z') };
+  const service = createRawService({ requestStore: memory.store, now: () => state.now, access: { globalEnabled: () => true }, pushSender: null });
+  const task = memory.tables.online_managed_tasks.find((t) => t.kind === 'monthly_fitness');
+  return { ...memory, state, service, call: makeCaller(service), task };
+}
+
+test('monthly fitness submission goes straight into fitness records and shows per-event ranks among the same cohort and gender', async () => {
+  const f = monthlyFixture();
+  const submit = (records, id = '1901') => f.call({ action: 'submit', studentId: id, deviceToken: `device-${id}`, taskId: f.task.id, payload: { records, cafeUploaded: true } });
+  const res = await submit({ push_up_count: 50, sit_up_count: 46, grip_strength: '' });
+  assert.equal(res.code, 200, JSON.stringify(res.body));
+  assert.equal(res.body.submission.payload.recorded, 'saved');
+  const row = f.tables.fitness_scores.find((r) => r.student_id === '1901');
+  assert.equal(row.id, 'fitness-2027-01-1901');
+  assert.equal(row.assessment_month, '2027-01');
+  assert.equal(row.cohort, '19');
+  assert.deepEqual([row.push_up_count, row.sit_up_count, row.grip_strength, row.total_score], [50, 46, null, 15]);
+  assert.deepEqual(row.converted_scores, { sitUp: 7, pushUp: 8, grip: 0 });
+  const overview = (await f.call({ action: 'overview', studentId: '1901', deviceToken: 'device-1901' })).body;
+  const ranks = overview.monthlyFitness[f.task.id].ranks;
+  // 19기 남: 19101(60,40,50) · 19102(30,60,-) · 1901(50,46,-). 여학생·18기·학원 측정 1902(19기 남, 10)는 1902만 포함.
+  assert.deepEqual(ranks.push_up_count, { value: 50, rank: 2, total: 4 });
+  assert.deepEqual(ranks.sit_up_count, { value: 46, rank: 2, total: 4 });
+  assert.deepEqual(ranks.grip_strength, { value: null, rank: 0, total: 2 });
+  // 마감 전 고쳐 내면 같은 기록을 고친다.
+  await submit({ push_up_count: 61, sit_up_count: 46, grip_strength: 52.5 });
+  assert.equal(f.tables.fitness_scores.filter((r) => r.student_id === '1901').length, 1);
+  assert.equal(f.tables.fitness_scores.find((r) => r.student_id === '1901').grip_strength, 52.5);
+  const again = (await f.call({ action: 'overview', studentId: '1901', deviceToken: 'device-1901' })).body.monthlyFitness[f.task.id].ranks;
+  assert.deepEqual([again.push_up_count.rank, again.grip_strength.rank], [1, 1]);
+  // 학원에서 잰 같은 달 기록은 덮어쓰지 않는다.
+  const kept = await submit({ push_up_count: 70, sit_up_count: 70 }, '1902');
+  assert.equal(kept.body.submission.payload.recorded, 'kept_offline');
+  assert.equal(f.tables.fitness_scores.find((r) => r.student_id === '1902').push_up_count, 10);
+});
+
+test('returning a monthly fitness submission removes it from the ranks; missing it is a 1-point auto penalty', async () => {
+  const f = monthlyFixture();
+  await f.call({ action: 'submit', studentId: '1901', deviceToken: 'device-1901', taskId: f.task.id, payload: { records: { push_up_count: 50, sit_up_count: 46 }, cafeUploaded: true } });
+  const submission = f.tables.online_managed_submissions.find((r) => r.task_id === f.task.id);
+  await f.service.adminReview(adminActor, { submissionIds: [submission.id], decision: 'returned', note: '영상과 개수가 달라요' });
+  assert.equal(f.tables.fitness_scores.some((r) => r.student_id === '1901'), false);
+  assert.equal(f.tables.fitness_scores.find((r) => r.student_id === '1902').push_up_count, 10, '학원 측정 기록은 그대로');
+  f.state.now = new Date('2027-01-31T04:00:00Z');
+  await f.service.judgeAll();
+  const missing = f.tables.penalties.filter((p) => p.online_task_id === f.task.id);
+  assert.deepEqual(missing.map((p) => [p.student_id, p.points, p.rule_key]), [['1902', 1, 'missing']]);
+  assert.match(missing[0].reason, /1월 월간 체력평가 미제출/);
+});
+
+test('monthly fitness migration only widens the task kind check', async (t) => {
+  const fs = require('node:fs');
+  const { PGlite } = require(process.env.PGLITE_MODULE || 'C:/Users/Public/Documents/ESTsoft/CreatorTemp/ox-db-tools/node_modules/@electric-sql/pglite');
+  const db = new PGlite();
+  t.after(() => db.close());
+  // 운영과 같은 이름의 기존 제약(online_managed_tasks_kind_check)을 가진 표에서 시작한다.
+  await db.exec("create table online_managed_tasks(id uuid primary key default gen_random_uuid(), week_number int not null, kind text not null check (kind in ('weekly_exam','wrong_note','weekly_fitness')), title text not null, opens_at timestamptz not null, due_at timestamptz not null)");
+  assert.equal((await db.query("select conname from pg_constraint where conrelid='online_managed_tasks'::regclass and contype='c'")).rows[0].conname, 'online_managed_tasks_kind_check');
+  await db.exec("insert into online_managed_tasks(week_number,kind,title,opens_at,due_at) values (1,'weekly_fitness','w','2027-01-01','2027-01-02')");
+  await assert.rejects(db.exec("insert into online_managed_tasks(week_number,kind,title,opens_at,due_at) values (5,'monthly_fitness','m','2027-01-25','2027-01-31')"));
+  await db.exec(fs.readFileSync('supabase/migrations/20261210120000_online_managed_monthly_fitness.sql', 'utf8'));
+  await db.exec("insert into online_managed_tasks(week_number,kind,title,opens_at,due_at) values (5,'monthly_fitness','m','2027-01-25','2027-01-31')");
+  await assert.rejects(db.exec("insert into online_managed_tasks(week_number,kind,title,opens_at,due_at) values (6,'spam','x','2027-01-25','2027-01-31')"));
+  assert.equal((await db.query('select count(*)::int n from online_managed_tasks')).rows[0].n, 2);
+});

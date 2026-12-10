@@ -455,3 +455,12 @@ body.student-online-managed-tasks-mode.student-online-mode .normal-student-foote
 .om-device-sheet [data-device-message]:empty { display: none; }
 .om-device-sheet [data-device-check] { justify-self: start; width: auto; }
 .om-device-sheet .om-device-chip { margin-left: 6px; font-size: 11px; vertical-align: middle; }
+
+/* 월간 체력평가: 종목별 내 위치 */
+.om-monthly-guide { margin: 4px 0 0; color: #334155; font-size: 14px; line-height: 1.6; }
+.om-monthly-rank-list { display: grid; margin-top: 6px; }
+.om-monthly-rank-row { display: grid; grid-template-columns: 1fr auto 52px 52px; align-items: baseline; gap: 8px; padding: 10px 0; }
+.om-monthly-rank-row + .om-monthly-rank-row { border-top: 1px solid #e8eef6; }
+.om-monthly-rank-row span { color: #475569; font-size: 14px; }
+.om-monthly-rank-row b { color: #075da4; font-size: 18px; text-align: right; }
+.om-monthly-rank-row small { color: #64748b; font-size: 12.5px; }

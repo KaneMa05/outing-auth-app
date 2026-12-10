@@ -261,6 +261,41 @@ const Curriculum = require('../online-managed-curriculum.js');
       node.remove();omState.counts={};return out;});
     assert.deepEqual(rowsView,{labels:['목표 52개 · 1분','목표 57개 · 2분','목표 51개 · 3분'],units:3,marks:0,warn:0,text:false,
       note:'목표에 못 미쳐도 벌점은 없어요. 실제로 한 개수를 그대로 적어 주세요.',aria:'팔굽혀펴기 한 개수'});
+    // 월간 체력평가: 팔굽·윗몸 필수, 악력 선택, 낸 뒤 종목별 내 위치.
+    const monthlyView = await page.evaluate(()=>{
+      const now=omNow();const task={id:'t-month',kind:'monthly_fitness',week_number:5,title:'1월 월간 체력평가',opens_at:new Date(now.getTime()-86400000).toISOString(),due_at:new Date(now.getTime()+86400000).toISOString(),targets:{}};
+      const base={...omState.data,tasks:[...omState.data.tasks,task]};
+      omState.records={};omState.cafeUploaded=false;omState.monthlyEdit='';
+      let node=renderOmMonthlyFitness(task,{...base,submissions:[]});document.body.appendChild(node);
+      const inputs=[...node.querySelectorAll('input[type=number]')];
+      const submit=[...node.querySelectorAll('button')].find(b=>b.textContent==='기록 제출하기');
+      const before=submit.disabled;
+      inputs[0].value='50';inputs[0].dispatchEvent(new Event('input'));inputs[1].value='46';inputs[1].dispatchEvent(new Event('input'));
+      const cafe=node.querySelector('.om-confirm input');cafe.checked=true;cafe.dispatchEvent(new Event('change'));
+      const out={aria:inputs.map(i=>i.getAttribute('aria-label')),units:[...node.querySelectorAll('.om-count-unit')].map(n=>n.textContent),before,after:submit.disabled,step:inputs[2].step};
+      node.remove();
+      omState.records={};omState.cafeUploaded=false;
+      const sub={id:'s-month',task_id:'t-month',submitted_at:now.toISOString(),is_late:false,review_status:'unchecked',payload:{records:{push_up_count:50,sit_up_count:46,grip_strength:null},cafeUploaded:true,recorded:'saved'}};
+      const saved=omState.data;omState.data={...base,submissions:[sub],monthlyFitness:{'t-month':{month:'2027-01',recorded:true,ranks:{push_up_count:{value:50,rank:2,total:4},sit_up_count:{value:46,rank:2,total:4},grip_strength:{value:null,rank:0,total:2}}}}};
+      node=renderOmMonthlyFitness(task,omState.data);omState.data=saved;
+      document.body.appendChild(node);
+      out.rank=[...node.querySelectorAll('.om-monthly-rank-row')].map(r=>r.textContent);
+      out.locked=node.querySelectorAll('input[type=number]').length===0;
+      out.edit=[...node.querySelectorAll('button')].some(b=>b.textContent==='기록 고치기');
+      node.remove();omState.records={};return out;});
+    assert.deepEqual(monthlyView,{aria:['팔굽혀펴기 기록','윗몸일으키기 기록','악력 기록'],units:['개','개','kg'],before:true,after:false,step:'0.1',
+      rank:['팔굽혀펴기50개2위/ 4명','윗몸일으키기46개2위/ 4명','악력기록 없음–'],locked:true,edit:true});
+    for (const [name,submitted] of [['student-monthly-fitness.png',false],['student-monthly-rank.png',true]]) {
+      await page.evaluate((submitted)=>{
+        const now=omNow();const task={id:'t-month',kind:'monthly_fitness',week_number:5,title:'1월 월간 체력평가',opens_at:new Date(now.getTime()-86400000).toISOString(),due_at:new Date(now.getTime()+86400000).toISOString(),targets:{}};
+        const sub={id:'s-month',task_id:'t-month',submitted_at:now.toISOString(),is_late:false,review_status:'unchecked',payload:{records:{push_up_count:50,sit_up_count:46,grip_strength:null},cafeUploaded:true,recorded:'saved'}};
+        const saved=omState.data;omState.data={...saved,tasks:[...saved.tasks,task],submissions:submitted?[sub]:[],monthlyFitness:{'t-month':{month:'2027-01',recorded:true,ranks:{push_up_count:{value:50,rank:2,total:4},sit_up_count:{value:46,rank:2,total:4},grip_strength:{value:null,rank:0,total:2}}}}};
+        omState.records={};const node=renderOmMonthlyFitness(task,omState.data);omState.data=saved;
+        const wrap=document.createElement('div');wrap.id='om-month-shot';wrap.style.cssText='width:390px;background:#f3f6fa;padding:8px';wrap.appendChild(node);document.body.prepend(wrap);
+      },submitted);
+      await page.locator('#om-month-shot').screenshot({path:path.join(output,name)});
+      await page.evaluate(()=>{document.getElementById('om-month-shot').remove();omState.records={};});
+    }
     // 홈이 늦게 뜨지 않게: 받은 과제 정보를 기기에 남겨 두고 다음에 먼저 보여 준다(날짜가 바뀌면 공부 체크는 비움).
     const cache = await page.evaluate(()=>{
       omWriteOverviewCache('99001',{ok:true,today:'2027-01-18',studyCheck:{lecture:true},tasks:[]});

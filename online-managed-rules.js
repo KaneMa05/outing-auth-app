@@ -7,8 +7,15 @@
 })(typeof self !== "undefined" ? self : this, function () {
   const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
   const DAY_MS = 24 * 60 * 60 * 1000;
-  const TASK_KINDS = ["weekly_exam", "wrong_note", "weekly_fitness"];
-  const TASK_LABELS = { weekly_exam: "주간평가", wrong_note: "오답노트", weekly_fitness: "주간 체력 과제", daily_fitness: "일일 체력 과제" };
+  const TASK_KINDS = ["weekly_exam", "wrong_note", "weekly_fitness", "monthly_fitness"];
+  const TASK_LABELS = { weekly_exam: "주간평가", wrong_note: "오답노트", weekly_fitness: "주간 체력 과제", daily_fitness: "일일 체력 과제", monthly_fitness: "월간 체력평가" };
+  // 월간 체력평가: 오프라인 체력평가와 같은 종목. 팔굽·윗몸은 1분 동안 한 개수, 악력은 기구가 있을 때만(선택).
+  // key는 fitness_scores 열 이름과 맞춘다.
+  const MONTHLY_FITNESS_ITEMS = Object.freeze([
+    Object.freeze({ key: "push_up_count", label: "팔굽혀펴기", short: "팔굽", unit: "회", seconds: 60, max: 999 }),
+    Object.freeze({ key: "sit_up_count", label: "윗몸일으키기", short: "윗몸", unit: "회", seconds: 60, max: 999 }),
+    Object.freeze({ key: "grip_strength", label: "악력", short: "악력", unit: "kg", optional: true, max: 99.9, decimals: 1 }),
+  ]);
   const DOW_LABELS = ["월", "화", "수", "목", "금", "토", "일"];
 
   // 운영에 숨겨서 배포할 때 이 학번만 온관반 과제 기능을 쓴다(전역 스위치가 꺼진 동안).
@@ -32,6 +39,7 @@
       weekly_exam: { dow: 0, time: "15:00" },
       wrong_note: { dow: 1, time: "13:00" },
       weekly_fitness: { dow: 6, time: "12:00" },
+      monthly_fitness: { dow: 6, time: "12:00" },
     },
     // 설 연휴(7주차): 주간평가 수요일, 오답노트 목요일.
     weekOverrides: {
@@ -126,7 +134,22 @@
     return { dow, time, dateKey: addDays(weekMonday(config, weekNumber), dow) };
   }
 
-  function taskTitle(kind, weekNumber) {
+  // 그 달의 마지막 일요일이 들어 있는 주(월~일)에 월간 체력평가를 낸다.
+  function isMonthlyFitnessWeek(config, weekNumber) {
+    const sunday = addDays(weekMonday(config, weekNumber), 6);
+    return addDays(sunday, 7).slice(0, 7) !== sunday.slice(0, 7);
+  }
+
+  // 체력평가 기록의 평가 월(YYYY-MM): 마감일(한국 시간)이 속한 달.
+  function monthlyFitnessMonth(task) {
+    return kstDateKey(task.due_at).slice(0, 7);
+  }
+
+  function taskTitle(kind, weekNumber, config) {
+    if (kind === "monthly_fitness") {
+      const month = Number(addDays(weekMonday(config, weekNumber), 6).slice(5, 7));
+      return `${month}월 월간 체력평가`;
+    }
     if (kind === "weekly_fitness") return `${weekNumber}주차 주간 체력 과제`;
     // 월요일 주간평가와 오답노트는 지난주 진도를 다룬다.
     return `${Math.max(1, weekNumber - 1)}주차 ${TASK_LABELS[kind]}`;
@@ -175,6 +198,18 @@
         due_at: kstDateTime(fitness.dateKey, fitness.time).toISOString(),
         targets: fitnessTargetsForWeek(config, week),
       });
+      if (isMonthlyFitnessWeek(config, week)) {
+        const monthly = deadlineFor(config, week, "monthly_fitness");
+        plan.push({
+          cohort: config.cohort,
+          week_number: week,
+          kind: "monthly_fitness",
+          title: taskTitle("monthly_fitness", week, config),
+          opens_at: kstDateTime(monday, "00:00").toISOString(),
+          due_at: kstDateTime(monthly.dateKey, monthly.time).toISOString(),
+          targets: {},
+        });
+      }
     }
     return plan;
   }
@@ -240,6 +275,25 @@
       if (data.cafeUploaded !== true) return { ok: false, error: "cafe_upload_required" };
       const evaluation = evaluateFitness(items, options.targets || {}, counts, exempt);
       return { ok: true, payload: { counts, cafeUploaded: true, exempt, underQuota: evaluation.underQuota } };
+    }
+    if (kind === "monthly_fitness") {
+      const records = {};
+      for (const item of MONTHLY_FITNESS_ITEMS) {
+        const raw = String(data.records?.[item.key] ?? "").trim();
+        if (!raw) {
+          if (item.optional) { records[item.key] = null; continue; }
+          return { ok: false, error: "count_required", item: item.key };
+        }
+        const number = Number(raw);
+        const factor = 10 ** (item.decimals || 0);
+        const value = Math.round(number * factor) / factor;
+        if (!Number.isFinite(number) || value < 0 || value > item.max || (!item.decimals && !Number.isInteger(number))) {
+          return { ok: false, error: "count_required", item: item.key };
+        }
+        records[item.key] = value;
+      }
+      if (data.cafeUploaded !== true) return { ok: false, error: "cafe_upload_required" };
+      return { ok: true, payload: { records, cafeUploaded: true } };
     }
     return { ok: false, error: "unsupported_kind" };
   }
@@ -480,6 +534,9 @@
     TASK_KINDS,
     TASK_LABELS,
     DOW_LABELS,
+    MONTHLY_FITNESS_ITEMS,
+    isMonthlyFitnessWeek,
+    monthlyFitnessMonth,
     TEST_STUDENT_IDS,
     isTestStudentId,
     normalizeConfig,
