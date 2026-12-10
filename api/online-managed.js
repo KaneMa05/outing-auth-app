@@ -110,6 +110,7 @@ function createService(deps = {}) {
   });
   const reports = require("../lib/online-managed-reports.cjs").createReports({
     store, clock, loadConfig, loadTasks, loadOnlineStudents, examSubmissionsFor, requireAdmin, stage2,
+    push: require("../lib/online-managed-push.cjs").createPush({ store, sender: deps.pushSender }),
     isEligible: (student, config) => isOnlineManagedStudent(student) && hasStudentAccess(student) && inCohort(student, config),
   });
   const stage3 = require("../lib/online-managed-stage3.cjs").createStage3({

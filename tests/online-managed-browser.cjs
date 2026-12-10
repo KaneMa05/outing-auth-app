@@ -78,7 +78,7 @@ const Curriculum = require('../online-managed-curriculum.js');
       if(body.action==='admin-report-board')result=reportBoard;
       if(body.action==='admin-report-get')result={ok:true,report:adminReportRow};
       if(body.action==='admin-report-save'){adminReportRow.comment=body.comment;result={ok:true,report:{...adminReportRow,reviewed_at:'2027-01-25T02:00:00Z'}};}
-      if(body.action==='admin-report-publish')result={ok:true,published:1};
+      if(body.action==='admin-report-publish'){reportBoard.counts.published=1;reportBoard.students[0].report={id:reportId,status:'published',edition:1,reviewed:true,publishedAt:'2027-01-25T02:00:00Z',viewedAt:null};adminReportRow.status='published';adminReportRow.edition=1;adminReportRow.published_at='2027-01-25T02:00:00Z';result={ok:true,published:1,push:{sent:1,failed:0,students:1}};}
       if(body.action==='admin-report-draft')result={ok:true,created:0,updated:1,skipped:0};
       if(body.action==='admin-student-detail')result={ok:true,student,report:monthReport,consultations,today:'2027-01-18'};
       if(body.action==='admin-consultation-add') {
@@ -316,21 +316,49 @@ const Curriculum = require('../online-managed-curriculum.js');
     await page.getByRole('button',{name:'월간 리포트',exact:true}).click();
     await page.getByText('학생별 리포트',{exact:false}).first().waitFor();
     assert.ok(await page.getByRole('button',{name:'학생 앱에 일괄 발행 (1명)',exact:true}).isVisible());
+    assert.match(await page.locator('.om-report-priority').textContent(),/우선 확인 \(벌점 8점 이상·제출률 80% 미만\)1명1명 남음/);
     await page.locator('.om-report-admin-layout').getByRole('button',{name:'온관 테스트',exact:true}).click();
     await page.getByText('미리보기 · 아직 학생에게 보이지 않아요',{exact:true}).waitFor();
+    assert.equal(await page.getByRole('button',{name:'이전 학생',exact:true}).isDisabled(),true);
     await page.getByRole('textbox',{name:'담당 코멘트'}).fill('관리자가 고친 코멘트예요.');
     await page.getByRole('button',{name:'저장',exact:true}).click();
     await page.waitForFunction(()=>window.lastNotice==='코멘트를 저장했어요.');
     assert.ok(requests.some(r=>r.action==='admin-report-save'&&r.comment==='관리자가 고친 코멘트예요.'));
     page.once('dialog',d=>d.accept());
     await page.getByRole('button',{name:'이 학생만 발행',exact:true}).click();
-    await page.waitForFunction(()=>window.lastNotice==='발행했어요.');
+    await page.waitForFunction(()=>window.lastNotice==='발행했어요. 1명에게 푸시 알림을 보냈어요.');
     assert.ok(requests.some(r=>r.action==='admin-report-publish'&&r.ids?.[0]===reportId));
+    // 열람 현황: 발행했지만 아직 안 연 학생 수와 필터, 편집 화면의 발행·열람 상태.
+    await page.locator('.om-report-viewed').getByText('미열람 1명',{exact:true}).waitFor();
+    assert.match(await page.locator('.om-report-viewed strong').textContent(),/^0 \/ 1명$/);
+    await page.getByText('학생이 아직 열어 보지 않았어요',{exact:false}).waitFor();
+    await page.getByRole('combobox',{name:'리포트 상태'}).selectOption('viewed');
+    await page.getByText('조건에 맞는 학생이 없어요.',{exact:true}).waitFor();
+    await page.getByRole('combobox',{name:'리포트 상태'}).selectOption('unviewed');
+    assert.ok(await page.locator('.om-report-admin-layout table').getByText('발행 · 미열람',{exact:true}).isVisible());
+    await page.getByRole('combobox',{name:'리포트 상태'}).selectOption('');
     await page.screenshot({path:path.join(output,'admin-reports.png'),fullPage:true});
     await page.getByRole('button',{name:'일일 체력',exact:true}).click();
     await page.screenshot({path:path.join(output,'admin-daily.png'),fullPage:true});
     assert.ok(await page.getByText('면제',{exact:true}).isVisible());
     await page.getByRole('button',{name:'과제 현황',exact:true}).click();
+    // 시안 AdminBoard: 일일 체력 칸·요약 카드·엑셀 다운로드(admin).
+    assert.deepEqual(await page.locator('.om-table thead th').allTextContents(),['이름','직렬','주간평가','오답노트','주간 체력','일일 체력','누적 벌점','상태']);
+    const dailyCell=(await page.locator('.om-table tbody td.om-cell-daily').textContent()).trim();
+    assert.match(dailyCell,/^오늘 (✓|면제|미제출)$/);
+    // 면제된 날은 일일 체력 대상에서 빠진다.
+    assert.match(await page.locator('.om-summary-daily').textContent(),dailyCell==='오늘 면제'?/일일 체력 과제 \(매일 23:59\)/:/일일 체력 과제 \(매일 23:59\).*\/ 1명.*오늘 대상 1명/);
+    const [download]=await Promise.all([page.waitForEvent('download'),page.getByRole('button',{name:'엑셀 다운로드',exact:true}).click()]);
+    assert.equal(download.suggestedFilename(),'온관반_과제현황_4주차.csv');
+    const csv=fs.readFileSync(await download.path(),'utf8');
+    assert.ok(csv.startsWith('\ufeff이름,직렬,주간평가,오답노트,주간 체력,일일 체력,누적 벌점,상태\r\n'));
+    assert.ok(csv.includes(`온관 테스트,공채,`) && csv.includes(`,${dailyCell},`));
+    await page.screenshot({path:path.join(output,'admin-board.png'),fullPage:true});
+    // 직렬 필터: 다른 직렬을 고르면 학생이 빠지고 다운로드도 막힌다.
+    await page.getByRole('combobox',{name:'직렬'}).selectOption('간부');
+    await page.getByText('조건에 맞는 학생이 없어요.',{exact:true}).waitFor();
+    assert.equal(await page.getByRole('button',{name:'엑셀 다운로드',exact:true}).isDisabled(),true);
+    await page.getByRole('combobox',{name:'직렬'}).selectOption('');
     await page.getByRole('button',{name:student.name,exact:true}).click();
     await page.getByRole('heading',{name:'관리자 상담 기록',exact:true}).waitFor();
     await page.getByLabel('상담 내용').fill('주간 학습 계획을 상담했습니다.');
@@ -355,6 +383,10 @@ const Curriculum = require('../online-managed-curriculum.js');
     }
     await page.evaluate(()=>{qaAdmin=false;currentRoute='online-managed-admin';render();});
     assert.equal(await page.getByRole('button',{name:'면제·예외 신청'}).count(),0);
+    // 조교 화면(일일 체력 데이터 없음)에는 일일 체력 칸·카드가 없다.
+    await page.evaluate(()=>{omAdmin.data={...omAdmin.data,isAdmin:false,dailyTasks:[],dailySubmissions:[]};omAdmin.tab='board';render();});
+    assert.equal(await page.locator('.om-table thead th',{hasText:'일일 체력'}).count(),0);
+    assert.equal(await page.locator('.om-summary-daily').count(),0);
     assert.deepEqual(errors,[]);console.log('online-managed browser: stage 2 and 3 flows and hidden-mode regression passed');
   } finally {if(browser)await browser.close();await new Promise(resolve=>server.close(resolve));}
 })().catch(e=>{console.error(e);process.exitCode=1;});

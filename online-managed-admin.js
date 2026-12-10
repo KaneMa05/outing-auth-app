@@ -208,6 +208,69 @@ function omAdminPenaltyTotal(data, studentId) {
   return hidden + data.penalties.filter((row) => row.student_id === studentId).reduce((sum, row) => sum + (Number(row.points) || 0), 0);
 }
 
+// 일일 체력 칸(admin만 데이터가 온다). 오늘이 이 주에 있으면 오늘 것, 아니면 낸 날/전체 날.
+function omAdminDailyCell(data, student) {
+  const R = OnlineManagedRules;
+  const tasks = (data.dailyTasks || []).filter((task) => task.student_id === student.id);
+  if (!tasks.length) return { text: "–", cls: "om-cell-wait" };
+  const today = R.kstDateKey(new Date(data.now));
+  const todayTask = tasks.find((task) => task.task_date === today);
+  if (todayTask) {
+    const cell = omAdminCellStatus(todayTask, student, data);
+    if (cell.text === "면제") return { text: "오늘 면제", cls: "om-cell-wait" };
+    if (cell.submission) return cell.submission.review_status === "returned" ? { text: "오늘 반려", cls: "om-cell-returned" } : { text: "오늘 ✓", cls: "" };
+    return { text: "오늘 미제출", cls: "om-cell-missing" };
+  }
+  const closed = tasks.filter((task) => new Date(data.now) >= new Date(task.due_at));
+  if (!closed.length) return { text: "대기", cls: "om-cell-wait" };
+  const done = closed.filter((task) => omAdminCellStatus(task, student, data).submission).length;
+  return { text: `${done}/${closed.length}일`, cls: done < closed.length ? "om-cell-missing" : "" };
+}
+
+function omAdminDailySummary(data) {
+  const R = OnlineManagedRules;
+  const tasks = data.dailyTasks || [];
+  const students = new Map(data.students.map((student) => [student.id, student]));
+  const today = R.kstDateKey(new Date(data.now));
+  // 면제된 날은 대상에서 뺀다.
+  const todays = tasks.filter((task) => task.task_date === today && students.has(task.student_id)
+    && omAdminCellStatus(task, students.get(task.student_id), data).text !== "면제");
+  const label = el("small", {}, "일일 체력 과제 (매일 23:59)");
+  if (todays.length) {
+    const done = todays.filter((task) => omAdminCellStatus(task, students.get(task.student_id), data).submission).length;
+    return el("div", { className: "om-summary om-summary-daily" }, [label, el("strong", {}, [String(done), el("span", {}, ` / ${todays.length}명`)]),
+      el("span", { className: "om-tag om-tag-info" }, `오늘 대상 ${todays.length}명`)]);
+  }
+  const people = new Set(tasks.filter((task) => students.has(task.student_id)).map((task) => task.student_id)).size;
+  if (!people) return el("div", { className: "om-summary om-summary-daily" }, [label, el("strong", {}, "–"), el("small", {}, "이번 주 대상 없음")]);
+  const closed = tasks.filter((task) => students.has(task.student_id) && new Date(data.now) >= new Date(task.due_at)
+    && omAdminCellStatus(task, students.get(task.student_id), data).text !== "면제");
+  const done = closed.filter((task) => omAdminCellStatus(task, students.get(task.student_id), data).submission).length;
+  return el("div", { className: "om-summary om-summary-daily" }, [label, el("strong", {}, [String(done), el("span", {}, ` / ${closed.length}건`)]),
+    el("span", { className: "om-tag om-tag-info" }, `이 주 대상 ${people}명`)]);
+}
+
+// 현재 필터로 보이는 학생 현황을 엑셀에서 바로 열리는 CSV(UTF-8 BOM)로 내려받는다.
+function omAdminBoardCsv(headers, rows) {
+  const cell = (value) => {
+    let text = String(value ?? "");
+    if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`; // 수식으로 해석되지 않게
+    return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  };
+  return "\ufeff" + [headers, ...rows].map((row) => row.map(cell).join(",")).join("\r\n");
+}
+
+function omAdminDownloadBoard(filename, csv) {
+  const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 function renderOmAdminBoard(data) {
   const R = OnlineManagedRules;
   const tasks = omAdminWeekTasks(data);
@@ -226,6 +289,7 @@ function renderOmAdminBoard(data) {
     if (omAdmin.status === "consult") return omAdminPenaltyTotal(data, student.id) >= threshold - 2;
     return true;
   });
+  const showDaily = Boolean(data.isAdmin);
   const summary = kinds.map((kind) => {
     const task = taskOf(kind);
     if (!task) return el("div", { className: "om-summary" }, [el("small", {}, R.TASK_LABELS[kind]), el("strong", {}, "–"), el("small", {}, "이번 주 없음")]);
@@ -249,35 +313,40 @@ function renderOmAdminBoard(data) {
   statusSelect.addEventListener("change", () => { omAdmin.status = statusSelect.value; render(); });
   const search = el("input", { type: "search", placeholder: "이름 검색", value: omAdmin.search });
   search.addEventListener("change", () => { omAdmin.search = search.value.trim(); render(); });
+  const headers = ["이름", "직렬", "주간평가", "오답노트", "주간 체력", ...(showDaily ? ["일일 체력"] : []), "누적 벌점", "상태"];
+  const exportRows = [];
   const rows = students.map((student) => {
     const total = omAdminPenaltyTotal(data, student.id);
     const standing = R.penaltyStanding(total, threshold);
+    const cells = kinds.map((kind) => (taskOf(kind) ? omAdminCellStatus(taskOf(kind), student, data) : { text: "–", cls: "om-cell-wait" }));
+    const daily = showDaily ? omAdminDailyCell(data, student) : null;
+    exportRows.push([student.name, R.trackGroup(student.track), ...cells.map((cell) => cell.text), ...(daily ? [daily.text] : []), `${total}점`, standing.label || ""]);
     const tag = standing.label ? el('span', { className: `om-tag ${total >= 13 ? 'om-tag-danger' : 'om-tag-warn'}` }, standing.label) : null;
     return el("tr", {}, [
       el("td", {}, data.isAdmin
         ? button(student.name, "om-link om-student-detail-link", "button", () => omOpenAdminStudent(student))
         : el("strong", {}, student.name)),
       el("td", {}, R.trackGroup(student.track)),
-      ...kinds.map((kind) => {
-        const task = taskOf(kind);
-        if (!task) return el("td", { className: "om-cell-wait" }, "–");
-        const cell = omAdminCellStatus(task, student, data);
-        return el("td", { className: cell.cls }, cell.text);
-      }),
+      ...cells.map((cell) => el("td", { className: cell.cls }, cell.text)),
+      daily ? el("td", { className: `om-cell-daily ${daily.cls}` }, daily.text) : null,
       el("td", { className: total >= threshold - 2 ? "om-cell-missing" : "" }, `${total} / ${threshold}`),
       el("td", {}, tag),
     ]);
   });
+  const exportButton = button("엑셀 다운로드", "btn secondary om-board-export", "button", () => {
+    omAdminDownloadBoard(`온관반_과제현황_${data.week}주차.csv`, omAdminBoardCsv(headers, exportRows));
+  });
+  exportButton.disabled = !exportRows.length;
   return el("div", { className: "om-admin" }, [
-    el("div", { className: "om-summary-grid" }, summary),
+    el("div", { className: "om-summary-grid" }, showDaily ? [...summary, omAdminDailySummary(data)] : summary),
     el("section", { className: "om-panel" }, [
       el("div", { className: "om-panel-head" }, [
         el("h3", {}, `${data.week}주차 · ${fmt(monday)}~${fmt(R.addDays(monday, 6))}`),
-        el("div", { className: "om-filters" }, [weekSelect, trackSelect, statusSelect, search, button("새로고침", "btn secondary", "button", () => omAdminLoad())]),
+        el("div", { className: "om-filters" }, [weekSelect, trackSelect, statusSelect, search, button("새로고침", "btn secondary", "button", () => omAdminLoad()), exportButton]),
       ]),
       el("div", { className: "table-wrap" }, el("table", { className: "om-table" }, [
-        el("thead", {}, el("tr", {}, ["이름", "직렬", "주간평가", "오답노트", "주간 체력", "누적 벌점", "상태"].map((label) => el("th", {}, label)))),
-        el("tbody", {}, rows.length ? rows : [el("tr", {}, el("td", { colSpan: 7 }, data.students.length ? "조건에 맞는 학생이 없어요." : "등록된 온라인 관리반 학생이 없어요."))]),
+        el("thead", {}, el("tr", {}, headers.map((label) => el("th", {}, label)))),
+        el("tbody", {}, rows.length ? rows : [el("tr", {}, el("td", { colSpan: headers.length }, data.students.length ? "조건에 맞는 학생이 없어요." : "등록된 온라인 관리반 학생이 없어요."))]),
       ])),
       el("p", { className: "om-note" }, data.config.autoPenaltyEnabled
         ? "마감 후 미제출·기한 미준수는 벌점 1점이 자동으로 기록돼요. 주간평가는 응시 기록이 하나도 없을 때만 자동으로 부여해요."
@@ -750,7 +819,7 @@ async function omAdminUpdateTask(task, patch) {
 
 // ===== 월간 리포트(발급형): 회차별 자동 초안 → 코멘트 확인 → 학생 앱에 발행 (admin 전용) =====
 function omAdminReportsState() {
-  return omAdmin.reports || (omAdmin.reports = { board: null, loading: false, error: "", period: null, selectedId: "", row: null, rowLoading: false, busy: false });
+  return omAdmin.reports || (omAdmin.reports = { board: null, loading: false, error: "", period: null, selectedId: "", row: null, rowLoading: false, busy: false, filter: "" });
 }
 
 function omAdminReportsLoad(period) {
@@ -816,7 +885,7 @@ function renderOmAdminReports() {
   });
   const publishAll = button(`학생 앱에 일괄 발행 (${drafts}명)`, "btn", "button", async () => {
     if (!window.confirm(`제${board.period.index}회 리포트 ${drafts}명을 발행합니다. 발행하면 학생 앱에 바로 보이고, 숫자는 지금 기준으로 고정돼요. 진행할까요?`)) return;
-    const result = await omAdminReportAction("admin-report-publish", { period: board.period.index }, (r) => `리포트 ${r.published}개를 발행했어요.`);
+    const result = await omAdminReportAction("admin-report-publish", { period: board.period.index }, (r) => [`리포트 ${r.published}개를 발행했어요.`, omAdminPushLabel(r.push)].filter(Boolean).join(" "));
     if (result) { st.row = null; omAdminReportsLoad(board.period.index); if (st.selectedId) omAdminReportSelect(st.selectedId); }
   });
   draftButton.disabled = st.busy;
@@ -824,10 +893,26 @@ function renderOmAdminReports() {
   const statusTag = (item) => {
     const report = item.report;
     if (!report) return el("span", { className: "om-tag" }, "초안 없음");
-    if (report.status === "published") return el("span", { className: "om-tag om-tag-info" }, `발행 ${report.edition > 1 ? `${report.edition}판` : ""}${report.viewedAt ? " · 열람" : " · 미열람"}`);
+    if (report.status === "published") {
+      const edition = report.edition > 1 ? ` ${report.edition}판` : "";
+      return report.viewedAt
+        ? el("span", { className: "om-tag om-tag-info" }, `발행${edition} · ${OnlineManagedRules.formatKstDateTime(report.viewedAt)} 열람`)
+        : el("span", { className: "om-tag om-tag-warn" }, `발행${edition} · 미열람`);
+    }
     return report.reviewed ? el("span", { className: "om-tag om-tag-info" }, "확인 완료") : el("span", { className: "om-tag om-tag-warn" }, item.priority ? "확인 필요" : "자동 초안");
   };
-  const rows = board.students.map((item) => {
+  const viewed = board.students.filter((item) => item.report?.status === "published" && item.report.viewedAt).length;
+  const published = board.students.filter((item) => item.report?.status === "published").length;
+  const filterSelect = el("select", { ariaLabel: "리포트 상태" }, [["", "전체 학생"], ["unviewed", "발행 · 미열람"], ["viewed", "발행 · 열람"], ["draft", "발행 전"]].map(([value, label]) =>
+    el("option", { value, selected: (st.filter || "") === value }, label)));
+  filterSelect.addEventListener("change", () => { st.filter = filterSelect.value; render(); });
+  const visible = board.students.filter((item) => {
+    if (st.filter === "unviewed") return item.report?.status === "published" && !item.report.viewedAt;
+    if (st.filter === "viewed") return item.report?.status === "published" && Boolean(item.report.viewedAt);
+    if (st.filter === "draft") return item.report?.status !== "published";
+    return true;
+  });
+  const rows = visible.map((item) => {
     const nameButton = button(item.student.name, "om-link om-student-detail-link", "button", () => omAdminReportSelect(item.report?.id || ""));
     nameButton.disabled = !item.report;
     return el("tr", { className: st.selectedId && item.report?.id === st.selectedId ? "om-row-selected" : "" }, [
@@ -849,21 +934,39 @@ function renderOmAdminReports() {
         el("div", { className: "om-summary" }, [el("small", {}, "자동 초안"), el("strong", {}, [String(board.counts.drafted), el("span", {}, ` / ${board.counts.students}명`)])]),
         el("div", { className: "om-summary" }, [el("small", {}, "코멘트 확인"), el("strong", {}, [String(board.counts.reviewed), el("span", {}, ` / ${board.counts.drafted}명 · 나머지는 자동 초안 그대로`)])]),
         el("div", { className: "om-summary" }, [el("small", {}, "발행"), el("strong", {}, [String(board.counts.published), el("span", {}, ` / ${board.counts.students}명`)])]),
+        el("div", { className: "om-summary om-report-priority" }, (() => {
+          const flagged = board.students.filter((item) => item.priority);
+          const left = flagged.filter((item) => item.report && !item.report.reviewed && item.report.status !== "published").length;
+          return [el("small", {}, `우선 확인 (벌점 ${(omAdmin.data?.config?.consultThreshold || 10) - 2}점 이상·제출률 80% 미만)`),
+            el("strong", {}, [String(flagged.length), el("span", {}, "명")]),
+            flagged.length ? el("span", { className: `om-tag ${left ? "om-tag-warn" : "om-tag-info"}` }, left ? `${left}명 남음` : "모두 확인") : null];
+        })()),
+        el("div", { className: "om-summary om-report-viewed" }, [el("small", {}, "학생 열람"), el("strong", {}, [String(viewed), el("span", {}, ` / ${published}명`)]),
+          published ? el("span", { className: `om-tag ${published - viewed ? "om-tag-warn" : "om-tag-info"}` }, published - viewed ? `미열람 ${published - viewed}명` : "모두 열람") : null]),
       ]),
       !board.ended ? el("p", { className: "om-note" }, `이 회차는 ${md(board.period.to)}에 끝나요. 끝나기 전에 발행하면 그때까지의 기록만 담겨요.`) : null,
     ]),
     el("div", { className: "om-report-admin-layout" }, [
       el("section", { className: "om-panel" }, [
-        el("h3", {}, ["학생별 리포트 ", el("small", { className: "om-note" }, "· 우선 확인 순")]),
+        el("div", { className: "om-panel-head" }, [el("h3", {}, ["학생별 리포트 ", el("small", { className: "om-note" }, "· 우선 확인 순")]), filterSelect]),
         el("div", { className: "table-wrap" }, el("table", { className: "om-table" }, [
           el("thead", {}, el("tr", {}, ["학생", "평균 틀린 개수", "전체 석차", "제출률", "누적 벌점", "코멘트·발행"].map((label) => el("th", {}, label)))),
-          el("tbody", {}, rows.length ? rows : [el("tr", {}, el("td", { colSpan: 6 }, "대상 학생이 없어요."))]),
+          el("tbody", {}, rows.length ? rows : [el("tr", {}, el("td", { colSpan: 6 }, board.students.length ? "조건에 맞는 학생이 없어요." : "대상 학생이 없어요."))]),
         ])),
         !board.counts.drafted ? el("p", { className: "om-note" }, "아직 초안이 없어요. '초안 만들기'를 눌러 주세요.") : null,
       ]),
       renderOmAdminReportEditor(board),
     ]),
   ]);
+}
+
+// 발행 결과의 푸시 전송 요약(관리자 안내 문구).
+function omAdminPushLabel(push) {
+  if (!push) return "";
+  if (push.skipped === "push_not_configured") return "푸시 알림은 설정되지 않아 보내지 않았어요(앱 안의 알림에는 보여요).";
+  if (push.skipped === "delivery_failed") return "푸시 알림을 보내지 못했어요(앱 안의 알림에는 보여요).";
+  if (push.skipped) return "";
+  return push.students ? `${push.students}명에게 푸시 알림을 보냈어요.` : "알림을 켠 기기가 없어 푸시는 보내지 않았어요(앱 안의 알림에는 보여요).";
 }
 
 function renderOmAdminReportEditor(board) {
@@ -873,6 +976,9 @@ function renderOmAdminReportEditor(board) {
   const row = st.row;
   const textarea = el("textarea", { rows: 5, maxLength: 2000, ariaLabel: "담당 코멘트", value: row.comment ?? row.comment_draft ?? "" });
   const order = board.students.filter((item) => item.report).map((item) => item.report.id);
+  const index = order.indexOf(row.id);
+  const prevButton = button("이전 학생", "btn secondary", "button", () => omAdminReportSelect(order[index - 1]));
+  prevButton.disabled = st.busy || index <= 0;
   const save = async (next) => {
     const result = await omAdminReportAction("admin-report-save", { id: row.id, comment: textarea.value }, () => "코멘트를 저장했어요.");
     if (!result) return;
@@ -891,18 +997,23 @@ function renderOmAdminReportEditor(board) {
       const saved = await omAdminReportAction("admin-report-save", { id: row.id, comment: textarea.value });
       if (!saved) return;
     }
-    const result = await omAdminReportAction("admin-report-publish", { period: board.period.index, ids: [row.id], republish: published }, (r) => r.published ? "발행했어요." : "발행할 리포트가 없어요.");
+    const result = await omAdminReportAction("admin-report-publish", { period: board.period.index, ids: [row.id], republish: published }, (r) => r.published ? ["발행했어요.", omAdminPushLabel(r.push)].filter(Boolean).join(" ") : "발행할 리포트가 없어요.");
     if (result) { omAdminReportsLoad(board.period.index); omAdminReportSelect(row.id); }
   });
   publishOne.disabled = st.busy;
   return el("section", { className: "om-panel om-report-editor" }, [
     el("h3", {}, `${row.studentName || row.data?.student?.name || ""} · 제${row.period_index}회`),
+    published ? el("p", { className: "om-note om-report-issue-state" }, [
+      `${row.edition || 1}판 · ${OnlineManagedRules.formatKstDateTime(row.published_at)} 발행 · `,
+      row.viewed_at ? `${OnlineManagedRules.formatKstDateTime(row.viewed_at)} 학생 열람` : "학생이 아직 열어 보지 않았어요",
+    ]) : null,
     el("label", { className: "om-report-comment" }, [
       el("span", {}, ["담당 코멘트 ", el("small", { className: "om-note" }, "· 자동 초안을 고쳐 쓰세요")]),
       textarea,
     ]),
     el("p", { className: "om-note" }, "자동 초안은 성적 변화·제출률·공부 체크·벌점으로 만들어져요. 고치지 않으면 초안 그대로 발행돼요."),
     el("div", { className: "om-review-actions" }, [
+      prevButton,
       button("저장", "btn secondary", "button", () => save(false)),
       button("저장하고 다음 학생", "btn", "button", () => save(true)),
       publishOne,

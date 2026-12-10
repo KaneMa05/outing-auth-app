@@ -90,6 +90,11 @@ function createMemoryStore(seed = {}) {
       changed.forEach((row) => Object.assign(row, body));
       return changed.map((row) => ({ ...row }));
     }
+    if (method === "DELETE") {
+      const keep = rows.filter((row) => !matches(row, filters));
+      tables[table] = keep;
+      return null;
+    }
     throw new Error(`unsupported ${method}`);
   }
   return { store, tables };
@@ -480,7 +485,7 @@ test("hidden mode: the admin menu is shown to admins only", () => {
   assert.equal(loadClientHelpers({ onlineManagedTasksEnabled: true }, { admin: false }).omAdminEnabled(), true);
 });
 
-function stage2Fixture(hidden = false) {
+function stage2Fixture(hidden = false, extraDeps = {}) {
   const data = hidden ? hiddenSeed() : seed();
   const studentId = hidden ? '99001' : '1901';
   const source = taskOf(data, 3, 'weekly_fitness');
@@ -490,7 +495,7 @@ function stage2Fixture(hidden = false) {
   data.online_managed_daily_tasks = []; data.online_managed_daily_submissions = []; data.online_managed_exemptions = [];
   const memory = createMemoryStore(data);
   const state = { now: new Date('2027-01-18T03:00:00Z') };
-  const service = createRawService({ requestStore: memory.store, now: () => state.now, access: { globalEnabled: () => !hidden } });
+  const service = createRawService({ requestStore: memory.store, now: () => state.now, access: { globalEnabled: () => !hidden }, ...extraDeps });
   return { ...memory, state, service, call: makeCaller(service), source, student: memory.tables.students.find(s => s.id === studentId) };
 }
 const adminActor = { role: 'admin', username: 'admin' };
@@ -1178,8 +1183,8 @@ test('curriculum weeks follow the configured start date (QA start earlier than t
 });
 
 // ===== 발급형 월간 리포트 =====
-function reportFixture(hidden = true) {
-  const f = stage2Fixture(hidden);
+function reportFixture(hidden = true, extraDeps = {}) {
+  const f = stage2Fixture(hidden, extraDeps);
   const sid = f.student.id;
   // 2·3·4주차 주간평가에 시험을 연결하고 저장된 전체 석차를 둔다.
   [2, 3, 4].forEach((week, i) => {
@@ -1212,8 +1217,7 @@ test('monthly reports: admin drafts, comments and publishes; students only see i
   assert.equal(row.status, 'draft');
   assert.deepEqual(row.data.exams.series.map((s) => [s.week, s.wrongCount, s.rank]), [[2, 20, 40], [3, 14, 25], [4, 9, 12]]);
   assert.equal(row.data.study.seconds, 10800, '회차 기간 안의 순공시간만');
-  assert.match(row.comment_draft, /20개였던 주간평가 틀린 개수가 9개까지 줄었어요/);
-  assert.match(row.comment_draft, /40위에서 12위로 올랐어요/);
+  assert.match(row.comment_draft, /처음 20개였던 틀린 개수가 9개까지 줄었고, 전체 석차도 40위에서 12위로 올랐어요/);
   // 발행 전에는 학생에게 보이지 않는다.
   assert.deepEqual((await f.service.studentReports(f.student)).reports, []);
   assert.deepEqual((await f.service.studentOverview(f.student)).reports, []);
@@ -1257,6 +1261,96 @@ test('monthly reports: hidden mode and ownership guard every report action', asy
   await assert.rejects(f.service.reportBoard(adminActor, { period: 99 }), /invalid_period/);
   const student = await f.call({ action: 'report-get', studentId: '99001', deviceToken: 'device-99001', id: row.id });
   assert.equal(student.code, 200);
+});
+
+test('monthly reports: publishing pushes "report arrived" to the student devices that allow study alerts', async () => {
+  const sent = [];
+  let failNext = null;
+  const sender = async (subscription, payload) => {
+    if (failNext) { const error = failNext; failNext = null; throw error; }
+    sent.push({ endpoint: subscription.endpoint, ...JSON.parse(payload) });
+  };
+  const f = reportFixture(true, { pushSender: sender });
+  const sub = (id, endpoint, device, prefs = {}) => ({ id, student_id: '99001', device_token_hash: device, endpoint, p256dh: 'k', auth: 'a', enabled: true, notification_preferences: { admin: true, study: true, ...prefs } });
+  f.tables.student_push_subscriptions = [
+    sub('s1', 'https://push.example/phone', 'dev-phone'),
+    sub('s2', 'https://push.example/tablet', 'dev-tablet', { study: false }), // 학습 알림 끔
+    sub('s3', 'https://push.example/old', 'dev-old'), // 등록 취소된 기기
+    { ...sub('s4', 'https://push.example/other', 'dev-other'), student_id: '99002' }, // 다른 학생
+  ];
+  f.tables.student_devices = [
+    { student_id: '99001', device_token_hash: 'dev-phone', revoked_at: null },
+    { student_id: '99001', device_token_hash: 'dev-tablet', revoked_at: null },
+    { student_id: '99001', device_token_hash: 'dev-old', revoked_at: '2027-01-01T00:00:00Z' },
+    { student_id: '99002', device_token_hash: 'dev-other', revoked_at: null },
+  ];
+  await f.service.reportDraft(adminActor, { period: 1 });
+  const row = f.tables.online_managed_reports[0];
+  const pub = await f.service.reportPublish(adminActor, { period: 1 });
+  assert.equal(pub.published, 1);
+  assert.deepEqual(pub.push, { sent: 1, failed: 0, students: 1 });
+  assert.deepEqual(sent.map((m) => [m.endpoint, m.title, m.url]), [['https://push.example/phone', '월간 리포트가 도착했어요', '/#notifications']]);
+  assert.match(sent[0].body, /1~4주차 리포트/);
+  assert.equal(sent[0].tag, `online-managed-report-${row.id}-1`);
+  // 이미 발행한 리포트는 일괄 발행에서 다시 보내지 않는다.
+  assert.equal((await f.service.reportPublish(adminActor, { period: 1 })).published, 0);
+  assert.equal(sent.length, 1);
+  // 다시 발행: 새 판 알림. 만료된 구독(410)은 지우고, 발행은 그대로 성공한다.
+  failNext = Object.assign(new Error('gone'), { statusCode: 410 });
+  const again = await f.service.reportPublish(adminActor, { period: 1, ids: [row.id], republish: true });
+  assert.equal(again.published, 1);
+  assert.deepEqual(again.push, { sent: 0, failed: 1, students: 1 });
+  assert.equal(row.edition, 2);
+  assert.equal(f.tables.student_push_subscriptions.some((s) => s.id === 's1'), false, '만료된 구독은 지운다');
+  f.tables.student_push_subscriptions.push(sub('s5', 'https://push.example/phone2', 'dev-phone'));
+  await f.service.reportPublish(adminActor, { period: 1, ids: [row.id], republish: true });
+  assert.equal(sent.at(-1).title, '월간 리포트가 새로 발행됐어요');
+  assert.equal(sent.at(-1).tag, `online-managed-report-${row.id}-3`);
+  // 학생 열람 현황: 발행 3판, 아직 안 열어 봄 → 열면 열람 수가 오른다.
+  assert.equal((await f.service.reportBoard(adminActor, { period: 1 })).counts.viewed, 0);
+  await f.service.studentReport(f.student, { id: row.id });
+  const board = await f.service.reportBoard(adminActor, { period: 1 });
+  assert.deepEqual([board.counts.published, board.counts.viewed], [1, 1]);
+  assert.ok(board.students[0].report.viewedAt);
+});
+
+test('monthly reports: push is skipped, never fatal, when web push is not configured or the lookup fails', async () => {
+  const saved = ['VAPID_SUBJECT', 'VAPID_PUBLIC_KEY', 'VAPID_PRIVATE_KEY'].map((key) => [key, process.env[key]]);
+  saved.forEach(([key]) => delete process.env[key]);
+  try {
+    const f = reportFixture(true);
+    await f.service.reportDraft(adminActor, { period: 1 });
+    const pub = await f.service.reportPublish(adminActor, { period: 1 });
+    assert.equal(pub.published, 1);
+    assert.equal(pub.push.skipped, 'push_not_configured');
+  } finally {
+    saved.forEach(([key, value]) => { if (value === undefined) delete process.env[key]; else process.env[key] = value; });
+  }
+  const { createPush } = require('../lib/online-managed-push.cjs');
+  const broken = createPush({ store: async () => { throw new Error('db down'); }, sender: async () => {} });
+  const result = await broken.notifyStudents([{ studentId: '99001', title: 't' }]);
+  assert.equal(result.skipped, 'delivery_failed');
+});
+
+test('monthly report draft comment reads as short sentences for each situation', () => {
+  const { draftComment } = require('../lib/online-managed-reports.cjs');
+  const up = draftComment({ exams: { series: [{ week: 1, wrongCount: 22, rank: 41 }, { week: 4, wrongCount: 9, rank: 10, inPeriod: true }] },
+    tasks: { rate: 100, late: 0, missing: 0 }, study: { completed: 18, planned: 20, seconds: 37800 }, penalties: { total: 1, periodPoints: 0 } });
+  assert.equal(up, '처음 22개였던 틀린 개수가 9개까지 줄었고, 전체 석차도 41위에서 10위로 올랐어요. 과제는 모두 기한 안에 냈어요. 오늘의 공부 체크도 90%로 꾸준했어요. 스터디카페 순공시간은 10시간 30분이에요. 다음 회차도 지금처럼 이어가 봅시다.');
+  const down = draftComment({ exams: { series: [{ week: 1, wrongCount: 9, rank: 10 }, { week: 4, wrongCount: 14, rank: 30, inPeriod: true }] },
+    tasks: { rate: 75, late: 1, missing: 2 }, study: { completed: 4, planned: 10, seconds: 0 }, penalties: { total: 9, periodPoints: 3, consultThreshold: 10 } });
+  assert.match(down, /틀린 개수가 9개에서 14개로 늘었어요\. 오답노트로/);
+  assert.match(down, /전체 석차는 10위에서 30위로 내려갔어요/);
+  assert.match(down, /과제 제출률은 75%예요\(지각 1건, 미제출 2건\)\./);
+  assert.match(down, /오늘의 공부 체크는 40%였어요/);
+  assert.match(down, /누적 벌점이 9점이에요\. 10점이 되면 원장님 상담/);
+  assert.match(down, /다음 회차에 함께 끌어올려 봅시다\.$/);
+  assert.doesNotMatch(down, /순공시간/);
+  const single = draftComment({ exams: { series: [{ week: 1, wrongCount: 12, rank: 20, total: 150, inPeriod: true }] } });
+  assert.match(single, /^이번 회차 주간평가는 틀린 개수 12개, 전체 석차 20위\(150명 중\)예요\./);
+  assert.match(draftComment({ penalties: { total: 11, periodPoints: 2, consultThreshold: 10 } }), /원장님 상담 기준\(10점\)에 이르렀어요/);
+  assert.equal(draftComment({}), '이번 회차 기록을 정리했어요. 다음 회차도 함께 꾸준히 해 봅시다.');
+  assert.ok(draftComment({ tasks: { rate: 50, missing: 999, late: 999 } }).length <= 2000);
 });
 
 test('monthly report migration is additive, service-role only, and published rows need an issue time', async (t) => {
