@@ -36,7 +36,7 @@
 - 이후 운영 배포 전에 후보와 현재 운영의 SW 버전·주요 API(사진, 실전면접 플래그)를 비교한다. main에 합쳐지지 않은 운영 브랜치가 있는지 확인한다(`git rev-list origin/main..<운영 브랜치>`).
 
 ## 4. 함께 진행 중인 다른 일
-- iOS 1.2.0 (31) 학생 푸시: App Store 심사 대기 중이다(submission `47e8cf28-de9c-4e34-ba41-0dae6d97242e`, AFTER_APPROVAL, 업데이트 안내 "작은 버그들을 찾아 고쳤습니다."). 서명·제출은 GitHub Actions `codex/ios-signed-review-20261109-github`의 `.github/workflows/ios-native-push-release.yml`에서 한다. 출시 여부는 `https://itunes.apple.com/lookup?id=6827374000&country=kr`의 version이 1.2.0인지로 확인한다. (Claude 세션의 백그라운드 확인은 이 세션이 끝나면 멈춘다.)
+- iOS 1.2.0 (31) 학생 푸시: **2026-12-11 05:46 App Store 출시 확인됨.** (이전 기록: 심사 대기 중이었다(submission `47e8cf28-de9c-4e34-ba41-0dae6d97242e`, AFTER_APPROVAL, 업데이트 안내 "작은 버그들을 찾아 고쳤습니다."). 서명·제출은 GitHub Actions `codex/ios-signed-review-20261109-github`의 `.github/workflows/ios-native-push-release.yml`에서 한다. 출시 여부는 `https://itunes.apple.com/lookup?id=6827374000&country=kr`의 version이 1.2.0인지로 확인한다. (Claude 세션의 백그라운드 확인은 이 세션이 끝나면 멈춘다.)
 - iOS 1.2.1 (32), 1.1.4 연습 분야 정책: `.tmp/ios-native-push-release`에 로컬 커밋 `afcf3347`이 있고 푸시하지 않았다. 1.2.0 출시 뒤에 업로드와 제출을 한다(각각 사용자 확인).
 - 온관반: PR #1 병합 완료, 매시 크론 운영 중, 숨김 모드 유지(해제일 미정, 자동 벌점은 해제일에 함께 켬). 기록: `docs/online-managed-claude-fixes-20261209.md`, `docs/ios-native-push-20261210.md`.
 - 한국 App Store 공개 조회에서 1.1.3을 확인했다(12/10). 1.2.0은 공개 버전에 표시되지 않았다.
