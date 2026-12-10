@@ -201,4 +201,5 @@
 
 - 운영 SQL: `online_managed_push_log`를 사용자 확인 후 RONPARK APP(`ehzrwkvuarertwvwoyus`)에 `apply_migration`으로 적용했다. 확인 결과 RLS `true`, 서비스 역할 조회·추가 `true`, anon·authenticated 조회 `false`.
 - 후보 배포: 커밋 `42c4d069`(이 브랜치, 아직 푸시 안 함)를 운영 환경 변수로 빌드하고 도메인은 붙이지 않았다 → `outing-auth-bi61vvq6w`(https://outing-auth-bi61vvq6w-ronpark.vercel.app, Vercel 로그인 보호). 확인: SW `v613-om-push-alerts`, 학생 `online-managed.js`·관리자 `online-managed-admin.js`가 `20261210-om-push-alerts`, `config.js`의 `onlineManagedTasksEnabled: false`(숨김 모드 유지), `/api/online-managed-judge` 비밀값 없이 401, `/api/student-push` config `available: true`.
-- 운영 승격은 하지 않았다. 지금 운영은 계속 `outing-auth-c4mv8hb5z`(커밋 `8ac5395a`). 승격·푸시·cron 등록은 99001 QA 뒤 사용자 확인 후.
+- 사용자가 99001 실기기 QA 통과를 확인한 뒤 `npx vercel promote`로 `outing-auth-bi61vvq6w`를 운영으로 승격했다. 직전 운영은 `outing-auth-c4mv8hb5z`(커밋 `8ac5395a`, 되돌릴 때 이것으로 promote). 확인: `outing-auth-app.vercel.app`의 SW `v613-om-push-alerts`, 관리자 `online-managed-admin.js` `20261210-om-push-alerts`, `onlineManagedTasksEnabled: false`(숨김 모드 유지), 판정 API 비밀값 없이 401.
+- 남은 것(각각 사용자 확인 후): 브랜치 푸시(`codex/online-managed-stage3-20261209` fast-forward), cron 등록(예약 알림·자동 판정), 자동 벌점 켜기, `main` 합치기.
