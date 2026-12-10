@@ -97,3 +97,22 @@ jobs:
         run: |
           node scripts/ios/store-public-release.cjs prepare
           node scripts/ios/store-public-release.cjs submit
+  assign-internal-testflight:
+    # Approved by the user on 2026-12-10 for 99001 push QA: make the already uploaded
+    # 1.2.0 (31) available to the existing internal TestFlight group only. No new testers,
+    # no new upload, no change to the App Store review.
+    if: startsWith(github.event.head_commit.message, 'Assign internal TestFlight build 31')
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    environment: ronpark-app-review-signing-20261109
+    env:
+      RONPARK_TESTFLIGHT_APPROVED: 'true'
+      RONPARK_ASC_KEY_ID: 7MQQAK26JR
+      RONPARK_ASC_ISSUER_ID: 556220a5-e0bb-4510-8e52-213416fbec2b
+      RONPARK_ASC_PRIVATE_KEY_B64: ${{ secrets.RONPARK_ASC_PRIVATE_KEY_B64 }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Give the existing internal TestFlight group access to 1.2.0 (31)
+        run: node scripts/ios/assign-internal-testflight.cjs assign 1.2.0 31
