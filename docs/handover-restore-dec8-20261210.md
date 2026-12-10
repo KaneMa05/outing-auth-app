@@ -23,24 +23,26 @@
 - 검증:
   - `npm test` 전체 통과(exit 0).
   - 브라우저 테스트 통과: interview-live-track-menu(실전 모의면접 메뉴 복구 확인), interview-live-admin, student-photo-album, online-managed, login-entry.
-  - interview-practice-menu-browser는 실패하지만 원래 12/8 브랜치에서도 똑같이 실패한다(기존 문제).
-  - student-identity-photo-browser는 병합본에서 한 번 실패했다. 실패한 단계는 "첫 등원 후 사진 등록 팝업"이다. 로컬 테스트 서버에서 클라이언트가 `/api/local-state`를 통째로 다시 저장하면서 테스트가 넣은 출석 기록을 덮어쓴 것으로 확인됐다. 진단 코드를 붙였을 때는 한 번 통과했지만, 그대로 반복 실행하면 3회 모두 실패했다. **배포 전에 원인을 확정하고 고쳐야 한다.** 12/8 브랜치에서는 통과한다. 운영은 Supabase를 쓰므로 이 경로(`scheduleLocalDevSave`)를 타지 않는다. 그래서 테스트 환경 문제일 가능성이 높지만, 병합본의 홈/마이 화면이 렌더 중에 `saveState`를 부르는지 확인해야 한다.
+  - interview-practice-menu-browser는 12/8 원본과 병합본에서 같은 단계에서 실패했다. 테스트에 실전 면접 잔여 횟수 응답과 진행 확인을 추가한 뒤 통과했다.
+  - student-identity-photo-browser는 가입 직후 `app.js`의 `saveState({ skipRemote: true })`에서 예약한 로컬 저장이 출석 테스트 데이터를 덮어쓰는 문제였다. 저장 요청을 지연시켜 출석 기록이 사라지고 팝업 대기가 실패하는 것을 확인했다. 테스트는 가입 저장 응답을 기다린 뒤 출석을 입력하도록 수정했고, 3회 연속 통과했다. 앱 코드는 변경하지 않았다.
+  - 운영용 플래그로 로컬 빌드해 사진 등록 활성화와 온관반 과제 숨김을 함께 확인했다. 12/10 읽기 전용 운영 확인에서 SW는 `v616-ios-native-push`, 면접 웹 자산에는 공개 앱 연동 플래그가 없었고, 사진 API는 404였다. iOS 푸시 설정은 `nativeAvailable:true`, 온관반 과제는 숨김 상태, 온관반 크론은 인증 없는 조회에 401이었다.
+  - 저장소 외부의 원본 체크아웃을 건드리지 않도록 `면접반관리/work/restore-dec8-validation-20261210` 복제본에서 검증과 테스트 수정을 진행했다. 로컬 저장소의 복구본에는 GitHub `main`(`471810b9`)과 12/8 운영 브랜치(`4ebc5865`)가 모두 포함돼 있다.
 - 비교용 폴더 `.tmp/dec8-baseline`(detached, 12/8 브랜치)은 확인이 끝나면 `git worktree remove`로 지운다.
 
 ## 3. 남은 일 (사용자 확인 필요: 푸시·배포는 AGENTS.md에 따라 최종 확인 후)
-1. student-identity-photo-browser 실패 원인을 찾는다. `NODE_PATH=C:/Users/W11/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules node tests/student-identity-photo-browser.cjs`로 실행한다. 12/8 브랜치(`.tmp/dec8-baseline`)와 비교해서, 병합본에서 `navigate('mypage')` 뒤 누가 `/api/local-state` POST(`scheduleLocalDevSave`)를 일으키는지 찾는다. 로컬 전용이면 테스트를 보강하고, 앱 코드 문제면 고친다.
-2. 후보 배포: `npx vercel deploy --prod --skip-domain --yes` (`.tmp/restore-dec8-work`에서).
+1. 후보 배포: `npx vercel deploy --prod --skip-domain --yes`. 배포 소스에 위 테스트 수정이 담긴 복구 커밋이 포함됐는지 확인한다.
    - 확인: SW `v617-restore-dec8`, `interview-app-ui.js`에 `__ronparkLiveInterviewNative` 포함, `/api/student-identity-photo`가 404가 아님(POST 필요), `POST /api/student-push {"action":"config"}`에서 `nativeAvailable:true`, `config.js`의 `onlineManagedTasksEnabled:false`, `/api/online-managed-judge`가 비밀값 없이 401.
    - 보호된 후보 주소는 `npx vercel curl <url> --yes -- ...`로 확인한다.
-3. 사용자 QA 후 승격: `npx vercel promote <후보 url> --yes`. 되돌릴 대상은 현재 운영 `outing-auth-g4vqi8q1p`.
-4. 브랜치를 푸시하고 main으로 PR을 낸 뒤 병합한다(gh CLI가 없어 Chrome으로 PR을 만든다).
-5. 재발 방지: 운영 배포 전에 후보와 현재 운영의 SW 버전·주요 API(사진, 실전면접 플래그)를 비교한다. main에 합쳐지지 않은 운영 브랜치가 있는지 확인한다(`git rev-list origin/main..<운영 브랜치>`).
+2. 사용자 QA 후 승격: `npx vercel promote <후보 url> --yes`. 되돌릴 대상은 배포 직전 운영 주소를 확인한다. 12/10 인수인계 기준 `outing-auth-g4vqi8q1p`다.
+3. 승인 후 복구 브랜치를 푸시하고 main으로 PR을 낸 뒤 병합한다. 브랜치 푸시 전 Vercel 미리보기 자동 배포 설정을 확인한다.
+4. 이후 운영 배포 전에 후보와 현재 운영의 SW 버전·주요 API(사진, 실전면접 플래그)를 비교한다. main에 합쳐지지 않은 운영 브랜치가 있는지 확인한다(`git rev-list origin/main..<운영 브랜치>`).
 
 ## 4. 함께 진행 중인 다른 일
 - iOS 1.2.0 (31) 학생 푸시: App Store 심사 대기 중이다(submission `47e8cf28-de9c-4e34-ba41-0dae6d97242e`, AFTER_APPROVAL, 업데이트 안내 "작은 버그들을 찾아 고쳤습니다."). 서명·제출은 GitHub Actions `codex/ios-signed-review-20261109-github`의 `.github/workflows/ios-native-push-release.yml`에서 한다. 출시 여부는 `https://itunes.apple.com/lookup?id=6827374000&country=kr`의 version이 1.2.0인지로 확인한다. (Claude 세션의 백그라운드 확인은 이 세션이 끝나면 멈춘다.)
 - iOS 1.2.1 (32), 1.1.4 연습 분야 정책: `.tmp/ios-native-push-release`에 로컬 커밋 `afcf3347`이 있고 푸시하지 않았다. 1.2.0 출시 뒤에 업로드와 제출을 한다(각각 사용자 확인).
 - 온관반: PR #1 병합 완료, 매시 크론 운영 중, 숨김 모드 유지(해제일 미정, 자동 벌점은 해제일에 함께 켬). 기록: `docs/online-managed-claude-fixes-20261209.md`, `docs/ios-native-push-20261210.md`.
-- 실전 모의면접은 모든 수강생에게 보여야 한다(사용자 확인, 12/4에 공개 출시됨). 이번 복구로 다시 보이게 된다.
+- 한국 App Store 공개 조회에서 1.1.3을 확인했다(12/10). 1.2.0은 공개 버전에 표시되지 않았다.
+- 실전 모의면접은 공개 앱의 활성 면접 수강권과 지원 직렬에 다시 제공된다. 12/4 출시 정책에 따라 기타 직렬은 새 응시에서 제외되며 직무·인성 연습과 기존 기록은 이용할 수 있다.
 
 ## 5. 주의
 - 운영 DB: Supabase "RONPARK APP" `ehzrwkvuarertwvwoyus`.
