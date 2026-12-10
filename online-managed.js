@@ -1328,6 +1328,20 @@ function omSubmitWrongNote(task) {
   omSubmit(task, { photos: omState.photos.map((photo) => photo.path), confirmed: omState.confirmed === true });
 }
 
+// 체력 개수 입력 한 줄: 종목(아래에 목표 개수·시간) | 입력칸 | "개".
+function omFitnessCountRow(row, closed, onChange) {
+  const input = el("input", { type: "number", inputMode: "numeric", min: "0", max: "999", value: omState.counts[row.key] ?? "", ariaLabel: `${row.label} 한 개수`, disabled: closed });
+  input.addEventListener("input", () => { omState.counts[row.key] = input.value; onChange(); });
+  return el("label", { className: "om-count-row" }, [
+    el("span", { className: "om-count-label" }, [
+      el("strong", {}, row.label),
+      el("small", {}, [row.target ? `목표 ${row.target}개` : "", `${row.minutes}분`].filter(Boolean).join(" · ")),
+    ]),
+    input,
+    el("span", { className: "om-count-unit", ariaHidden: "true" }, "개"),
+  ]);
+}
+
 function renderOmFitness(task, data) {
   const status = omTaskStatus(task);
   const daily = task.kind === 'daily_fitness';
@@ -1346,31 +1360,14 @@ function renderOmFitness(task, data) {
   const submitButton = button(omState.submitting ? "제출하는 중…" : "개수 제출하기", "btn om-primary om-block", "button", () => {
     omSubmit(task, { counts: omState.counts, cafeUploaded: omState.cafeUploaded === true });
   });
-  const warnBox = el("section", { className: "om-card om-warn-box" }, [el("p")]);
-  const marks = {};
-  // 입력 중에는 화면 전체를 다시 그리지 않고 표시만 바꾼다(다음 칸 탭이 끊기지 않게).
+  // 입력 중에는 화면 전체를 다시 그리지 않고 제출 버튼만 바꾼다(다음 칸 탭이 끊기지 않게).
+  // 목표와 비교한 표시(✓·부족 개수)나 미달 경고는 띄우지 않는다: 미달을 보고 개수를 부풀리지 않게, 한 그대로 적도록 한다.
   const refresh = () => {
     const current = OnlineManagedRules.evaluateFitness(items, targets, omState.counts, []);
-    current.rows.forEach((row) => {
-      const mark = marks[row.key];
-      if (!mark) return;
-      mark.className = row.value === null ? "om-count-mark" : row.met ? "om-count-mark ok" : "om-count-mark short";
-      mark.textContent = row.value === null ? "" : row.met ? "✓" : String(row.diff);
-    });
-    const short = current.rows.filter((row) => row.target && row.value !== null && row.value < row.target);
-    warnBox.hidden = !short.length;
-    warnBox.querySelector("p").textContent = short.length
-      ? `${short.map((row) => `${row.label}가 목표보다 ${Math.abs(row.diff)}개`).join(", ")} 적어요. ${daily ? '미달한 개수도 기록할 수 있어요.' : '이대로 내면 다음 주 월~일 매일 같은 목표 개수를 제출해야 해요 (목표 미달 자체는 벌점 없음).'}`
-      : "";
     submitButton.disabled = omState.submitting || !current.complete || !omState.cafeUploaded || closed;
   };
   cafeInput.addEventListener("change", () => { omState.cafeUploaded = cafeInput.checked; refresh(); });
-  const countRows = evaluation.rows.map((row) => {
-    const input = el("input", { type: "number", inputMode: "numeric", min: "0", max: "999", value: omState.counts[row.key] ?? "", ariaLabel: `${row.label} 개수`, disabled: closed });
-    input.addEventListener("input", () => { omState.counts[row.key] = input.value; refresh(); });
-    marks[row.key] = el("span", { className: "om-count-mark" });
-    return el("div", { className: "om-count-row" }, [el("strong", {}, `${row.label} (${row.minutes}분)`), input, marks[row.key]]);
-  });
+  const countRows = evaluation.rows.map((row) => omFitnessCountRow(row, closed, refresh));
   refresh();
   return el("div", { className: "grid student-view om-tasks om-detail" }, [
     renderOmBackHead(daily ? task.title : "주간 체력 과제", daily ? '당일 자정 마감' : `${OnlineManagedRules.DOW_LABELS[OnlineManagedRules.kstWeekday(OnlineManagedRules.kstDateKey(task.due_at))]} ${OnlineManagedRules.formatKstDateTime(task.due_at, { timeOnly: true })} 마감`),
@@ -1390,8 +1387,11 @@ function renderOmFitness(task, data) {
           ])))
         : el("p", { className: "om-muted" }, "이번 주 목표가 아직 정해지지 않았어요. 기록한 개수는 그대로 제출할 수 있어요."),
     ]),
-    el("section", { className: "om-card om-count-card" }, countRows),
-    warnBox,
+    el("section", { className: "om-card om-count-card" }, [
+      el("span", { className: "om-eyebrow" }, "내가 한 개수"),
+      ...countRows,
+      daily ? null : el("p", { className: "om-count-note" }, "목표에 못 미쳐도 벌점은 없어요. 실제로 한 개수를 그대로 적어 주세요."),
+    ]),
     closed
       ? null
       : el("section", { className: "om-card" }, [
@@ -1554,24 +1554,12 @@ function renderOmDailyFitness(task, data) {
   const submitButton = button(omState.submitting ? "제출하는 중…" : "오늘 일일 체력 제출", "btn om-primary om-block om-daily-btn", "button", () => {
     omSubmit(task, { counts: omState.counts, cafeUploaded: omState.cafeUploaded === true });
   });
-  const marks = {};
   const refresh = () => {
     const current = R.evaluateFitness(allItems, task.targets || {}, omState.counts, []);
-    current.rows.forEach((row) => {
-      const mark = marks[row.key];
-      if (!mark) return;
-      mark.className = row.value === null ? "om-count-mark" : row.met ? "om-count-mark ok daily" : "om-count-mark short";
-      mark.textContent = row.value === null ? "" : row.met ? "✓" : String(row.diff);
-    });
     submitButton.disabled = omState.submitting || !current.complete || !omState.cafeUploaded || closed;
   };
   cafeInput.addEventListener("change", () => { omState.cafeUploaded = cafeInput.checked; refresh(); });
-  const rows = R.evaluateFitness(allItems, task.targets || {}, omState.counts, []).rows.map((row) => {
-    const input = el("input", { type: "number", inputMode: "numeric", min: "0", max: "999", value: omState.counts[row.key] ?? "", ariaLabel: `${row.label} 개수`, disabled: closed });
-    input.addEventListener("input", () => { omState.counts[row.key] = input.value; refresh(); });
-    marks[row.key] = el("span", { className: "om-count-mark" });
-    return el("div", { className: "om-count-row" }, [el("strong", {}, `${row.label} (${row.minutes}분)`), input, marks[row.key]]);
-  });
+  const rows = R.evaluateFitness(allItems, task.targets || {}, omState.counts, []).rows.map((row) => omFitnessCountRow(row, closed, refresh));
   // 이번 주 진행: 같은 주간 체력에서 생긴 일일 과제(월~일)를 요일별로 보여 준다.
   const weekDays = (data.tasks || []).filter((item) => item.kind === "daily_fitness" && item.source_task_id === task.source_task_id)
     .sort((a, b) => a.task_date.localeCompare(b.task_date));

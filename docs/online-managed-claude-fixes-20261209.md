@@ -203,3 +203,12 @@
 - 후보 배포: 커밋 `42c4d069`(이 브랜치, 아직 푸시 안 함)를 운영 환경 변수로 빌드하고 도메인은 붙이지 않았다 → `outing-auth-bi61vvq6w`(https://outing-auth-bi61vvq6w-ronpark.vercel.app, Vercel 로그인 보호). 확인: SW `v613-om-push-alerts`, 학생 `online-managed.js`·관리자 `online-managed-admin.js`가 `20261210-om-push-alerts`, `config.js`의 `onlineManagedTasksEnabled: false`(숨김 모드 유지), `/api/online-managed-judge` 비밀값 없이 401, `/api/student-push` config `available: true`.
 - 사용자가 99001 실기기 QA 통과를 확인한 뒤 `npx vercel promote`로 `outing-auth-bi61vvq6w`를 운영으로 승격했다. 직전 운영은 `outing-auth-c4mv8hb5z`(커밋 `8ac5395a`, 되돌릴 때 이것으로 promote). 확인: `outing-auth-app.vercel.app`의 SW `v613-om-push-alerts`, 관리자 `online-managed-admin.js` `20261210-om-push-alerts`, `onlineManagedTasksEnabled: false`(숨김 모드 유지), 판정 API 비밀값 없이 401.
 - 남은 것(각각 사용자 확인 후): 브랜치 푸시(`codex/online-managed-stage3-20261209` fast-forward), cron 등록(예약 알림·자동 판정), 자동 벌점 켜기, `main` 합치기.
+
+## 체력 입력 화면 정리 · 미달 경고 제거 (2026-12-10 추가)
+
+- 사용자 지적: 개수 칸 옆 ✓ 표시가 무엇인지 알 수 없고, 목표보다 적게 적으면 바로 경고가 떠 개수를 부풀려 낼 수 있다.
+- 주간·일일 체력 입력 줄을 "종목(아래 `목표 N개 · M분`) | 입력칸 | 개"로 바꾸고 ✓·부족 개수 표시를 없앴다.
+- 주간 체력의 입력 중 미달 경고("이대로 내면 다음 주 월~일 매일…")를 없애고 고정 안내 "목표에 못 미쳐도 벌점은 없어요. 실제로 한 개수를 그대로 적어 주세요."를 둔다. 다음 주 일일 체력 규칙은 이 화면에서 더 이상 안내하지 않는다(일일 과제가 생기면 그 화면에서 이유를 보여 준다). 판정·일일 과제 생성 규칙은 그대로다.
+- 마이 > 앱 알림 설정의 "전체 앱 알림"이 동작하지 않는 문제: iOS 앱(Ronpark Study)은 WKWebView로 사이트를 띄우는데, WKWebView에는 웹 푸시(PushManager·Notification)가 없어 스위치가 꺼진 채 눌리지 않는다(`app.js renderStudentPushSettings`의 `supported`가 false). 고치려면 앱에 네이티브 푸시(APNs)를 넣고 서버가 APNs로도 보내야 한다(앱 업데이트·심사 필요). 이번에는 바꾸지 않았다(사용자 결정 필요).
+- 캐시: `online-managed.js`·`online-managed.css`를 `20261210-om-fitness-honest`로, SW를 `v614-om-fitness-honest`로 올렸다.
+- 검증: 브라우저 테스트에 목표 표시·'개' 단위·✓/경고 없음·고정 안내를 추가. `npm test` 전체 종료 코드 0, `npm run build` 통과.

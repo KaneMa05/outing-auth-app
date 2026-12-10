@@ -89,7 +89,11 @@
 .om-target-grid strong { font-size: 24px; color: #06386f; }
 .om-target-grid small { font-size: 12px; color: #64748b; }
 .om-count-card { gap: 0; }
-.om-count-row { display: grid; grid-template-columns: 1fr 86px 34px; align-items: center; gap: 10px; padding: 12px 0; }
+.om-count-row { display: grid; grid-template-columns: 1fr 86px 18px; align-items: center; gap: 10px; padding: 12px 0; }
+.om-count-label { display: grid; gap: 2px; min-width: 0; }
+.om-count-label small { color: #64748b; font-size: 12.5px; }
+.om-count-unit { color: #64748b; font-size: 14px; font-weight: 700; }
+.om-count-card .om-count-note { margin: 4px 0 0; color: #64748b; font-size: 12.5px; line-height: 1.5; }
 .om-count-row + .om-count-row { border-top: 1px solid #e8eef6; }
 .om-count-row strong { font-size: 15px; }
 .om-count-row input { height: 48px; border: 1px solid #d9e5f2; border-radius: 10px; text-align: center; font-size: 18px; font-weight: 700; color: #132238; width: 100%; box-sizing: border-box; }

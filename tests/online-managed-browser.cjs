@@ -124,7 +124,7 @@ const Curriculum = require('../online-managed-curriculum.js');
     assert.ok(await page.getByText('오늘 23:59 마감',{exact:true}).isVisible());
     assert.ok(await page.getByText('오늘 목표 · 1/18(월)',{exact:true}).isVisible());
     assert.ok(await page.getByText('3주차 주간 체력에서 목표에 미달해 받은 과제예요.',{exact:true}).isVisible());
-    await page.getByLabel('팔굽혀펴기 개수').fill('50');await page.getByLabel('윗몸일으키기 개수').fill('55');await page.getByLabel('스쿼트 개수').fill('50');
+    await page.getByLabel('팔굽혀펴기 한 개수').fill('50');await page.getByLabel('윗몸일으키기 한 개수').fill('55');await page.getByLabel('스쿼트 한 개수').fill('50');
     await page.getByText('오늘 영상을 카페에 올렸어요',{exact:true}).click();
     await page.screenshot({path:path.join(output,'student-daily.png'),fullPage:true});
     await page.getByRole('button',{name:'오늘 일일 체력 제출',exact:true}).click();
@@ -250,6 +250,17 @@ const Curriculum = require('../online-managed-curriculum.js');
       omState.counts={};const node=renderOmFitness(task,{...omState.data,tasks:[...omState.data.tasks,task]});
       const values=[...node.querySelectorAll('input[type=number]')].map(i=>i.value);omState.counts={};return values;});
     assert.deepEqual(prefill,['52','57','51']);
+    // 개수 칸: 종목 아래에 목표·시간, 오른쪽에 '개'. 목표보다 적게 적어도 ✓·부족 개수·미달 경고가 뜨지 않는다.
+    const rowsView = await page.evaluate(()=>{
+      const task={id:'t-fit',kind:'weekly_fitness',week_number:4,title:'4주차 주간 체력 과제',opens_at:'2027-01-17T15:00:00Z',due_at:'2027-01-24T03:00:00Z',targets:{pushup:52,situp:57,squat:51}};
+      omState.counts={};const node=renderOmFitness(task,{...omState.data,tasks:[...omState.data.tasks,task]});document.body.appendChild(node);
+      const input=node.querySelector('input[type=number]');input.value='10';input.dispatchEvent(new Event('input'));
+      const out={labels:[...node.querySelectorAll('.om-count-label small')].map(n=>n.textContent),units:node.querySelectorAll('.om-count-unit').length,
+        marks:node.querySelectorAll('.om-count-mark').length,warn:node.querySelectorAll('.om-warn-box').length,text:node.textContent.includes('목표보다'),
+        note:node.querySelector('.om-count-note')?.textContent,aria:input.getAttribute('aria-label')};
+      node.remove();omState.counts={};return out;});
+    assert.deepEqual(rowsView,{labels:['목표 52개 · 1분','목표 57개 · 2분','목표 51개 · 3분'],units:3,marks:0,warn:0,text:false,
+      note:'목표에 못 미쳐도 벌점은 없어요. 실제로 한 개수를 그대로 적어 주세요.',aria:'팔굽혀펴기 한 개수'});
     // 홈이 늦게 뜨지 않게: 받은 과제 정보를 기기에 남겨 두고 다음에 먼저 보여 준다(날짜가 바뀌면 공부 체크는 비움).
     const cache = await page.evaluate(()=>{
       omWriteOverviewCache('99001',{ok:true,today:'2027-01-18',studyCheck:{lecture:true},tasks:[]});
