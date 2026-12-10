@@ -324,3 +324,6 @@
   - `online-managed-admin.js`: 누르면 끝날 때까지 "맞추는 중…"으로 잠그고, 바꿀 과제가 없으면 그렇게 알려 준다.
   - 자산 버전: `online-managed-admin.js` `20261210-om-admin-speed`, SW `v620-om-admin-speed`.
 - **확인**: `npm test`(과제 맞추기 테스트 추가), `node tests/online-managed-browser.cjs`(버튼 잠금·결과 알림 확인 추가), `npm run build` 통과.
+- **배포 (사용자 "Push and deploy" → "Yes, promote")**: 브랜치 푸시(iOS 자동 빌드는 `codex/ios-native-build-*`에서만 돌아 시작되지 않음). 후보 https://outing-auth-3k8mua4wl-ronpark.vercel.app 를 확인한 뒤, 운영이 v619 그대로인 것을 다시 보고 승격했다 (dpl_AdDx8BMqXhgShbFFMM4UkZatzeTJ).
+  - `app.ronparkpass.com`·`outing-auth-app.vercel.app`: SW v620, teacher의 `online-managed-admin.js?v=20261210-om-admin-speed`, "맞추는 중…" 코드 포함, 전역 스위치 false, 관리자 API 무인증 `unauthorized`, 판정 API 401.
+  - 되돌릴 곳: 직전 운영 `outing-auth-jztrj0uza` (dpl_BpowhbzUtwwKYU2w1fzTJpeSf7mc).
