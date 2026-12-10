@@ -2,6 +2,7 @@
 # Local macOS alternative: xcodegen generate && open RonparkStudy.xcodeproj.
 name: RonparkStudy
 options:
+  developmentLanguage: ko
   deploymentTarget:
     iOS: "16.0"
 packages:

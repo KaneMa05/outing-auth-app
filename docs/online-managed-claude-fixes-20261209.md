@@ -293,3 +293,12 @@
   - `api/online-managed.js`: 기기 확인과 학생 조회를 함께 보낸다. 사진·제출은 과제 하나와 설정만 함께 읽는다(기수 확인은 그대로). 제출의 면제·기존 제출 조회도 함께 보낸다. 판정 규칙·응답 형식은 바뀌지 않았다.
   - 자산 버전: `online-managed.js`/`online-managed.css` `20261210-om-photo-speed`, SW `v619-om-photo-speed`.
 - **확인**: `npm test`, `node tests/online-managed-browser.cjs`(사진 4장 즉시 미리보기·동시 3장·업로드 중 삭제·제출 잠금 확인 추가), `npm run build` 통과.
+- **후보 배포 (사용자 "Push and deploy")**: 브랜치 `claude/inspiring-gates-a75282` 푸시. 배포 전 운영(`app.ronparkpass.com`)이 main(SW v618)과 같은 것을 확인했다. `npx vercel deploy --prod --skip-domain --yes` → https://outing-auth-jztrj0uza-ronpark.vercel.app.
+  - 확인: SW `v619-om-photo-speed`, index의 `online-managed.js/css?v=20261210-om-photo-speed`, 새 업로드 코드 포함, 전역 스위치 false, 학생 API는 인증 없으면 `invalid_request`, 판정 API는 secret 없으면 401.
+  - 운영 승격은 아직 하지 않았다. 되돌릴 곳: 현재 운영 `outing-auth-rcj1p1wjk` (dpl_CNCFGrRpgnjLPUYmL3y6kjRcyJKD).
+
+## iOS 사진 선택 메뉴가 영어로 나오는 문제 (2026-12-10)
+
+- **원인**: iOS 앱 Info.plist에 앱 언어(`CFBundleDevelopmentRegion`)가 없어 기본값 영어가 쓰였다. 사진을 고를 때 뜨는 "Photo Library / Take Photo / Choose File"은 iOS가 그리는 메뉴라 앱 언어를 따른다. 웹(사파리)과 안드로이드는 기기 언어를 따르므로 해당 없다.
+- **수정**: `native/ios/App/Info.plist`에 `CFBundleDevelopmentRegion=ko`, `CFBundleLocalizations=[ko]`, `project.yml`에 `developmentLanguage: ko`. 앱 전체의 시스템 메뉴(사진 선택, 복사·붙여넣기 등)가 한국어로 바뀐다. 웹 화면은 바뀌지 않는다.
+- **반영 조건**: 새 iOS 빌드가 필요하다. 1.2.0 (31)은 심사 중이라 이 변경이 들어 있지 않다. 다음 빌드(빌드 번호 32 이상)에 실린다. 빌드 번호는 아직 올리지 않았다.
