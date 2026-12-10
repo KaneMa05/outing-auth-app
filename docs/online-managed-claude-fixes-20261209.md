@@ -243,3 +243,16 @@
 - 단위 테스트를 추가했다: 일정, 입력 검증, 환산표가 teacher-fitness.js와 같은지, 기록 반영·순위·학원 기록 보존, 반려 시 제외·미제출 벌점, 마이그레이션.
 - 브라우저 테스트를 추가했다: 입력, 제출 버튼 활성, 순위 표시. 스크린샷은 `.tmp/online-managed-stage3-qa/student-monthly-*.png`.
 - `npm test` 전체 통과(온관반 67개), `npm run build` 통과.
+
+### 운영 반영 기록 (2026-12-10, 사용자 승인 "SQL and deploy")
+
+- **운영 SQL**: RONPARK APP(`ehzrwkvuarertwvwoyus`)에 `online_managed_monthly_fitness`를 적용했다.
+  - 과제 종류 제약에 `monthly_fitness`가 들어간 것을 확인했다.
+  - 기존 과제 3건은 그대로다.
+- **후보 배포**: https://outing-auth-3cuh3prnq-ronpark.vercel.app (READY, `--skip-domain`, 커밋 15b1dcae)
+  - SW는 `v615-om-monthly-fitness`이고, 규칙 파일에 월간 체력평가가 들어 있다.
+  - 판정 API는 secret이 없으면 401을 돌려준다.
+- **운영 도메인**: 아직 `v613-om-push-alerts`이다. 승격은 하지 않았다.
+- **QA 방법**:
+  1. 관리자에서 "과제 만들기"를 다시 눌러야 월간 체력평가 과제가 생긴다.
+  2. 개강일·주차 설정상 마지막 주가 아직 아니라면, 관리자 과제 수정으로 열림 시각을 확인한다.
