@@ -220,7 +220,7 @@ export async function mountAdmin(host,{request,canWrite=true,initialSection,onSe
     });
   }
   function stopQuestionAudio(){host.querySelectorAll('audio[data-question-audio]').forEach(audio=>audio.pause());}
-  const validSections=['app_feedback','home','applications','preassignments','review','members','topics','core','questions','analysis','job','rubrics','practice','live','ai_history','aptitude','aptitude_grades'];
+  const validSections=['app_feedback','home','applications','preassignments','review','members','topics','core','questions','analysis','job','rubrics','practice','live','ai_history','aptitude','aptitude_grades','mock_scores'];
   function setSection(section){
     category=['job','rubrics'].includes(section)?'job':'personality';
     tab=section==='home'?'dashboard':section==='job'?'questions':section;
@@ -262,7 +262,8 @@ export async function mountAdmin(host,{request,canWrite=true,initialSection,onSe
     host.querySelector('.ip-tabs:not(.ip-category-tabs)').insertAdjacentHTML('beforeend',btn('AI 생성 기록','tab',`data-tab="ai_history" ${tab==='ai_history'?'aria-current="page"':''}`));
     host.querySelector('.ip-tabs:not(.ip-category-tabs)').insertAdjacentHTML('beforeend',btn('적성 모의고사 관리','tab',`data-tab="aptitude" ${tab==='aptitude'?'aria-current="page"':''}`));
     host.querySelector('.ip-tabs:not(.ip-category-tabs)').insertAdjacentHTML('beforeend',btn('적성 모의고사 성적관리','tab',`data-tab="aptitude_grades" ${tab==='aptitude_grades'?'aria-current="page"':''}`));
-    if(tab==='aptitude'||tab==='aptitude_grades'){
+    host.querySelector('.ip-tabs:not(.ip-category-tabs)').insertAdjacentHTML('beforeend',btn('모의면접 성적·피드백','tab',`data-tab="mock_scores" ${tab==='mock_scores'?'aria-current="page"':''}`));
+    if(tab==='aptitude'||tab==='aptitude_grades'||tab==='mock_scores'){
       host.querySelector('.ip-hero')?.remove();
       host.querySelector('[data-ip=enabled]')?.closest('.ip-row').remove();
       host.querySelector('.ip-category-tabs').style.display='none';
@@ -335,6 +336,13 @@ export async function mountAdmin(host,{request,canWrite=true,initialSection,onSe
     stopQuestionAudio();
     const version=++loadVersion;
     const box=host.querySelector('[data-content]');
+    if(tab==='mock_scores'){
+      const {mountAdminMockScores}=await import('./client/interview-admin-mock-scores.mjs?v=20261210-admin-mock-results-restore');
+      if(destroyed||version!==loadVersion)return;
+      life=mountAdminMockScores(box,{request});
+      await life.ready;
+      return;
+    }
     if(tab==='aptitude_grades'){
       const {mountAptitudeGrades}=await import('./client/interview-aptitude-grades.mjs?v=20261118-aptitude-answer-reset');
       if(destroyed||version!==loadVersion)return;

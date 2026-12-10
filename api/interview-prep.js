@@ -9,6 +9,7 @@ const writingSubmissionOpensAt=Date.parse('2026-11-23T00:00:00+09:00');
 const scheduledWritingKinds=new Set(['introduction','motivation','public_service']);
 const actions = new Set(['admin_question_example_detail','admin_question_example_save','practice_reference','admin_app_feedback_list','admin_app_feedback_update','admin_mock_monitor','admin_cli_status','admin_question_taxonomy_save','admin_draft_worker_status','admin_assignment_detail','admin_ai_usage','admin_assignment_overview','practice_bootstrap','mock_status','status','home','bootstrap','questions','question_detail','note_save','history',
   'admin_enrollment_list','admin_enrollment_history','admin_enrollment_reason_save','admin_enrollment_change',
+  'admin_mock_score_roster','admin_mock_score_detail',
   'admin_catalog','admin_enabled','admin_members','admin_member_save','admin_contact_save','admin_questions',
   'admin_question_detail','admin_question_save','admin_question_delete','admin_question_publish','admin_question_publication','admin_topic_save','admin_feedback','admin_history','admin_note_detail',
   'admin_analysis_catalog','admin_analysis_questions','admin_analysis_detail','admin_analysis_save','admin_core_questions','core_questions',
@@ -17,12 +18,17 @@ const actions = new Set(['admin_question_example_detail','admin_question_example
   'admin_rubric_list','admin_rubric_detail','admin_rubric_save']);
 const reads = new Set(['admin_question_example_detail','admin_app_feedback_list','admin_mock_monitor','admin_cli_status','admin_draft_worker_status','admin_assignment_detail','admin_ai_usage','admin_assignment_overview','admin_writing_board','admin_writing_history','admin_catalog','admin_members','admin_questions','admin_question_detail','admin_history','admin_note_detail',
   'admin_enrollment_list','admin_enrollment_history',
+  'admin_mock_score_roster','admin_mock_score_detail',
   'admin_analysis_catalog','admin_analysis_questions','admin_analysis_detail','admin_core_questions','admin_life_get','admin_applications','admin_writing_list','admin_review_students','admin_review_detail','admin_rubric_list','admin_rubric_detail']);
 const fail = (code,status=400) => { throw Object.assign(new Error(code),{status}); };
 function validate(body) {
   if (!body || Array.isArray(body) || !actions.has(body.action)) fail('unsupported_action');
   if(body.action.startsWith('admin_enrollment_'))require('../lib/interview-enrollment.cjs').validate(body);
   if(body.includeNotices!==undefined&&(body.action!=='bootstrap'||typeof body.includeNotices!=='boolean'))fail('invalid_request');
+  if(body.includeMockInterviewResult!==undefined&&
+    (body.action!=='bootstrap'||typeof body.includeMockInterviewResult!=='boolean'))fail('invalid_request');
+  if(body.action==='admin_mock_score_detail'&&
+    (!Number.isSafeInteger(body.rosterId)||body.rosterId<1||body.rosterId>2147483647))fail('invalid_request');
   if(body.includeContacts!==undefined&&(body.action!=='admin_members'||typeof body.includeContacts!=='boolean'))fail('invalid_request');
   if(body.action==='admin_contact_save'){
     if(!Number.isInteger(body.revision)||body.revision<0||body.revision>999999999)fail('invalid_request');
@@ -146,13 +152,17 @@ function createHandler({authenticate=authenticateStudent, previewAllowed=isPrevi
           fields:pool.fields||[],questions:['job','personality'].includes(mode)?pool.questions:pool.questions.map(({id,prompt,category,tracks})=>({id,prompt,category,tracks}))});
       }
       const payload={...body};
-      for(const key of ['action','studentId','deviceToken','actor','client'])delete payload[key];
+      for(const key of ['action','studentId','deviceToken','actor','client','includeMockInterviewResult'])delete payload[key];
       const result=body.action.startsWith('admin_enrollment_')
         ?await require('../lib/interview-enrollment.cjs').invoke(body.action,actor,payload,read)
         :body.action.startsWith('admin_app_feedback_')
         ?await require('../lib/interview-app-feedback.cjs').feedback(body.action,actor,payload,read)
         :body.action==='admin_mock_monitor'
         ?await require('../lib/interview-mock-monitor.cjs').monitorStatus(payload,actor,read)
+        :body.action==='admin_mock_score_roster'
+        ?await require('../lib/interview-admin-mock-scores.cjs').roster(read)
+        :body.action==='admin_mock_score_detail'
+        ?await require('../lib/interview-admin-mock-scores.cjs').detail(read,body.rosterId)
         :body.action==='admin_cli_status'
         ?await require('../lib/interview-cli-status.cjs').cliStatus(payload,actor,read)
         :body.action==='admin_draft_worker_status'
@@ -167,6 +177,26 @@ function createHandler({authenticate=authenticateStudent, previewAllowed=isPrevi
       if((body.action==='home'||body.action==='bootstrap'&&body.includeNotices===true)&&result?.ok===true){
         try{result.notices=await require('../lib/interview-notices.cjs').publishedInterviewNotices(read);}
         catch{result.notices=[];result.noticesUnavailable=true;}
+      }
+      if(action==='bootstrap'&&body.includeMockInterviewResult===true&&result?.ok===true&&
+        actor.type==='student'&&result.member?.enabled===true&&
+        ['interview_package','interview_only'].includes(result.member.access_product)){
+        try {
+          // The authenticated owner supplies the lookup key, never the request body.
+          const filter=new URLSearchParams({student_id:`eq.${actor.id}`,
+            select:'average,rank,ranked_count,roster:ip_in_person_mock_roster(reviews:ip_in_person_mock_reviews(interviewer,score,status))',limit:'1'});
+          const [score]=await read('GET',`ip_mock_interview_results?${filter}`);
+          if(score){
+            result.mockInterviewResult={average:score.average,rank:score.rank,rankedCount:score.ranked_count};
+            if(Array.isArray(score.roster?.reviews)){
+              result.mockInterviewResult.teacherScores=score.roster.reviews
+                .map(({interviewer,score,status})=>({interviewer,score,status}))
+                .sort((a,b)=>a.interviewer.localeCompare(b.interviewer,'ko-KR'));
+            }
+          }
+        } catch {
+          // A score read failure must leave the rest of the My tab usable.
+        }
       }
       res.status(200).json(body.action==='admin_members'&&body.includeContacts===true
         ?await require('../lib/interview-admin-contacts.cjs').withAdminContacts(result,actor,invoke):result);

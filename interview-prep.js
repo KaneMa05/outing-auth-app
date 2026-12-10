@@ -151,7 +151,7 @@ function renderInterviewPrepAdmin() {
   renderInterviewPrepAdmin.notices = null;
   return renderInterviewPrepModule(true);
 }
-const interviewAdminSections={notices:'공지사항 관리',app_feedback:'앱 오류·개선 의견',home:'면접반 홈',applications:'수강생·이용 관리',preassignments:'과제 관리',review:'피드백 관리',ai_history:'AI 생성 기록',aptitude:'적성 모의고사 관리',aptitude_grades:'적성 모의고사 성적관리',members:'학생 등록·첨삭',topics:'인성 준비 항목',core:'핵심인성 30제',questions:'인성 기출 관리',analysis:'질문 요소 분석',job:'직무 기출 관리',rubrics:'분류·채점 기준',practice:'녹음 기록',live:'음성 모의면접 기록'};
+const interviewAdminSections={notices:'공지사항 관리',app_feedback:'앱 오류·개선 의견',home:'면접반 홈',applications:'수강생·이용 관리',preassignments:'과제 관리',review:'피드백 관리',ai_history:'AI 생성 기록',aptitude:'적성 모의고사 관리',aptitude_grades:'적성 모의고사 성적관리',members:'학생 등록·첨삭',topics:'인성 준비 항목',core:'핵심인성 30제',questions:'인성 기출 관리',analysis:'질문 요소 분석',job:'직무 기출 관리',rubrics:'분류·채점 기준',practice:'녹음 기록',live:'음성 모의면접 기록',mock_scores:'모의면접 성적·피드백'};
 function getInterviewAdminSection(){
   const section=new URLSearchParams((location.hash.split('?')[1]||'')).get('section');
   return Object.hasOwn(interviewAdminSections,section)?section:'home';
@@ -257,7 +257,7 @@ function renderInterviewPrepModule(admin) {
     if(!admin&&!document.querySelector('link[data-interview-workspace-style]'))
       document.head.appendChild(el('link',{rel:'stylesheet',href:'./interview-portal.css?v=20261203-popup-word-wrap','data-interview-workspace-style':'true'}));
     const appShell=!admin&&(isStandaloneStudentApp()||accessProduct==='aptitude_only'||['interview','app'].includes(enrollmentAccess?.terminationScope));
-    const module=await (admin?import('./interview-prep-ui.js?v=20261207-conversation'):appShell?import('./interview-app-ui.js?v=20261205-practice-tracks'):import('./interview-workspace.js?v=20261127-release-ready'));
+    const module=await (admin?import('./interview-prep-ui.js?v=20261210-admin-mock-results-restore'):appShell?import('./interview-app-ui.js?v=20261210-mock-results-restore'):import('./interview-workspace.js?v=20261210-mock-results-restore'));
     if(renderInterviewPrepModule.view!==view)return;
     if(appShell){try{localStorage.setItem('outing-student-mode:'+student.id,'interview');}catch{}prepareInterviewAppEntry.cache={key:student.id+':'+token,state:'ready',enabled:true};}
     const controller=await (admin?module.mountAdmin:appShell?module.mountInterviewApp:module.mountWorkspace)(host,{

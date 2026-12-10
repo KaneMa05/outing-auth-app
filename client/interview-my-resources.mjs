@@ -6,20 +6,39 @@ const descriptions={experience_coach:'쓸 만한 경험을 찾고 구체화할 �
 let instance=0;
 function ensureStyle(){
  if(document.querySelector('link[data-interview-my-resources-style]'))return;
- const link=document.createElement('link');link.rel='stylesheet';link.href=new URL('../interview-my-resources.css?v=20261109-db-copy',import.meta.url).href;link.dataset.interviewMyResourcesStyle='true';document.head.appendChild(link);
+ const link=document.createElement('link');link.rel='stylesheet';link.href=new URL('../interview-my-resources.css?v=20261210-mock-results-restore',import.meta.url).href;link.dataset.interviewMyResourcesStyle='true';document.head.appendChild(link);
 }
 export function interviewMyProfile(account={},member={}){
  return `<section class="ip-panel ip-app-profile"><span class="ip-badge">면접반 수강 중</span><h2>${esc(account.name||member.name||'수강생')} 님</h2><dl><dt>지원 직렬</dt><dd>${esc(member.track||'—')}</dd><dt>수험번호</dt><dd>${esc(member.exam_number||'—')}</dd><dt>이용 기간</dt><dd>${esc(member.expires_on||'별도 종료일 없음')}</dd></dl></section>`;
 }
 
-/** Personal data is loaded on demand and kept only in this mounted view. */
-export function mountMyResources(host,{request}){
+function renderMockInterviewResult(result, titleId){
+ if(!result)return '';
+ const {average,rank,rankedCount,teacherScores}=result;
+ const hasScore=Number.isFinite(average)&&average>=1&&average<=5&&
+  Number.isInteger(rank)&&rank>=1&&Number.isInteger(rankedCount)&&rank<=rankedCount;
+ return `<section class="ip-panel ip-my-mock-result" aria-labelledby="${titleId}">
+  <h2 id="${titleId}">모의면접 성적</h2>
+  ${hasScore?`<dl>
+   <div><dt>전체 평균</dt><dd><strong>${average.toFixed(2)}</strong> <span>/ 5점</span></dd></div>
+   <div><dt>전체 순위</dt><dd><strong>${rank}위</strong> <span>/ ${rankedCount}명</span></dd></div>
+  </dl>`:'<p class="ip-help">표시할 점수가 없습니다.</p>'}
+  ${teacherScores?.length?`<h3 class="ip-my-teacher-title" id="${titleId}-teachers">선생님별 점수</h3>
+   <ul class="ip-my-teacher-scores" aria-labelledby="${titleId}-teachers">${teacherScores.map(({interviewer,score,status})=>
+    `<li><span>${esc(interviewer)}</span><strong>${Number.isFinite(score)?`${score}점`:status==='absent'?'불참':'미채점'}</strong></li>`).join('')}</ul>`:''}
+  <p class="ip-my-mock-note">※ 피드백 내용은 모의면접 당시 받은 피드백으로 참고바랍니다.</p>
+ </section>`;
+}
+
+/** Personal data is kept only in this mounted view. */
+export function mountMyResources(host,{request,mockInterviewResult}){
  ensureStyle();
  host.classList.add('ip-my-resources');
  const id='ip-my-export-'+(++instance),guideId=id+'-guide';
  let dead=false,loading=false,serial=0;
  host.innerHTML=`<section class="ip-panel"><h2>나의 자료</h2><div class="ip-my-export-entry"><div><h3>나의 DB</h3><p>저장된 기본 이력·인생그래프·보완 답변을 본인 자료만 담아 복사합니다.</p></div><button type="button" class="ip-btn" data-my-export-open aria-expanded="false" aria-controls="${id}">DB 복사하기</button></div><p class="ip-help">이름·생년월일·수험번호·성별 등 신상 항목을 제외합니다. 확인된 학교·회사·소속명과 전화번호·이메일 형식도 가립니다.</p><p class="ip-message" data-my-load-message role="status"></p><section class="ip-my-copy-preview" id="${id}" data-my-export-preview hidden aria-label="복사할 나의 DB"><div class="ip-my-preview-heading"><h3>복사할 나의 DB</h3><button type="button" class="ip-btn" data-my-export-close>닫기</button></div><p class="ip-help">아래 전체 내용을 그대로 복사합니다. 본문에 직접 적은 개인정보도 확인해 주세요.</p><textarea data-my-export-text readonly spellcheck="false" aria-label="복사할 나의 DB 전체 내용"></textarea><p class="ip-help" data-my-export-summary></p><div class="ip-my-copy-actions"><button type="button" class="ip-btn ip-primary" data-my-export-copy>DB 복사하기</button><button type="button" class="ip-btn" data-my-export-select>전체 선택</button></div><p class="ip-message" data-my-export-message role="status"></p></section></section>
  <section class="ip-panel"><h2>AI 역할별 지침</h2><p class="ip-help">지금 필요한 도움에 맞춰 AI의 역할을 선택하세요. DB가 필요한 역할에는 나의 DB를 먼저 붙여넣으세요.</p><div class="ip-my-guide-list">${interviewRoleGuides.map(guide=>`<button type="button" data-my-guide="${guide.id}" aria-pressed="false" aria-controls="${guideId}"><strong>${esc(guide.title)}</strong><span>${esc(descriptions[guide.id])}</span></button>`).join('')}</div><section class="ip-my-copy-preview" id="${guideId}" data-my-guide-preview hidden aria-label="선택한 역할 지침"><div class="ip-my-preview-heading"><h3 data-my-guide-title></h3><button type="button" class="ip-btn" data-my-guide-close>닫기</button></div><p class="ip-help" data-my-guide-usage></p><textarea data-my-guide-text readonly spellcheck="false" aria-label="선택한 역할 지침 전체 내용"></textarea><p class="ip-help">선택한 역할 지침만 복사합니다.</p><div class="ip-my-copy-actions"><button type="button" class="ip-btn ip-primary" data-my-guide-copy>이 역할 지침 복사하기</button><button type="button" class="ip-btn" data-my-guide-select>전체 선택</button></div><p class="ip-message" data-my-guide-message role="status"></p></section></section>`;
+ host.insertAdjacentHTML('afterbegin',renderMockInterviewResult(mockInterviewResult,id+'-mock-result'));
  const q=selector=>host.querySelector(selector);
  const open=q('[data-my-export-open]'),preview=q('[data-my-export-preview]'),text=q('[data-my-export-text]'),guidePreview=q('[data-my-guide-preview]'),guideText=q('[data-my-guide-text]');
  function message(selector,body,error=false){if(dead)return;const target=q(selector);target.textContent=body;target.dataset.error=String(error);}
