@@ -327,3 +327,10 @@
 - **배포 (사용자 "Push and deploy" → "Yes, promote")**: 브랜치 푸시(iOS 자동 빌드는 `codex/ios-native-build-*`에서만 돌아 시작되지 않음). 후보 https://outing-auth-3k8mua4wl-ronpark.vercel.app 를 확인한 뒤, 운영이 v619 그대로인 것을 다시 보고 승격했다 (dpl_AdDx8BMqXhgShbFFMM4UkZatzeTJ).
   - `app.ronparkpass.com`·`outing-auth-app.vercel.app`: SW v620, teacher의 `online-managed-admin.js?v=20261210-om-admin-speed`, "맞추는 중…" 코드 포함, 전역 스위치 false, 관리자 API 무인증 `unauthorized`, 판정 API 401.
   - 되돌릴 곳: 직전 운영 `outing-auth-jztrj0uza` (dpl_BpowhbzUtwwKYU2w1fzTJpeSf7mc).
+
+## 오답노트를 주간평가와 함께 열기 (2026-12-10)
+
+- **요청**: 주간평가를 일찍 본 학생이 바로 오답노트를 낼 수 있게, 오답노트를 주간평가 마감 뒤가 아니라 주간평가와 함께 연다.
+- **수정**: `online-managed-rules.js` `buildTaskPlan`에서 오답노트 `opens_at`을 주간평가 `opens_at`(시험일 00:00)으로 바꿨다. 주간평가가 없는 주는 예전처럼 그 주 월요일 00:00이다. 마감(화 13:00)은 그대로다. 자산 버전 `online-managed-rules.js` `20261210-om-note-opens`, SW `v621-om-note-opens`.
+- **운영 반영**: 배포 뒤 관리자 과제 설정에서 '과제 만들기·맞추기'를 눌러야 이미 만든 과제의 열림 시각이 바뀐다(마감 전 과제만).
+- **확인**: `npm test`, `node tests/online-managed-browser.cjs`, `npm run build` 통과.

@@ -173,6 +173,7 @@
     for (let week = 1; week <= config.weekCount; week += 1) {
       const monday = weekMonday(config, week);
       const examDeadline = deadlineFor(config, week, "weekly_exam");
+      const examOpens = kstDateTime(examDeadline.dateKey, "00:00");
       const examDue = kstDateTime(examDeadline.dateKey, examDeadline.time);
       if (week >= config.examStartWeek) {
         plan.push({
@@ -180,14 +181,15 @@
           week_number: week,
           kind: "weekly_exam",
           title: taskTitle("weekly_exam", week),
-          opens_at: kstDateTime(examDeadline.dateKey, "00:00").toISOString(),
+          opens_at: examOpens.toISOString(),
           due_at: examDue.toISOString(),
           targets: {},
         });
       }
       if (week >= config.wrongNoteStartWeek) {
         const deadline = deadlineFor(config, week, "wrong_note");
-        let opens = week >= config.examStartWeek ? examDue : kstDateTime(monday, "00:00");
+        // 오답노트는 주간평가와 함께 열린다(일찍 시험을 본 학생이 바로 정리해 낼 수 있게).
+        let opens = week >= config.examStartWeek ? examOpens : kstDateTime(monday, "00:00");
         const due = kstDateTime(deadline.dateKey, deadline.time);
         if (opens >= due) opens = new Date(due.getTime() - DAY_MS);
         plan.push({

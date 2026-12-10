@@ -138,7 +138,9 @@ test("task plan follows the 온관반 deadlines and the 설 연휴 week", () => 
   assert.equal(fmt(find(1, "weekly_fitness")), "1/3(일) 12:00");
   assert.equal(fmt(find(3, "weekly_exam")), "1/11(월) 15:00");
   assert.equal(fmt(find(3, "wrong_note")), "1/12(화) 13:00");
-  assert.equal(find(3, "wrong_note").opens_at, find(3, "weekly_exam").due_at, "오답노트는 주간평가 마감 뒤에 열린다");
+  assert.equal(find(3, "wrong_note").opens_at, find(3, "weekly_exam").opens_at, "오답노트는 주간평가와 함께 열린다");
+  assert.equal(Rules.formatKstDateTime(find(3, "wrong_note").opens_at), "1/11(월) 00:00");
+  assert.equal(find(7, "wrong_note").opens_at, find(7, "weekly_exam").opens_at, "설 연휴 주도 주간평가와 함께 열린다");
   assert.equal(fmt(find(7, "weekly_exam")), "2/10(수) 15:00");
   assert.equal(fmt(find(7, "wrong_note")), "2/11(목) 13:00");
   assert.equal(find(3, "weekly_exam").title, "2주차 주간평가");
