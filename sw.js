@@ -1,5 +1,7 @@
-const CACHE_NAME = "outing-auth-app-v622-om-admin-session";
+const CACHE_NAME = "outing-auth-app-v623-admin-nav-groups";
 const APP_SHELL = [
+  "/app.js?v=20261210-admin-nav-groups",
+  "/styles.css?v=20261210-admin-nav-groups",
   "/app.js?v=20261210-restore-dec8",
   "/shared.js?v=20261210-restore-dec8",
   "/styles.css?v=20261210-restore-dec8",

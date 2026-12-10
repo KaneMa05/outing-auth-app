@@ -1,6 +1,6 @@
 import {interviewTracks} from './client/interview-tracks.js?v=20261102-source-tracks';
 import {interviewProducts,interviewProductLabel,interviewPurchaseProductName} from './client/interview-products.js?v=20261125-product-labels';
-import {mountInterviewLogin} from './interview-login.js?v=20261109-apple-button';
+import {mountInterviewLogin} from './interview-login.js?v=20261210-login-guidance';
 import {enrollmentEnded,enrollmentNotice} from './client/interview-enrollment-access.js?v=20261125-termination';
 const host=document.querySelector('#interview-portal'),actions=document.querySelector('#portal-actions');
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -12,7 +12,11 @@ if(appMode)try{sessionStorage.setItem('interview-app-return','1');}catch{}
 const messages={
  unauthorized:'로그인이 만료되었습니다. 다시 로그인한 뒤 시도해주세요.',
  forbidden:'이 요청을 처리할 수 없습니다. 현재 면접반 주소에서 다시 시도해주세요.',
- account_already_linked:'이미 다른 계정에 연결되어 있습니다. 기존 로그인 방식으로 다시 로그인하거나 관리자에게 연결 상태를 문의해주세요.',
+ account_already_linked:'회원 정보가 중복되어 요청을 완료하지 못했습니다. 관리자에게 문의해 주세요.',
+ kakao_login_conflict:'카카오 로그인 중 회원 정보가 중복되어 로그인을 완료하지 못했습니다. 관리자에게 문의해 주세요.',
+ apple_login_conflict:'Apple 로그인 중 회원 정보가 중복되어 로그인을 완료하지 못했습니다. 관리자에게 문의해 주세요.',
+ kakao_link_conflict:'이미 연결된 카카오 계정이 있어 추가 연결을 완료하지 못했습니다. 기존 로그인 방식으로 이용해 주세요. 연결을 변경하려면 관리자에게 문의해 주세요.',
+ apple_link_conflict:'이미 연결된 Apple 계정이 있어 추가 연결을 완료하지 못했습니다. 기존 로그인 방식으로 이용해 주세요. 연결을 변경하려면 관리자에게 문의해 주세요.',
  oauth_state_invalid:'로그인 요청이 만료되었거나 이미 사용되었습니다. 로그인을 시작했던 브라우저의 이 화면에서 다시 로그인해주세요.',
  kakao_cancelled:'카카오 로그인을 취소했습니다.',kakao_login_failed:'카카오 로그인을 완료하지 못했습니다. 다시 시도해주세요.',
  apple_cancelled:'Apple 로그인을 취소했습니다.',apple_login_failed:'Apple 로그인을 완료하지 못했습니다. 이 화면에서 다시 시도해주세요.',
@@ -25,6 +29,12 @@ const messages={
  invalid_request:'입력 내용을 확인해주세요.',interview_unavailable:'연결하지 못했습니다. 잠시 후 다시 시도해주세요.'
 };
 const tell=(text,error=false)=>{const n=host.querySelector('[data-auth-message]');if(n){n.textContent=text;n.dataset.error=String(error);}};
+function authMessage(code){
+ const message=messages[code]||messages.interview_unavailable;
+ const provider=state?.lastLoginProvider==='kakao'?'카카오 로그인':state?.lastLoginProvider==='apple'?'Apple 로그인':'';
+ return state?.authenticated&&provider&&(code==='account_already_linked'||/^(kakao|apple)_(login|link)_conflict$/.test(code))
+  ? `${message} 이 기기에서 최근에 사용한 로그인은 ${provider}입니다.`:message;
+}
 async function api(action,payload={},endpoint='/api/interview-auth'){
  const response=await fetch(endpoint,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({...payload,action})});
  const data=await response.json();if(!response.ok||!data.ok)throw Object.assign(Error(data.error),{code:data.error});return data;
@@ -91,7 +101,7 @@ async function refresh(){
 async function run(task){
  if(busy)return;busy=true;
  const controls=[...document.querySelectorAll('button')].map(n=>[n,n.disabled]);controls.forEach(([n])=>n.disabled=true);
- try{await task();}catch(e){tell(messages[e.code||e.message]||messages.interview_unavailable,true);}
+ try{await task();}catch(e){tell(authMessage(e.code||e.message),true);}
  finally{busy=false;controls.forEach(([n,disabled])=>{if(n.isConnected)n.disabled=disabled;});}
 }
 document.addEventListener('click',e=>{
@@ -124,7 +134,7 @@ host.addEventListener('submit',e=>{
 });
 refresh().then(()=>{
  const url=new URL(location.href),code=url.searchParams.get('auth_error');
- if(code){tell(messages[code]||messages.interview_unavailable,true);url.searchParams.delete('auth_error');history.replaceState(null,'',url.pathname+url.search+url.hash);}
+ if(code){tell(authMessage(code),true);url.searchParams.delete('auth_error');history.replaceState(null,'',url.pathname+url.search+url.hash);}
 }).catch(()=>{
  disposeLogin?.();disposeLogin=mountInterviewLogin(host,{retry:true});
 }).finally(()=>window.__appStartup?.finish());

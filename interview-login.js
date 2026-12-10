@@ -1,7 +1,8 @@
 // Presentation only. Authentication continues through interview-portal.js.
-export function mountInterviewLogin(host, {enabled = false, kakaoEnabled = false, appleEnabled = false, retry = false} = {}) {
+export function mountInterviewLogin(host, {enabled = false, kakaoEnabled = false, appleEnabled = false, retry = false, lastLoginProvider = null} = {}) {
   const ready = enabled && kakaoEnabled && !retry;
   const message = retry ? '로그인 상태를 확인하지 못했습니다.' : !enabled ? '면접반 웹 로그인을 준비 중입니다.' : !kakaoEnabled && !appleEnabled ? '로그인 연결을 준비 중입니다.' : '';
+  const recentLogin = lastLoginProvider === 'kakao' ? '카카오 로그인' : lastLoginProvider === 'apple' ? 'Apple 로그인' : '';
   host.innerHTML = `<div class="ip-coast-screen">
     <a class="ip-coast-skip" href="#ip-coast-login">로그인으로 바로 가기</a>
     <div class="ip-coast-scene" aria-hidden="true"><div class="ip-coast-image"></div><div class="ip-coast-shade"></div></div>
@@ -24,7 +25,7 @@ export function mountInterviewLogin(host, {enabled = false, kakaoEnabled = false
           <span>카카오 로그인하기</span><span class="ip-coast-arrow" aria-hidden="true">↗</span>
         </button>
         ${appleEnabled ? `<button class="ip-coast-apple" type="button" data-apple="login" ${enabled && !retry ? '' : 'disabled'}><img src="/assets/interview-login/apple-logo-black.svg" alt="" aria-hidden="true" width="31" height="44"><span>Apple로 로그인</span></button>` : ''}
-        <p class="ip-coast-entry-help">로그인 후 면접반 수강 정보를 확인합니다.</p>
+        <p class="ip-coast-entry-help">${recentLogin ? `이 기기에서 최근에 사용한 로그인은 <strong>${recentLogin}</strong>입니다.` : '로그인 후 면접반 수강 정보를 확인합니다.'}</p>
         <button class="ip-coast-student-entry" type="button" data-student-entry>등록번호로 수강생 로그인</button>
         <p id="ip-coast-message" class="ip-auth-message" data-auth-message role="status" ${retry ? 'data-error="true"' : ''}>${message}</p>
         ${retry ? '<button class="ip-coast-retry" type="button" data-refresh>다시 시도</button>' : ''}

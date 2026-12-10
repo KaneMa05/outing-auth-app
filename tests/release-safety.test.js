@@ -9,7 +9,8 @@ test("both mobile interview entry points update the cached My tab modules", () =
   const myTabVersion = '20261210-mock-results-restore';
   assert.ok(index.includes('interview-prep.js?v='+myTabVersion));
   const portalVersion=portal.match(/interview-portal\.js\?v=([^"']+)/)?.[1];
-  assert.equal(portalVersion,myTabVersion);
+  // interview-portal.js itself changed after the My tab modules (login guidance).
+  assert.equal(portalVersion,'20261210-login-guidance');
   for (const file of ["interview-prep.js", "interview-portal.js"]) {
     const source = fs.readFileSync(file, 'utf8');
     assert.ok(source.includes('interview-app-ui.js?v='+myTabVersion));

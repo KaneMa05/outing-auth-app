@@ -52,6 +52,31 @@ const {chromium} = require('C:/Users/W11/.cache/codex-runtimes/codex-primary-run
     await page.locator('[data-apple="login"]').click(); await page.waitForURL('**/__qa/authorization?provider=apple');
     assert.equal(requests.at(-1).body.intent, 'login');
     await page.goto(base + '/interview?app=1'); await page.locator('[data-kakao]').click(); await page.waitForURL('**/__qa/authorization?provider=kakao');
+    // The hint comes from completed server logins, never a clicked login button.
+    current = {...current, lastLoginProvider:'kakao'};
+    for(const provider of ['kakao','apple']){
+      current = {...current, lastLoginProvider:provider};
+      const label = provider==='kakao'?'카카오 로그인':'Apple 로그인';
+      await page.setViewportSize({width:320,height:568});
+      await page.goto(base+'/interview?app=1&auth_error='+provider+'_login_conflict');
+      await page.locator('#app-startup').waitFor({state:'hidden'});
+      assert.equal(await page.locator('.ip-coast-entry-help').innerText(),`이 기기에서 최근에 사용한 로그인은 ${label}입니다.`);
+      assert.match(await page.locator('[data-auth-message]').innerText(),/로그인 중 회원 정보가 중복되어/);
+      assert(!(await page.locator('[data-auth-message]').innerText()).includes('다른 계정에 연결'));
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+      await page.screenshot({path:path.join(output,'login-guidance-'+provider+'.png'),fullPage:true});
+    }
+    current = {...current, lastLoginProvider:'invalid'};
+    await page.goto(base+'/interview?app=1');
+    await page.getByText('로그인 후 면접반 수강 정보를 확인합니다.',{exact:true}).waitFor();
+    current = {...current, lastLoginProvider:'kakao',authenticated:true,available:false,account:{ownerId:'local-student',name:'로컬 수강생'}};
+    await page.goto(base+'/interview?app=1&auth_error=apple_link_conflict');
+    await page.getByText('이미 연결된 Apple 계정이 있어 추가 연결을 완료하지 못했습니다.',{exact:false}).waitFor();
+    await page.locator('#app-startup').waitFor({state:'hidden'});
+    assert.match(await page.locator('[data-auth-message]').innerText(),/이 기기에서 최근에 사용한 로그인은 카카오 로그인입니다\./);
+    assert(!page.url().includes('auth_error='));
+    await page.screenshot({path:path.join(output,'account-link-guidance.png'),fullPage:true});
+    current = {...current, authenticated:false,account:null};
     for (const [platform, userAgent, appleVisible] of [
       ['android', 'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36', false],
       ['ios', 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1', true],

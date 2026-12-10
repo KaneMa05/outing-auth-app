@@ -31,6 +31,7 @@ function createHandler({getConfig = webAuth.config, getAppleConfig = apple.confi
     const redirect = error => { res.statusCode = 303; res.setHeader('Location', '/interview' + (error ? '?auth_error=' + encodeURIComponent(error) : '')); res.end(); };
     res.setHeader('Cache-Control', 'no-store, max-age=0'); res.setHeader('Referrer-Policy', 'no-referrer');
     res.setHeader('X-Content-Type-Options', 'nosniff');
+    let callbackIntent = 'login';
     try {
       if (!cfg.enabled || !ac.enabled || !cfg.origin.startsWith('https:')) fail('apple_not_configured', 503);
       if (action === 'callback' && req.method === 'POST') {
@@ -52,13 +53,14 @@ function createHandler({getConfig = webAuth.config, getAppleConfig = apple.confi
         if (!validState(result.state) || !validState(browser) || !Number.isFinite(result.expires) || result.expires <= now()) fail('oauth_state_invalid');
         const transaction = await invoke('oauth_consume', {stateHash: apple.nonce(result.state), browserHash: webAuth.hash(browser), statusResponse: true});
         if (transaction?.ok !== true || !['login', 'link'].includes(transaction.intent)) fail('oauth_state_invalid');
+        callbackIntent = transaction.intent;
         if (transaction.intent === 'link' && transaction.sessionHash !== webAuth.sessionHash(req)) fail('oauth_state_invalid');
         if (result.cancelled) fail('apple_cancelled');
         const identity = await exchange(result.code, {...ac, redirectUri: cfg.origin + PATH + '?action=callback'}, apple.nonce(result.state));
         const token = random();
         await login({appId: 'apple:' + ac.clientId, subject: identity.subject, intent: transaction.intent,
           sessionHash: transaction.sessionHash, newHash: webAuth.hash(token), encryptedRefreshToken: identity.encryptedRefreshToken});
-        res.setHeader('Set-Cookie', [webAuth.sessionCookie(token, cfg), ...clear()]);
+        res.setHeader('Set-Cookie', [webAuth.sessionCookie(token, cfg), ...clear(), ...(transaction.intent === 'login' ? [webAuth.lastLoginCookie('apple', cfg)] : [])]);
         return redirect();
       }
       if (req.method !== 'POST' || action) { res.setHeader('Allow', 'POST'); fail('method_not_allowed', 405); }
@@ -76,8 +78,8 @@ function createHandler({getConfig = webAuth.config, getAppleConfig = apple.confi
       return res.status(200).json({ok: true, url: url.href});
     } catch (error) {
       const known = ['apple_not_configured', 'apple_login_failed', 'apple_cancelled', 'oauth_state_invalid', 'account_already_linked', 'forbidden', 'unauthorized', 'invalid_request', 'too_many_attempts', 'method_not_allowed'];
-      const code = known.includes(error.message) ? error.message : 'apple_login_failed';
-      if (callback) { res.setHeader('Set-Cookie', clear()); return redirect(code); }
+      const code = known.find(code => error.message === code || error.message?.includes(`"message":"${code}"`)) || 'apple_login_failed';
+      if (callback) { res.setHeader('Set-Cookie', clear()); return redirect(webAuth.callbackError(code, 'apple', callbackIntent)); }
       return res.status(error.status || 400).json({ok: false, error: code});
     }
   };

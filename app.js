@@ -1037,7 +1037,65 @@ function updateTeacherNavSections() {
     }
     section.hidden = !hasVisibleButton;
   });
+  updateTeacherNavGroups();
 }
+
+var teacherNavGroupsAutoOpenedRoute = "";
+
+function readTeacherNavOpenGroups() {
+  try {
+    const value = JSON.parse(localStorage.getItem("teacherNavOpenGroups") || "[]");
+    return new Set(Array.isArray(value) ? value.map(String) : []);
+  } catch {
+    return new Set();
+  }
+}
+
+function writeTeacherNavOpenGroups(openGroups) {
+  try {
+    localStorage.setItem("teacherNavOpenGroups", JSON.stringify([...openGroups]));
+  } catch {}
+}
+
+function setTeacherNavGroupOpen(group, open) {
+  group.classList.toggle("open", open);
+  group.querySelector("[data-nav-group-toggle]")?.setAttribute("aria-expanded", String(open));
+}
+
+function updateTeacherNavGroups() {
+  const groups = document.querySelectorAll("[data-nav-group]");
+  if (!groups.length) return;
+  const openGroups = readTeacherNavOpenGroups();
+  const autoOpen = teacherNavGroupsAutoOpenedRoute !== currentRoute;
+  let changed = false;
+  groups.forEach((group) => {
+    const key = group.dataset.navGroup;
+    const buttons = [...group.querySelectorAll("[data-route]")];
+    group.hidden = !buttons.some((button) => !button.hidden);
+    const hasActive = buttons.some((button) => button.classList.contains("active"));
+    group.classList.toggle("has-active", hasActive);
+    if (autoOpen && hasActive && !openGroups.has(key)) {
+      openGroups.add(key);
+      changed = true;
+    }
+    setTeacherNavGroupOpen(group, openGroups.has(key));
+  });
+  teacherNavGroupsAutoOpenedRoute = currentRoute;
+  if (changed) writeTeacherNavOpenGroups(openGroups);
+}
+
+document.querySelectorAll("[data-nav-group-toggle]").forEach((toggle) => {
+  toggle.addEventListener("click", () => {
+    const group = toggle.closest("[data-nav-group]");
+    if (!group) return;
+    const openGroups = readTeacherNavOpenGroups();
+    const open = !openGroups.has(group.dataset.navGroup);
+    if (open) openGroups.add(group.dataset.navGroup);
+    else openGroups.delete(group.dataset.navGroup);
+    writeTeacherNavOpenGroups(openGroups);
+    setTeacherNavGroupOpen(group, open);
+  });
+});
 
 function renderForbidden() {
   return el("div", { className: "grid" }, [
@@ -4591,6 +4649,7 @@ function renderOfflineStudentMypage(student, profile, profileCard) {
     row("외출 내역", () => openStudentOutingHistoryModal(student.id)),
     row("상/벌점 내역", () => openStudentPenaltyHistoryModal(student.id)),
     rewards,
+    row("면접반 이동", openInterviewApp),
   ]);
   const settingsContent = el("div", { className: "offline-mypage-settings-content" });
   const mountSettings = () => {

@@ -1034,6 +1034,65 @@ button {
   color: var(--accent-strong);
 }
 
+.nav-group,
+.nav-group-items {
+  display: grid;
+  gap: 4px;
+}
+
+.nav-group[hidden] {
+  display: none !important;
+}
+
+.nav-group:not(.open) .nav-group-items {
+  display: none;
+}
+
+.nav-list .nav-group-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 14px;
+  color: var(--ink, #1f2937);
+  font-size: 0.86rem;
+  font-weight: 800;
+}
+
+.nav-list .nav-group-toggle::after {
+  content: "";
+  flex: 0 0 auto;
+  width: 7px;
+  height: 7px;
+  margin-right: 2px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  opacity: 0.55;
+  transform: rotate(45deg) translateY(-2px);
+  transition: transform 0.15s ease;
+}
+
+.nav-group.open > .nav-group-toggle::after {
+  transform: rotate(-135deg) translate(-2px, 0);
+}
+
+.nav-list .nav-group-toggle:hover {
+  background: rgba(15, 23, 42, 0.04);
+  color: var(--ink, #1f2937);
+}
+
+.nav-group.has-active:not(.open) > .nav-group-toggle {
+  color: var(--accent-strong);
+}
+
+.nav-group-items {
+  padding-left: 10px;
+}
+
+.nav-group-items button {
+  padding-block: 10px;
+}
+
 .main-shell {
   padding: 22px min(4vw, 44px) 40px;
 }
@@ -18055,6 +18114,16 @@ body:not([data-app-mode="teacher"]) .btn {
     min-height: 36px;
     padding: 7px 11px;
     font-size: 0.82rem;
+  }
+
+  body[data-app-mode="teacher"] .nav-group,
+  body[data-app-mode="teacher"] .nav-group .nav-group-items {
+    display: contents;
+  }
+
+  body[data-app-mode="teacher"] .nav-group[hidden],
+  body[data-app-mode="teacher"] .nav-list .nav-group-toggle {
+    display: none !important;
   }
 
   .stat-groups,
