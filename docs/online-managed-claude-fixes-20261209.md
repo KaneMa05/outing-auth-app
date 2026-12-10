@@ -345,3 +345,4 @@
 - **원인**: 교사 로그인 세션은 8시간이다(`api/teacher-auth-utils.js` `SESSION_SECONDS`). 21시 이후 누른 요청은 세션 만료로 서버가 DB에 닿기 전에 401로 거절했다(Supabase 기록에 17:15 이후 관리자 과제 조회·수정이 없음). 그런데 화면은 이미 불러온 표를 그대로 보여 주고 "과제를 만들지 못했어요."만 띄워, 다시 로그인해야 한다는 것을 알 수 없었다.
 - **수정 (교사·관리자 온관반 화면만)**: `online-managed-admin.js`의 실패 알림이 401이면 다른 교사 화면과 같은 "교사 로그인 세션이 만료되었습니다. 다시 로그인해주세요."를 띄운다. 자산 버전 `online-managed-admin.js` `20261210-om-admin-session`, SW `v622-om-admin-session`.
 - **확인**: `node tests/online-managed-browser.cjs`(만료 세션으로 과제 맞추기 → 재로그인 안내 확인 추가), `npm test`, `npm run build` 통과.
+- **후보 배포 (사용자 "Deploy candidate")**: 운영이 v621 그대로인 것을 확인하고 후보 https://outing-auth-6eijsryfr-ronpark.vercel.app 를 올렸다(target production, Ready, 도메인 미연결). SW v622, teacher의 `online-managed-admin.js?v=20261210-om-admin-session`과 새 안내 코드 포함, 규칙 파일 `20261210-om-note-opens` 유지, 전역 스위치 false, 관리자 API 무인증 `unauthorized`. 승격은 사용자 확인 후.
