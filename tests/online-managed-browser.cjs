@@ -77,6 +77,7 @@ const Curriculum = require('../online-managed-curriculum.js');
         result={ok:true,path:`${body.taskId}/99001/p${photoUploads.done}.jpg`};
       }
       if(body.action==='admin-board')result=adminData;
+      if(body.action==='admin-generate-tasks'){await new Promise(r=>setTimeout(r,600));result={ok:true,created:0,updated:13,total:43};}
       if(body.action==='admin-config-save') {
         Object.assign(config,Rules.normalizeConfig(body.config));result={ok:true,config};
       }
@@ -518,6 +519,15 @@ const Curriculum = require('../online-managed-curriculum.js');
     await page.getByRole('button',{name:'설정 저장',exact:true}).click();
     await page.waitForFunction(()=>window.lastNotice?.startsWith('설정을 저장했어요'));
     assert.equal(requests.find(r=>r.action==='admin-config-save').config.fitnessCafeUrl,nextCafe);
+    // 과제 만들기·맞추기: 누르면 끝날 때까지 "맞추는 중…"으로 잠기고, 끝나면 결과를 알려 준다.
+    page.once('dialog',dialog=>dialog.accept());
+    await page.getByRole('button',{name:'과제 만들기·맞추기',exact:true}).click();
+    const busy = page.getByRole('button',{name:'맞추는 중…',exact:true});
+    await busy.waitFor();
+    assert.equal(await busy.isDisabled(),true);
+    await page.waitForFunction(()=>window.lastNotice==='과제 0개를 만들고 13개를 맞췄어요.');
+    if(await page.getByRole('button',{name:'마감·과제 설정',exact:true}).count()) await page.getByRole('button',{name:'마감·과제 설정',exact:true}).click();
+    await page.getByRole('button',{name:'과제 만들기·맞추기',exact:true}).waitFor();
     const cafeLinks = await page.evaluate(async ({source,daily,student})=>{
       const data = {...await omRequest('overview'),submissions:[]};
       const task = {...daily,opens_at:'2027-01-18T00:00:00Z',due_at:'2027-01-22T00:00:00Z'};

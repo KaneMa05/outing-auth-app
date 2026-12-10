@@ -754,19 +754,30 @@ function renderOmAdminSettings(data) {
       notify("설정을 저장하지 못했어요.");
     }
   });
-  const generate = button("과제 만들기·맞추기", "btn secondary", "button", async () => {
+  // 누른 뒤 끝날 때까지 버튼에 진행 중임을 보여 주고 다시 누르지 못하게 한다.
+  const generate = button(omAdmin.generating ? "맞추는 중…" : "과제 만들기·맞추기", "btn secondary", "button", async () => {
+    if (omAdmin.generating) return;
     if (!window.confirm("저장된 설정으로 주차별 과제를 만들고, 마감 전 과제의 시각·체력 목표를 맞춥니다. 진행할까요?")) return;
+    omAdmin.generating = true;
+    generate.disabled = true;
+    generate.textContent = "맞추는 중…";
     try {
       const result = await omAdminRequest("admin-generate-tasks");
-      notify(`과제 ${result.created}개를 만들고 ${result.updated}개를 맞췄어요.`);
+      notify(result.created || result.updated
+        ? `과제 ${result.created}개를 만들고 ${result.updated}개를 맞췄어요.`
+        : "이미 설정과 같아서 바꿀 과제가 없어요.");
+      omAdmin.generating = false;
       omAdmin.data = null;
       omAdminLoad();
+      render();
     } catch {
+      omAdmin.generating = false;
       notify("과제를 만들지 못했어요.");
+      render();
     }
   });
   save.disabled = !isAdmin;
-  generate.disabled = !isAdmin;
+  generate.disabled = !isAdmin || omAdmin.generating === true;
   const examOptions = [el("option", { value: "" }, "연결 안 함")].concat(data.exams.map((exam) => el("option", { value: exam.id }, `${exam.name}${exam.cohort ? ` (${exam.cohort}기)` : ""}`)));
   const taskRows = data.tasks.map((task) => {
     const due = input(omAdminLocalInputValue(task.due_at), { type: "datetime-local" });

@@ -94,6 +94,8 @@ function createService(deps = {}) {
   const store = deps.requestStore || requestStore;
   const storage = deps.requestStorage || requestStorage;
   const clock = deps.now || (() => new Date());
+  // 응답 뒤에 이어서 할 일(Vercel waitUntil). 테스트는 (p) => p를 넣어 끝날 때까지 기다린다.
+  const schedule = deps.schedule || ((promise) => require("@vercel/functions").waitUntil(promise));
   const q = encodeURIComponent;
   // 전역 스위치(env ONLINE_MANAGED_TASKS_ENABLED=true)가 꺼져 있으면 테스트 학번과 admin 계정만 기능을 쓴다.
   const access = {
@@ -589,7 +591,8 @@ function createService(deps = {}) {
     const [regularTasks, students] = await Promise.all([loadTasks(config), loadOnlineStudents(config)]);
     const extra = await stage2.prepare(regularTasks, students, config);
     await judgeTasks([...regularTasks, ...extra.dailyTasks], students, config);
-    await refreshWeeklyRanks(regularTasks, students).catch((error) => console.error("online_managed_rank_refresh_failed", error.message));
+    // 석차 갱신은 학원 전체 답안을 읽어 오래 걸린다. 화면을 기다리게 하지 않고 응답 뒤에 이어서 한다.
+    await schedule(refreshWeeklyRanks(regularTasks, students).catch((error) => console.error("online_managed_rank_refresh_failed", error.message)));
     const isAdmin = session.role === "admin";
     const visibleDailyTasks = isAdmin ? extra.dailyTasks : [];
     const tasks = [...regularTasks, ...visibleDailyTasks];
@@ -603,7 +606,7 @@ function createService(deps = {}) {
     const taskIds = weekTasks.filter(t => t.kind !== 'daily_fitness').map((task) => task.id);
     const studentIds = students.map((student) => student.id);
     const taskFilter = taskIds.map(q).join(",");
-    const [submissions, penalties, exams] = await Promise.all([
+    const [submissions, penalties, exams, dailySubmissionRows] = await Promise.all([
       taskIds.length && studentIds.length
         ? paging.getAllIn(studentIds, (ids) => `online_managed_submissions?task_id=in.(${taskFilter})&student_id=in.(${ids})&select=*`)
         : [],
@@ -612,10 +615,13 @@ function createService(deps = {}) {
             .then((rows) => rows.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))))
         : [],
       store("GET", "exams?select=id,name,cohort,week_number,start_at,is_published&order=week_number.desc&limit=200"),
+      stage2.dailySubmissions(dailyTasks, students),
     ]);
     const examStatus = {};
-    for (const task of weekTasks.filter((item) => item.kind === "weekly_exam" && item.exam_id)) {
-      const { submissions: rows } = await examSubmissionsFor(task.exam_id, studentIds);
+    const examTasks = weekTasks.filter((item) => item.kind === "weekly_exam" && item.exam_id);
+    const examRows = await Promise.all(examTasks.map((task) => examSubmissionsFor(task.exam_id, studentIds)));
+    for (const [index, task] of examTasks.entries()) {
+      const rows = examRows[index].submissions;
       examStatus[task.id] = {};
       rows.filter((row) => row.status === "submitted").forEach((row) => {
         const current = examStatus[task.id][row.student_id];
@@ -635,7 +641,7 @@ function createService(deps = {}) {
       tasks,
       exemptions: isAdmin ? extra.exemptions : [],
       dailyTasks,
-      dailySubmissions: await stage2.dailySubmissions(dailyTasks, students),
+      dailySubmissions: dailySubmissionRows,
       students,
       submissions: submissions || [],
       penalties: (penalties || []).filter((row) => isAdmin || !row.online_daily_task_id),
@@ -826,23 +832,39 @@ function createService(deps = {}) {
     requireAdmin(session);
     const config = await loadConfig();
     const plan = Rules.buildTaskPlan(config);
-    const existing = (await store("GET", `online_managed_tasks?cohort=eq.${q(config.cohort)}&select=id,week_number,kind,due_at`)) || [];
+    const existing = (await store("GET", `online_managed_tasks?cohort=eq.${q(config.cohort)}&select=id,week_number,kind,title,opens_at,due_at,targets,is_active`)) || [];
     const existingMap = new Map(existing.map((task) => [`${task.week_number}:${task.kind}`, task]));
     const now = clock();
-    let created = 0;
-    let updated = 0;
+    const sameTime = (a, b) => new Date(a).getTime() === new Date(b).getTime();
+    // DB(jsonb)는 키 순서를 바꿔 돌려주므로 키를 정렬해 비교한다.
+    const stable = (value) => (value && typeof value === "object" && !Array.isArray(value)
+      ? `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${stable(value[key])}`).join(",")}}`
+      : JSON.stringify(value ?? null));
+    const sameTargets = (a, b) => stable(a || {}) === stable(b || {});
+    const creates = [];
+    const patches = [];
     for (const item of plan) {
       const current = existingMap.get(`${item.week_number}:${item.kind}`);
       if (!current) {
-        await store("POST", "online_managed_tasks", item, { Prefer: "return=minimal" });
-        created += 1;
+        creates.push(item);
       } else if (new Date(current.due_at) > now) {
-        await store("PATCH", `online_managed_tasks?id=eq.${q(current.id)}`, {
-          title: item.title, opens_at: item.opens_at, due_at: item.due_at, targets: item.targets, is_active: true, updated_at: now.toISOString(),
-        }, { Prefer: "return=minimal" });
-        updated += 1;
+        // 바뀐 과제만 고친다(예전에는 마감 전 과제를 전부 하나씩 고쳐 오래 걸렸다).
+        const unchanged = current.title === item.title && sameTime(current.opens_at, item.opens_at)
+          && sameTime(current.due_at, item.due_at) && sameTargets(current.targets, item.targets) && current.is_active !== false;
+        if (!unchanged) patches.push({ id: current.id, item });
       }
     }
+    for (let index = 0; index < creates.length; index += 8) {
+      await Promise.all(creates.slice(index, index + 8).map((item) => store("POST", "online_managed_tasks", item, { Prefer: "return=minimal" })));
+    }
+    // 여러 건을 동시에 보낸다(한 번에 8건씩).
+    for (let index = 0; index < patches.length; index += 8) {
+      await Promise.all(patches.slice(index, index + 8).map(({ id, item }) => store("PATCH", `online_managed_tasks?id=eq.${q(id)}`, {
+        title: item.title, opens_at: item.opens_at, due_at: item.due_at, targets: item.targets, is_active: true, updated_at: now.toISOString(),
+      }, { Prefer: "return=minimal" })));
+    }
+    const created = creates.length;
+    const updated = patches.length;
     return { ok: true, created, updated, total: plan.length };
   }
 

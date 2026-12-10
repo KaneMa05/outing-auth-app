@@ -4,7 +4,8 @@ const Rules = require("../online-managed-rules.js");
 const Curriculum = require("../online-managed-curriculum.js");
 const { createService: createRawService, createHandler } = require("../api/online-managed.js")._private;
 // 기존 시나리오는 전역 스위치가 켜진 상태를 기준으로 한다. 숨김 모드는 아래 별도 테스트에서 검사한다.
-const createService = (deps = {}) => createRawService({ access: { globalEnabled: () => true }, ...deps });
+// 응답 뒤 작업(석차 갱신)은 테스트에서 끝날 때까지 기다린다.
+const createService = (deps = {}) => createRawService({ access: { globalEnabled: () => true }, schedule: (promise) => promise, ...deps });
 
 // PostgREST 호출을 흉내 내는 작은 메모리 저장소 (eq / in / is.null 필터, on_conflict upsert, PATCH).
 function createMemoryStore(seed = {}) {
@@ -314,6 +315,39 @@ test("wrong-note photo upload reads only the one task and checks kind, cohort an
   memory.tables.online_managed_tasks.find((task) => task.id === note.id).cohort = "18";
   await assert.rejects(service.uploadPhoto(student, { taskId: note.id, dataUrl }), /task_not_found/, "다른 기수 과제는 막는다");
   await assert.rejects(service.submit(student, { taskId: note.id, payload: { photos: [`${note.id}/1901/a.jpg`], confirmed: true } }), /task_not_found/);
+});
+
+test("generating tasks only patches tasks whose plan changed and keeps passed deadlines", async () => {
+  const data = seed();
+  data.online_managed_tasks = [];
+  const memory = createMemoryStore(data);
+  const writes = [];
+  const store = (method, path, ...rest) => {
+    if (method !== "GET" && path.startsWith("online_managed_tasks")) writes.push(method);
+    return memory.store(method, path, ...rest);
+  };
+  const service = createService({ requestStore: store, now: () => new Date("2027-01-12T05:00:00Z") });
+  const admin = { role: "admin", username: "admin" };
+  const first = await service.adminGenerateTasks(admin);
+  assert.equal(first.created, first.total);
+  assert.equal(first.updated, 0);
+  // DB(jsonb)처럼 체력 목표의 키 순서를 바꿔 둬도 바뀐 것으로 보지 않는다.
+  for (const task of memory.tables.online_managed_tasks) {
+    task.targets = Object.fromEntries(Object.entries(task.targets || {}).reverse());
+  }
+  assert.ok(memory.tables.online_managed_tasks.some((task) => Object.keys(task.targets).length > 1));
+  writes.length = 0;
+  const again = await service.adminGenerateTasks(admin);
+  assert.deepEqual([again.created, again.updated, writes.length], [0, 0, 0], "바뀐 것이 없으면 아무것도 고치지 않는다");
+  const config = memory.tables.online_managed_config[0].data;
+  config.deadlines.wrong_note = { dow: 5, time: "23:59" };
+  const changed = await service.adminGenerateTasks(admin);
+  const notes = memory.tables.online_managed_tasks.filter((task) => task.kind === "wrong_note");
+  const future = notes.filter((task) => new Date(task.due_at) > new Date("2027-01-12T05:00:00Z"));
+  assert.ok(changed.updated > 0);
+  assert.equal(changed.updated, future.length, "마감 전 오답노트만 고친다");
+  assert.ok(future.every((task) => Rules.formatKstDateTime(task.due_at).includes("(토) 23:59")));
+  assert.ok(notes.filter((task) => !future.includes(task)).every((task) => Rules.formatKstDateTime(task.due_at).includes("13:00")), "지난 마감은 그대로");
 });
 
 test("admin actions need a teacher session and write permission", async () => {
