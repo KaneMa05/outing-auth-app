@@ -10,7 +10,11 @@
       "codex/native-practice-beta-20261119": false
     }
   },
+  "crons": [
+    { "path": "/api/online-managed-judge", "schedule": "1 * * * *" }
+  ],
   "functions": {
+    "api/online-managed-judge.js": {"maxDuration": 60},
     "api/interview-native-practice.js": {"regions": ["syd1"], "maxDuration": 60},
     "api/interview-practice-records.js": {"regions": ["syd1"], "maxDuration": 60},
     "api/study-cafe.js": {"regions": ["syd1"]},

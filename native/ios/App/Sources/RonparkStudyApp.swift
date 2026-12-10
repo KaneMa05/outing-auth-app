@@ -3,6 +3,8 @@ import WebKit
 import InterviewNative
 
 @main struct RonparkStudyApp: App {
+    // Push notifications (StudentPush.swift) need the UIKit delegate for the APNs device token.
+    @UIApplicationDelegateAdaptor(StudentAppDelegate.self) private var appDelegate
     var body: some Scene { WindowGroup { StudentApp() } }
 }
 
@@ -93,6 +95,7 @@ struct StudentWebApp: UIViewRepresentable {
         config.userContentController.add(context.coordinator, name: "interviewNative")
         config.userContentController.add(context.coordinator, name: "interviewPractice")
         config.userContentController.addScriptMessageHandler(context.coordinator, contentWorld: .page, name: "studentFooterLayout")
+        config.userContentController.addScriptMessageHandler(context.coordinator, contentWorld: .page, name: "studentPush")
         // The installed WKWebView is standalone too. Set this before the existing
         // web app evaluates its install gate; never apply it to third-party pages.
         let installedApp = WKUserScript(source: """
@@ -149,7 +152,10 @@ struct StudentWebApp: UIViewRepresentable {
             return view
         }
         #endif
-        view.load(URLRequest(url: URL(string: "https://" + Self.host + "/index.html#home")!))
+        context.coordinator.observePushOpen(of: view)
+        // A tapped notification that launched the app opens its page instead of home.
+        let path = StudentPushCenter.shared.takePendingPath() ?? "/index.html#home"
+        view.load(URLRequest(url: URL(string: "https://" + Self.host + path)!))
         return view
     }
     func updateUIView(_ uiView: WKWebView, context: Context) {}
@@ -158,6 +164,8 @@ struct StudentWebApp: UIViewRepresentable {
         uiView.configuration.userContentController.removeScriptMessageHandler(forName: "interviewNative")
         uiView.configuration.userContentController.removeScriptMessageHandler(forName: "interviewPractice")
         uiView.configuration.userContentController.removeScriptMessageHandler(forName: "studentFooterLayout", contentWorld: .page)
+        uiView.configuration.userContentController.removeScriptMessageHandler(forName: "studentPush", contentWorld: .page)
+        coordinator.stopObservingPushOpen()
         uiView.stopLoading(); uiView.navigationDelegate = nil; uiView.uiDelegate = nil
     }
     final class Coordinator: NSObject, WKScriptMessageHandler, WKScriptMessageHandlerWithReply, WKNavigationDelegate, WKUIDelegate {
@@ -182,6 +190,21 @@ struct StudentWebApp: UIViewRepresentable {
             urlObservation = webView.observe(\.url, options: [.new]) { [weak self] view, _ in
                 self?.updateAppearance(of: view)
             }
+        }
+        private var pushOpenObserver: NSObjectProtocol?
+        func observePushOpen(of webView: WKWebView) {
+            pushOpenObserver = NotificationCenter.default.addObserver(forName: StudentPushCenter.openURLNotification,
+                                                                      object: nil, queue: .main) { [weak webView] _ in
+                Task { @MainActor in
+                    guard let webView, let path = StudentPushCenter.shared.takePendingPath(),
+                          let url = URL(string: "https://" + StudentWebApp.host + path) else { return }
+                    webView.load(URLRequest(url: url))
+                }
+            }
+        }
+        func stopObservingPushOpen() {
+            if let pushOpenObserver { NotificationCenter.default.removeObserver(pushOpenObserver) }
+            pushOpenObserver = nil
         }
         func stopObservingAppearance() {
             themeObservation?.invalidate(); themeObservation = nil
@@ -220,6 +243,19 @@ struct StudentWebApp: UIViewRepresentable {
                                    didReceive message: WKScriptMessage,
                                    replyHandler: @escaping @MainActor @Sendable (Any?, String?) -> Void) {
             let origin = message.frameInfo.securityOrigin
+            if message.name == "studentPush" {
+                // Only the student pages on our own host may ask for notification permission or the device token.
+                guard message.frameInfo.isMainFrame, origin.protocol == "https",
+                      [StudentWebApp.host, "app.ronparkpass.com"].contains(origin.host), origin.port == 0 || origin.port == 443,
+                      let body = message.body as? [String: Any], let action = body["action"] as? String,
+                      ["status", "register"].contains(action) else {
+                    replyHandler(nil, "Student push unavailable")
+                    return
+                }
+                let reply: ([String: Any]) -> Void = { replyHandler($0, nil) }
+                if action == "register" { StudentPushCenter.shared.register(reply) } else { StudentPushCenter.shared.status(reply) }
+                return
+            }
             guard message.name == "studentFooterLayout", message.frameInfo.isMainFrame,
                   origin.protocol == "https", [StudentWebApp.host, "app.ronparkpass.com"].contains(origin.host),
                   origin.port == 0 || origin.port == 443,

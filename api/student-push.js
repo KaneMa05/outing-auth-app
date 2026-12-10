@@ -1,5 +1,5 @@
 const crypto = require("crypto");
-const webPush = require("web-push");
+const pushDelivery = require("../lib/push-delivery.cjs");
 const {
   COOKIE_NAME,
   getConfig,
@@ -65,8 +65,10 @@ module.exports = async function handler(req, res) {
 function handleConfig(res) {
   res.status(200).json({
     ok: true,
-    available: isPushConfigured(),
-    publicKey: isPushConfigured() ? String(process.env.VAPID_PUBLIC_KEY || "").trim() : "",
+    available: pushDelivery.isWebPushConfigured(),
+    publicKey: pushDelivery.isWebPushConfigured() ? String(process.env.VAPID_PUBLIC_KEY || "").trim() : "",
+    // iOS 앱(론박스터디)은 웹 푸시 대신 애플 푸시로 받는다.
+    nativeAvailable: pushDelivery.isApnsConfigured(),
   });
 }
 
@@ -167,7 +169,7 @@ async function handleStudentSubscription(action, body, req, res) {
     res.status(200).json({ ok: true, preferences });
     return;
   }
-  if (!isPushConfigured()) {
+  if (subscription.native ? !pushDelivery.isApnsConfigured() : !pushDelivery.isWebPushConfigured()) {
     res.status(503).json({ ok: false, error: "push_not_configured" });
     return;
   }
@@ -259,11 +261,11 @@ async function handleAdminSend(body, req, res) {
     url: "/#home",
     tag: `student-message-${messageId}`,
   });
-  configureWebPush();
+  const deliver = pushDelivery.createPushDelivery();
   let sentCount = 0;
   let failedCount = 0;
   for (const batch of chunkArray(deliverySubscriptions, SEND_BATCH_SIZE)) {
-    const results = await Promise.all(batch.map((subscription) => sendOneNotification(subscription, payload)));
+    const results = await Promise.all(batch.map((subscription) => sendOneNotification(deliver, subscription, payload)));
     results.forEach((result) => {
       if (result.sent) sentCount += 1;
       else failedCount += 1;
@@ -285,12 +287,9 @@ async function handleAdminSend(body, req, res) {
   });
 }
 
-async function sendOneNotification(subscription, payload) {
+async function sendOneNotification(deliver, subscription, payload) {
   try {
-    await webPush.sendNotification({
-      endpoint: subscription.endpoint,
-      keys: { p256dh: subscription.p256dh, auth: subscription.auth },
-    }, payload, { TTL: 60 * 60 * 24 });
+    await deliver(subscription, payload, { TTL: 60 * 60 * 24 });
     return { sent: true };
   } catch (error) {
     if (error?.statusCode === 404 || error?.statusCode === 410) {
@@ -357,6 +356,11 @@ function requirePushAdmin(req, res) {
 }
 
 function normalizePushSubscription(value) {
+  // iOS 앱: 앱이 받은 애플 기기 토큰. 저장할 주소는 서버가 만든다.
+  if (value?.native === "apns") {
+    const native = pushDelivery.apnsSubscription(value.token);
+    return native ? { ...native, native: true } : null;
+  }
   const endpoint = normalizeText(value?.endpoint, 2048);
   const p256dh = normalizeText(value?.keys?.p256dh, 512);
   const auth = normalizeText(value?.keys?.auth, 512);
@@ -392,16 +396,9 @@ function hashDeviceToken(value) {
   return crypto.createHash("sha256").update(String(value || "")).digest("hex");
 }
 
+// 웹 푸시나 애플 푸시 중 하나라도 설정돼 있으면 보낼 수 있다.
 function isPushConfigured() {
-  return Boolean(process.env.VAPID_SUBJECT && process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY);
-}
-
-function configureWebPush() {
-  webPush.setVapidDetails(
-    String(process.env.VAPID_SUBJECT).trim(),
-    String(process.env.VAPID_PUBLIC_KEY).trim(),
-    String(process.env.VAPID_PRIVATE_KEY).trim()
-  );
+  return pushDelivery.isWebPushConfigured() || pushDelivery.isApnsConfigured();
 }
 
 function chunkArray(items, size) {

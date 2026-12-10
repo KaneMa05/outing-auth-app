@@ -7,8 +7,15 @@
 })(typeof self !== "undefined" ? self : this, function () {
   const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
   const DAY_MS = 24 * 60 * 60 * 1000;
-  const TASK_KINDS = ["weekly_exam", "wrong_note", "weekly_fitness"];
-  const TASK_LABELS = { weekly_exam: "주간평가", wrong_note: "오답노트", weekly_fitness: "주간 체력 과제" };
+  const TASK_KINDS = ["weekly_exam", "wrong_note", "weekly_fitness", "monthly_fitness"];
+  const TASK_LABELS = { weekly_exam: "주간평가", wrong_note: "오답노트", weekly_fitness: "주간 체력 과제", daily_fitness: "일일 체력 과제", monthly_fitness: "월간 체력평가" };
+  // 월간 체력평가: 오프라인 체력평가와 같은 종목. 팔굽·윗몸은 1분 동안 한 개수, 악력은 기구가 있을 때만(선택).
+  // key는 fitness_scores 열 이름과 맞춘다.
+  const MONTHLY_FITNESS_ITEMS = Object.freeze([
+    Object.freeze({ key: "push_up_count", label: "팔굽혀펴기", short: "팔굽", unit: "회", seconds: 60, max: 999 }),
+    Object.freeze({ key: "sit_up_count", label: "윗몸일으키기", short: "윗몸", unit: "회", seconds: 60, max: 999 }),
+    Object.freeze({ key: "grip_strength", label: "악력", short: "악력", unit: "kg", optional: true, max: 99.9, decimals: 1 }),
+  ]);
   const DOW_LABELS = ["월", "화", "수", "목", "금", "토", "일"];
 
   // 운영에 숨겨서 배포할 때 이 학번만 온관반 과제 기능을 쓴다(전역 스위치가 꺼진 동안).
@@ -32,6 +39,7 @@
       weekly_exam: { dow: 0, time: "15:00" },
       wrong_note: { dow: 1, time: "13:00" },
       weekly_fitness: { dow: 6, time: "12:00" },
+      monthly_fitness: { dow: 6, time: "12:00" },
     },
     // 설 연휴(7주차): 주간평가 수요일, 오답노트 목요일.
     weekOverrides: {
@@ -67,6 +75,9 @@
     config.wrongNoteStartWeek = clampInt(config.wrongNoteStartWeek, 1, 60, base.wrongNoteStartWeek);
     config.consultThreshold = clampInt(config.consultThreshold, 1, 99, base.consultThreshold);
     config.autoPenaltyEnabled = data.autoPenaltyEnabled === true;
+    // 자동 벌점을 켠 시각(서버가 저장). 이 시각 전에 마감한 과제는 자동 판정하지 않는다.
+    const enabledAt = Date.parse(data.autoPenaltyEnabledAt || "");
+    config.autoPenaltyEnabledAt = config.autoPenaltyEnabled && Number.isFinite(enabledAt) ? new Date(enabledAt).toISOString() : null;
     return config;
   }
 
@@ -123,7 +134,22 @@
     return { dow, time, dateKey: addDays(weekMonday(config, weekNumber), dow) };
   }
 
-  function taskTitle(kind, weekNumber) {
+  // 그 달의 마지막 일요일이 들어 있는 주(월~일)에 월간 체력평가를 낸다.
+  function isMonthlyFitnessWeek(config, weekNumber) {
+    const sunday = addDays(weekMonday(config, weekNumber), 6);
+    return addDays(sunday, 7).slice(0, 7) !== sunday.slice(0, 7);
+  }
+
+  // 체력평가 기록의 평가 월(YYYY-MM): 마감일(한국 시간)이 속한 달.
+  function monthlyFitnessMonth(task) {
+    return kstDateKey(task.due_at).slice(0, 7);
+  }
+
+  function taskTitle(kind, weekNumber, config) {
+    if (kind === "monthly_fitness") {
+      const month = Number(addDays(weekMonday(config, weekNumber), 6).slice(5, 7));
+      return `${month}월 월간 체력평가`;
+    }
     if (kind === "weekly_fitness") return `${weekNumber}주차 주간 체력 과제`;
     // 월요일 주간평가와 오답노트는 지난주 진도를 다룬다.
     return `${Math.max(1, weekNumber - 1)}주차 ${TASK_LABELS[kind]}`;
@@ -172,6 +198,18 @@
         due_at: kstDateTime(fitness.dateKey, fitness.time).toISOString(),
         targets: fitnessTargetsForWeek(config, week),
       });
+      if (isMonthlyFitnessWeek(config, week)) {
+        const monthly = deadlineFor(config, week, "monthly_fitness");
+        plan.push({
+          cohort: config.cohort,
+          week_number: week,
+          kind: "monthly_fitness",
+          title: taskTitle("monthly_fitness", week, config),
+          opens_at: kstDateTime(monday, "00:00").toISOString(),
+          due_at: kstDateTime(monthly.dateKey, monthly.time).toISOString(),
+          targets: {},
+        });
+      }
     }
     return plan;
   }
@@ -222,7 +260,7 @@
       if (data.confirmed !== true) return { ok: false, error: "confirm_required" };
       return { ok: true, payload: { photos, confirmed: true } };
     }
-    if (kind === "weekly_fitness") {
+    if (kind === "weekly_fitness" || kind === "daily_fitness") {
       const items = options.fitnessItems || DEFAULT_CONFIG.fitnessItems;
       const exempt = Array.isArray(options.exemptKeys) ? options.exemptKeys : [];
       const counts = {};
@@ -238,6 +276,25 @@
       const evaluation = evaluateFitness(items, options.targets || {}, counts, exempt);
       return { ok: true, payload: { counts, cafeUploaded: true, exempt, underQuota: evaluation.underQuota } };
     }
+    if (kind === "monthly_fitness") {
+      const records = {};
+      for (const item of MONTHLY_FITNESS_ITEMS) {
+        const raw = String(data.records?.[item.key] ?? "").trim();
+        if (!raw) {
+          if (item.optional) { records[item.key] = null; continue; }
+          return { ok: false, error: "count_required", item: item.key };
+        }
+        const number = Number(raw);
+        const factor = 10 ** (item.decimals || 0);
+        const value = Math.round(number * factor) / factor;
+        if (!Number.isFinite(number) || value < 0 || value > item.max || (!item.decimals && !Number.isInteger(number))) {
+          return { ok: false, error: "count_required", item: item.key };
+        }
+        records[item.key] = value;
+      }
+      if (data.cafeUploaded !== true) return { ok: false, error: "cafe_upload_required" };
+      return { ok: true, payload: { records, cafeUploaded: true } };
+    }
     return { ok: false, error: "unsupported_kind" };
   }
 
@@ -247,11 +304,12 @@
     const now = context.now ? new Date(context.now) : new Date();
     const due = new Date(task.due_at);
     if (!task.is_active && task.is_active !== undefined) return [];
-    if (!(due < now)) return [];
+    if (task.kind === "daily_fitness" ? !(due <= now) : !(due < now)) return [];
     if (task.kind === "weekly_exam" && !task.exam_id) return [];
     const result = [];
     const label = TASK_LABELS[task.kind];
     for (const student of students) {
+      if (task.student_id && task.student_id !== student.id) continue;
       if (student.created_at && new Date(student.created_at) > due) continue;
       if (context.excused?.has?.(`${task.id}:${student.id}`)) continue;
       let submittedAt = null;
@@ -263,15 +321,102 @@
         if (times.length) submittedAt = new Date(Math.max(...times));
       } else {
         const submission = (context.submissions || []).find((row) => row.task_id === task.id && row.student_id === student.id);
-        if (submission) submittedAt = new Date(submission.submitted_at);
+        if (submission) submittedAt = submission.is_late === false ? new Date(Math.min(due.getTime(), new Date(submission.submitted_at).getTime())) : new Date(submission.submitted_at);
       }
       if (!submittedAt) {
         result.push({ student_id: student.id, rule_key: "missing", points: 1, reason: `${task.title} 미제출 (자동)` });
-      } else if (submittedAt > due) {
+      } else if (submittedAt > due && task.kind !== "weekly_exam") {
+        // 주간평가는 응시 기록이 하나라도 있으면 자동 벌점을 주지 않는다(늦은 응시는 조교가 판단).
         result.push({ student_id: student.id, rule_key: "late", points: 1, reason: `${task.title} 기한 미준수 (자동)` });
       }
     }
     return result;
+  }
+
+  // 승인된 전 주 체력 면제는 그 과제로부터 만들어진 일일 체력에도 적용한다.
+  function exemptionFor(task, studentId, exemptions = []) {
+    const matches = exemptions.filter((row) => row.student_id === studentId &&
+      (row.task_id === task.id || row.daily_task_id === task.id || (task.source_task_id && row.task_id === task.source_task_id)));
+    return matches.find((row) => row.status === "approved") || matches.find((row) => row.status === "pending") || matches[0] || null;
+  }
+
+  function penaltyStanding(total, consultThreshold = 10) {
+    if (total >= 15) return { key: "removal", label: "강퇴 대상 · 관리자 확인 필요" };
+    if (total >= 13) return { key: "warning", label: "최종 경고" };
+    if (total >= consultThreshold) return { key: "consult", label: "상담 필요" };
+    if (total >= consultThreshold - 2) return { key: "near", label: "상담 임박" };
+    return { key: "normal", label: "" };
+  }
+
+  function studyWeek(curriculum, config, week, track, checks = [], throughDate = "") {
+    const recorded = new Map(checks.map((row) => [row.study_date, row.items || {}]));
+    const monday = weekMonday(config, week);
+    return Array.from({ length: 7 }, (_, day) => {
+      const date = addDays(monday, day);
+      const { lessons, offDay } = lessonsForDate(curriculum, date, track, config.startDate);
+      const orientation = lessons.length === 1 && /오리엔테이션|OT/.test(lessons[0].text);
+      const items = studyChecklistFor(lessons, { orientation }).map(({ key, label }) => ({
+        key, label, completed: recorded.get(date)?.[key] === true,
+      }));
+      return { date, lessons, offDay, items, elapsed: !throughDate || date <= throughDate };
+    });
+  }
+
+  function taskRecord(task, studentId, now, submissions, exemptions, rank) {
+    const exemption = exemptionFor(task, studentId, exemptions);
+    const submission = submissions.find((row) => row.task_id === task.id);
+    const due = new Date(task.due_at);
+    const isClosed = task.kind === "daily_fitness" ? now >= due : now > due;
+    let status = isClosed ? "missing" : now < new Date(task.opens_at) ? "upcoming" : "open";
+    if (task.kind === "weekly_exam") {
+      if (!task.exam_id) status = "unlinked";
+      else if (rank) status = "submitted";
+    } else if (submission) {
+      status = submission.review_status === "returned" ? "returned" : submission.is_late ? "late" : "submitted";
+    }
+    if (exemption?.status === "approved") status = "excused";
+    return {
+      id: task.id, title: task.title, kind: task.kind, date: task.task_date || kstDateKey(task.due_at),
+      dueAt: task.due_at, week: task.week_number, status,
+      submittedAt: submission?.submitted_at || null,
+      exemptionStatus: exemption?.status || null,
+    };
+  }
+
+  function buildNotices({ studentId, data, now }) {
+    const notices = [];
+    const standing = penaltyStanding(data.penalties?.total || 0, data.config?.consultThreshold);
+    if (["warning", "removal", "consult"].includes(standing.key)) {
+      notices.push({ kind: "standing", title: standing.label, detail: "누적 벌점 " + data.penalties.total + "점" });
+    }
+    for (const task of data.tasks || []) {
+      const exemption = exemptionFor(task, studentId, data.exemptions);
+      const submission = data.submissions?.find((row) => row.task_id === task.id);
+      if (exemption?.status === "approved") continue;
+      if (submission?.review_status === "returned") {
+        const closedDaily = task.kind === "daily_fitness" && now >= new Date(task.due_at);
+        notices.push({ kind: "returned", taskId: task.id, title: (closedDaily ? "검수 반려 · " : "다시 제출 · ") + task.title,
+          detail: submission.review_note || "제출물을 확인해 주세요." });
+        continue;
+      }
+      if (submission || (task.kind === "weekly_exam" && (!task.exam_id || data.examStatus?.[task.exam_id]))) continue;
+      const remaining = Date.parse(task.due_at) - now.getTime();
+      if (remaining <= 0 || remaining > DAY_MS || now < new Date(task.opens_at)) continue;
+      notices.push({ kind: "deadline", taskId: task.id, title: "마감 예정 · " + task.title, detail: formatKstDateTime(task.due_at) + "까지" });
+    }
+    // 발행됐지만 아직 열어 보지 않은 월간 리포트.
+    for (const row of data.reports || []) {
+      if (row.viewed_at || !row.published_at) continue;
+      notices.push({ kind: "report", reportId: row.id, title: "월간 리포트 도착 · " + row.week_from + "~" + row.week_to + "주차",
+        detail: "담당 선생님 코멘트와 이번 회차 기록을 확인해 보세요." });
+    }
+    for (const row of data.exemptions || []) {
+      if (row.status === "pending" || now.getTime() - Date.parse(row.decided_at) > 30 * DAY_MS) continue;
+      const task = data.tasks.find((item) => item.id === (row.task_id || row.daily_task_id));
+      notices.push({ kind: row.status === "approved" ? "approved" : "rejected", title: (row.status === "approved" ? "면제 승인" : "면제 반려") + " · " + (task?.title || "과제"),
+        detail: row.decision_note || "면제·예외 신청에서 확인할 수 있어요." });
+    }
+    return notices;
   }
 
   // 같은 시험의 과목 점수를 합쳐 전체 석차(온·오프 통합)를 만든다. 동점은 같은 등수.
@@ -311,11 +456,13 @@
   }
 
   // 온관반 시청일 기준 오늘의 강의. 현장 강의 다음날 보고, 토요일 강의는 다음 주 월요일에 본다.
-  function lessonsForDate(curriculum, dateKey, track) {
+  // startDate(운영 설정의 1주차 월요일)를 주면 설정의 N주차를 커리큘럼 N주차로 본다. 실제 개강(커리큘럼 시작일)과 같으면 결과가 같고,
+  // QA처럼 시작일을 앞당기면 진도도 그 주차를 따라간다(휴강 표시도 주차 기준). 없으면 커리큘럼 시작일을 쓴다.
+  function lessonsForDate(curriculum, dateKey, track, startDate) {
     if (!curriculum?.weeks) return { offDay: false, lessons: [] };
     const group = trackGroup(track);
     const allowed = curriculum.trackGroups?.[group] || [];
-    const config = { startDate: curriculum.startDate };
+    const config = { startDate: isDateKey(startDate) && kstWeekday(startDate) === 0 ? startDate : curriculum.startDate };
     const weekday = kstWeekday(dateKey);
     const lessons = [];
     let offDay = false;
@@ -346,7 +493,7 @@
 
   function studyChecklistFor(lessons, options = {}) {
     if (!lessons.length) return [];
-    if (options.orientation) return [{ key: "lecture", label: "이론 강의", hint: "오늘 진도 강의를 모두 시청해 주세요." }];
+    if (options.orientation) return [{ key: "lecture", label: "OT 강의 시청", hint: "오리엔테이션은 기출 분석·MBT가 없어요." }];
     const hasCrim = lessons.some((lesson) => lesson.key === "crim");
     return [
       { key: "lecture", label: "이론 강의", hint: "오늘 진도 강의를 모두 시청해 주세요." },
@@ -387,6 +534,9 @@
     TASK_KINDS,
     TASK_LABELS,
     DOW_LABELS,
+    MONTHLY_FITNESS_ITEMS,
+    isMonthlyFitnessWeek,
+    monthlyFitnessMonth,
     TEST_STUDENT_IDS,
     isTestStudentId,
     normalizeConfig,
@@ -395,6 +545,11 @@
     evaluateFitness,
     validateSubmissionPayload,
     judgeTask,
+    exemptionFor,
+    penaltyStanding,
+    studyWeek,
+    taskRecord,
+    buildNotices,
     computeWeeklyRanks,
     trackGroup,
     lessonsForDate,
