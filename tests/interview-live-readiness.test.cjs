@@ -33,3 +33,11 @@ test('database allows repeated test-app attempts while ordinary daily quota and 
  for(const marker of [undefined,false,'true'])await assert.rejects(live('reserve',{type:'student',id:'ip-a',testApp:marker},{requestKey:randomUUID()}),/daily_limit/);
  assert.equal((await f.db.query("select count(*)::integer n from ip_live_runs where student_id='ip-a'")).rows[0].n,5,'attempt history is preserved');
 });
+test('monthly cap is checked before a start ticket, with no provider call or student cost disclosure',async()=>{
+ for(const unavailable of [false,true]){
+  const handler=createHandler({requireMockAccess:async()=>{},config:{enabled:true,transport:'vercel',secret:'s'.repeat(64)},authenticateWeb:async()=>({id:'test'}),
+   budgetStatus:async()=>{if(unavailable)throw Error('offline');return {blocked:false,remainingUsd:.1};},invoke:async()=>({ok:true,ready:true})});
+  let status,data;await handler({method:'POST',headers:{host:'localhost','x-interview-test-app':'1'},body:{action:'start',requestKey:randomUUID(),sdp:'v=0'}},{setHeader(){},status(n){status=n;return this;},json(x){data=x;}});
+  assert.equal(status,unavailable?503:429);assert.equal(data.error,unavailable?'interview_budget_unavailable':'interview_budget_limit');assert.equal(data.ticket,undefined);assert.equal(data.remainingUsd,undefined);
+ }
+});

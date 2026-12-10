@@ -8,8 +8,9 @@ const {
 } = require("./teacher-auth-utils");
 
 const MAX_TEXT_LENGTH = 500;
+const { createPhotoRegistration } = require('../lib/student-identity-photo-registration.cjs');
 
-function createHandler({manage=args=>requestSupabase('POST','rpc/student_device_manage',args),register=registerRemoteDevice,validateDevice=validateRemoteDevice,revokeDevice=revokeRemoteDevice,listDevices=loadActiveDevices}={}) {
+function createHandler({manage=args=>requestSupabase('POST','rpc/student_device_manage',args),register=registerRemoteDevice,validateDevice=validateRemoteDevice,revokeDevice=revokeRemoteDevice,listDevices=loadActiveDevices,photoRegistration=createPhotoRegistration()}={}) {
 return async function handler(req, res) {
   if (req.method !== "POST") {
     res.setHeader("Allow", "POST");
@@ -160,6 +161,7 @@ return async function handler(req, res) {
       return;
     }
 
+    const photo = await photoRegistration.prepare(studentId, body.identityPhoto, body.deferIdentityPhoto === true);
     const result = await register({
       studentId,
       passwordHash,
@@ -184,6 +186,7 @@ return async function handler(req, res) {
       return;
     }
 
+    await photoRegistration.complete(studentId, photo);
     res.status(200).json({
       ok: true,
       status: result.status || "registered",

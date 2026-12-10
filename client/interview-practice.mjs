@@ -1,4 +1,4 @@
-import {mountPractice as mountRecordingPractice} from './interview-practice-core.mjs?v=20261130-result-examples';
+import {mountPractice as mountRecordingPractice} from './interview-practice-core.mjs?v=20261205-practice-tracks';
 import {captionNotice,captionSlot} from './interview-recording-captions.mjs?v=20261125-recording-captions';
 import {referenceSlot} from './interview-practice-examples.mjs?v=20261130-result-examples';
 
@@ -39,8 +39,11 @@ export function renderPractice(state){
  if(screen==='catalog'){
   html+=fieldChoice('분야');
   html+=`<div class="ip-mock-practice-segments" aria-label="질문 보기">${button('전체 질문','all',{attrs:`aria-pressed="${!stars}"`})}${button('즐겨찾기','stars',{attrs:`aria-pressed="${stars}"`})}</div>`;
-  const questions=all.filter(q=>!stars||favorites.has(q.id));html+=`<p class="ip-mock-practice-note">질문 ${questions.length}개${mode==='job'&&region?' · '+esc(region):''}</p>`;
-  html+=questions.map(q=>`<article class="ip-mock-practice-card"><div class="ip-mock-practice-question-row"><h4>${esc(questionTitle(q))}</h4>${button(icon('star'),'favorite',{attrs:`data-id="${esc(q.id)}" aria-label="${favorites.has(q.id)?'즐겨찾기 해제':'즐겨찾기 추가'}" aria-pressed="${favorites.has(q.id)}"`,className:'ip-mock-practice-star'})}</div><p class="ip-mock-practice-note" data-progress="${esc(q.id)}">${esc(progress(q.id))}</p>${button('이 질문 연습하기','one',{attrs:`data-id="${esc(q.id)}"`,disabled:busy})}</article>`).join('')||`<p class="ip-mock-practice-note">${stars?'즐겨찾기한 질문이 없습니다. 질문 옆의 별을 눌러 저장해보세요.':'선택한 조건에 맞는 질문이 없습니다.'}</p>`;
+  const answerFilter=state.answerFilter||'all',questions=state.listedQuestions||all.filter(q=>!stars||favorites.has(q.id));
+  html+=`<div class="ip-mock-practice-segments ip-mock-practice-answer-filters" role="group" aria-label="답변 상태">${[['all','전체'],['answered','답변 완료'],['unanswered','답변 미완료']].map(([value,label])=>button(label,'answer-filter',{attrs:`data-value="${value}" aria-pressed="${answerFilter===value}"`})).join('')}</div>`;
+  html+=`<p class="ip-mock-practice-note" data-answer-counts>질문 ${questions.length}개${Number.isInteger(state.answeredCount)?` · 완료 ${state.answeredCount} · 미완료 ${state.unansweredCount}`:''}${mode==='job'&&region?' · '+esc(region):''}</p>`;
+  const empty=answerFilter==='answered'?'선택한 조건에 답변 완료한 질문이 없습니다.':answerFilter==='unanswered'?'선택한 조건에 답변 미완료 질문이 없습니다.':stars?'즐겨찾기한 질문이 없습니다. 질문 옆의 별을 눌러 저장해보세요.':'선택한 조건에 맞는 질문이 없습니다.';
+  html+=questions.map(q=>`<article class="ip-mock-practice-card"><div class="ip-mock-practice-question-row"><h4>${esc(questionTitle(q))}</h4>${button(icon('star'),'favorite',{attrs:`data-id="${esc(q.id)}" aria-label="${favorites.has(q.id)?'즐겨찾기 해제':'즐겨찾기 추가'}" aria-pressed="${favorites.has(q.id)}"`,className:'ip-mock-practice-star'})}</div><p class="ip-mock-practice-note" data-progress="${esc(q.id)}">${esc(progress(q.id))}</p>${button('이 질문 연습하기','one',{attrs:`data-id="${esc(q.id)}"`,disabled:busy})}</article>`).join('')||`<p class="ip-mock-practice-note">${empty}</p>`;
  }
  if(screen==='live'){
   const preparing=countdown!==null;
@@ -74,7 +77,7 @@ function loadStyles(){
   let link=document.querySelector('[data-practice-styles]');
   if(link?.sheet){resolve();return;}
   const failed=()=>{link.remove();stylesReady=null;reject(Error('practice_styles_unavailable'));};
-  if(!link){link=document.createElement('link');link.rel='stylesheet';link.href='/client/interview-practice.css?v=20261125-recording-captions';link.dataset.practiceStyles='';}
+  if(!link){link=document.createElement('link');link.rel='stylesheet';link.href='/client/interview-practice.css?v=20261202-answer-filter';link.dataset.practiceStyles='';}
   link.addEventListener('load',resolve,{once:true});link.addEventListener('error',failed,{once:true});
   if(!link.isConnected)document.head.appendChild(link);
  });

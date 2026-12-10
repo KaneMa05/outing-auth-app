@@ -1,0 +1,44 @@
+스토어 공개 Slack 알림 — 이벤트 수신 방식
+2026-12-03
+
+수신 채널: 기존 면접반-앱 Slack Incoming Webhook.
+
+Apple
+- App Store Connect의 APP_STORE_VERSION_APP_VERSION_STATE_UPDATED 이벤트를 받는다.
+- 주소: https://outing-auth-app.vercel.app/api/store-release-events
+- 공식 x-apple-signature HMAC-SHA256을 원본 요청 바이트로 검증한다.
+- READY_FOR_DISTRIBUTION 및 이전 API 명칭 READY_FOR_SALE만 출시로 처리한다.
+- 심사 대기·승인 후 수동 출시 대기·TestFlight·테스트 ping은 출시 알림으로 보내지 않는다.
+- 버전 ID별 전송 기록을 기존 DB에 저장하여 중복 알림을 방지한다.
+- 기존 공개 버전 1.0.0/1.1.0/1.1.1/1.1.2는 baseline으로 등록해 과거 출시를 새로 알리지 않는다.
+- 이벤트 발생 시에만 기존 서버가 처리하며 정기 조회나 GitHub 예약 작업은 없다.
+- 공개 조회 캐시가 최신인 경우에만 버전명을 표시한다. 캐시가 늦으면 버전명을 생략하고
+  공식 출시 상태 변경과 App Store 링크를 안내한다.
+- Slack 전송 결과가 불명확하거나 완료 저장에 실패하면 uncertain으로 보존한다.
+  채널의 실제 수신 여부를 확인하기 전에는 자동 재전송하지 않는다.
+- STORE_RELEASE_EVENTS_ENABLED=true와 APP_STORE_RELEASE_WEBHOOK_SECRET이 필요하다.
+  기존 SLACK_INTERVIEW_APPLICATION_WEBHOOK_URL은 그대로 사용한다.
+- 수신 서명용 비밀은 Vercel 민감 환경변수와 해당 Apple 웹훅에만 등록한다.
+  App Store API 개인 키는 배포 서버에 추가하지 않는다.
+
+Android
+- 조사한 공식 기능에서 앱 출시용 외부 웹훅은 확인하지 못했다.
+- 메일은 필수 조건이 아니지만, 정기 조회를 하지 않으려면 다른 출시 알림 신호가 필요하다.
+- 사용자의 메일은 nate.com이며 메일 연동 필요성 질문 이후 메일 설정을 보류했다.
+- 이 변경으로 Android 메일 연결·정기 조회·Google Play 설정 변경을 활성화하지 않는다.
+
+서버 전용 기록
+- public.store_release_notifications: 서버 역할만 select/insert/update 가능, RLS 사용.
+- anon·authenticated·PUBLIC 접근 권한을 회수한다. 학생 데이터나 웹훅 비밀을 저장하지 않는다.
+- migration 20261203082315_store_release_event_notifications.
+- 단위·회귀 검증: node --test tests/store-release-events.test.cjs tests/application-slack.test.cjs tests/release-safety.test.js
+
+운영 보존
+- 배포 기준: 실제 운영 소스 fd58fab8bcf0e044a817320f0949bbd4c0069a14.
+- main e7b6388은 당시 실제 운영보다 오래되어 운영 커밋에서 별도 브랜치로 통합했다.
+- 브랜치 codex/store-release-events-20261203의 Git 자동 배포는 꺼 두고 검증 후보를 수동 승격한다.
+- 학생용 정적 화면·로그인·기존 신청 알림·네이티브 빌드 입력을 변경하지 않는다.
+
+공식 근거
+https://developer.apple.com/documentation/appstoreconnectapi/configuring-webhook-notifications
+https://developer.apple.com/help/app-store-connect/manage-your-team/manage-webhooks/

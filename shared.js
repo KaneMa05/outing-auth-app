@@ -261,6 +261,7 @@ const routePermissions = {
   "teacher-accounts": "accounts.write",
   managers: "managers.read",
   students: "students.read",
+  "student-photos": "students.read",
   "student-exam-numbers": "exam_numbers.read",
   "student-push": "notices.write",
   "device-history": "students.read",
@@ -289,6 +290,7 @@ function formatTopPercentLabel(value) {
 }
 
 function canUseRoute(route) {
+  if (route === 'student-photos') return isTeacherAdmin();
   return hasTeacherPermission(routePermissions[route]);
 }
 

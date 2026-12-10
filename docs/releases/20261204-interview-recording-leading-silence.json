@@ -1,0 +1,45 @@
+{
+  "dateKST": "2026-12-04",
+  "state": "LOCAL_VERIFIED_AWAITING_FINAL_PUSH_AND_INTERNAL_TESTFLIGHT_CONFIRMATION",
+  "baseline": "0da3972c965e384317d2796dcdcc9086dc3a50d1",
+  "reportedSymptom": "Long silence before the complete answer in per-question personal recording playback",
+  "cause": "Saved input audio ranges begin at the previous turn boundary and include the muted question/listening interval",
+  "change": "Opt-in local leading-silence inspection for the live interview personal-recording player; start 0.5 seconds before the first non-quiet window and retain the original ending",
+  "scope": [
+    "Only LiveRecordedAnswerPlayer opts in; other playback defaults keep original bounds",
+    "Existing cloud recordings work without database migration or audio replacement",
+    "No microphone, camera, interview timing, question selection, quota, video mux or feedback generation changes",
+    "Original files and saved turn bounds remain unchanged; all-silent or unreadable inspection falls back to original range",
+    "Scan on a background task; cached-file switching, pause/resume and stale completion are guarded"
+  ],
+  "verification": {
+    "releaseBuildPassed": true,
+    "ordinaryAppReleaseBuildPassed": true,
+    "newAudioPlaybackTestsPassed": 14,
+    "allPolicyTestsPassed": 161,
+    "feedbackUITestsPassed": 3,
+    "totalPassed": 164,
+    "failed": 0,
+    "skipped": 0,
+    "syntheticAudioOnly": true,
+    "actualStudentAudioDownloaded": false,
+    "paidAPICallsByAgent": 0,
+    "serverOrDatabaseChanges": false
+  },
+  "evidenceDirectory": "/private/tmp/interview-recording-leading-silence-20261204",
+  "delivery": {
+    "newInternalTestFlightRequired": true,
+    "appStoreRelease": false,
+    "pushed": false,
+    "uploaded": false,
+    "branchAutomaticServerDeployment": false
+  },
+  "limitations": [
+    "Conservative sound detection can retain some leading background sound to protect quiet first words",
+    "Actual-device playback of an existing recording remains to be confirmed after the app update"
+  ],
+  "approvalRule": {
+    "file": "AGENTS.md",
+    "instruction": "푸시와 배포는 비용이 발생하므로 사용자의 최종 확인을 받은 후 진행한다."
+  }
+}

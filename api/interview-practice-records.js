@@ -19,7 +19,7 @@ function defaults(){const auth=require('./teacher-auth-utils');return {
   if(session.role!=='admin'||!auth.hasPermission(session,write?'interview.write':'interview.read'))fail('forbidden');
   return {id:session.username};
  },
- invoke:(action,actor,body)=>require('./curriculum')._private.requestSupabase('POST','rpc/ip_practice_service',{p_action:action,p_actor:actor,p_body:body}),
+ invoke:(action,actor,body)=>require('./curriculum')._private.requestSupabase('POST',action==='list'?'rpc/ip_practice_history':'rpc/ip_practice_service',action==='list'?{p_actor:actor,p_body:body}:{p_action:action,p_actor:actor,p_body:body}),
  transcription:(action,actor,body)=>require('./curriculum')._private.requestSupabase('POST','rpc/ip_practice_transcription_service',{p_action:action,p_actor:actor,p_body:body}),
  captions:(actor,runId)=>require('./curriculum')._private.requestSupabase('POST','rpc/ip_practice_student_captions',{p_actor:actor,p_run_id:runId}),
  updateCaption:(actor,b)=>require('./curriculum')._private.requestSupabase('POST','rpc/ip_practice_update_student_caption',{p_actor:actor,p_run_id:b.runId,p_mode:b.mode,p_number:b.number,p_revision:b.studentRevision,p_text:b.text}),
@@ -28,12 +28,12 @@ function defaults(){const auth=require('./teacher-auth-utils');return {
 };}
 function studentCaption(c){return {number:c.number,status:c.status,text:c.text,studentText:c.studentText??null,studentRevision:c.studentRevision??0,studentUpdatedAt:c.studentUpdatedAt??null};}
 function validate(b){
- const fields={references:['runId','mode','questions'],caption_update:['runId','mode','number','studentRevision','text'],captions:['runId'],sync:['runId','mode','track','fieldId','fieldLabel','region','recordedAt','questionCount','completed','finished','turns'],uploaded:['runId','number','audioHash'],admin_list:['page','search','mode'],admin_get:['runId'],admin_audio:['runId','number'],admin_review:['runId','number','revision','reviewStatus','correctedText','note'],admin_retry:['runId','number']};
+ const fields={list:['page','mode'],get:['runId'],audio:['runId','number'],references:['runId','mode','questions'],caption_update:['runId','mode','number','studentRevision','text'],captions:['runId'],sync:['runId','mode','track','fieldId','fieldLabel','region','recordedAt','questionCount','completed','finished','turns'],uploaded:['runId','number','audioHash'],admin_list:['page','search','mode'],admin_get:['runId'],admin_audio:['runId','number'],admin_review:['runId','number','revision','reviewStatus','correctedText','note'],admin_retry:['runId','number']};
  if(!fields[b.action])fail('unsupported_action');
  if(Object.keys(b).some(k=>k!=='action'&&!fields[b.action].includes(k)))fail('invalid_request');
- if(b.action!=='admin_list'&&!UUID.test(b.runId||''))fail('invalid_request');
+ if(!['list','admin_list'].includes(b.action)&&!UUID.test(b.runId||''))fail('invalid_request');
  if('number' in b&&(!Number.isInteger(b.number)||b.number<1||b.number>20))fail('invalid_request');
- if(['uploaded','admin_audio','admin_review','admin_retry'].includes(b.action)&&!Number.isInteger(b.number))fail('invalid_request');
+ if(['uploaded','admin_audio','audio','admin_review','admin_retry'].includes(b.action)&&!Number.isInteger(b.number))fail('invalid_request');
  if(b.action==='admin_review'&&(!Number.isInteger(b.revision)||b.revision<1||!['pending','ok','minor','meaning','unclear'].includes(b.reviewStatus)||
   typeof b.correctedText!=='string'||b.correctedText.length>30000||typeof b.note!=='string'||b.note.length>3000||
   (['ok','minor','meaning'].includes(b.reviewStatus)&&!b.correctedText.trim())))fail('invalid_request');
@@ -51,13 +51,13 @@ function validate(b){
    }
   }
  }
- if(b.action==='admin_list'){
+ if(['list','admin_list'].includes(b.action)){
   if(b.page!==undefined&&(!Number.isInteger(b.page)||b.page<0||b.page>10000))fail('invalid_request');
   if(b.search!==undefined&&(typeof b.search!=='string'||b.search.length>120))fail('invalid_request');
   if(b.mode!==undefined&&!['','job','personality','ai'].includes(b.mode))fail('invalid_request');
  }
  if(b.action==='sync'){
-  if(!['job','personality','ai'].includes(b.mode)||!['공채','항해','기관','방제','관제','기타'].includes(b.track)||
+  if(!['job','personality','ai'].includes(b.mode)||!require('../lib/interview-practice-tracks.cjs').validTrack(b.track)||
    typeof b.recordedAt!=='string'||!Number.isFinite(Date.parse(b.recordedAt))||Date.parse(b.recordedAt)>Date.now()+86400000||
    !Number.isInteger(b.questionCount)||b.questionCount<0||b.questionCount>20||typeof b.completed!=='boolean'||typeof b.finished!=='boolean'||
    !Array.isArray(b.turns)||b.turns.length>20)fail('invalid_request');
@@ -107,7 +107,9 @@ function createHandler(deps){return async(req,res)=>{try{
   await d.invoke('uploaded',actor,b);return res.status(200).json({ok:true});
  }
  if(['admin_review','admin_retry'].includes(b.action))return res.status(200).json(await d.transcription(b.action,actor,b));
- const data=await d.invoke(b.action,actor,b);
+ if(b.action==='list'&&user.practiceMode){if(b.mode&&b.mode!==user.practiceMode)fail('forbidden');b.mode=user.practiceMode;}
+ const data=await d.invoke(b.action==='audio'?'get':b.action,actor,b);
+ if(['get','audio'].includes(b.action)&&user.practiceMode&&data.run?.mode!==user.practiceMode)fail('forbidden');
  if(b.action==='admin_list'){
   const result=await d.transcription('admin_summaries',actor,{runIds:data.runs.map(r=>r.id)});
   data.runs=data.runs.map(r=>({...r,transcription:result.summaries.find(s=>s.run_id===r.id)||{completed:0,processing:0,pending:0,failed:0,reviewed:0}}));
@@ -121,7 +123,7 @@ function createHandler(deps){return async(req,res)=>{try{
   for(const turn of data.turns.filter(t=>!t.uploaded&&t.audio_bytes>0))uploads.push({number:turn.number,audioHash:turn.audio_hash,url:await d.storage.upload(b.runId,turn)});
   return res.status(200).json({ok:true,uploads});
  }
- if(b.action==='admin_audio'){
+ if(['audio','admin_audio'].includes(b.action)){
   const turn=data.turns.find(t=>t.number===b.number&&t.uploaded);
   if(!turn)fail('not_found');return res.status(200).json({ok:true,url:await d.storage.signed(b.runId,turn)});
  }

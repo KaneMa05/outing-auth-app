@@ -199,11 +199,10 @@ for (const interviewPortal of ['false', 'true']) {
     form: 'auth-form', el: (tag, props, children) => ({ tag, children }),
     button: (label) => ({ tag: 'button', label }),
     renderLectureApplicationEntryCard: () => 'application-card',
-    renderStudentAuthInstallCard: () => 'install-card',
   });
   assert.equal(result.children[0], 'auth-form');
   assert.equal(result.children.some(child => child?.children?.includes('application-card')), interviewPortal !== 'true');
-  assert.equal(result.children.includes('install-card'), interviewPortal !== 'true');
+  assert.equal(result.children.includes('install-card'), false);
 }
 assert.match(appSource, /function enableLectureApplicationPush\(application\)/);
 assert.match(appSource, /action: "subscribe"/);

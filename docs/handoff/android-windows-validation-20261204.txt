@@ -1,0 +1,95 @@
+Windows Android 이어받기 안내 — 2026-12-04
+
+사용자가 승인한 공개 범위
+- 기존 전체 수강생 앱을 유지한다. 면접 수강권이 활성화된 지원 직렬 수강생에게 실전 모의면접을 공개한다.
+- 기타 직렬은 새 모의면접 응시에서 제외한다. 기존 기록 조회는 보존한다.
+- 고정 질문 및 환경 점검 생략은 승인된 테스트 계정의 테스트 빌드에만 제공한다. 공개 앱에는 노출하지 않는다.
+
+동기화 기준
+저장소: https://github.com/KaneMa05/outing-auth-app
+브랜치: codex/appstore-interview-production-20261204
+배포된 앱·서버 코드 기준: 08f29bfa6c76cdb630c5bcce9af08e081b37cb33
+제출 도구 보강: 933e918e0491571b5e8f2441f1274cd65b51a220
+App Store 1.1.3 (29)는 심사 대기이며 승인 후 자동 공개. 배포 기록: docs/releases/appstore-20261204/delivery.txt
+이 문서가 들어간 커밋과 이후 같은 브랜치의 배포 영수증 커밋을 fetch해 기준 SHA를 기록한다.
+main만 checkout하면 이번 작업이 빠질 수 있다. 서명 전용 브랜치를 Android 기준으로 사용하지 않는다.
+현재 Mac의 원래 작업 폴더는 별도로 보존했다. 다른 세션의 미커밋 변경을 reset/clean하거나 무조건 stash하지 않는다.
+
+현재 Android 상태 — 먼저 이식이 필요함
+공통 서버의 질문 선택·직렬·횟수·피드백 정책은 공통이다. 하지만 iOS Swift 코드는 Android에 자동 적용되지 않는다.
+Android InterviewApi.java / NativeInterviewCall.java에는 이전 WebRTC 직접 재생과 10분 종료 코드가 남아 있다.
+iOS의 확정 질문 PCM 재생, 재생 완료 ACK, 최신 준비/피드백 UI, 영상 및 녹음 앞 무음 처리와 대조해 차이를 해결해야 한다.
+기존 Android 문서(20261111)와 --test-sync 자료는 이전 UI의 참고 자료이다. 최신 구현과 충돌하면 현재 iOS/서버를 기준으로 한다.
+기존 Android APK가 빌드된다는 사실만으로 최신 기능을 검증했다고 보고하면 안 된다.
+
+Windows 준비
+1. ASCII 작업 경로(C:\ronpark\app 등), Git, 저장소 잠금 파일에 맞는 Node.js/npm.
+2. JDK 17, Android Studio/SDK(현재 compileSdk/targetSdk 36, minSdk 24), platform-tools/adb, Gradle wrapper.
+3. USB 디버깅을 허용한 실제 Android 휴대폰과 데이터 USB 케이블. adb devices에서 authorized인지 확인.
+4. 기존 테스트 APK와 같은 debug.keystore를 안전한 로컬 경로에 보관한다. 키를 Git/채팅에 넣지 않는다.
+   Play 업로드/릴리스 키를 테스트 빌드에 쓰지 않는다. .nativepreview 별도 패키지로 실제 서비스 앱을 보존한다.
+5. 실제 면접 테스트에는 승인된 면접 테스트 계정과 조용한 장소가 필요하다. 서버 API 키를 APK에 넣지 않는다.
+
+PowerShell 시작 예
+  git fetch origin
+  git worktree add -b codex/android-live-parity-20261204 C:\ronpark\android-live origin/codex/appstore-interview-production-20261204
+  Set-Location C:\ronpark\android-live
+  git rev-parse HEAD
+  npm ci
+기존 작업 폴더가 있으면 먼저 git status와 AGENTS.md를 읽고 변경/새 파일을 백업한다.
+위 worktree 명령은 기존 저장소에서 실행한다. 처음이면 해당 저장소를 먼저 clone한다.
+
+빌드 경로
+- scripts/play-store/generate-android.cjs가 기존 TWA 프로젝트를 .tmp/play-android에 생성한다.
+- @bubblewrap/core는 .tmp/play-tools/node_modules에 필요하다. 기존 프로젝트의 검증된 버전을 확인하고 설치한다.
+- 생성기는 127.0.0.1:4337의 아이콘을 참조하므로 scripts/play-store/preview-server.cjs의 실제 실행 인자를 확인하고 로컬 서버를 준비한다.
+- scripts/play-store/download-build-tools.cjs는 Windows JDK/SDK 다운로드 보조 도구이다. 이미 설치된 JDK/SDK가 있으면 재설치할 필요 없다.
+- 준비 예(실제 경로로 바꿔서 실행):
+  node scripts/play-store/prepare-native-interview.cjs --base=C:\ronpark\base-android --target=C:\ronpark\android-build --sdk=C:\Android\Sdk --debug-key=C:\ronpark\keys\debug.keystore --test-sync
+- --test-sync는 과거 테스트 포털/계측 자료도 복사하므로 최신 랜덤 모드 진입을 별도로 구현·확인한다.
+- 생성 결과에서:
+  .\gradlew.bat --no-daemon :interview:testDebugUnitTest :interview:assembleRelease :app:assembleDebug :app:assembleDebugAndroidTest
+처음에는 의존성을 받아야 하므로 무조건 --offline을 붙이지 않는다. 생성 폴더/키/APK/빌드 캐시는 커밋하지 않는다.
+
+핵심 이식 계약
+- native/ios/InterviewNative/Sources/InterviewNative의 InterviewCall, InterviewApprovedAudio, InterviewApprovedAudioPlayer,
+  InterviewRemoteAudioGate, InterviewModel, InterviewView, RecordingSilenceTrimmer와 대응한다. 실제 파일 이름은 rg --files로 확인한다.
+- SDP는 sendrecv를 유지한다. 수신 원격 오디오 트랙을 OFFER 생성 전부터 disabled/gain 0으로 만들고 통화 내내 유지한다.
+  sendonly SDP로 바꾸면 안 된다. lib/interview-approved-playback-sdp.cjs의 계약을 따른다.
+- approved-pcm-v1의 검증된 버퍼만 로컬 플레이어로 재생한다. 실제 재생 시작/완료 후 각각 ACK한다.
+  다운로드 완료/버퍼 수신 완료를 실제 재생 완료로 처리하지 않는다. 중복/지연 콜백과 이전 질문 ACK를 격리한다.
+- 공개 앱은 X-Interview-Live-App:1, focused12, approved-pcm-v1 및 사용자의 명시적 AI 분석 동의를 전달한다.
+  헤더는 권한이 아니다. 실제 사용자·기기 인증, 유효한 면접 수강권, 지원 직렬, 소유권 확인을 유지한다.
+- 준비 점검은 스피커→마이크 확인 버튼→카메라 상반신 하나의 테두리. 마이크/카메라는 해당 단계에서만 사용한다.
+- 기본 질문은 직무 3개→인성 2개. 직무 꼬리질문 최대 1개, 인성 최대 2개.
+- 질문 실제 재생 종료 후 답변 시작 대기 4초. 발화 종료 후 2초 확인, 다시 말하면 전환 취소.
+  답변 90초 제한과 남은 시간 비공개, 무응답 안내와 종료 멘트, 질문 소진 시 종료 정책을 iOS와 맞춘다.
+- 오디오/전사/결과는 서버 흐름을 유지하고 영상은 기기 보관, 본인 답변 음성만 포함한다.
+- 본인 녹음은 긴 선행 무음만 재생 시작점에서 생략하고 원본/답변 경계/중간 침묵/영상 시간축은 보존한다.
+
+검증 순서
+A. 코드/단위 검사: 인증·수강권·기타·10회 횟수·동의·명령 형식·PCM 순서/취소/ACK·자원 해제.
+B. 공개 UI: 오프라인/온라인 관리반/인터넷(lecture) 수강생의 기존 홈/탭, 교사/관리자 화면이 유지되는지 확인.
+   직무/인성 연습모드 진입/복귀, 한 질문 답변 완료/미완료 필터, 모의면접 하단 기록도 확인.
+C. 실제 Android 휴대폰 음성 검증: 첫 질문→답변→답변에 맞는 꼬리질문→다음 본질문→마무리→저장→피드백.
+   랜덤 모드를 우선한다. 고정 모드는 음성/전사/저장 반복 검증용이며 적응형 꼬리질문 검증을 대체하지 못한다.
+   정상 답변, 짧은 답변, 모른다는 답변, 정정, 중간 침묵 후 재개, 무응답, 90초 초과를 각각 확인한다.
+   준비 화면에서 마이크 권한 거절/재허용과 실제 입력을 확인한다. 에뮬레이터/화면 미러링만으로 판정하지 않는다.
+D. 중단/통신: 백그라운드, 전화/이어폰 경로, 단절/복귀, 중복 클릭, 종료 뒤 늦은 콜백과 마이크/카메라 해제.
+E. 녹음 앞 무음·자막·질문 원문·상세 피드백 구분·날짜 기록·기기 영상 조회/삭제를 확인한다.
+
+승인과 결과 보고
+무료/로컬 코드 검증부터 완료한다. 실제 유료 API 시험, 횟수 사용/초기화, DB 변경, 서버 배포 및 Play 업로드는 별도 최종 승인을 받는다.
+서버/DB는 이미 Mac에서 반영된 스키마와 마이그레이션 이름을 먼저 확인한다. 로컬과 운영의 타임스탬프가 다를 수 있어 무조건 supabase db push하지 않는다.
+학생 녹음/영상은 다운로드하지 않는다. 진단 로그는 개인정보/토큰을 제거한다.
+검증 결과는 통과/실패/미확인으로 구분하고 실제 실행한 명령, 기종/OS, 기준 SHA, APK 경로와 남은 결함을 보고한다.
+
+Windows Codex에 붙여넣을 프롬프트
+이 저장소의 AGENTS.md와 docs/handoff/android-windows-validation-20261204.txt를 먼저 읽고,
+origin/codex/appstore-interview-production-20261204를 기준으로 현재 Android 코드와 최신 iOS 실전 모의면접의 차이를 확인해주세요.
+기존 작업과 새 파일을 보존하고 codex/android-live-parity-20261204 별도 worktree에서 필요한 Android 변경만 이식해주세요.
+특히 approved-pcm-v1 재생/ACK, 직무 3→인성 2 및 직무 꼬리질문 1개 제한, 4초 답변 시작/2초 종료 확인,
+90초 제한, 종료·녹음·전사·피드백, 준비 점검과 일반 계정의 QA 메뉴 비노출을 검증해주세요.
+다른 수강생 유형 및 교사·관리자 화면에 영향이 없어야 합니다. 로컬 단위 검사와 Debug APK 빌드를 먼저 완료하고,
+실제 랜덤 모드 Android 음성 시험은 별도 승인을 받은 뒤 진행해주세요. iOS 검사 결과를 Android 통과로 간주하지 마세요.
+실행한 검사와 미확인 항목, APK 경로, 기준 커밋 및 남은 문제를 보고해주세요. 푸시·DB·서버·Play 배포는 제 최종 확인 전에는 진행하지 마세요.

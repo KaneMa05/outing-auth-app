@@ -1,0 +1,129 @@
+{
+  "baselineSource": "5bc5d400dfb221ceb551becb0cd8bbe87be2c7da",
+  "scope": "approved mock interview server reliability",
+  "fixes": {
+    "startup": "Prepare first question after sideband attachment, omit intro and check playback readiness every 100ms; no premature quota or answer clock",
+    "microphone": "Input-only DC removal, bounded lower-quantile noise calibration, 60ms speech evidence, earliest possible full playback boundary",
+    "noAnswer": "Four-second silence still owns next main; retain explicit notice through verification recovery and strip notice from stored question",
+    "mismatch": "One fresh bounded read on textual mismatch, never play rejected or mutated PCM; no retries of uncertain paid responses"
+  },
+  "tests": {
+    "files": 40,
+    "passed": 308,
+    "failed": 0,
+    "skipped": 0,
+    "beforeAfter": [
+      {
+        "name": "first-question",
+        "before": {
+          "exitCode": 1,
+          "summary": [
+            "ℹ tests 1",
+            "ℹ pass 0",
+            "ℹ fail 1",
+            "ℹ skipped 0"
+          ]
+        },
+        "after": {
+          "exitCode": 0,
+          "summary": [
+            "ℹ tests 1",
+            "ℹ pass 1",
+            "ℹ fail 0",
+            "ℹ skipped 0"
+          ]
+        }
+      },
+      {
+        "name": "noise-no-answer",
+        "before": {
+          "exitCode": 1,
+          "summary": [
+            "ℹ tests 1",
+            "ℹ pass 0",
+            "ℹ fail 1",
+            "ℹ skipped 0"
+          ]
+        },
+        "after": {
+          "exitCode": 0,
+          "summary": [
+            "ℹ tests 1",
+            "ℹ pass 1",
+            "ℹ fail 0",
+            "ℹ skipped 0"
+          ]
+        }
+      },
+      {
+        "name": "notice-recovery",
+        "before": {
+          "exitCode": 1,
+          "summary": [
+            "ℹ tests 1",
+            "ℹ pass 0",
+            "ℹ fail 1",
+            "ℹ skipped 0"
+          ]
+        },
+        "after": {
+          "exitCode": 0,
+          "summary": [
+            "ℹ tests 1",
+            "ℹ pass 1",
+            "ℹ fail 0",
+            "ℹ skipped 0"
+          ]
+        }
+      },
+      {
+        "name": "fast-playback-pulse",
+        "before": {
+          "exitCode": 1,
+          "summary": [
+            "ℹ tests 1",
+            "ℹ pass 0",
+            "ℹ fail 1",
+            "ℹ skipped 0"
+          ]
+        },
+        "after": {
+          "exitCode": 0,
+          "summary": [
+            "ℹ tests 1",
+            "ℹ pass 1",
+            "ℹ fail 0",
+            "ℹ skipped 0"
+          ]
+        }
+      }
+    ],
+    "syntax": true,
+    "localBuildConfigGeneration": true,
+    "nativeChanged": false,
+    "databaseChanged": false,
+    "realVoiceApiCalls": 0,
+    "studentAudioDownloaded": false
+  },
+  "limits": [
+    "Real iPhone microphone SNR, acoustic echo and exact startup reduction require physical testing",
+    "Verified full-utterance buffering still contributes latency",
+    "Unrecoverable mismatch still closes safely after one retry; no guarantee of perfect ASR"
+  ],
+  "sourceHashes": {
+    "lib/interview-live-engine.js": "16caf5cfbe09c0ae81b37ca20e24f8a2bfc4f873473f6168f42e3796c28277e0",
+    "lib/interview-live-policy.js": "073314055ca824fb8ff7e9410971268e0e53f4766788bfc503a019f421dfe4d7",
+    "lib/interview-live-socket.js": "8f063664f4468244ca78699ef20b46c75acf28d64a872314fe117fc82da48d0e",
+    "lib/interview-live-transition.cjs": "41005e7bce2f4f2464c2ffd73b4c45ec890706a84bce5a8cceb26e517ff0a700",
+    "tests/interview-approved-playback-engine.test.cjs": "b4e31532964a8598b9ae5e437f4d6e3b51fe56391e0411cdc3747468c32bedd5",
+    "tests/interview-fixed-voice.test.cjs": "6d2ec9d5e87243468743c9c6d0fd9a0ac5da9be3bab5f751eb395b2969a64b04",
+    "tests/interview-four-second-no-answer.test.cjs": "8ecad46b25915a34b46d13f296b9ccf97a81ceefbf8ec1ac1c949f1270d450a3",
+    "tests/interview-live-checkpoint-nonblocking.test.cjs": "be17cc9fe3c6679dcba502713b6039249c18a4bf63da747a805d5ea5ea8f6fcf",
+    "tests/interview-live-delegation-gating.test.cjs": "930ebee4aa4d09eeccd824996e053c2ad28c3b9c6f0839a973aec6c8999c4fd9",
+    "tests/interview-live-preparation.test.cjs": "0f88d947e53b88028ee2b7283fda37e9223bd054c73283ded017146217e10676",
+    "tests/interview-live-transition.test.cjs": "f07bbd00dad2e0b122e6877ad4e9977b8fb906246cf9ceaa0f550ed597136a3e",
+    "vercel.json": "e9301d57acd85eb3c75354ed28d0f433f63e0f235617a1b402cc3baa35ace419",
+    "lib/interview-microphone-gate.cjs": "762d7338893b27115c3d60c60666ff21b1c0cc1f267ddd7a015cbfb0ed08eb16",
+    "tests/interview-microphone-gate.test.cjs": "1bdb067a1b84c1bcdfa81475ed1084b3dbf23749e05c4c3b1a2928a06060aea5"
+  }
+}

@@ -25,7 +25,8 @@ final class InterviewPortalSession {
     static String create(String mode){if(!InterviewTestPolicy.mode(mode))throw new IllegalArgumentException();String id=UUID.randomUUID().toString();sessions.put(id,new InterviewPortalSession(mode));return id;}
     static InterviewPortalSession take(String id){return sessions.remove(id);}
     void bootstrap(InterviewApi.Reply reply){post("/api/interview-prep",InterviewApi.json("action","practice_bootstrap","mode",mode),reply);}
-    void analysis(String action,JSONObject fields,InterviewApi.Reply reply){if(!Arrays.asList("status","get","submit").contains(action)||fields.has("action")){reply.done(null,"invalid_request");return;}try{fields.put("action",action);}catch(Exception e){reply.done(null,"invalid_request");return;}post("/api/interview-practice-openai",fields,reply);}
+    void nativePracticeLaunch(InterviewApi.Reply reply){post("/api/interview-native-practice",InterviewApi.json("action","launch","mode",mode),reply);}
+    void analysis(String action,JSONObject fields,InterviewApi.Reply reply){if(mode.equals("job")&&!action.equals("get")){reply.done(null,"job_feedback_moved");return;}if(!Arrays.asList("status","get","submit").contains(action)||fields.has("action")){reply.done(null,"invalid_request");return;}try{fields.put("action",action);}catch(Exception e){reply.done(null,"invalid_request");return;}post("/api/interview-practice-openai",fields,reply);}
     private void post(String path,JSONObject body,InterviewApi.Reply reply){
         if(cookie==null||cookie.isEmpty()){reply.done(null,"unauthorized");return;}
         Request r=new Request.Builder().url(InterviewTestPolicy.ORIGIN+path).header("Origin",InterviewTestPolicy.ORIGIN).header("X-Interview-Test-App","1").header("Cookie",cookie).post(RequestBody.create(body.toString(),MediaType.get("application/json"))).build();

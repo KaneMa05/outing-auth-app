@@ -36,7 +36,7 @@ export async function connectLive({request,audio,onEvent,onFailure,signal,mediaD
   if(closed)throw Error('cancelled');
   await peer.setRemoteDescription({type:'answer',sdp:result.sdp});await begin();
   deadlineTimer=setTimeout(onFailure,Math.max(0,Date.parse(result.deadline)-Date.now()));
-  return {runId,question:result.question,release,request:controlRequest,setMuted(value){if(!closed)stream.getAudioTracks().forEach(track=>{track.enabled=!value;});},async stop(){
+  return {runId,question:result.question,format:result.format,progress:result.progress,release,request:controlRequest,setMuted(value){if(!closed)stream.getAudioTracks().forEach(track=>{track.enabled=!value;});},async stop(){
    // Stop capturing immediately, but let the server await provider close acknowledgement.
    stream.getTracks().forEach(t=>t.stop());
    if(channel.readyState==='open')channel.send(JSON.stringify({type:'session.close',event_id:crypto.randomUUID()}));

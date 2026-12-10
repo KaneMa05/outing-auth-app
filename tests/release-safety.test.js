@@ -6,15 +6,15 @@ const { test } = require("node:test");
 test("both mobile interview entry points bypass the cached pre-announcement loaders", () => {
   const index = fs.readFileSync("index.html", "utf8");
   const portal = fs.readFileSync("interview.html", "utf8");
-  assert.ok(index.includes("interview-prep.js?v=20261130-result-examples"));
+  assert.ok(index.includes("interview-prep.js?v=20261205-practice-tracks"));
   const portalVersion=portal.match(/interview-portal\.js\?v=([^"']+)/)?.[1];
-  assert.ok(portalVersion&&portalVersion.slice(0,8)>='20261030','Interview portal must bypass pre-announcement cached loaders');
+  assert.equal(portalVersion,'20261205-practice-tracks','Interview portal must bypass cached track admission loaders');
   for (const file of ["interview-prep.js", "interview-portal.js"]) {
-    assert.ok(fs.readFileSync(file, "utf8").includes("interview-app-ui.js?v=20261130-result-examples"));
+    assert.ok(fs.readFileSync(file, "utf8").includes("interview-app-ui.js?v=20261205-practice-tracks"));
   }
-  for(const [module,version] of [['interview-native-practice.mjs','20261130-result-examples'],['interview-native-practice-launcher.mjs','20261119-native-beta']])assert.ok(fs.readFileSync('interview-app-ui.js','utf8').includes(module+'?v='+version));
-  for(const page of [index,portal])assert.ok(page.includes('interview-app.css?v=20261201-ios-footer-edge'));
-  for(const [file,module,version] of [['interview-app-ui.js','./client/interview-practice.mjs','20261130-result-examples'],['client/interview-practice.mjs','./interview-practice-core.mjs','20261130-result-examples'],['client/interview-practice-core.mjs','./interview-input-activity.mjs','20261119-mic-entry'],['client/interview-practice-core.mjs','./interview-question-audio.js','20261130-question-wording'],['client/interview-practice-pilot.mjs','./interview-practice-core.mjs','20261130-result-examples'],['client/interview-practice-core.mjs','./interview-practice-examples.mjs','20261130-result-examples']])
+  for(const [module,version] of [['interview-native-practice.mjs','20261130-result-examples'],['interview-native-practice-launcher.mjs','20261204-android-direct']])assert.ok(fs.readFileSync('interview-app-ui.js','utf8').includes(module+'?v='+version));
+  for(const page of [index,portal])assert.ok(page.includes('interview-app.css?v=20261202-home-practice-status'));
+  for(const [file,module,version] of [['interview-app-ui.js','./client/interview-practice.mjs','20261205-practice-tracks'],['client/interview-practice.mjs','./interview-practice-core.mjs','20261205-practice-tracks'],['client/interview-practice-core.mjs','./interview-input-activity.mjs','20261119-mic-entry'],['client/interview-practice-core.mjs','./interview-question-audio.js','20261130-question-wording'],['client/interview-practice-pilot.mjs','./interview-practice-core.mjs','20261205-practice-tracks'],['client/interview-practice-core.mjs','./interview-practice-examples.mjs','20261130-result-examples']])
     assert.ok(fs.readFileSync(file,'utf8').includes(module+'?v='+version),'Refresh practice permission and input fixes: '+file);
   assert.ok(!fs.readFileSync("sw.js", "utf8").includes("outing-auth-app-v550-ios-lecture-edges"));
   for(const [file,module,version] of [['interview-app-ui.js','interview-workspace.js','20261127-release-ready'],['interview-workspace.js','interview-preassignments.js','20261127-release-ready'],['interview-workspace.js','interview-life-ui.js','20261127-release-ready'],['interview-life-ui.js','client/interview-draft-questions.js','20261127-release-ready'],['interview-workspace.js','interview-writing-ui.js','20261126-review-complete'],['interview-workspace.js','interview-ai-ui.js','20261111-ai-retry'],['interview-ai-ui.js','client/interview-ai-client.js','20261111-ai-retry']])

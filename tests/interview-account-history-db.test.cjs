@@ -1,0 +1,42 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),{randomUUID}=require('node:crypto');
+const {PGlite}=require(process.env.PGLITE_MODULE||'@electric-sql/pglite');
+(async()=>{
+ const db=new PGlite();
+ try{
+  await db.exec(`create role anon;create role authenticated;create role service_role bypassrls;
+   create table public.ip_student_directory(id text primary key,is_active boolean,account_type text);
+   create table public.ip_members(student_id text primary key,enabled boolean,expires_on date,access_product text,mock_test_enabled boolean);
+   create table public.ip_settings(id boolean,enabled boolean);
+   create table public.ip_practice_runs(id uuid primary key,student_id text,mode text,track text,field_label text,region text,recorded_at timestamptz,question_count int,completed boolean,finished boolean);
+   alter table public.ip_practice_runs enable row level security;
+   grant select on ip_student_directory,ip_members,ip_settings,ip_practice_runs to service_role;
+   create function public.ip_termination_scope(text) returns text language sql security invoker set search_path='' as $$select 'active'::text$$;
+   revoke all on function public.ip_termination_scope(text) from public;grant execute on function public.ip_termination_scope(text) to service_role;
+   insert into ip_student_directory values('a',true,'student'),('b',true,'student');
+   insert into ip_members values('a',true,null,'interview_package',true),('b',true,null,'interview_only',false);
+   insert into ip_settings values(true,true);`);
+  const file=fs.readdirSync('supabase/migrations').find(f=>f.endsWith('_interview_account_records.sql'));
+  for(let i=0;i<32;i++)await db.query('insert into ip_practice_runs values($1,$2,$3,$4,$5,$6,$7,1,true,true)',[randomUUID(),'a',i===31?'ai':'job','공채','법규','서해',new Date(Date.now()-i*1000).toISOString()]);
+  for(const mode of ['job','ai'])await db.query('insert into ip_practice_runs values($1,$2,$3,$4,$5,$6,$7,1,true,true)',[randomUUID(),'b',mode,'공채','','',new Date().toISOString()]);
+  const before=(await db.query('select md5(string_agg(to_jsonb(r)::text,\'\' order by id)) hash,count(*) n from ip_practice_runs r')).rows[0];
+  await db.exec(fs.readFileSync('supabase/migrations/'+file,'utf8'));
+  assert.deepEqual((await db.query('select md5(string_agg(to_jsonb(r)::text,\'\' order by id)) hash,count(*) n from ip_practice_runs r')).rows[0],before);
+  const history=async(id,body={},type='student')=>(await db.query('select ip_practice_history($1::jsonb,$2::jsonb) result',[JSON.stringify({type,id}),JSON.stringify(body)])).rows[0].result;
+  await db.exec('set role service_role');
+  const first=await history('a'),second=await history('a',{page:1});
+  assert.equal(first.runs.length,30);assert.equal(first.hasMore,true);assert.equal(second.runs.length,2);assert.equal(second.hasMore,false);
+  assert.equal(new Set([...first.runs,...second.runs].map(r=>r.id)).size,32);
+  assert.equal((await history('a',{mode:'ai'})).runs.length,1);
+  assert.equal((await history('a',{mode:'personality'})).runs.length,0);
+  assert.equal((await history('b')).runs.length,1);assert.equal((await history('b',{mode:'ai'})).runs.length,0);
+  await assert.rejects(history('a',{},'admin'),/forbidden/);await assert.rejects(history(''),/unauthorized/);
+  await assert.rejects(history('a',{page:-1}),/invalid_request/);await assert.rejects(history('a',{mode:'invalid'}),/invalid_request/);
+  await db.exec("reset role;update ip_members set access_product='aptitude_only' where student_id='b';set role service_role");
+  await assert.rejects(history('b'),/not_enrolled/);
+  await db.exec('reset role;update ip_settings set enabled=false;set role service_role');await assert.rejects(history('a'),/not_enrolled/);
+  await db.exec('reset role;set role authenticated');await assert.rejects(history('a'),/permission denied/);
+  await db.exec('reset role;set role anon');await assert.rejects(history('a'),/permission denied/);
+  console.log('PASS account history: migration preserves all rows, account/mode isolation, AI gate, entitlement, global gate, pagination and server-only execution');
+ }finally{await db.close();}
+})().catch(e=>{console.error(e.message);process.exitCode=1;});

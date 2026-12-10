@@ -1,0 +1,51 @@
+{
+  "dateKST": "2026-12-04",
+  "candidateBase": "1f5e1a2bb44a336f2d41459163a5fb4fb586a99a",
+  "productionBase": "79cd9dcc58026bff706daf19af39bb1d3ad9428c",
+  "approval": "User requested the overall flow be checked and applied after the higher-model push/configuration/deployment review",
+  "targetNarratorModel": "gpt-realtime-2.1",
+  "requiredProductionSetting": {
+    "INTERVIEW_QUESTION_NARRATION_MODEL": "gpt-realtime-2.1"
+  },
+  "scope": "Existing approved test account; ordinary learner, teacher and administrator UI unchanged",
+  "changes": [
+    "Use fixed-plan spoken mains for fixed-mode public narration preparation; never prepare unused source-note wording",
+    "Return a deterministic completed no-answer result after owner lookup for terminal question-completion test runs; no inference, no report queue, no extra charge",
+    "Use the same no-answer result on get, analysis_request, analysis_get and analysis_retry without changing ordinary/historical/active/answered behavior"
+  ],
+  "verification": {
+    "passed": 348,
+    "failed": 0,
+    "skipped": 0,
+    "realHigherNarratorModuleAndEngineComposed": true,
+    "mockOpenAITransportOnly": true,
+    "actualPGliteBudgetContract": true,
+    "fixedAndRandomFifteenTurnsThroughClosing": true,
+    "randomThirdMainPrewarmMismatchRecovery": true,
+    "recordingFinalizationAndExactSavedAnswerPreservation": true,
+    "validatedQuoteCatalogFeedbackGeneratedAndQueried": true,
+    "repeatedReportReadDoesNotGenerateAnotherInference": true,
+    "noAnswerResultNoPaidCalls": true,
+    "ownerIsolation": true,
+    "newPaidCallsByAgent": 0,
+    "privateMediaDownloads": 0,
+    "nativeChanges": 0,
+    "newAppUpload": false,
+    "newDatabaseMigrations": 0,
+    "buildConfigGenerated": true,
+    "localPublicEnvironmentWasEmpty": true
+  },
+  "notEstablished": [
+    "The higher model account read-access and actual generated Korean pronunciation require deployed test app confirmation",
+    "No physical microphone/camera playback or human listening test was performed by these synthetic checks",
+    "Actual higher-model startup/transition latency has not been measured"
+  ],
+  "preserved": [
+    "Four seconds to start an answer after confirmed playback completion",
+    "Two seconds of quiet after speaking; real resumed speech invalidates stale proposals",
+    "Up to two grounded follow-ups per main; job block before personality block",
+    "Existing whole-run emergency cap and shared monthly budget",
+    "Exactly one regeneration only after a definitively completed invalid narration; no unknown paid retries",
+    "Recorded answers, quota rules, result history and local-video behavior"
+  ]
+}

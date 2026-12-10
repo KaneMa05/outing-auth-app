@@ -1,0 +1,56 @@
+{
+  "recordedAt": "2026-12-04T03:20:30.215068+00:00",
+  "version": "1.1.3",
+  "build": 29,
+  "state": "SUBMITTED_WAITING_FOR_REVIEW",
+  "releaseType": "AFTER_APPROVAL",
+  "publiclyAvailable": false,
+  "appleBuildProcessingState": "VALID",
+  "appleSubmissionId": "9e60384f-2f34-4547-b73b-099af71865b7",
+  "appleSubmissionState": "WAITING_FOR_REVIEW",
+  "lastObservedAppVersionState": "READY_FOR_REVIEW",
+  "sourceCommit": "08f29bfa6c76cdb630c5bcce9af08e081b37cb33",
+  "releaseHelperCommit": "933e918e0491571b5e8f2441f1274cd65b51a220",
+  "sourceBranch": "codex/appstore-interview-production-20261204",
+  "signingCommit": "0bc65bda7cc1fe4e87b9da340fee21d0f65824aa",
+  "submissionCommit": "89817da529c648d7065bdb7f6994a8e1ce67af3b",
+  "uploadRun": 47257270867,
+  "submissionRun": 47257735223,
+  "upload": {
+    "success": true,
+    "exitCode": 0,
+    "commit": "0bc65bda7cc1fe4e87b9da340fee21d0f65824aa",
+    "version": "1.1.3",
+    "buildNumber": "29",
+    "uploadedToAppStoreConnect": true,
+    "submittedForReview": false,
+    "publicReleasePerformed": false
+  },
+  "productionDeployment": "dpl_AC8Nzk5W4MwqBi29QCDw2FzfYNYq",
+  "productionState": "READY",
+  "migration": "interview_public_live_access",
+  "historicalRunCountBeforeAndAfter": 39,
+  "newRealInterviewsByAgent": 0,
+  "paidVoiceCallsByAgent": 0,
+  "studentMediaDownloaded": false,
+  "originalWorkspaceModified": false,
+  "newTestersInvited": false,
+  "checks": {
+    "server": 457,
+    "browser": 25,
+    "iosPublicRelease": 21,
+    "iosInternalFinalUniqueChecks": 188,
+    "storeHelperFinal": 6,
+    "productionSmoke": 16
+  },
+  "android": {
+    "nativeParityComplete": false,
+    "actualDeviceValidated": false,
+    "nextStep": "Use docs/handoff/android-windows-validation-20261204.txt on Windows; port the remaining native audio/UI differences before real-device random interview validation."
+  },
+  "resolvedDeliveryIssues": [
+    "One internal UI check initially lacked its localhost mock server; it passed after starting that server.",
+    "Automatic approval rejected blanket staging of a signing snapshot. Verified every copied file against the pushed source, removed unrelated source copies from the isolated signing tree, then staged only 28 named reviewed changes.",
+    "The first metadata attempt exceeded Apple review-note length. Reused the same valid build, preserved review login/business instructions and shortened the new summary; submission-only run succeeded."
+  ]
+}

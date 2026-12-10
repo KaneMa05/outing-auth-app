@@ -1,0 +1,45 @@
+{
+  "baseline": "eaf73ecd86e35c865519e0dcfe9f07568578bb2b",
+  "fix": "Approved playback interviews commit a stable two-second microphone-silence boundary; semantic incomplete decisions cannot park the same answer indefinitely. Grounded followups remain validated; rejected/incomplete model questions are discarded and next main is selected. Explicit repeat requests keep the same question with a two-repeat bound. Resumed speech still invalidates the pending transition.",
+  "tests": {
+    "passed": 311,
+    "failed": 0,
+    "skipped": 0,
+    "beforeAfter": [
+      {
+        "stage": "before",
+        "exitCode": 1,
+        "summary": [
+          "ℹ tests 2",
+          "ℹ pass 0",
+          "ℹ fail 2",
+          "ℹ skipped 0"
+        ]
+      },
+      {
+        "stage": "after",
+        "exitCode": 0,
+        "summary": [
+          "ℹ tests 2",
+          "ℹ pass 2",
+          "ℹ fail 0",
+          "ℹ skipped 0"
+        ]
+      }
+    ]
+  },
+  "realVoiceApiCalls": 0,
+  "nativeChanged": false,
+  "databaseChanged": false,
+  "limits": [
+    "Actual voice onset still waits for generation and verification after the two-second decision",
+    "Physical-device end-to-end retest is required; this is not a claim of instant audible transition"
+  ],
+  "hashes": {
+    "lib/interview-live-engine.js": "be491ba1a95b6003edc783fdb1feb942a89639390b1e98b53b8fe5b56c7b47f0",
+    "lib/interview-live-preparation.cjs": "f4a6143673f2f9392be12ba16e06fcf3e975df5bfd6eb4edb04ecf5b6faf34cd",
+    "lib/interview-live-provider.js": "0908da3e033293afa2b80535df11a04888b0b3205dce2f0d4b2bf51b09517545",
+    "tests/interview-approved-playback-engine.test.cjs": "0384338d540ef63381827cb3b61c96763ee2b9ff22cdedf0e4ec84feef840161",
+    "vercel.json": "b0b64e3ee97da17c124ab46661de15189c49eb606c770e90edf13b425d8cbc14"
+  }
+}

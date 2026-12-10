@@ -1,0 +1,143 @@
+{
+  "id": "fixed-voice-v1",
+  "version": "20261203.1",
+  "label": "고정 질문 음성 테스트",
+  "track": "공채",
+  "minimumSeconds": 900,
+  "completionMinimumSeconds": 0,
+  "maximumSeconds": 1200,
+  "completionPolicy": "questions_complete",
+  "questions": [
+    {
+      "key": "J1",
+      "id": "q-1b0b4b1339e0cba9b893bc93",
+      "sourcePrompt": "V-pass",
+      "revision": 2,
+      "category": "job",
+      "spokenPrompt": "브이패스의 기능과 활용 목적을 설명해 주시겠습니까?",
+      "followups": [
+        {
+          "id": "J1-F1",
+          "question": "브이패스와 에이아이에스는 어떤 점에서 구분해야 합니까?"
+        },
+        {
+          "id": "J1-F2",
+          "question": "출항 전에 브이패스의 어떤 상태를 확인하시겠습니까?"
+        }
+      ],
+      "supplement": {
+        "id": "J1-S",
+        "question": "브이패스의 선박용 장치와 육상 시스템은 어떻게 연동됩니까?"
+      },
+      "reference": {
+        "sourceId": "src-188faba46f8f77f7caa0f3df",
+        "occurrenceId": "src-188faba46f8f77f7caa0f3df-section0.xml-1221",
+        "answerSha256": "9f872c814a10129e2eee4ffedb550e28cf7dfe7310a953412fd3109468f1476d",
+        "answerMd5": "b206e276fb9b3480c97744e59101bcb8",
+        "rubricVersion": "practice-rubric-0.5"
+      }
+    },
+    {
+      "key": "J2",
+      "id": "q-cfaa82f92c7ed052b0aed164",
+      "sourcePrompt": "해양경찰법이 제정된 이유와 내용을 말해봐라",
+      "revision": 2,
+      "category": "job",
+      "spokenPrompt": "해양경찰법의 제정 목적과 주요 내용을 설명해 주시겠습니까?",
+      "followups": [
+        {
+          "id": "J2-F1",
+          "question": "해양경찰법에는 조직 운영과 관련해 어떤 내용이 규정돼 있습니까?"
+        },
+        {
+          "id": "J2-F2",
+          "question": "검문검색이나 무기 사용의 요건을 확인할 때 주의할 점은 무엇입니까?"
+        }
+      ],
+      "supplement": {
+        "id": "J2-S",
+        "question": "해양경찰의 권한 행사에서 기본법과 개별 법률을 어떻게 구분하시겠습니까?"
+      },
+      "reference": {
+        "sourceId": "src-188faba46f8f77f7caa0f3df",
+        "occurrenceId": "src-188faba46f8f77f7caa0f3df-section0.xml-872",
+        "answerSha256": "6bf5667414dfd79e4c0ca72ab9a84379ce2f4b1b04a764a494f69771d11818ce",
+        "answerMd5": "dcdfb583c996478dcb95917c592f5505",
+        "rubricVersion": "practice-rubric-0.5"
+      }
+    },
+    {
+      "key": "J3",
+      "id": "q-a0e7a21f6fabc626c9a735ff",
+      "sourcePrompt": "해양경찰 인명피해를 위해서 6대 안전사고를 이야기 해봐라",
+      "revision": 2,
+      "category": "job",
+      "spokenPrompt": "해양경찰이 분류하는 여섯 가지 해양사고를 말씀해 주시겠습니까?",
+      "followups": [
+        {
+          "id": "J3-F1",
+          "question": "사고 유형을 구분한 뒤 현장에서 함께 파악해야 할 사항은 무엇입니까?"
+        },
+        {
+          "id": "J3-F2",
+          "question": "해양사고에서 인명 위험과 추가 피해에는 어떻게 대응하시겠습니까?"
+        }
+      ],
+      "supplement": {
+        "id": "J3-S",
+        "question": "해양사고의 유형을 이름으로만 구분해서는 안 되는 이유는 무엇입니까?"
+      },
+      "reference": {
+        "sourceId": "src-188faba46f8f77f7caa0f3df",
+        "occurrenceId": "src-188faba46f8f77f7caa0f3df-section0.xml-612",
+        "answerSha256": "a696e65fe8d574057ecbfe9d59d2858e44000c084771812db49bb9a051672991",
+        "answerMd5": "e5dd024f36c12f261051e1c150cc2702",
+        "rubricVersion": "practice-rubric-0.5"
+      }
+    },
+    {
+      "key": "P1",
+      "id": "q-1a757da6894404dd4e00aaaa",
+      "sourcePrompt": "학창시절 동아리 활동은?",
+      "revision": 2,
+      "category": "personality",
+      "spokenPrompt": "학창 시절 동아리에서 맡았던 활동과 역할을 말씀해 주시겠습니까?",
+      "followups": [
+        {
+          "id": "P1-F1",
+          "question": "그 활동에서 본인이 직접 개선한 부분은 무엇입니까?"
+        },
+        {
+          "id": "P1-F2",
+          "question": "팀원의 의견이 달랐을 때 어떻게 조율하셨습니까?"
+        }
+      ],
+      "supplement": {
+        "id": "P1-S",
+        "question": "동아리 경험에서 배운 점을 이후 활동에 어떻게 적용하셨습니까?"
+      }
+    },
+    {
+      "key": "P2",
+      "id": "q-220afd909dd6efe1c389fae1",
+      "sourcePrompt": "실패했던 경험이 있나요?  / 실패를 통해 무얼 배웠나요?",
+      "revision": 2,
+      "category": "personality",
+      "spokenPrompt": "실패했던 경험과 그 경험에서 배운 점을 말씀해 주시겠습니까?",
+      "followups": [
+        {
+          "id": "P2-F1",
+          "question": "실패의 원인 가운데 본인의 책임은 무엇이었다고 생각하십니까?"
+        },
+        {
+          "id": "P2-F2",
+          "question": "같은 실패를 반복하지 않기 위해 어떤 행동을 바꾸셨습니까?"
+        }
+      ],
+      "supplement": {
+        "id": "P2-S",
+        "question": "실패 이후 개선한 방법이 효과가 있었다는 점을 어떻게 확인하셨습니까?"
+      }
+    }
+  ]
+}

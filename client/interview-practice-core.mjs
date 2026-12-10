@@ -1,3 +1,4 @@
+import {interviewTrackMatches} from './interview-tracks.js?v=20261205-practice-tracks';
 import {indexQuestionAudioCatalog,resolveQuestionAudio,questionDisplayPrompt} from './interview-question-audio.js?v=20261130-question-wording';
 import {createRecordingCaptions,captionSlot,captionNotice} from './interview-recording-captions.mjs?v=20261125-recording-captions';
 import {createPracticeExamples,referenceSlot} from './interview-practice-examples.mjs?v=20261130-result-examples';
@@ -5,9 +6,9 @@ import {createInputActivity} from './interview-input-activity.mjs?v=20261119-mic
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const hash=async blob=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',await blob.arrayBuffer()))].map(v=>v.toString(16).padStart(2,'0')).join('');
 const stamp=s=>new Date(s).toLocaleDateString('ko-KR',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'});
-export function eligible(questions,{mode,track,field='',region=''}){return questions.filter(q=>q.id&&q.prompt&&q.category===mode&&(!q.tracks?.length||q.tracks.includes(track))&&(!field||q.fieldIds?.includes(field))&&(mode!=='job'||!region||q.regions?.includes(region)));}
+export function eligible(questions,{mode,track,field='',region=''}){return questions.filter(q=>q.id&&q.prompt&&q.category===mode&&interviewTrackMatches(track,q.tracks||[])&&(!field||q.fieldIds?.includes(field))&&(mode!=='job'||!region||q.regions?.includes(region)));}
 export function questionProgress(records,id){const answered=records.filter(r=>r.turns.some(t=>t.questionId===id&&t.blob?.size>44));return {count:answered.length,latest:answered.map(r=>r.recordedAt).sort().at(-1)};}
-export function progressLabel(value){return value.count?`답변 완료 · ${value.count}회 · 최근 ${stamp(value.latest)}`:'아직 연습하지 않음 · 0회 · 최근 연습 없음';}
+export function progressLabel(value){return value.count?`답변 완료 · ${value.count}회 · 최근 ${stamp(value.latest)}`:'답변 미완료 · 0회 · 최근 연습 없음';}
 function openStore(){return new Promise((resolve,reject)=>{const r=indexedDB.open('ronpark-practice-pilot-v1',1);r.onupgradeneeded=()=>r.result.createObjectStore('runs',{keyPath:'runId'});r.onerror=()=>reject(r.error);r.onsuccess=()=>{const db=r.result;resolve({run(method,value){return new Promise((yes,no)=>{const tx=db.transaction('runs',method==='get'||method==='getAll'?'readonly':'readwrite'),request=tx.objectStore('runs')[method](value);let result;request.onsuccess=()=>result=request.result;tx.oncomplete=()=>yes(result);tx.onerror=()=>no(tx.error);tx.onabort=()=>no(tx.error);});},close:()=>db.close()});};});}
 export async function mountPractice(host,{mode,accountId,request,renderView,initialScreen='home',onClose}){
  const recordingCaptions=createRecordingCaptions({host,request});
@@ -15,6 +16,7 @@ export async function mountPractice(host,{mode,accountId,request,renderView,init
  const historyOnly=initialScreen==='records';
  let destroyed=false,busy=false,screen=historyOnly?'records':'home',catalog,store,records=[],field='',region='',count=3,stars=false,notice='',run=null,selected=[],index=0,stream,recorder,parts=[],questionAudio,questionTicket=0,answerStarted=0,timer,analyzer,audioContext,talking=false,playURLs=[],syncing=false,syncAgain=false,startGeneration=0,countdown=null,sessionStarted=0,historyResult=false;
  const scope='practice-pilot:'+encodeURIComponent(accountId)+':'+mode;
+ let answerFilter='all';
  let favorites=new Set();try{favorites=new Set(JSON.parse(localStorage.getItem(scope+':favorites')||'[]'));count=Number(localStorage.getItem(scope+':count'))||3;}catch{}
  if(![3,5,10,15,20].includes(count))count=3;
  let audioCatalogs={};
@@ -42,7 +44,10 @@ export async function mountPractice(host,{mode,accountId,request,renderView,init
  function stopHardware(){clearInterval(timer);stream?.getTracks().forEach(t=>t.stop());stream=null;if(audioContext){void audioContext.close();audioContext=null;}analyzer=null;}
  function releasePlayers(){host.querySelectorAll('audio').forEach(a=>a.pause());playURLs.forEach(URL.revokeObjectURL);playURLs=[];}
  function render(){if(destroyed)return;releasePlayers();const all=list(),fields=catalog?.fields||[];
-  if(renderView){host.innerHTML=renderView({screen,mode,busy,talking,countdown,index,selected,run,field,region,count,stars,notice,fields,all,catalog,favorites,historyResult,historyOnly,
+  const scoped=all.filter(q=>!stars||favorites.has(q.id));
+  const answeredCount=scoped.filter(q=>questionProgress(records,q.id).count>0).length;
+  const listedQuestions=scoped.filter(q=>answerFilter==='all'||(questionProgress(records,q.id).count>0)===(answerFilter==='answered'));
+  if(renderView){host.innerHTML=renderView({screen,mode,busy,talking,countdown,index,selected,run,field,region,count,stars,answerFilter,listedQuestions,answeredCount,unansweredCount:scoped.length-answeredCount,notice,fields,all,catalog,favorites,historyResult,historyOnly,
    records:records.map(r=>({...r,pending:r.synced!==JSON.stringify(meta(r))})),progress:id=>progressLabel(questionProgress(records,id)),
    questionTitle,audio:blob=>{const url=URL.createObjectURL(blob);playURLs.push(url);return url;}});
    host.querySelectorAll('audio').forEach(a=>a.onplay=()=>host.querySelectorAll('audio').forEach(other=>{if(a!==other)other.pause();}));recordingCaptions.show(screen==='result'?run:null);practiceExamples.show(screen==='result'?run:null);return;}
@@ -105,6 +110,7 @@ export async function mountPractice(host,{mode,accountId,request,renderView,init
   if(action==='back'){if(busy&&!['live','review'].includes(screen)){startGeneration++;busy=false;stopHardware();screen='home';notice='';render();return;}if(busy)return;if(['live','review'].includes(screen)){if(confirm('면접을 종료하고 지금까지의 답변을 저장할까요?'))await end(false);return;}if(screen==='home'){location.hash='#interview-prep?tab=mock';return;}screen=historyResult&&screen==='result'?'records':'home';notice='';render();return;}
   if(['catalog','settings','records','home'].includes(action)){screen=action;notice='';await reload();render();if(action==='records')void sync();}
   if(action==='all'||action==='stars'){stars=action==='stars';render();}
+  if(screen==='catalog'&&action==='answer-filter'&&['all','answered','unanswered'].includes(b.dataset.value)){answerFilter=b.dataset.value;render();}
   if(action==='favorite'){const id=b.dataset.id;if(!favorites.delete(id))favorites.add(id);localStorage.setItem(scope+':favorites',JSON.stringify([...favorites]));render();}
   if(action==='quick'||action==='configured')await start(sample(action==='quick'?3:count));
   if(action==='one')await start([b.dataset.id]);

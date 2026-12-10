@@ -8,9 +8,12 @@ import AVKit
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var phase
     @State private var showExit = false
+    @State private var initialLoad = false
+    private var recordsOnly = false
     @State private var deleting: PracticeRecord?
     @State private var showQuestionCatalog = false
     @State private var favoritesOnly = false
+    @State private var answerFilter = PracticeAnswerFilter.all
     @State private var showPracticeSettings = false
     @State private var editingCaption: PracticeRecordingCaption?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -18,7 +21,7 @@ import AVKit
     private let ink = Color(red: 21/255, green: 44/255, blue: 67/255)
     private let onClose: (() -> Void)?
     private let onWebRecords: (() -> Void)?
-    public init(mode: String = "job", loadSession: (() async throws -> [String: Any])? = nil,
+    public init(mode: String = "job", recordsOnly: Bool = false, loadSession: (() async throws -> [String: Any])? = nil,
                 requestAnalysis: ((String, [String: Any]) async throws -> [String: Any])? = nil,
                 syncRecords: (([String: Any], [Int: URL]) async throws -> Void)? = nil,
                 loadExamples: ((String, [[String: Any]]) async throws -> [String: Any])? = nil,
@@ -26,6 +29,7 @@ import AVKit
                 saveCaptions: ((String, Int, Int, String) async throws -> [String: Any])? = nil,
                 onClose: (() -> Void)? = nil, onWebRecords: (() -> Void)? = nil) {
         self.onClose = onClose
+        self.recordsOnly = recordsOnly
         self.onWebRecords = onWebRecords
         _recordingCaptions = StateObject(wrappedValue: PracticeRecordingCaptions(request: loadCaptions, save: saveCaptions))
         let model = PracticeModel(); model.sessionLoader = loadSession; model.cliRequest = requestAnalysis
@@ -65,24 +69,35 @@ import AVKit
             }
             .background(Color(red: 246/255, green: 248/255, blue: 250/255)).foregroundStyle(ink)
             .navigationTitle("모의면접").navigationBarTitleDisplayMode(.inline).tint(teal)
-            .toolbar { ToolbarItem(placement: .cancellationAction) {
+            .toolbar { if !showQuestionCatalog { ToolbarItem(placement: .cancellationAction) {
                 Button {
                     if model.screen == .live || model.screen == .jobReview { showExit = true }
                     else if model.navigateBack() { if let onClose { onClose() } else { dismiss() } }
                 } label: {
                     Label(model.isNavigationRoot ? "닫기" : "뒤로", systemImage: model.isNavigationRoot ? "xmark" : "chevron.left")
                 }.accessibilityIdentifier("practice.back")
-            } }
+            } } }
             .sheet(isPresented: $model.videoPresented, onDismiss: { model.stopPlayback() }) {
                 if let player = model.videoPlayer {
                     NavigationStack {
-                        VideoPlayer(player: player).ignoresSafeArea(edges: .bottom)
+                        VStack(spacing: 0) {
+                            VideoPlayer(player: player).frame(height: 280)
+                            ScrollView {
+                                VStack(alignment: .leading, spacing: 18) {
+                                    Text("질문별 복기").font(.headline)
+                                    ForEach(model.record?.turns ?? []) { turn in
+                                        videoReviewTurn(turn)
+                                    }
+                                }.frame(maxWidth: .infinity, alignment: .leading).padding()
+                            }
+                        }
                             .navigationTitle("면접 영상").navigationBarTitleDisplayMode(.inline)
                             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("닫기") { model.stopPlayback() } } }
                     }
                 }
             }
-            .sheet(isPresented: $showQuestionCatalog) { questionCatalog }
+            .navigationDestination(isPresented: $showQuestionCatalog) { questionCatalog }
+            .navigationDestination(isPresented: $showPracticeSettings) { practiceSettings }
             .sheet(isPresented: $showPracticeSettings) { practiceSettings }
             .sheet(item: $editingCaption) { caption in
                 if let turn = model.record?.turns.first(where: { $0.id == caption.number }) {
@@ -112,7 +127,7 @@ import AVKit
             }
         }
         .interactiveDismissDisabled(model.screen == .live || model.screen == .jobReview)
-        .task { await model.load() }
+        .task { if !initialLoad { initialLoad = true; await model.load(); if recordsOnly && model.portalAccount != nil { model.showRecords() } } }
         .task(id: captionRecordID) { await recordingCaptions.observe(captionRecordID) }
         .onChange(of: model.record?.adminSyncFingerprint) { _ in
             if let id = captionRecordID { Task { await recordingCaptions.refresh(id) } }
@@ -124,6 +139,15 @@ import AVKit
         guard phase == .active, model.screen == .result, model.feedbackDeferred,
               let saved = model.record, !saved.turns.isEmpty else { return nil }
         return saved.id
+    }
+    private func videoReviewTurn(_ turn: PracticeTurn) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("\(turn.id). " + model.questionTitle(for: turn)).font(.headline)
+            Text(turn.answer.isEmpty ? "저장된 답변 텍스트가 없습니다." : turn.answer).font(.subheadline)
+            if let summary = turn.feedbackSummary, !summary.isEmpty {
+                Text(summary).font(.subheadline).foregroundStyle(.secondary)
+            }
+        }
     }
     private var compactNotice: String {
         switch model.notice {
@@ -226,23 +250,34 @@ import AVKit
         case .result:
             result
         case .records:
-            Text("내 면접 기록").font(.title.bold())
-            action("연습 홈으로", id: "practice.records-home") { model.select(model.mode) }
-            if let onWebRecords { action("기존 웹 기록 보기", id: "practice.web-records") { model.stopPlayback(); onWebRecords() } }
-            if !model.archiveNotice.isEmpty {
-                Text(model.archiveNotice).font(.caption).foregroundStyle(.secondary)
+            HStack {
+                Text("내 면접 기록").font(.title2.bold())
+                Spacer()
+                Button("연습하기") { model.select(model.mode) }.font(.subheadline).frame(minHeight: 44).accessibilityIdentifier("practice.records-home")
             }
-            if model.visibleRecords.isEmpty { Text("아직 저장된 기록이 없습니다.").font(.subheadline) }
+            Text("날짜별로 녹음과 답변을 확인하세요.").font(.footnote).foregroundStyle(.secondary)
+            if let onWebRecords { Button("기존 웹 기록 보기") { model.stopPlayback(); onWebRecords() }.font(.caption).accessibilityIdentifier("practice.web-records") }
+            if !model.archiveNotice.isEmpty { Text(model.archiveNotice).font(.caption).foregroundStyle(.secondary) }
+            if model.visibleRecords.isEmpty { Text("아직 저장된 기록이 없습니다.").font(.subheadline).padding(.vertical, 20) }
             ForEach(model.visibleRecords) { record in
-                VStack(alignment: .leading, spacing: 10) {
-                    Text(record.createdAt.formatted(date: .abbreviated, time: .shortened)).font(.headline)
-                    Text(record.track + " · 질문 \(record.turns.count)개").font(.caption)
-                    if let field = record.fieldLabel { Text(field).font(.caption) }
-                    if let region = record.region { Text(region).font(.caption) }
-                    action("기록 보기", id: "practice.record-open.\(record.id)") { model.showRecord(record) }
-                    Button("기록 삭제", role: .destructive) { deleting = record }
-                }.padding().background(.white, in: RoundedRectangle(cornerRadius: 16))
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(alignment: .top) {
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(InterviewRecordDisplay.name(record.createdAt)).font(.headline)
+                            Text(([record.track] + [record.fieldLabel, record.region].compactMap { $0 }.filter { !$0.isEmpty } + ["질문 \(record.turns.count)개"]).joined(separator: " · ")).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                        }
+                        Spacer(minLength: 8)
+                        Menu { Button("기록 삭제", role: .destructive) { deleting = record } } label: { Image(systemName: "ellipsis").frame(width: 44, height: 44) }.accessibilityLabel("기록 관리")
+                    }
+                    Divider()
+                    HStack(spacing: 22) {
+                        Button { model.showRecord(record) } label: { Text("기록 보기").frame(minHeight: 44).contentShape(Rectangle()) }.accessibilityIdentifier("practice.record-open.\(record.id)")
+                        if model.hasVideo(record) { Button { model.playVideo(record) } label: { Label("영상 보기", systemImage: "play.circle").frame(minHeight: 44).contentShape(Rectangle()) }.accessibilityIdentifier("practice.record-video.\(record.id)") }
+                        Spacer(minLength: 0)
+                    }.font(.subheadline.weight(.semibold)).frame(minHeight: 44).buttonStyle(.plain)
+                }.padding(.horizontal, 16).padding(.vertical, 10).background(.white, in: RoundedRectangle(cornerRadius: 16))
             }
+
         }
     }
     private var isBetaPreparation: Bool { model.isPortalPractice && model.configurableQuestions }
@@ -325,61 +360,75 @@ import AVKit
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("완료") { showPracticeSettings = false } } }
         }
     }
-    private var listedQuestions: [PracticeQuestion] {
+    private var scopedCatalogQuestions: [PracticeQuestion] {
         model.catalogQuestions.filter { !favoritesOnly || model.favoriteQuestionIDs.contains($0.id) }
     }
+    private var answeredCatalogCount: Int {
+        scopedCatalogQuestions.filter { PracticeAnswerFilter.answered.includes(model.questionProgress[$0.id]) }.count
+    }
+    private var listedQuestions: [PracticeQuestion] {
+        scopedCatalogQuestions.filter { answerFilter.includes(model.questionProgress[$0.id]) }
+    }
+    private var emptyCatalogMessage: String {
+        switch answerFilter {
+        case .answered: return "선택한 조건에 답변 완료한 질문이 없습니다."
+        case .unanswered: return "선택한 조건에 답변 미완료 질문이 없습니다."
+        case .all: return favoritesOnly ? "선택한 조건에 즐겨찾기한 질문이 없습니다. 질문 목록에서 별을 눌러 저장해 보세요." : "선택한 조건에 맞는 질문이 없습니다. 분야나 지역을 변경해주세요."
+        }
+    }
     private var questionCatalog: some View {
-        NavigationStack {
-            VStack(alignment: .leading, spacing: 16) {
-                practiceDropdown(title: "분야", value: model.contentFields.first { $0.id == model.selectedField }?.label ?? "전체 분야", id: "practice.catalog-field") {
-                    Button("전체 분야") { model.changeField("") }
-                    ForEach(model.contentFields) { field in
-                        Button(field.label) { model.changeField(field.id) }
-                    }
+        VStack(alignment: .leading, spacing: 16) {
+            practiceDropdown(title: "분야", value: model.contentFields.first { $0.id == model.selectedField }?.label ?? "전체 분야", id: "practice.catalog-field") {
+                Button("전체 분야") { model.changeField("") }
+                ForEach(model.contentFields) { field in
+                    Button(field.label) { model.changeField(field.id) }
                 }
-                Picker("질문 보기", selection: $favoritesOnly) {
-                    Text("전체 질문").tag(false)
-                    Text("즐겨찾기").tag(true)
-                }.pickerStyle(.segmented).accessibilityIdentifier("practice.catalog-favorites-only")
-                Text("질문 \(listedQuestions.count)개" + (model.mode == "job" && !model.selectedRegion.isEmpty ? " · \(model.selectedRegion)" : ""))
-                    .font(.subheadline).foregroundStyle(.secondary)
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 12) {
-                        if listedQuestions.isEmpty {
-                            Text(favoritesOnly ? "선택한 조건에 즐겨찾기한 질문이 없습니다. 질문 목록에서 별을 눌러 저장해 보세요." : "선택한 조건에 맞는 질문이 없습니다. 분야나 지역을 변경해주세요.")
-                                .font(.subheadline).foregroundStyle(.secondary).padding(.vertical, 24)
-                        }
-                        ForEach(listedQuestions, id: \.id) { question in
-                            VStack(alignment: .leading, spacing: 12) {
-                                HStack(alignment: .top, spacing: 12) {
-                                    Text(question.displayPrompt).font(.body).frame(maxWidth: .infinity, alignment: .leading)
-                                    Button { model.toggleFavorite(question.id) } label: {
-                                        Image(systemName: model.favoriteQuestionIDs.contains(question.id) ? "star.fill" : "star")
-                                            .font(.title3).foregroundStyle(teal).frame(width: 44, height: 44)
-                                    }
-                                    .accessibilityLabel(model.favoriteQuestionIDs.contains(question.id) ? "즐겨찾기 해제" : "즐겨찾기 추가")
-                                    .accessibilityIdentifier("practice.favorite.\(question.id)")
+            }
+            Picker("질문 보기", selection: $favoritesOnly) {
+                Text("전체 질문").tag(false)
+                Text("즐겨찾기").tag(true)
+            }.pickerStyle(.segmented).accessibilityIdentifier("practice.catalog-favorites-only")
+            Picker("답변 상태", selection: $answerFilter) {
+                ForEach(PracticeAnswerFilter.allCases) { filter in Text(filter.label).tag(filter) }
+            }.pickerStyle(.segmented).accessibilityIdentifier("practice.catalog-answer-filter")
+            Text("질문 \(listedQuestions.count)개 · 완료 \(answeredCatalogCount) · 미완료 \(scopedCatalogQuestions.count - answeredCatalogCount)" + (model.mode == "job" && !model.selectedRegion.isEmpty ? " · \(model.selectedRegion)" : ""))
+                .font(.subheadline).foregroundStyle(.secondary)
+                .accessibilityIdentifier("practice.catalog-counts")
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 12) {
+                    if listedQuestions.isEmpty {
+                        Text(emptyCatalogMessage)
+                            .font(.subheadline).foregroundStyle(.secondary).padding(.vertical, 24)
+                    }
+                    ForEach(listedQuestions, id: \.id) { question in
+                        VStack(alignment: .leading, spacing: 12) {
+                            HStack(alignment: .top, spacing: 12) {
+                                Text(question.displayPrompt).font(.body).frame(maxWidth: .infinity, alignment: .leading)
+                                Button { model.toggleFavorite(question.id) } label: {
+                                    Image(systemName: model.favoriteQuestionIDs.contains(question.id) ? "star.fill" : "star")
+                                        .font(.title3).foregroundStyle(teal).frame(width: 44, height: 44)
                                 }
-                                let labels = model.contentFields.filter { question.fieldIDs?.contains($0.id) == true }.map(\.label)
-                                if !labels.isEmpty { Text(labels.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary) }
-                                Text((model.questionProgress[question.id] ?? PracticeQuestionProgress()).label)
-                                    .font(.caption).foregroundStyle((model.questionProgress[question.id]?.count ?? 0) > 0 ? teal : .secondary)
-                                    .accessibilityIdentifier("practice.question-progress.\(question.id)")
-                                action("이 질문 연습하기", enabled: !model.sessionLoading && !model.videoSaving, id: "practice.question-start.\(question.id)") {
-                                    showQuestionCatalog = false
-                                    model.start(questionIDs: [question.id])
-                                }
-                            }.padding(16).background(.white, in: RoundedRectangle(cornerRadius: 16))
-                        }
+                                .accessibilityLabel(model.favoriteQuestionIDs.contains(question.id) ? "즐겨찾기 해제" : "즐겨찾기 추가")
+                                .accessibilityIdentifier("practice.favorite.\(question.id)")
+                            }
+                            let labels = model.contentFields.filter { question.fieldIDs?.contains($0.id) == true }.map(\.label)
+                            if !labels.isEmpty { Text(labels.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary) }
+                            Text((model.questionProgress[question.id] ?? PracticeQuestionProgress()).label)
+                                .font(.caption).foregroundStyle((model.questionProgress[question.id]?.count ?? 0) > 0 ? teal : .secondary)
+                                .accessibilityIdentifier("practice.question-progress.\(question.id)")
+                            action("이 질문 연습하기", enabled: !model.sessionLoading && !model.videoSaving, id: "practice.question-start.\(question.id)") {
+                                showQuestionCatalog = false
+                                model.start(questionIDs: [question.id])
+                            }
+                        }.padding(16).background(.white, in: RoundedRectangle(cornerRadius: 16))
                     }
                 }
             }
-            .padding(20).background(Color(red: 246/255, green: 248/255, blue: 250/255))
-            .navigationTitle("질문 골라 연습").navigationBarTitleDisplayMode(.inline)
-            .onAppear { model.refreshQuestionProgress() }
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("닫기") { showQuestionCatalog = false } } }
-            .tint(teal)
         }
+        .padding(20).background(Color(red: 246/255, green: 248/255, blue: 250/255))
+        .navigationTitle("질문 골라 연습").navigationBarTitleDisplayMode(.inline)
+        .onAppear { model.refreshQuestionProgress() }
+        .tint(teal)
     }
     private var jobReview: some View {
         VStack(alignment: .leading, spacing: 18) {
@@ -454,7 +503,7 @@ import AVKit
                                 Text("답변 분석 중…").font(.subheadline)
                             }.accessibilityIdentifier("practice.analysis-progress.\(turn.id)")
                         }
-                        if let feedback = turn.analysis {
+                        if !model.feedbackDeferred, let feedback = turn.analysis {
                             Text("AI 연습 피드백").font(.caption).foregroundStyle(teal)
                             ForEach(["summary", "strength", "improvement", "nextPractice"], id: \.self) { key in
                                 if let value = key == "summary" ? turn.feedbackSummary : feedback[key], !value.isEmpty { Text(value).accessibilityIdentifier("practice.feedback.\(turn.id).\(key)").font(.subheadline) }
@@ -513,7 +562,7 @@ import AVKit
                             DisclosureGroup("예시답변") {
                                 VStack(alignment: .leading, spacing: 8) {
                                     Text(example).font(.subheadline).textSelection(.enabled)
-                                    Text("학습 참고용 · 공식 정답이 아닙니다.").font(.caption).foregroundStyle(.secondary)
+                                    Text(record.mode == "job" ? "답변의 핵심 내용과 구성을 참고해 연습해보세요." : "학습 참고용 · 공식 정답이 아닙니다.").font(.caption).foregroundStyle(.secondary)
                                 }.padding(.top, 6)
                             }.accessibilityIdentifier("practice.example.\(turn.id)")
                         } else if record.completed, record.finished != false, turn.exampleChecked == true {
@@ -856,3 +905,44 @@ struct RecordedAnswerPlayer: View {
         }
     }
 }
+
+#if DEBUG || INTERVIEW_TEST_APP
+/// Isolated saved-answer catalog; no microphone, website, upload or paid API.
+@MainActor public struct PracticeCatalogStatusFixture: View {
+    private let mode: String
+    public init(mode: String) { self.mode = mode }
+    public var body: some View { InterviewPracticeView(catalogFixtureMode: mode) }
+}
+private extension InterviewPracticeView {
+    init(catalogFixtureMode mode: String) {
+        onClose = nil; onWebRecords = nil
+        _recordingCaptions = StateObject(wrappedValue: PracticeRecordingCaptions(request: nil, save: nil))
+        let model = PracticeModel()
+        model.mode = mode; model.screen = .prep; model.sessionLoading = true
+        model.questionTitleLoader = { _, _ in [:] }
+        let account = "catalog-status-" + mode + "-" + UUID().uuidString
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(account)
+        model.makeAccountStore = { _ in
+            let store = try PracticeStore(root: root)
+            var saved = PracticeRecord(id: "11111111-1111-4111-8111-111111111111", mode: mode, track: "공채")
+            saved.accountID = account; saved.completed = true; saved.finished = true
+            saved.turns = [PracticeTurn(id: 1, question: "저장한 답변 질문", audio: "1.wav", questionID: "status-done")]
+            try store.save(saved)
+            try Data(repeating: 0, count: 128).write(to: store.audio(saved.id, "1.wav"))
+            return store
+        }
+        model.sessionLoader = {
+            let first = mode == "job" ? "criminal_law_investigation" : "teamwork"
+            let second = mode == "job" ? "domestic_maritime_law" : "failure"
+            let rows: [[String: Any]] = [
+                ["id": "status-done", "prompt": "저장한 답변 질문", "category": mode, "tracks": ["공채"], "fieldIds": [first]],
+                ["id": "status-todo", "prompt": "아직 답변하지 않은 질문", "category": mode, "tracks": ["공채"], "fieldIds": [first]],
+                ["id": "status-other", "prompt": "다른 분야의 질문", "category": mode, "tracks": ["공채"], "fieldIds": [second]]
+            ]
+            return ["accountId": account, "mode": mode, "track": "공채",
+                    "fields": [["id": first, "label": "첫 번째 분야"], ["id": second, "label": "두 번째 분야"]], "questions": rows]
+        }
+        _model = StateObject(wrappedValue: model)
+    }
+}
+#endif

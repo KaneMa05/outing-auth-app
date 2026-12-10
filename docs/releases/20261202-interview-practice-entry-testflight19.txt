@@ -1,0 +1,49 @@
+TestFlight 연습모드 메뉴 진입 수정 — 1.1.3 (19) 후보
+
+보고 및 재현
+- 사용자는 TestFlight 1.1.3 (18)에서 직무·인성 연습모드 메뉴를 누르는 즉시 앱이 종료된다고 보고함.
+- 기존 검증은 연습 화면을 직접 표시했으며, TestFlight 루트의 실제 메뉴 → 네이티브 연습 진입 경로를 포함하지 못했음.
+- 같은 typed NavigationStack 경로에 합성 계정을 연결한 Release 재현 테스트에서 두 모드 모두 준비 화면 표시 실패.
+- 로컬 재현에서는 앱이 실행 중인 채 메뉴로 돌아왔으며, 사용자 실기기의 강제 종료 스택 로그는 확보하지 못했음. 실기기 종료 예외의 정확한 종류는 단정하지 않음.
+
+변경
+- 연습 화면의 독립 NavigationStack을 TestFlight의 typed NavigationStack 안에 중첩하여 push하던 경로 제거.
+- 일반 수강생 앱에서 사용하는 구조와 동일하게, 별도 UIHostingController를 UIKit navigation controller로 우측에서 push.
+- 준비 화면의 닫기는 명시적인 onClose로 기존 메뉴에 복귀. 루트 WKWebView와 로그인 쿠키는 유지.
+- 실전 AI 면접은 기존 typed navigation path를 유지하고, 실제 TestFlight 루트 진입·복귀 테스트를 추가.
+- 직무·인성 준비 → 질문 목록 → 메뉴 복귀 → 재진입을 모두 검증하는 회귀 테스트 추가.
+- API·DB·웹 화면·음성·질문 선정·횟수·시간·녹음 저장 정책 변경 없음. 일반 앱의 기존 네이티브 연습 전환 코드도 변경하지 않음.
+
+검증
+- 변경 전 실제 루트 경로: 직무/인성 2개 실패. 수정 후 같은 경로 2개 통과.
+- 최종 Release: 정책 59개 + UI 15개 = 74개 모두 통과. 실패/건너뜀 0.
+- 실제 루트 경로의 직무·인성 진입/질문 목록/복귀/재진입 및 기존 실전 AI 진입/복귀 포함.
+- 기존 환경 점검·실전·고정 질문·횟수 확인·피드백·날짜 기록·영상·답변 상태 필터 UI 회귀 포함.
+- 테스트 전용 조건을 제외한 일반 출시 Release 빌드 통과.
+- 합성 계정과 응답만 사용. 실제 수강생 기록 변경, 면접 횟수 차감, 마이크 녹음, 유료 AI 호출 없음.
+- 실기기의 최종 확인은 새 TestFlight 빌드를 설치한 뒤 필요.
+
+범위 및 보존
+- 수정 파일: FocusedInterviewTestApp.swift / InterviewUITests.swift / 이 보고서.
+- 원본 작업 폴더와 배포한 18 소스는 보존. 별도 codex/interview-practice-entry-crash-20261202 브랜치/worktree에서 작업.
+- 변경 전 백업: /private/tmp/ronpark-practice-entry-crash-backup-20261202
+- 사용자가 최종 확인 질문에 다른 세션의 402772fd를 포함해 반영하도록 요청.
+- 402772fd5178d75bb9cc69f27ea612b21822cf65를 병합하여 커밋 이력에 포함. 원본 작업 폴더의 진행 중 코드는 가져오거나 수정하지 않음.
+- 현재 운영 402772fd / dpl_Df94oBf6RVYC9x3Xt1BDRNrrUiQ3를 유지. 두 운영 도메인의 계정 기록 모듈이 해당 커밋과 같은 것을 확인.
+- 20261202145514_interview_account_records는 다른 세션에서 이미 운영 적용. 이번 작업에서 재적용하거나 데이터 변경하지 않음.
+- 통합 Node 테스트 57개 및 공통 기록/출시 통합 Chrome 테스트 통과. PGlite에서 행 보존·본인 계정/모드 격리·AI 접근 조건·수강 권한·페이지·서버 전용 실행 확인.
+- 통합 전후 네이티브 입력 53개가 동일하여 fa0bc023에서 실제 실행한 Release 74개 증빙을 그대로 검증. 네이티브 수정은 두 Swift 파일에 한정.
+- 이 조건을 반영해 통합본 푸시 및 내부 TestFlight 19 전달 완료. 서버·DB 추가 배포 없음.
+- 통합 소스: c2503b0480dbec2c7ba0ee066c33c8963c647a03. 서명 전달: a08fb49f0b4deee6daf2816ef9dbe00fa3981222.
+- TestFlight 1.1.3 (19) Apple 처리 VALID 및 기존 내부 그룹 1개 연결 완료. 한국 시간 2026.12.03 00:22:19 확인.
+- 최초 Apple 확인 API의 HTTP 404는 확인 작업 1회 재실행으로 해결. 바이너리 서명·업로드는 00:12:50~00:17:20에 한 번 실행한 결과를 그대로 사용.
+- 워크플로: https://github.com/KaneMa05/outing-auth-app/actions/runs/46911802081 (success).
+- 고정 파일 102개, 네이티브 입력 53개, 전달 검증 스크립트/설정 6개 검증. 새 테스터 초대·심사 제출·공개 출시 없음.
+- 기존 내부 테스터는 TestFlight에서 1.1.3 (19)로 업데이트 가능. 설치 후 실제 iPhone에서 직무·인성 메뉴 진입을 확인할 수 있음.
+
+증빙
+- 변경 전: /private/tmp/interview-practice-entry-before-fix.xcresult
+- 최종 Release: /private/tmp/interview-practice-entry-final-release.xcresult
+- 일반 Release 빌드: /private/tmp/interview-practice-entry-ordinary-release.log
+- 정상 메뉴 진입 화면: /private/tmp/interview-practice-entry-final-images/C36CD3C3-F659-49A1-B438-60A7701FC4AA.png
+- 전달/Apple 확인: /private/tmp/interview-testflight19-delivery/build-status.json 및 apple-processing-success.log

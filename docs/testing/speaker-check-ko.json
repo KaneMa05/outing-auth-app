@@ -1,0 +1,18 @@
+{
+  "text": "스피커 테스트를 시작합니다. 안내 음성이 잘 들리면 아래 버튼을 눌러 주십시오.",
+  "provider": "OpenAI official public speech demo",
+  "sourceURL": "https://www.openai.fm/",
+  "model": "gpt-4o-mini-tts",
+  "voice": "onyx",
+  "style": "Professional male Korean television news anchor; precise standard Korean pronunciation, even measured cadence, resonant mid-low voice, controlled falling sentence endings. Neutral and restrained; no conversational, singsong, whispering or robotic delivery.",
+  "aiGenerated": true,
+  "noRealPersonReferenceUsed": true,
+  "oneTimeGeneration": true,
+  "runtimeNetworkRequired": false,
+  "serverKeyUsedForThisFile": false,
+  "seconds": 6.816,
+  "sampleRate": 24000,
+  "channels": 1,
+  "sourceSha256": "eeb433379e530056af424cb46b2d261d60e1baeef4da6e976584bc88b8b45aec",
+  "sha256": "e84de266a25e5730ba4b5843b438c7fb6e84671fa2e0c765ca5f69aa87b4cd9f"
+}

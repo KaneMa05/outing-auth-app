@@ -1,0 +1,79 @@
+{
+  "dateKST": "2026-12-04",
+  "baseline": "4ec546a48a62f44c344c1bf983a4552c711b087b",
+  "state": "LOCAL_VERIFIED_AWAITING_FINAL_PUSH_DATABASE_SERVER_CONFIRMATION",
+  "requestedChange": "Limit job main questions to one follow-up; retain personality allowance",
+  "newInterviewPolicy": {
+    "jobMainQuestions": 3,
+    "jobFollowupsPerMainMaximum": 1,
+    "personalityMainQuestions": 2,
+    "personalityFollowupsPerMainMaximum": 2,
+    "normalFixedReadings": 12,
+    "randomReadingsMaximumWithFullTimeBudget": 12,
+    "mainOrder": "job then personality",
+    "noAnswerSkipsRemainingBranch": true
+  },
+  "scope": "New authenticated test-app focused random and explicitly selected fixed interviews; other learner/teacher/admin UI unchanged",
+  "implementation": [
+    "The authenticated server selects and signs jobFollowupLimit=1; clients cannot supply their own limit",
+    "Persist job_followup_limit=1 only on new scoped reservations; NULL preserves old interviews",
+    "Share the category cap between actual generation, early preparation and the final next-question guard",
+    "Keep fixed question selection, source revisions and reviewed example references unchanged; remove only three second job follow-ups",
+    "Version the new twelve-step fixed script and retain the exact prior fifteen-step plan for existing runs",
+    "Find the next fixed main by its step metadata instead of assuming three steps per main",
+    "Enforce the revised fixed sequence and maximum job follow-ups in SQL completion validation",
+    "Keep old server metadata/reservations compatible through explicit server opt-in for safe deployment and rollback"
+  ],
+  "fixedScenario": {
+    "version": "20261204.1",
+    "hash": "ba78e7f899258483c8dd22efb21e8ec4d7e42133fa1e229c2a0c847f32e4ce90",
+    "previous": "610d3b043257a6c404cf2a39dad3ca6f4df21570189bd86de4551ed08423159f"
+  },
+  "migration": "20261204004401_interview_job_single_followup.sql",
+  "verification": {
+    "passed": 401,
+    "failed": 0,
+    "skipped": 0,
+    "fullRegressionLog": "/private/tmp/interview-job-single-followup-20261204/full-regression.log",
+    "fixedAndRandomNarrationThroughClosingAndFeedback": true,
+    "currentScriptTwelveReadings": true,
+    "historicalFixedFifteenReadingsPreserved": true,
+    "actualBeforeMigrationRowsRetained": true,
+    "oldWorkerNewReservationsRemainCompatible": true,
+    "noAnswerSkipVariableGroups": true,
+    "maliciousExtraJobFollowupBlocked": true,
+    "quotaAndOwnershipAndPrivateRPCsRetained": true,
+    "localPGliteFullMigrationChain": true,
+    "buildPassed": true,
+    "localPublicBuildEnvironmentWasEmpty": true,
+    "generatedScriptMatches": true,
+    "paidAPICallsByAgent": 0,
+    "productionDatabaseChanges": 0,
+    "privateMediaDownloads": 0,
+    "nativeSourceChanges": 0
+  },
+  "deployment": {
+    "pushed": false,
+    "databaseApplied": false,
+    "serverDeployed": false,
+    "newTestFlightUploadRequired": false,
+    "existingInternalTestFlight": "1.1.3 (27)",
+    "finalUserConfirmationRequired": true
+  },
+  "unchanged": [
+    "four-second answer start wait",
+    "two-second post-answer quiet",
+    "recording/transcription/storage/result history",
+    "quota and shared monthly budget",
+    "selected narration, live and report models",
+    "existing emergency duration ceilings"
+  ],
+  "limitations": [
+    "Synthetic provider transport and local database checks do not establish actual follow-up quality or voice pronunciation",
+    "Actual device testing must follow the approved deployment"
+  ],
+  "approvalRule": {
+    "file": "AGENTS.md",
+    "instruction": "푸시와 배포는 비용이 발생하므로 사용자의 최종 확인을 받은 후 진행한다."
+  }
+}
