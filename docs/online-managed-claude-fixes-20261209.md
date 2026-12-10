@@ -295,7 +295,9 @@
 - **확인**: `npm test`, `node tests/online-managed-browser.cjs`(사진 4장 즉시 미리보기·동시 3장·업로드 중 삭제·제출 잠금 확인 추가), `npm run build` 통과.
 - **후보 배포 (사용자 "Push and deploy")**: 브랜치 `claude/inspiring-gates-a75282` 푸시. 배포 전 운영(`app.ronparkpass.com`)이 main(SW v618)과 같은 것을 확인했다. `npx vercel deploy --prod --skip-domain --yes` → https://outing-auth-jztrj0uza-ronpark.vercel.app.
   - 확인: SW `v619-om-photo-speed`, index의 `online-managed.js/css?v=20261210-om-photo-speed`, 새 업로드 코드 포함, 전역 스위치 false, 학생 API는 인증 없으면 `invalid_request`, 판정 API는 secret 없으면 401.
-  - 운영 승격은 아직 하지 않았다. 되돌릴 곳: 현재 운영 `outing-auth-rcj1p1wjk` (dpl_CNCFGrRpgnjLPUYmL3y6kjRcyJKD).
+  - 운영 승격 (사용자 "Yes, promote"): 승격 직전 운영이 그대로(v618)인 것을 다시 확인한 뒤 `npx vercel promote` 성공 (dpl_BpowhbzUtwwKYU2w1fzTJpeSf7mc).
+    - `app.ronparkpass.com`·`outing-auth-app.vercel.app`: SW v619, index 자산 `20261210-om-photo-speed`, 새 업로드 코드, 전역 스위치 false, 학생 API 무인증 `invalid_request`, 판정 API 401. 사용자 도메인은 CDN 캐시 때문에 1~2분 뒤 반영됐다.
+  - 되돌릴 곳: 직전 운영 `outing-auth-rcj1p1wjk` (dpl_CNCFGrRpgnjLPUYmL3y6kjRcyJKD).
 
 ## iOS 사진 선택 메뉴가 영어로 나오는 문제 (2026-12-10)
 
