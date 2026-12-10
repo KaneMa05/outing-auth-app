@@ -1,4 +1,4 @@
-const webPush = require("web-push");
+const pushDelivery = require("../lib/push-delivery.cjs");
 
 const SUBSCRIPTIONS_TABLE = "student_push_subscriptions";
 
@@ -42,7 +42,7 @@ async function sendStudyCafeIdleReleasePush({ studentId, releasedAt } = {}) {
       return { sentCount: 0, skipped: "no_active_subscription" };
     }
 
-    configureWebPush();
+    const deliver = pushDelivery.createPushDelivery();
     const notificationTargetKey = normalizedStudentId.replace(/[^0-9A-Za-z_-]/g, "").slice(0, 64);
     const releaseKey = String(releasedAt || new Date().toISOString()).replace(/[^0-9A-Za-z]/g, "").slice(0, 32);
     const payload = JSON.stringify({
@@ -52,7 +52,7 @@ async function sendStudyCafeIdleReleasePush({ studentId, releasedAt } = {}) {
       tag: `study-cafe-idle-release-${notificationTargetKey}-${releaseKey}`,
     });
     const results = await Promise.all(
-      deliverySubscriptions.map((subscription) => sendOneNotification(subscription, payload))
+      deliverySubscriptions.map((subscription) => sendOneNotification(deliver, subscription, payload))
     );
     return { sentCount: results.filter((result) => result.sent).length };
   } catch (error) {
@@ -61,12 +61,9 @@ async function sendStudyCafeIdleReleasePush({ studentId, releasedAt } = {}) {
   }
 }
 
-async function sendOneNotification(subscription, payload) {
+async function sendOneNotification(deliver, subscription, payload) {
   try {
-    await webPush.sendNotification({
-      endpoint: subscription.endpoint,
-      keys: { p256dh: subscription.p256dh, auth: subscription.auth },
-    }, payload, { TTL: 60 * 60 });
+    await deliver(subscription, payload, { TTL: 60 * 60 });
     return { sent: true };
   } catch (error) {
     if (error?.statusCode === 404 || error?.statusCode === 410) {
@@ -82,19 +79,7 @@ async function sendOneNotification(subscription, payload) {
 }
 
 function isPushConfigured() {
-  return Boolean(
-    process.env.VAPID_SUBJECT
-    && process.env.VAPID_PUBLIC_KEY
-    && process.env.VAPID_PRIVATE_KEY
-  );
-}
-
-function configureWebPush() {
-  webPush.setVapidDetails(
-    String(process.env.VAPID_SUBJECT).trim(),
-    String(process.env.VAPID_PUBLIC_KEY).trim(),
-    String(process.env.VAPID_PRIVATE_KEY).trim()
-  );
+  return pushDelivery.isWebPushConfigured() || pushDelivery.isApnsConfigured();
 }
 
 async function requestSupabase(method, path) {

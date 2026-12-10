@@ -523,6 +523,8 @@ const studentPushNotificationState = {
   loaded: false,
   available: null,
   publicKey: "",
+  native: false,
+  permission: "default",
   subscribed: false,
   preferences: Object.fromEntries(STUDENT_PUSH_PREFERENCE_OPTIONS.map((option) => [option.key, true])),
   error: "",
@@ -4167,15 +4169,12 @@ function renderStudentPushOptInPrompt(student) {
   if (!student?.id || studentPushReturnVisitStudentId !== String(student.id)) return null;
   const profile = getStudentProfile(student.id) || {};
   ensureStudentPushNotificationLoaded(student, profile);
-  const supported = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
   const preference = readStudentPushPromptPreference(student.id);
-  const canPrompt = supported
+  const canPrompt = canToggleStudentPushNotifications()
+    && getStudentPushPermission() !== "denied"
     && studentPushNotificationState.loaded
-    && studentPushNotificationState.available === true
     && !studentPushNotificationState.subscribed
     && !studentPushNotificationState.loading
-    && Notification.permission !== "denied"
-    && !(isIosDevice() && !isStandaloneWebApp())
     && preference.dismissals < STUDENT_PUSH_PROMPT_MAX_DISMISSALS
     && preference.nextPromptAt <= Date.now();
   if (!canPrompt) return null;
@@ -4906,11 +4905,7 @@ function renderStudentPushSettings() {
   const profile = getStudentProfile(student.id) || {};
   const category = getStudentCategory(student);
   ensureStudentPushNotificationLoaded(student, profile);
-  const supported = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
-  const canToggle = supported
-    && studentPushNotificationState.available === true
-    && Notification.permission !== "denied"
-    && !(isIosDevice() && !isStandaloneWebApp());
+  const canToggle = canToggleStudentPushNotifications();
   const masterToggle = renderStudentPushSettingsToggle({
     checked: studentPushNotificationState.subscribed,
     disabled: !canToggle || studentPushNotificationState.loading,
@@ -4935,7 +4930,7 @@ function renderStudentPushSettings() {
     button("‹ 마이페이지", "student-push-settings-back", "button", () => navigate("mypage")),
     el("section", { className: "student-push-settings-card" }, [
       el("div", { className: "student-push-setting-row master" }, [
-        el("div", {}, [el("strong", {}, "전체 앱 알림"), el("p", {}, "이 기기에서 앱 알림을 받습니다.")]),
+        el("div", {}, [el("strong", {}, "전체 앱 알림"), el("p", {}, studentPushSettingsHint())]),
         masterToggle,
       ]),
       el("div", { className: "student-push-setting-list" }, preferenceRows),
@@ -5122,12 +5117,19 @@ async function ensureStudentPushNotificationLoaded(student, profile, options = {
       body: JSON.stringify({ action: "config" }),
     });
     const config = await configResponse.json().catch(() => ({}));
-    studentPushNotificationState.available = Boolean(configResponse.ok && config.ok && config.available && config.publicKey);
-    studentPushNotificationState.publicKey = studentPushNotificationState.available ? config.publicKey : "";
+    const native = getNativeStudentPushBridge();
+    studentPushNotificationState.native = Boolean(native);
+    studentPushNotificationState.available = native
+      ? Boolean(configResponse.ok && config.ok && config.nativeAvailable)
+      : Boolean(configResponse.ok && config.ok && config.available && config.publicKey);
+    studentPushNotificationState.publicKey = !native && studentPushNotificationState.available ? config.publicKey : "";
     studentPushNotificationState.subscribed = false;
-    if (studentPushNotificationState.available && Notification.permission === "granted") {
-      const registration = await navigator.serviceWorker.register("/sw.js");
-      const subscription = await registration.pushManager.getSubscription();
+    if (native && studentPushNotificationState.available) {
+      const nativeStatus = await callNativeStudentPush("status");
+      studentPushNotificationState.permission = nativeStatus.permission || "default";
+    }
+    if (studentPushNotificationState.available && getStudentPushPermission() === "granted") {
+      const subscription = await getStudentPushSubscription();
       if (subscription) {
         const statusResponse = await fetch("/api/student-push", {
           method: "POST",
@@ -5161,13 +5163,23 @@ async function enableStudentPushNotifications(student, profile) {
   studentPushNotificationState.loading = true;
   render();
   try {
-    const permission = await Notification.requestPermission();
-    if (permission !== "granted") throw new Error("notification_permission_denied");
-    const registration = await navigator.serviceWorker.register("/sw.js");
-    const subscription = await registration.pushManager.getSubscription() || await registration.pushManager.subscribe({
-      userVisibleOnly: true,
-      applicationServerKey: urlBase64ToUint8Array(studentPushNotificationState.publicKey),
-    });
+    let subscription;
+    if (getNativeStudentPushBridge()) {
+      // iOS 앱: 앱이 알림 권한을 묻고 애플 기기 토큰을 돌려준다.
+      const result = await callNativeStudentPush("register");
+      studentPushNotificationState.permission = result.permission || "default";
+      if (result.permission !== "granted") throw new Error("notification_permission_denied");
+      subscription = nativeStudentPushSubscription(result.token);
+      if (!subscription) throw new Error("push_subscription_failed");
+    } else {
+      const permission = await Notification.requestPermission();
+      if (permission !== "granted") throw new Error("notification_permission_denied");
+      const registration = await navigator.serviceWorker.register("/sw.js");
+      subscription = await registration.pushManager.getSubscription() || await registration.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(studentPushNotificationState.publicKey),
+      });
+    }
     const response = await fetch("/api/student-push", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -5186,7 +5198,7 @@ async function enableStudentPushNotifications(student, profile) {
     console.error(error);
     studentPushNotificationState.error = error.message || "push_subscription_failed";
     notify(error.message === "notification_permission_denied"
-      ? "알림 권한이 허용되지 않았습니다."
+      ? (getNativeStudentPushBridge() ? "알림 권한이 꺼져 있어요. 아이폰 설정 > 론박스터디 > 알림에서 허용해 주세요." : "알림 권한이 허용되지 않았습니다.")
       : "알림을 켜지 못했습니다. 잠시 후 다시 시도해주세요.");
   } finally {
     studentPushNotificationState.loading = false;
@@ -5198,8 +5210,7 @@ async function disableStudentPushNotifications(student, profile) {
   studentPushNotificationState.loading = true;
   render();
   try {
-    const registration = await navigator.serviceWorker.ready;
-    const subscription = await registration.pushManager.getSubscription();
+    const subscription = await getStudentPushSubscription();
     if (subscription) {
       const response = await fetch("/api/student-push", {
         method: "POST",
@@ -5226,8 +5237,7 @@ async function updateStudentPushPreference(key, enabled, student, profile) {
   studentPushNotificationState.preferences = { ...previous, [key]: enabled };
   studentPushNotificationState.loading = true;
   try {
-    const registration = await navigator.serviceWorker.ready;
-    const subscription = await registration.pushManager.getSubscription();
+    const subscription = await getStudentPushSubscription();
     if (!subscription) throw new Error("push_subscription_missing");
     const response = await fetch("/api/student-push", {
       method: "POST",
@@ -5254,6 +5264,65 @@ async function updateStudentPushPreference(key, enabled, student, profile) {
 function normalizeStudentPushPreferences(value) {
   const source = value && typeof value === "object" ? value : {};
   return Object.fromEntries(STUDENT_PUSH_PREFERENCE_OPTIONS.map((option) => [option.key, source[option.key] !== false]));
+}
+
+// iOS 앱(론박스터디) 안에서는 웹 푸시가 없어 앱의 알림 기능을 쓴다(앱이 studentPush 창구를 연다).
+function getNativeStudentPushBridge() {
+  const handler = window.webkit?.messageHandlers?.studentPush;
+  return handler && typeof handler.postMessage === "function" ? handler : null;
+}
+
+async function callNativeStudentPush(action) {
+  const bridge = getNativeStudentPushBridge();
+  if (!bridge) throw new Error("native_push_unavailable");
+  const result = await bridge.postMessage({ action });
+  return result && typeof result === "object" ? result : {};
+}
+
+function nativeStudentPushSubscription(token) {
+  const value = String(token || "").trim();
+  if (!/^[0-9a-f]{64,200}$/i.test(value)) return null;
+  return { toJSON: () => ({ native: "apns", token: value }) };
+}
+
+function isWebStudentPushSupported() {
+  return "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+}
+
+function getStudentPushPermission() {
+  if (studentPushNotificationState.native) return studentPushNotificationState.permission || "default";
+  return isWebStudentPushSupported() ? Notification.permission : "denied";
+}
+
+function canToggleStudentPushNotifications() {
+  if (studentPushNotificationState.available !== true) return false;
+  if (studentPushNotificationState.native) return true; // 거절했으면 켤 때 아이폰 설정으로 안내한다.
+  return isWebStudentPushSupported()
+    && Notification.permission !== "denied"
+    && !(isIosDevice() && !isStandaloneWebApp());
+}
+
+function studentPushSettingsHint() {
+  if (studentPushNotificationState.native && studentPushNotificationState.permission === "denied") {
+    return "아이폰 설정 > 론박스터디 > 알림에서 허용한 뒤 켜 주세요.";
+  }
+  if (!studentPushNotificationState.native && window.__ronparkBetaPracticeNative === true) {
+    return "론박스터디 앱을 최신 버전으로 업데이트하면 켤 수 있어요.";
+  }
+  if (!studentPushNotificationState.native && isIosDevice() && !isStandaloneWebApp()) {
+    return "홈 화면에 추가한 앱이나 론박스터디 앱에서 켤 수 있어요.";
+  }
+  return "이 기기에서 앱 알림을 받습니다.";
+}
+
+async function getStudentPushSubscription() {
+  if (getNativeStudentPushBridge()) {
+    const status = await callNativeStudentPush("status");
+    return status.permission === "granted" ? nativeStudentPushSubscription(status.token) : null;
+  }
+  if (!isWebStudentPushSupported()) return null;
+  const registration = await navigator.serviceWorker.ready;
+  return registration.pushManager.getSubscription();
 }
 
 function buildStudentPushRequest(action, student, profile, subscription) {

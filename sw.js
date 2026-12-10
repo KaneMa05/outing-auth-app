@@ -1,6 +1,6 @@
-const CACHE_NAME = "outing-auth-app-v615-om-monthly-fitness";
+const CACHE_NAME = "outing-auth-app-v616-ios-native-push";
 const APP_SHELL = [
-  "/app.js?v=20261209-om-cafe-ranking",
+  "/app.js?v=20261210-ios-native-push",
   "/student.js?v=20261209-online-managed-stage3",
   "/online-managed.css?v=20261210-om-monthly-fitness",
   "/online-managed-rules.js?v=20261210-om-monthly-fitness",
