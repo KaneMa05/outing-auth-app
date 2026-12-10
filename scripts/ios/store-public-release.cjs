@@ -2,7 +2,10 @@
 // Runs only with the existing protected App Store Connect environment. Never log
 // review credentials, private signing keys, tokens or raw response payloads.
 const {createPrivateKey,sign}=require('node:crypto');
-const APP='6827374000',VERSION='1.2.0',BUILD='31',UNSHIPPED=['1.1.4'];
+const APP='6827374000',VERSION='1.2.1',BUILD='32',UNSHIPPED=[];
+// Store metadata and reviewer access are inherited from the newest version Apple has released.
+const RELEASED=['READY_FOR_DISTRIBUTION','READY_FOR_SALE'];
+function newerVersion(a,b){const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<3;i++)if((x[i]||0)!==(y[i]||0))return (x[i]||0)>(y[i]||0);return false;}
 function token(){
  const e=process.env,now=Math.floor(Date.now()/1000),enc=x=>Buffer.from(JSON.stringify(x)).toString('base64url');
  if(!e.RONPARK_ASC_PRIVATE_KEY_B64)throw Error('Protected App Store credentials unavailable');
@@ -20,7 +23,7 @@ function createAPI({fetchImpl=fetch,getToken=token,approved=false}={}){return as
 };}
 async function inspect(api){
  const versions=(await api('/v1/apps/'+APP+'/appStoreVersions',{query:{'filter[platform]':'IOS',include:'build',limit:20}}));
- const baseline=versions.data.find(r=>r.attributes.versionString==='1.1.3');if(!baseline)throw Error('Public 1.1.3 baseline missing');
+ const baseline=versions.data.filter(r=>r.attributes.versionString!==VERSION&&RELEASED.includes(r.attributes.appVersionState||r.attributes.appStoreState)).reduce((best,r)=>!best||newerVersion(r.attributes.versionString,best.attributes.versionString)?r:best,null);if(!baseline)throw Error('Released baseline version missing');
  const current=versions.data.find(r=>r.attributes.versionString===VERSION)||versions.data.find(r=>UNSHIPPED.includes(r.attributes.versionString)&&(r.attributes.appVersionState||r.attributes.appStoreState)==='PREPARE_FOR_SUBMISSION');
  const builds=await api('/v1/builds',{query:{'filter[app]':APP,include:'preReleaseVersion',sort:'-uploadedDate',limit:50}});
  const trains=new Map((builds.included||[]).map(r=>[r.id,r.attributes.version]));
@@ -32,10 +35,10 @@ async function inspect(api){
  }));};
  const detail=async v=>{try{return (await api('/v1/appStoreVersions/'+v.id+'/appStoreReviewDetail')).data;}catch(e){if(e.message.includes('HTTP 404'))return null;throw e;}};
  const [oldLocales,oldReview,newLocales,newReview,submissions]=await Promise.all([locales(baseline),detail(baseline),current?locales(current):[],current?detail(current):null,api('/v1/apps/'+APP+'/reviewSubmissions',{query:{limit:50}})]);
- const summary={app:APP,version:VERSION,build:BUILD,baselineState:baseline.attributes.appVersionState||baseline.attributes.appStoreState,versionState:current?.attributes.appVersionState||current?.attributes.appStoreState||'NOT_CREATED',releaseType:current?.attributes.releaseType||null,buildState:build?.attributes.processingState||'NOT_UPLOADED',baselineReview:{loginRequired:oldReview?.attributes.demoAccountRequired,credentialsPresent:!!(oldReview?.attributes.demoAccountName&&oldReview?.attributes.demoAccountPassword)},locales:oldLocales.map(l=>({locale:l.record.attributes.locale,descriptionPresent:!!l.record.attributes.description,screenshots:l.screenshots})),newLocales:newLocales.map(l=>({locale:l.record.attributes.locale,screenshots:l.screenshots})),submissions:submissions.data.map(s=>({id:s.id,state:s.attributes.state}))};
+ const summary={app:APP,version:VERSION,build:BUILD,baselineVersion:baseline.attributes.versionString,baselineState:baseline.attributes.appVersionState||baseline.attributes.appStoreState,versionState:current?.attributes.appVersionState||current?.attributes.appStoreState||'NOT_CREATED',releaseType:current?.attributes.releaseType||null,buildState:build?.attributes.processingState||'NOT_UPLOADED',baselineReview:{loginRequired:oldReview?.attributes.demoAccountRequired,credentialsPresent:!!(oldReview?.attributes.demoAccountName&&oldReview?.attributes.demoAccountPassword)},locales:oldLocales.map(l=>({locale:l.record.attributes.locale,descriptionPresent:!!l.record.attributes.description,screenshots:l.screenshots})),newLocales:newLocales.map(l=>({locale:l.record.attributes.locale,screenshots:l.screenshots})),submissions:submissions.data.map(s=>({id:s.id,state:s.attributes.state}))};
  console.log(JSON.stringify(summary));return {baseline,current,build,oldLocales,oldReview,newLocales,newReview,submissions:submissions.data,summary};
 }
-const notes="1.2.0 adds optional app notifications for students (academy notices and study cafe reminders). Notifications stay off until the student turns them on in My > App notifications; only then does the app ask for notification permission. Tapping a notification opens the related page. Existing reviewer access instructions and full student app behavior remain unchanged.\n\n";
+const notes="1.2.1 updates interview practice so job-practice questions are offered for every registered track and its related fields (for example rescue, aviation, IT and investigation tracks), not only the earlier five tracks. No new permissions or data collection. Existing reviewer access instructions and full student app behavior remain unchanged.\n\n";
 // Each release prepends a "1.1.x ..." paragraph to the inherited review notes. Drop the oldest
 // of those release paragraphs until the notes fit Apple's limit; every other paragraph
 // (reviewer access instructions) is kept as is.
@@ -46,7 +49,7 @@ function fitReviewNotes(lead,inheritedNotes,limit=4000){
 }
 async function prepare(api){
  let s=await inspect(api),v=s.current;
- if(!s.build||s.build.attributes.processingState!=='VALID')throw Error('Public build 31 must finish processing before preparation');
+ if(!s.build||s.build.attributes.processingState!=='VALID')throw Error('Public build '+BUILD+' must finish processing before preparation');
  if(v&&!['PREPARE_FOR_SUBMISSION','DEVELOPER_REJECTED','REJECTED','METADATA_REJECTED'].includes(v.attributes.appVersionState||v.attributes.appStoreState))throw Error('Version is already submitted or not editable');
  if(!v)v=(await api('/v1/appStoreVersions',{method:'POST',body:{data:{type:'appStoreVersions',attributes:{platform:'IOS',versionString:VERSION,releaseType:'AFTER_APPROVAL'},relationships:{app:{data:{type:'apps',id:APP}}}}}})).data;
  else await api('/v1/appStoreVersions/'+v.id,{method:'PATCH',body:{data:{type:'appStoreVersions',id:v.id,attributes:{versionString:VERSION,releaseType:'AFTER_APPROVAL'}}}});

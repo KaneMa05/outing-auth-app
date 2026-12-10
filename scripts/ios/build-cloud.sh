@@ -91,6 +91,7 @@ case "${RONPARK_IOS_TEST_SELECTION:-all}" in
     -only-testing:InterviewUITests/NativePracticeAnswerStatusUITests \
     -only-testing:InterviewUITests/InterviewPreparationSkipUITests ;;
   caption-editor) set -- -only-testing:InterviewUITests/NativeCaptionEditorTests ;;
+  policy) set -- -only-testing:InterviewPolicyTests ;;
   release-focused) set -- -only-testing:InterviewPolicyTests \
     -only-testing:InterviewUITests/NativePracticeNavigationTests \
     -only-testing:InterviewUITests/NativeCaptionEditorTests \

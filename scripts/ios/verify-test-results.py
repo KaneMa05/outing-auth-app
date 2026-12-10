@@ -107,7 +107,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('summary', type=Path)
     parser.add_argument('tests', type=Path)
-    parser.add_argument('--selection', choices=('all', 'caption-editor', 'release-focused', 'testflight-focused'), default='all')
+    parser.add_argument('--selection', choices=('all', 'caption-editor', 'policy', 'release-focused', 'testflight-focused'), default='all')
     parser.add_argument('--output', type=Path)
     args = parser.parse_args()
     try:
