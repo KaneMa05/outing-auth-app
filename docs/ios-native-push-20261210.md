@@ -64,3 +64,11 @@
   - 프로필은 App Store Connect API로 받아 사용(`scripts/ios/fetch-app-store-profile.cjs`), `aps-environment = production` 확인.
   - ARCHIVE/EXPORT SUCCEEDED, UPLOAD SUCCEEDED, Delivery UUID `45bed8c9-bde6-437a-a133-c988d375cbf2`.
   - 심사 제출은 하지 않았다(별도 확인 필요).
+
+## App Store 심사 제출 (사용자 "바로 심사 제출")
+
+- 서명 브랜치에 제출 잡 추가(`ios-native-push-release.yml` submit-for-review, `store-public-release.cjs` 1.2.0/31). 1.1.3 설명·스크린샷·심사 계정 유지, 변경 안내만 앱 알림으로 교체, AFTER_APPROVAL.
+- 1차(run 48470153049): 이어 붙인 심사 메모가 4000자를 넘어 제출 전 중단(버전 1.2.0 생성·빌드 31 연결까지 진행).
+- 2차(d78992a9, run 48470300474): 오래된 릴리스 문단부터 빼서 한도 안으로 맞추고 제출 성공.
+  - 버전 1.2.0, 빌드 31(VALID), 상태 WAITING_FOR_REVIEW, 출시 AFTER_APPROVAL(승인 후 자동 출시).
+  - submission ID `ae518758-36b9-4f0f-9ac6-1f77e5ece5c9`. 스크린샷 3종 × 4장 유지.
