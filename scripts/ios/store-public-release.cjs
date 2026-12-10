@@ -36,6 +36,14 @@ async function inspect(api){
  console.log(JSON.stringify(summary));return {baseline,current,build,oldLocales,oldReview,newLocales,newReview,submissions:submissions.data,summary};
 }
 const notes="1.2.0 adds optional app notifications for students (academy notices and study cafe reminders). Notifications stay off until the student turns them on in My > App notifications; only then does the app ask for notification permission. Tapping a notification opens the related page. Existing reviewer access instructions and full student app behavior remain unchanged.\n\n";
+// Each release prepends a "1.1.x ..." paragraph to the inherited review notes. Drop the oldest
+// of those release paragraphs until the notes fit Apple's limit; every other paragraph
+// (reviewer access instructions) is kept as is.
+function fitReviewNotes(lead,inheritedNotes,limit=4000){
+ const SEP='\n\n',parts=inheritedNotes.split(SEP),isRelease=t=>/^\d+\.\d+\.\d+ /.test(t.trim());
+ while((lead+parts.join(SEP)).length>limit){const i=parts.map(isRelease).lastIndexOf(true);if(i<0)break;parts.splice(i,1);}
+ return lead+parts.join(SEP);
+}
 async function prepare(api){
  let s=await inspect(api),v=s.current;
  if(!s.build||s.build.attributes.processingState!=='VALID')throw Error('Public build 31 must finish processing before preparation');
@@ -54,7 +62,7 @@ async function prepare(api){
  }
  if(!s.oldReview)throw Error('Existing review details are missing; do not invent review login');
  const attributes={};for(const k of ['contactFirstName','contactLastName','contactPhone','contactEmail','demoAccountName','demoAccountPassword','demoAccountRequired'])if(s.oldReview.attributes[k]!=null)attributes[k]=s.oldReview.attributes[k];
- attributes.notes=notes+(s.oldReview.attributes.notes||'');
+ attributes.notes=fitReviewNotes(notes,s.oldReview.attributes.notes||'');
  if(attributes.notes.length>4000)throw Error('Review notes exceed Apple limit; keep existing access instructions intact');
  let review;try{review=(await api('/v1/appStoreVersions/'+v.id+'/appStoreReviewDetail')).data;}catch(e){if(!e.message.includes('HTTP 404'))throw e;}
  if(review)await api('/v1/appStoreReviewDetails/'+review.id,{method:'PATCH',body:{data:{type:'appStoreReviewDetails',id:review.id,attributes}}});
@@ -81,4 +89,4 @@ async function submit(api){
 }
 async function main(){const mode=process.argv[2],approved=process.env.RONPARK_PUBLIC_RELEASE_APPROVED==='true';if(!['inspect','prepare','submit'].includes(mode)||mode!=='inspect'&&!approved)throw Error('Final public release approval required');const api=createAPI({approved});await ({inspect,prepare,submit})[mode](api);}
 if(require.main===module)main().catch(e=>{console.error(e.message);process.exitCode=1;});
-module.exports={createAPI,inspect,prepare,submit,releaseNotes:notes};
+module.exports={createAPI,inspect,prepare,submit,releaseNotes:notes,fitReviewNotes};
