@@ -56,7 +56,7 @@ async function prepare(api){
  for(const old of s.oldLocales){
   const locale=old.record.attributes.locale,found=existing.find(l=>l.attributes.locale===locale);
   const attributes={};for(const k of ['description','keywords','marketingUrl','promotionalText','supportUrl'])if(old.record.attributes[k]!=null)attributes[k]=old.record.attributes[k];
-  attributes.whatsNew=locale.startsWith('ko')?'앱 알림을 지원합니다. 마이 > 전체 앱 알림에서 켜면 학원 안내와 스터디카페 알림을 앱으로 받을 수 있습니다.':'Adds app notifications. Turn them on in My > App notifications to receive academy notices and study cafe reminders.';
+  attributes.whatsNew=locale.startsWith('ko')?'작은 버그들을 찾아 고쳤습니다.':'Bug fixes and small improvements.';
   if(found)await api('/v1/appStoreVersionLocalizations/'+found.id,{method:'PATCH',body:{data:{type:'appStoreVersionLocalizations',id:found.id,attributes}}});
   else await api('/v1/appStoreVersionLocalizations',{method:'POST',body:{data:{type:'appStoreVersionLocalizations',attributes:{...attributes,locale},relationships:{appStoreVersion:{data:{type:'appStoreVersions',id:v.id}}}}}});
  }
