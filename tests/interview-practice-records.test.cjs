@@ -118,3 +118,37 @@ test('admins can save corrections without classifying transcription accuracy',as
  const h=setup({transcription:async(action,actor,value)=>{assert.equal(action,'admin_review');assert.equal(actor.type,'admin');assert.equal(value.reviewStatus,'pending');assert.equal(value.correctedText,body.correctedText);return {ok:true};}});
  assert.equal((await api(h.handler,body)).code,200);assert.equal(h.calls.length,0);
 });
+
+test('student history uses the authenticated owner and cannot forge identity or admin filters',async()=>{
+ const h=setup();
+ for(const body of [{action:'list',mode:'job',page:0},{action:'get',runId}])assert.equal((await api(h.handler,body)).code,200);
+ assert.deepEqual(h.calls.map(c=>c.actor),[{type:'student',id:'student-a'},{type:'student',id:'student-a'}]);
+ for(const body of [{action:'list',studentId:'victim'},{action:'list',search:'victim'},{action:'list',page:-1},{action:'list',mode:'other'}])assert.equal((await api(h.handler,body)).code,400);
+ assert.equal((await api(setup({authenticateWeb:async()=>null}).handler,{action:'list'})).code,401);
+});
+test('student audio signs only a ready turn after checking ownership, including native auth',async()=>{
+ const calls=[];
+ const h=setup({authenticateWeb:async()=>null,authenticateNative:async()=>({id:'native-owner'}),invoke:async(action,actor)=>{calls.push({action,actor});return {ok:true,turns:[{...turn,uploaded:true}]};}});
+ const r=await api(h.handler,{action:'audio',runId,number:1});assert.equal(r.out.url,'signed-audio');
+ assert.deepEqual(calls,[{action:'get',actor:{type:'student',id:'native-owner'}}]);
+ assert.equal((await api(setup().handler,{action:'audio',runId,number:1})).code,404);
+ let signed=false;
+ const denied=setup({invoke:async()=>{throw Error('not_found');},storage:{signed:async()=>{signed=true;}}});
+ assert.equal((await api(denied.handler,{action:'audio',runId,number:1})).code,404);assert.equal(signed,false);
+});
+test('legacy app history verifies device credentials and never passes them to database',async()=>{
+ const h=setup({authenticateWeb:async()=>null,previewAllowed:id=>id==='student-a',authenticateDevice:async b=>b.deviceToken==='valid-token'?{id:'student-a'}:null});
+ assert.equal((await api(h.handler,{action:'list',studentId:'student-a',deviceToken:'valid-token'})).code,200);
+ assert.deepEqual(h.calls[0],{action:'list',actor:{type:'student',id:'student-a'},body:{action:'list'}});
+ assert.equal((await api(h.handler,{action:'list',studentId:'student-a',deviceToken:'bad-token'})).code,401);
+ assert.equal((await api(h.handler,{action:'list',studentId:'victim',deviceToken:'valid-token'})).code,403);
+ assert.equal((await api(h.handler,{...payload,studentId:'student-a',deviceToken:'valid-token'})).code,200);
+});
+
+test('mode-bound native tokens can only list and read their own practice mode',async()=>{
+ const h=setup({authenticateWeb:async()=>null,authenticateNative:async()=>({id:'student-a',practiceMode:'job'}),invoke:async(action,actor,body)=>{h.calls.push({action,actor,body});return {ok:true,run:{mode:'personality'},turns:[{...turn,uploaded:true}]};}});
+ assert.equal((await api(h.handler,{action:'list'})).code,200);assert.equal(h.calls[0].body.mode,'job');
+ assert.equal((await api(h.handler,{action:'list',mode:'personality'})).code,403);
+ assert.equal((await api(h.handler,{action:'get',runId})).code,403);
+ assert.equal((await api(h.handler,{action:'audio',runId,number:1})).code,403);
+});

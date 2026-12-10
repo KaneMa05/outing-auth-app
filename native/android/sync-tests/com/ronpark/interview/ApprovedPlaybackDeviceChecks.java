@@ -1,0 +1,45 @@
+package com.ronpark.interview;
+import android.app.Instrumentation;
+import android.os.*;
+import java.util.*;
+import java.util.concurrent.*;
+import org.webrtc.*;
+
+/** Real phone output and pre-offer receiver tests, using synthetic PCM and no network. */
+public final class ApprovedPlaybackDeviceChecks {
+    public static int run(Instrumentation test)throws Exception {
+        CountDownLatch finished=new CountDownLatch(1);long[] times=new long[2];String[] error=new String[1];InterviewApprovedPlayer[] player=new InterviewApprovedPlayer[1];
+        test.runOnMainSync(()->{player[0]=new InterviewApprovedPlayer(new Handler(Looper.getMainLooper()));byte[] pcm=new byte[24000];for(int i=0;i<pcm.length/2;i++){short s=(short)(Math.sin(2*Math.PI*440*i/24000)*1500);pcm[i*2]=(byte)s;pcm[i*2+1]=(byte)(s>>8);}player[0].play(pcm,new InterviewApprovedPlayer.Listener(){public void started(){times[0]=SystemClock.elapsedRealtime();}public void finished(){times[1]=SystemClock.elapsedRealtime();finished.countDown();}public void failed(){error[0]="playback failed";finished.countDown();}});});
+        if(!finished.await(8,TimeUnit.SECONDS)||error[0]!=null||times[0]==0||times[1]-times[0]<350)throw new AssertionError("Real playback must start and complete after audio progress; error="+error[0]+" started="+(times[0]>0)+" durationMs="+(times[1]-times[0]));
+        CountDownLatch cancelled=new CountDownLatch(1);boolean[] falseFinish={false};test.runOnMainSync(()->{player[0].play(new byte[96000],new InterviewApprovedPlayer.Listener(){public void started(){player[0].stop();cancelled.countDown();}public void finished(){falseFinish[0]=true;}public void failed(){falseFinish[0]=true;}});});if(!cancelled.await(5,TimeUnit.SECONDS))throw new AssertionError("Cancellation did not start");Thread.sleep(200);if(falseFinish[0])throw new AssertionError("Cancelled output cannot complete");
+        PeerConnectionFactory.initialize(PeerConnectionFactory.InitializationOptions.builder(test.getTargetContext()).createInitializationOptions());PeerConnectionFactory factory=PeerConnectionFactory.builder().createPeerConnectionFactory();AudioSource source=factory.createAudioSource(new MediaConstraints());AudioTrack student=factory.createAudioTrack("synthetic-student",source);
+        PeerConnection.RTCConfiguration cfg=new PeerConnection.RTCConfiguration(Collections.emptyList());cfg.sdpSemantics=PeerConnection.SdpSemantics.UNIFIED_PLAN;
+        PeerConnection peer=factory.createPeerConnection(cfg,new PeerConnection.Observer(){public void onSignalingChange(PeerConnection.SignalingState s){}public void onIceConnectionChange(PeerConnection.IceConnectionState s){}public void onIceConnectionReceivingChange(boolean b){}public void onIceGatheringChange(PeerConnection.IceGatheringState s){}public void onIceCandidate(IceCandidate c){}public void onIceCandidatesRemoved(IceCandidate[] c){}public void onAddStream(MediaStream s){}public void onRemoveStream(MediaStream s){}public void onDataChannel(DataChannel c){}public void onRenegotiationNeeded(){}});
+        try{if(peer==null)throw new AssertionError("No peer");RtpTransceiver t=peer.addTransceiver(student,new RtpTransceiver.RtpTransceiverInit(RtpTransceiver.RtpTransceiverDirection.SEND_RECV));InterviewRemoteAudioGate gate=new InterviewRemoteAudioGate(t,student);gate.validate(false,false);if(gate.remote.enabled()||!student.enabled()||peer.getLocalDescription()!=null)throw new AssertionError("Receiver must be muted before any offer while student stays enabled");}finally{if(peer!=null){peer.close();peer.dispose();}student.dispose();source.dispose();factory.dispose();}
+        String run=UUID.randomUUID().toString();boolean[] videoFailure={false};InterviewLocalVideo local=new InterviewLocalVideo(test.getTargetContext(),"synthetic-codec-fixture",run,()->videoFailure[0]=true);
+        try{for(int i=0;i<150;i++){if(i==75)local.answerAudio(true);byte[] data=new byte[960];for(int j=0;j<data.length/2;j++){short s=(short)(Math.sin(j*2*Math.PI*440/48000)*1500);data[j*2]=(byte)s;data[j*2+1]=(byte)(s>>8);}local.samples(new org.webrtc.audio.JavaAudioDeviceModule.AudioSamples(android.media.AudioFormat.ENCODING_PCM_16BIT,1,48000,data));if(i%7==0){JavaI420Buffer buffer=JavaI420Buffer.allocate(640,480);VideoFrame frame=new VideoFrame(buffer,0,SystemClock.elapsedRealtimeNanos());try{local.onFrame(frame);}finally{frame.release();}}Thread.sleep(10);}
+            local.stop();long deadline=SystemClock.elapsedRealtime()+8000;while(!local.finalized&&SystemClock.elapsedRealtime()<deadline)Thread.sleep(40);if(!local.finalized||videoFailure[0]||!local.file.isFile())throw new AssertionError("Synthetic device video failed to finalize");android.media.MediaExtractor media=new android.media.MediaExtractor();try{media.setDataSource(local.file.getPath());int audioTracks=0,videoTracks=0;for(int i=0;i<media.getTrackCount();i++){String mime=media.getTrackFormat(i).getString(android.media.MediaFormat.KEY_MIME);if(mime.startsWith("audio/"))audioTracks++;if(mime.startsWith("video/"))videoTracks++;}if(audioTracks!=1||videoTracks!=1)throw new AssertionError("Device MP4 must retain one video and one answer-audio track");}finally{media.release();}
+            videoTimeline(test,local.file);
+        }finally{local.stop();local.file.delete();new java.io.File(local.file.getPath()+".recording").delete();new java.io.File(local.file.getPath()+".incomplete").delete();}
+        return 6;
+    }
+    private interface Ready {boolean ready();}
+    private static void waitUntil(Instrumentation test,Ready ready,String reason)throws Exception{long until=SystemClock.elapsedRealtime()+8000;boolean[] done={false};while(SystemClock.elapsedRealtime()<until){test.runOnMainSync(()->done[0]=ready.ready());if(done[0])return;Thread.sleep(50);}throw new AssertionError(reason);}
+    private static void videoTimeline(Instrumentation test,java.io.File file)throws Exception{
+        InterviewActivity host=(InterviewActivity)test.startActivitySync(new android.content.Intent(test.getTargetContext(),InterviewTestLiveActivity.class).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
+        InterviewDeviceVideoPlayer[] player=new InterviewDeviceVideoPlayer[1];
+        try{
+            test.runOnMainSync(()->{host.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);if(android.os.Build.VERSION.SDK_INT>=27){host.setShowWhenLocked(true);host.setTurnScreenOn(true);}InterviewVideoControls.play(host,file);android.widget.FrameLayout content=host.localVideoDialog.findViewById(android.R.id.content);player[0]=(InterviewDeviceVideoPlayer)content.getChildAt(0);});
+            waitUntil(test,()->player[0].prepared&&player[0].video.isPlaying(),"Synthetic video must decode and begin");
+            test.runOnMainSync(()->{if(!player[0].seek.isShown()||!player[0].seek.isEnabled()||player[0].duration<500)throw new AssertionError("Movie timeline and duration must be visible immediately");player[0].toggle();});
+            int[] at=new int[2];test.runOnMainSync(()->at[0]=player[0].video.getCurrentPosition());Thread.sleep(250);test.runOnMainSync(()->{at[1]=player[0].video.getCurrentPosition();if(player[0].video.isPlaying()||Math.abs(at[1]-at[0])>120)throw new AssertionError("Pause must hold the movie position");player[0].seekToPosition(player[0].duration/2,false);});
+            waitUntil(test,()->!player[0].seeking,"Movie seek must complete");
+            test.runOnMainSync(()->{android.view.View root=host.localVideoDialog.getWindow().getDecorView();android.graphics.Bitmap bitmap=android.graphics.Bitmap.createBitmap(root.getWidth(),root.getHeight(),android.graphics.Bitmap.Config.ARGB_8888);try(java.io.FileOutputStream out=new java.io.FileOutputStream(new java.io.File(test.getTargetContext().getCacheDir(),"parity-device-video-timeline-v9.png"))){root.draw(new android.graphics.Canvas(bitmap));bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG,100,out);}catch(java.io.IOException error){throw new RuntimeException(error);}finally{bitmap.recycle();}});
+            test.runOnMainSync(()->{if(player[0].video.isPlaying()||Math.abs(player[0].video.getCurrentPosition()-player[0].duration/2)>500)throw new AssertionError("Seeking a paused movie must stay paused at its new position");player[0].toggle();});
+            waitUntil(test,()->player[0].completed,"Resumed movie must reach completion");
+            test.runOnMainSync(()->{if(player[0].seek.getProgress()!=1000||!"다시 재생".contentEquals(player[0].toggle.getText()))throw new AssertionError("Completion must show full progress and replay");player[0].toggle();});
+            waitUntil(test,()->!player[0].seeking&&player[0].video.isPlaying(),"Replay must restart the movie");
+            test.runOnMainSync(()->{host.closeVideoPlayer();if(!player[0].closed||host.localVideoDialog!=null||host.localVideoPlayer!=null)throw new AssertionError("Dismissal must release video and pending timeline updates");});
+        }finally{test.runOnMainSync(()->{host.closeVideoPlayer();host.finish();});}
+    }
+}

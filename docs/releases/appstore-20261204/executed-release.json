@@ -1,0 +1,989 @@
+{
+  "kind": "executed-public-release",
+  "testedSourceCommit": "5f6eead461d1364c9c01ba09421a1234907e1352",
+  "executedCheckoutCommit": "db6eb6db906431409f3bef78f8a6bed337b49111",
+  "workingTreeSource": true,
+  "nativeInputs": {
+    "native/ios/App/Assets.xcassets/AppIcon.appiconset/AppIcon.png": "8e8b977d57ec6e4c4808709c8ae208e923b79a67e9167b43846c284b4b1164e9",
+    "native/ios/App/Assets.xcassets/AppIcon.appiconset/Contents.json": "6ad2c5c3bbcf972c7f02d217d6afcac3f24a10e30510c7e2d06c582371ed9d22",
+    "native/ios/App/Assets.xcassets/Contents.json": "10e3b5dc202f1cd9fad1f688c8fc9fe9e9669bf3f8295e67d216b10fd99b6f49",
+    "native/ios/App/Info.plist": "12f00993b00a9fca02793601185f7ef24667f4c4970bcdc11f951f010ad2381d",
+    "native/ios/App/Sources/FocusedInterviewTestApp.swift": "3244a35e94899712a2ce51be0f8eff4e0d3c1216043064cfc9163930920815a4",
+    "native/ios/App/Sources/NativePracticeNavigation.swift": "d4399a4ba55710cad9c716b7636cf14c43fe3018bb7a13a674a04c41068fe576",
+    "native/ios/App/Sources/PracticePortalSession.swift": "795577c79b1421e064123dc47a75f79449a48c8ca8a196b3a584b70eb201781b",
+    "native/ios/App/Sources/PrivacyInfo.xcprivacy": "789e2ceb60818f16dd5d34e4a6011af20a6c0e41334a1eb9bf598a358e276162",
+    "native/ios/App/Sources/RonparkStudyApp.swift": "a6217fe538c8cd939041ae1fd21374d957d24a4f168114448f87a8643e167a7c",
+    "native/ios/App/Tests/Policy/InterviewApprovedAudioPolicyTests.swift": "07a46555557bccf058036b497d96696357282d57fabce48e361f47c9e1157d52",
+    "native/ios/App/Tests/Policy/InterviewCompletionPolicyTests.swift": "d711184a67567113c8a54a9ef08eb85fe1a0fb31eecbf214929388145ad56c66",
+    "native/ios/App/Tests/Policy/InterviewFixedVoicePolicyTests.swift": "d50b93e6384115f2325991ff2228c896a011d7d328f44395ee46b0a10a3d3ab5",
+    "native/ios/App/Tests/Policy/InterviewFocusedPolicyTests.swift": "9debb2d369fdb03ee906818d0bbdfced0e6c0c097ee1b7f892177d50894f5bfc",
+    "native/ios/App/Tests/Policy/InterviewLaunchPolicyTests.swift": "e3f783459de705a7c0611ce207f4719e22292dc4e0c61752f3948680f61c9aae",
+    "native/ios/App/Tests/Policy/InterviewLocalVideoTests.swift": "d83eed42f0fc2e20274c3042c9b947c004093673911298bd7e819367069fa28a",
+    "native/ios/App/Tests/Policy/InterviewPreparationMicRecoveryTests.swift": "64e2e5db819e1c35489a45576d403497495b97e5488837a6489009bee19f8626",
+    "native/ios/App/Tests/Policy/InterviewPreparationSkipTests.swift": "01d0fc4cefcfe17de0c25eed4376cd9e787682019ed1f89dc96d4e298ed062af",
+    "native/ios/App/Tests/Policy/InterviewPublicReleasePolicyTests.swift": "3024ab8f9e9f4df9b9e34125c1bd066c05db3aad6005b2d4bb39ab84160e6f39",
+    "native/ios/App/Tests/Policy/InterviewRecordDisplayTests.swift": "724eeeed879523990efe52fc5902d4e9173a406c6dd2c10924661476fa3f32d1",
+    "native/ios/App/Tests/Policy/InterviewRecordedAnswerPlaybackTests.swift": "ed2e288b8e616a78727c5f5748167a3434af1f3bf31682b513e900302717fcf6",
+    "native/ios/App/Tests/Policy/InterviewRemoteAudioGateTests.swift": "ce5b5b864fe3743cee0db934c84218b22e1c1bca417f3ddc79fb017225ce303f",
+    "native/ios/App/Tests/Policy/NativePracticeBetaTests.swift": "a990c9cd36626e337ae432c47f8fc78605e66b5466b6a94d66e48a172159eba9",
+    "native/ios/App/Tests/Policy/NativePracticeExamplesTests.swift": "d19b39c375a77b18d8241976c98ee6c1edb23925eefd680c7d596c6e43ba18ad",
+    "native/ios/App/Tests/Policy/NativePracticeLifecycleTests.swift": "8dd3949daf8046e3222885f7f790f0fd43ad306a0dc6f1a2572ec40303e9dfbe",
+    "native/ios/App/Tests/Policy/NativeRecordingCaptionTests.swift": "72f53ab4ae3173e9b5b2c43c0f6764e880119a9dc1494b2e3033f41cf5322f0f",
+    "native/ios/App/Tests/UI/AppStorePublicRootUITests.swift": "5816cc0acb8c35cec32aa3af27305f5870167f1a17ba20bc11c8c58e77e4d88a",
+    "native/ios/App/Tests/UI/InterviewFeedbackProgressUITests.swift": "44b46a04ab4f20e5fb0678d1a8ada6ed451a4a5ac0a688f98fca9da8b35f2de5",
+    "native/ios/App/Tests/UI/InterviewPreparationSkipUITests.swift": "57b7b624cb2e0863c68749804417f7bf627f51c21abf28437444bfe997be3fcd",
+    "native/ios/App/Tests/UI/InterviewUITests.swift": "1680f149f231217462130f7bad356b7ba9c709a6e19f6bbf65f4b72ca97bea38",
+    "native/ios/App/Tests/UI/NativeCaptionEditorTests.swift": "5fe91701f6a6d97962abf9f03bfc3d28e23046a847467e81fc821d4bbd6828c8",
+    "native/ios/App/Tests/UI/NativePracticeExamplesScreenTests.swift": "2e15b5b7540eca2f7cf1a14cf3802fc34e76ab66875a77bcded66a0e01272204",
+    "native/ios/App/Tests/UI/NativePracticeNavigationTests.swift": "7e9ac9ab7482a95ad35b6e1c385c71d9dc5f11683c7aa9aa279ef51dd93f4d3a",
+    "native/ios/App/Tests/UI/ProductionNativePracticeTests.swift": "82b9e4388f7e2dc79bbef96400b6dc566a0d57fc902fdf5697117e9cbc949283",
+    "native/ios/App/Tests/UI/StoreScreenshotTests.swift": "a616de028f35bbd414feecb4603d5f9bc7a69da758437a98bde47be4076e357e",
+    "native/ios/App/project.yml": "6bfd6e4a68805d6abe8d0bfdaccfa49f7cd62ddd92a44a49e19735ec02203190",
+    "native/ios/InterviewNative/Package.swift": "29d906fea79e7bdaae933e5a6512ee5b5e903b84b04583893f987849676614c4",
+    "native/ios/InterviewNative/Sources/InterviewNative/InterviewAPI.swift": "d5ce5dd037b7f33ffa90ef14f629a96e66b472ed9f84c4580829407db44fd56b",
+    "native/ios/InterviewNative/Sources/InterviewNative/InterviewApprovedAudio.swift": "0bfd8ef4c6353ae0558b3217b484433c627f3e68cf10ef1f6e0dcbb48c5280b1",
+    "native/ios/InterviewNative/Sources/InterviewNative/InterviewApprovedAudioPlayer.swift": "e72d8961e015ba80739bd00027213707b7192133b7269861608eba128a5dcf62",
+    "native/ios/InterviewNative/Sources/InterviewNative/InterviewAvatarVideo.swift": "a0bd1a2f4a9d33d1fed61df730ce310321ce293026245383a3bb2be574ebf568",
+    "native/ios/InterviewNative/Sources/InterviewNative/InterviewCall.swift": "c6777d93e264420ceb6d2fc8822cfeb8f24a0016643dddedcf0bdd33eccc0232",
+    "native/ios/InterviewNative/Sources/InterviewNative/InterviewEnvironmentCheck.swift": "53e3fea663f0089e6a45d0efcf1888f3eea414df9c5c83b11c3f2eac2f8b47f5",
+    "native/ios/InterviewNative/Sources/InterviewNative/InterviewFeedbackFixture.swift": "a5bdb0874d0c333b286964b52ba77ba3ed467109e8ae64c4183de527e5f672a5",
+    "native/ios/InterviewNative/Sources/InterviewNative/InterviewLaunchPolicy.swift": "dce16eabe8b5310818ba3f643c048c6638b4cc0d60f12a96f74927e4500de1e5",
+    "native/ios/InterviewNative/Sources/InterviewNative/InterviewLocalVideo.swift": "af5277ec38fc20b8e6b0220dc69cd8b9bf1f3397473ece2c4ba677befe472ba9",
+    "native/ios/InterviewNative/Sources/InterviewNative/InterviewMedia.swift": "d2a8d2fd688078c3e98e4d9265117afafcb274c464c264ab6295f39fb85632fa",
+    "native/ios/InterviewNative/Sources/InterviewNative/InterviewMicMonitor.swift": "0ff3da986248e8356b169dea278f9be5faad6efd707e44dd063038b4f043e4f4",
+    "native/ios/InterviewNative/Sources/InterviewNative/InterviewModel.swift": "c00909082e05ef62fcbbcf5514df8979d1d0dfa1f1c356b4268e8075441d4e28",
+    "native/ios/InterviewNative/Sources/InterviewNative/InterviewPracticeArchive.swift": "70bbfc7eed465ac8657c01b589bdb741daf6fe08364aab8514b33289bb8809e4",
+    "native/ios/InterviewNative/Sources/InterviewNative/InterviewPracticeBridge.swift": "f3252e41eab65a41eb3188bf780c0d9deb74726a92dd13bc7782ded962037317",
+    "native/ios/InterviewNative/Sources/InterviewNative/InterviewPracticeCLI.swift": "4afcb643a92cf6508a69732570cae133e8781236b6c0e924b5b819d0cf619e40",
+    "native/ios/InterviewNative/Sources/InterviewNative/InterviewPracticeModel.swift": "dd7b9ef79bdad690bdbb108897ba042fca46b798c0e735452dac59305705a92c",
+    "native/ios/InterviewNative/Sources/InterviewNative/InterviewPracticePolicy.swift": "9b74cf930ec641a0d7d589a703327b44125b5e6e9d4d4b1b5acea23d8b88c0d8",
+    "native/ios/InterviewNative/Sources/InterviewNative/InterviewPracticeRecorder.swift": "43a7a985c9ec5d8ab4a70815c54178005d8bf6142fcaf37a7cb73fef25412927",
+    "native/ios/InterviewNative/Sources/InterviewNative/InterviewPracticeStore.swift": "f16162edd8a1a016b90765a1f17fdf5e441abeef16adaaad22ae2ec6d1f99bbb",
+    "native/ios/InterviewNative/Sources/InterviewNative/InterviewPracticeView.swift": "af26efa1fbabdb180b64c10f90dfdd993cfe4fc52db15acdcd0c6448566ff706",
+    "native/ios/InterviewNative/Sources/InterviewNative/InterviewPreparationAudio.swift": "def78d0580879de0f8003dc8ac2982424e8fb1e3afa054ddad3b8e54935cd720",
+    "native/ios/InterviewNative/Sources/InterviewNative/InterviewPreparationMicSignal.swift": "c1e76ad310333083beba661d9dc65670a59b3878a3b425d324cc5435443536bb",
+    "native/ios/InterviewNative/Sources/InterviewNative/InterviewQuestionVideo.swift": "3298c8c80b3511d6341cf6680a1a9963600a00d5d2d9b0fa85941825acfeb24a",
+    "native/ios/InterviewNative/Sources/InterviewNative/InterviewRecordDisplay.swift": "2aa1c418fb004b968ed12df1e7c80554e680fbb478f13c14c4274dc4bb2a9a0b",
+    "native/ios/InterviewNative/Sources/InterviewNative/InterviewRecordingCaptions.swift": "7d8bafa7e951be01fff38fc520fcc1a06b7167ab012b31c3ad626b69488c5c8d",
+    "native/ios/InterviewNative/Sources/InterviewNative/InterviewRemoteAudioGate.swift": "d5438bd56c05fef55da06c1cfa495078a5f290f4315234dbb393a50aea8d9605",
+    "native/ios/InterviewNative/Sources/InterviewNative/InterviewSpeakerAudio.swift": "b4109e2d9a3de4ff82ec44d6c561c7540d22fab5e52d4b25da13034c82359290",
+    "native/ios/InterviewNative/Sources/InterviewNative/InterviewView.swift": "903b663938e3bc6079a3d84de5754751491d2465285d5fd308225a5db49340f1",
+    "native/ios/InterviewNative/Sources/InterviewNative/PracticeAnswerPlayback.swift": "1b1d3ab5126c8feef7e0b64ad3afcfe1ffb41a9bf7b438cfcd8d45f358c8c3bf",
+    "native/ios/InterviewNative/Sources/InterviewNative/PracticeQuestionAudioCache.swift": "5a5a0043f423c3064db10eed60a51b47ca92df6c9a8d089f6a1e00c6f2cd0770",
+    "native/ios/InterviewNative/Sources/InterviewNative/RecordingSilenceTrimmer.swift": "63244475f4f0be96ff1047839e160f2f6f96be637ebbb637f0680b191294e3db",
+    "native/ios/InterviewNative/Sources/InterviewNative/Resources/speaker-check-ko.wav": "e84de266a25e5730ba4b5843b438c7fb6e84671fa2e0c765ca5f69aa87b4cd9f"
+  },
+  "sessions": [
+    {
+      "name": "public-release-final",
+      "configuration": "Release",
+      "compilationCondition": "INTERVIEW_PRODUCTION",
+      "summary": {
+        "totalTestCount": 21,
+        "passedTests": 21,
+        "failedTests": 0,
+        "skippedTests": 0,
+        "result": "Passed"
+      },
+      "cases": [
+        {
+          "id": "InterviewPolicyTests/InterviewPublicReleasePolicyTests/testConsentDefaultsFalseAndOnlyExplicitConsentIsSentOnStart",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewPublicReleasePolicyTests/testNoConsentCannotOpenTheMicrophoneOrStartAnInterview",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewPublicReleasePolicyTests/testProductionCannotEnableTheDemoConstructor",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewPublicReleasePolicyTests/testProductionCannotSelectFixedQuestionsEvenIfLegacyPropertyWasSet",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewPublicReleasePolicyTests/testProductionNeverExposesFixedOrPreparationSkipCapabilities",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewPublicReleasePolicyTests/testProductionUsesApprovedPlaybackAndItsOwnHeader",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewRecordedAnswerPlaybackTests/testDefaultPlaybackKeepsOriginalBoundsWithoutAnalysis",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewRecordedAnswerPlaybackTests/testFailedSilenceInspectionFallsBackToTheWholeSavedSegment",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewRecordedAnswerPlaybackTests/testImmediateShortAnswerAndInternalSilenceAreNotRemoved",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewRecordedAnswerPlaybackTests/testLaterAnswerSearchStaysInsideItsOwnSavedSegment",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewRecordedAnswerPlaybackTests/testLeavingDuringAnalysisCannotStartPlaybackLater",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewRecordedAnswerPlaybackTests/testLiveOptInSkipsSilenceAndPauseResumeDoesNotRescanOrResetPosition",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewRecordedAnswerPlaybackTests/testLongQuestionSilenceIsSkippedWithHalfSecondPaddingAndOriginalFileIntact",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewRecordedAnswerPlaybackTests/testOutOfFileSegmentRemainsAvailableForExistingPlaybackValidation",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewRecordedAnswerPlaybackTests/testQuietShortFirstWordIsRetainedBeforeALongPauseAndLouderAnswer",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewRecordedAnswerPlaybackTests/testSampleRateAndSecondChannelAreReadFromTheFile",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewRecordedAnswerPlaybackTests/testSegmentCannotContainInvalidBounds",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewRecordedAnswerPlaybackTests/testShortNaturalLeadInIsUnchanged",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewRecordedAnswerPlaybackTests/testSilentAnswerDoesNotJumpIntoTheFollowingAnswer",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewRecordedAnswerPlaybackTests/testSwitchingCachedAnswersReusesDownloadAndAppliesEachAnswersBounds",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewUITests/AppStorePublicRootUITests/testPublicBuildKeepsTheWholeStudentWebAppAndHasNoTestRoot",
+          "result": "Passed"
+        }
+      ],
+      "rawSummarySha256": "254efce6dca0ca2b3b7879fe380b3c3fb45577a82c3801ce16d7c52729df5c99",
+      "rawTestsSha256": "1bf7bd1538930ccdd24d45a177c58b4a6d845068a67f517f9c95d33cc189a9d5"
+    },
+    {
+      "name": "internal-compatibility",
+      "configuration": "Release",
+      "compilationCondition": "INTERVIEW_TEST_APP",
+      "summary": {
+        "totalTestCount": 143,
+        "passedTests": 142,
+        "failedTests": 1,
+        "skippedTests": 0,
+        "result": "Failed"
+      },
+      "cases": [
+        {
+          "id": "InterviewPolicyTests/InterviewApprovedAudioPolicyTests/testACKRetryIsBoundedByAttemptsAndTenSecondDeadline",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewApprovedAudioPolicyTests/testBase64MustBeCanonicalAndCurrentIdentityMustMatch",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewApprovedAudioPolicyTests/testBothOfferAndAnswerKeepThePremutedSendRecvTransport",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewApprovedAudioPolicyTests/testCancelledAndConsumedIDsNeverReplayIntoNewQuestion",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewApprovedAudioPolicyTests/testClosingQueueDropsOldWorkAndOnlyAllowsFinish",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewApprovedAudioPolicyTests/testCommandsAreFIFOAndPlaybackWaitsForTheInFlightCommand",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewApprovedAudioPolicyTests/testDuplicateCallbacksOrReplayCannotFinishTwice",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewApprovedAudioPolicyTests/testFinishRetainsIdentityUntilAcceptedAndOnlyRetriesTheACK",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewApprovedAudioPolicyTests/testFixedFormatAndStrictNumericFieldsRejectBooleansFractionsAndNonfinite",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewApprovedAudioPolicyTests/testForeignRunOrMalformedIdentityNeverProducesAudio",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewApprovedAudioPolicyTests/testHeartbeatQueuedAfterThePlaybackGateCannotDelayActualStartedACK",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewApprovedAudioPolicyTests/testIgnoredCurrentACKWithoutValidRetryIsNeverSuccessful",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewApprovedAudioPolicyTests/testMalformedCurrentBufferFailsWithoutPlaybackAndReportsCurrentID",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewApprovedAudioPolicyTests/testManifestByteAndChunkBoundsAreEnforcedBeforeBuffering",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewApprovedAudioPolicyTests/testOnlyMatchingClosingCompletionCanPermitProviderFinalization",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewApprovedAudioPolicyTests/testOutOfOrderDuplicateAndBooleanSequenceAreRejected",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewApprovedAudioPolicyTests/testOverlappingClipAndCommitBeforeActualStartFailClosed",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewApprovedAudioPolicyTests/testPlaybackCancellationStopsSoundAndInvalidatesLateCallbacks",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewApprovedAudioPolicyTests/testPlayerFailureSendsFailedAndStopsInsteadOfFallback",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewApprovedAudioPolicyTests/testPlayerPreparationThrowCannotRetryOrUseDirectAudio",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewApprovedAudioPolicyTests/testPlayerWaitsForBeginAcknowledgmentAndActualStartBeforeACK",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewApprovedAudioPolicyTests/testResetDiscardsPartialAssembly",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewApprovedAudioPolicyTests/testRetiredBeginCannotInterruptTheNextPlayingClip",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewApprovedAudioPolicyTests/testSDPSessionInheritanceCannotHideReceivingAudioOrExtraActiveTracks",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewApprovedAudioPolicyTests/testStopInvalidatesBothQueuedPlaybackGateAndACKRetry",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewApprovedAudioPolicyTests/testStoppedSenderAndPlayerCannotACKOrReplayOldClip",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewApprovedAudioPolicyTests/testUncommittedTruncatedTamperedOrOversizedPCMNeverReleases",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewApprovedAudioPolicyTests/testWholeClipRequiresManifestChunksAndHashBeforeRelease",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewCompletionPolicyTests/testMetadataResetClearsTheNewCompletionPolicy",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewCompletionPolicyTests/testNewFixedCapabilityRemainsExplicitlyOptedIn",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewCompletionPolicyTests/testOlderServerFormatsRetainTheirExistingLimits",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewCompletionPolicyTests/testQuestionCompletionKeepsTheFixedTwentyMinuteLimit",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewCompletionPolicyTests/testQuestionCompletionKeepsTheRandomClosingGrace",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewCompletionPolicyTests/testUnknownDurationsCannotMasqueradeAsSupportedSessions",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewCompletionPolicyTests/testUnsupportedFixedCapabilityStaysHidden",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewCompletionPolicyTests/testZeroMinimumRequiresTheExplicitCompletionPolicy",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewFixedVoicePolicyTests/testChosenModeNeverSilentlyFallsBackToRandomOrWrongDuration",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewFixedVoicePolicyTests/testFeedbackAcronymsUseEnglishWithoutChangingOriginalTranscript",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewFixedVoicePolicyTests/testModeRequiresCapabilityAndExplicitSelection",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewFixedVoicePolicyTests/testSpeakerUsesBundledPlayableVoiceWithoutRuntimeSpeechSynthesis",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewLaunchPolicyTests/testOtherOriginsFramesAndUnexpectedCredentialsAreRejected",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewLaunchPolicyTests/testOwnTopLevelHTTPSCanOpenNativeInterview",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewLaunchPolicyTests/testRecordsEntryOnlyAcceptsTheKnownRouteFromOurTopLevelPage",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewLaunchPolicyTests/testSocialLoginHostsKeepCookiesWithoutNativeBridgeAccess",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewLocalVideoTests/testClockAndRangePreserveLeadingSilenceAndRejectInvalidMarkers",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewLocalVideoTests/testInterruptedAppRecoversPendingVideoAndDeletionIsRunScoped",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewLocalVideoTests/testMissingAudioKeepsVideoForRetryAndNeverMarksSilentMovieReady",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewLocalVideoTests/testOwnerIsolationAndTraversalAndOutputURLsAreRejected",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewLocalVideoTests/testQuotaPreventsUnboundedAccumulationWithoutDeletingExistingMovies",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewLocalVideoTests/testRealExportCreatesPlayableMovieWithOnlyInputAudioAndRemovesStagingFiles",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewPreparationMicRecoveryTests/testAmbientNoiseValueDoesNotGateAStudentConfirmedInputCheck",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewPreparationMicRecoveryTests/testDeniedPermissionKeepsConfirmationDisabledAndProvidesPermissionHint",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewPreparationMicRecoveryTests/testExistingSharedPracticeCalibrationRemainsUnchanged",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewPreparationMicRecoveryTests/testFirstInputMovesMeterAndEnablesManualConfirmationWithoutCalibrationDelay",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewPreparationMicRecoveryTests/testInputStillRegistersAfterThirtySecondsOfSilence",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewPreparationMicRecoveryTests/testMeterHasFastAttackAndReleasesBackToSilence",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewPreparationMicRecoveryTests/testNaturalShortWordsAndPausesKeepInputReadyWithoutReturningToCalibration",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewPreparationMicRecoveryTests/testOnlyPreparationOptsIntoInputMeterAndWaitsForManualConfirmation",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewPreparationMicRecoveryTests/testQuietMinus36AndMinus50InputCanBeConfirmedWithoutSentenceLengthOrQuietTail",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewPreparationMicRecoveryTests/testSilentAndInvalidPCMNeverCreatesAnInputLevel",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewPreparationSkipTests/testApprovedAccountStillUsesEnvironmentGuardForNormalStart",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewPreparationSkipTests/testCheckingOrAnyNonPreparationScreenCannotSkip",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewPreparationSkipTests/testDisposedApprovedModelCannotSkip",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewPreparationSkipTests/testExplicitFixedSelectionIsPreservedBySkip",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewPreparationSkipTests/testExplicitSkipDoesNotTurnRandomIntoFixedOrPretendEnvironmentPassed",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewPreparationSkipTests/testNewReadinessResetsThePreviousTestEntryWithoutChangingMode",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewPreparationSkipTests/testOrdinaryAccountCannotSkipEvenWhenItsNormalInterviewIsReady",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewPreparationSkipTests/testPermissionReplyAfterDisposalCannotBeginPaidInterview",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewPreparationSkipTests/testPermissionReplyAfterLeavingStartCannotBeginPaidInterview",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewPreparationSkipTests/testRealStartStillRequestsMicrophonePermissionAndDenialDoesNotOpenACall",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewPreparationSkipTests/testResultMarkerStaysWithItsOwnRunAndDoesNotLabelAnotherRecord",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewPreparationSkipTests/testUnavailableOrStaleReadinessCannotSkip",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewRecordDisplayTests/testKoreanDateNamesHandleFractionalSecondsOffsetsAndYearRollover",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewRecordDisplayTests/testServerAndDeviceVideoMergeWithoutDuplicateRowsOrChangingRunIdentity",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewRecordDisplayTests/testSortingRetainsUnknownDateRecordsAndUsesLocalDateAsFallback",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewRecordedAnswerPlaybackTests/testDefaultPlaybackKeepsOriginalBoundsWithoutAnalysis",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewRecordedAnswerPlaybackTests/testFailedSilenceInspectionFallsBackToTheWholeSavedSegment",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewRecordedAnswerPlaybackTests/testImmediateShortAnswerAndInternalSilenceAreNotRemoved",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewRecordedAnswerPlaybackTests/testLaterAnswerSearchStaysInsideItsOwnSavedSegment",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewRecordedAnswerPlaybackTests/testLeavingDuringAnalysisCannotStartPlaybackLater",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewRecordedAnswerPlaybackTests/testLiveOptInSkipsSilenceAndPauseResumeDoesNotRescanOrResetPosition",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewRecordedAnswerPlaybackTests/testLongQuestionSilenceIsSkippedWithHalfSecondPaddingAndOriginalFileIntact",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewRecordedAnswerPlaybackTests/testOutOfFileSegmentRemainsAvailableForExistingPlaybackValidation",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewRecordedAnswerPlaybackTests/testQuietShortFirstWordIsRetainedBeforeALongPauseAndLouderAnswer",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewRecordedAnswerPlaybackTests/testSampleRateAndSecondChannelAreReadFromTheFile",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewRecordedAnswerPlaybackTests/testSegmentCannotContainInvalidBounds",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewRecordedAnswerPlaybackTests/testShortNaturalLeadInIsUnchanged",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewRecordedAnswerPlaybackTests/testSilentAnswerDoesNotJumpIntoTheFollowingAnswer",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewRecordedAnswerPlaybackTests/testSwitchingCachedAnswersReusesDownloadAndAppliesEachAnswersBounds",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewRemoteAudioGateTests/testGatePinsReceiverAndPreservesEnabledSenderAcrossSDKNegotiation",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewRemoteAudioGateTests/testGateRejectsChangedReceiverReenableAndExtraAudioWithoutMutatingStudent",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/NativePracticeBetaTests/testConfirmedInputThenFourSecondsSilenceCompletesOnce",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/NativePracticeBetaTests/testNativePracticeRequiresOwnTopLevelPageAndTwoModes",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/NativePracticeBetaTests/testSilenceAndShortTapsNeverComplete",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/NativePracticeExamplesTests/testCompletedBetaResultsReadExamplesWithoutAnalysisAndPreserveOriginals",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/NativePracticeExamplesTests/testInterruptedUnfinishedAndForeignRecordsCannotFetchExamples",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/NativePracticeExamplesTests/testInvalidIdentityIsRejectedAndExistingSavedExamplesRemainOffline",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/NativePracticeExamplesTests/testMissingExamplesDoNotStartAnalysisOrInvalidateAnUploadedRecording",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/NativePracticeExamplesTests/testPendingAndFirstSyncFailureRetryAfterArchiveCompletes",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/NativePracticeExamplesTests/testPendingBatchReleasesEachReadyExampleWithoutWaitingForOtherUploads",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/NativePracticeExamplesTests/testUnavailableExampleStaysRetryableInsteadOfBeingRecordedAsMissing",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/NativePracticeLifecycleTests/testBackgroundRejectsLateCatalogResponseBeforePermission",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/NativePracticeLifecycleTests/testBackgroundRejectsLatePreflightSuccess",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/NativePracticeLifecycleTests/testDeniedPermissionAndFailedPreflightKeepPreparationWithoutCreatingRun",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/NativePracticeLifecycleTests/testEndingBeforeFirstAnswerDoesNotInventARecording",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/NativePracticeLifecycleTests/testEndingDuringPromptReplayPreservesEarlierPartialRecording",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/NativePracticeLifecycleTests/testLateQuestionTitlesPreserveLiveSelectionOriginalPromptsAndStoredTurns",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/NativePracticeLifecycleTests/testMissingRecordingStopsWithoutAdvancingOrMarkingCompleted",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/NativePracticeLifecycleTests/testOpeningRecordsCancelsPendingPermissionAndAllowsRetry",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/NativePracticeLifecycleTests/testReadableSavedAnswerStillReachesReviewOrCompletedResult",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/NativePracticeLifecycleTests/testRecordsBeforeBootstrapCannotExposeUnownedLegacyData",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/NativePracticeLifecycleTests/testRecordsRejectForeignAccountModeAndUnownedRows",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/NativePracticeLifecycleTests/testStorageFailurePreservesFailureMessageAndIncompleteState",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/NativeRecordingCaptionTests/testConflictKeepsTheCurrentCorrection",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/NativeRecordingCaptionTests/testLateCaptionResponseCannotReplaceAnotherRecording",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/NativeRecordingCaptionTests/testSavingEmptyCorrectionPreservesOriginalAndRejectsAnOlderRefresh",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewUITests/FocusedPracticeEntryUITests/testAIEntryKeepsItsExistingTypedNavigationPath",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewUITests/FocusedPracticeEntryUITests/testJobEntryFromActualTestFlightRoot",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewUITests/FocusedPracticeEntryUITests/testPersonalityEntryFromActualTestFlightRoot",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewUITests/InterviewDatedRecordsUITests/testDateRowsKeepVideoActionWithItsRunAndAvoidDuplicateVideoSections",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewUITests/InterviewEnvironmentUITests/testEnvironmentChecksBlockStartUntilCompleted",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewUITests/InterviewEnvironmentUITests/testMicrophoneWaitsForConfirmationBeforeCamera",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewUITests/InterviewEnvironmentUITests/testMissingFirstQuestionReturnsToPreparationInsteadOfEmptyFeedback",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewUITests/InterviewFeedbackProgressUITests/testFeedbackRetryRequiresConfirmationAndKeepsSavedAnswers",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewUITests/InterviewFeedbackProgressUITests/testPartialFeedbackShowsHonestRemainingProgressAndKeepsAnswersAvailable",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewUITests/InterviewFeedbackProgressUITests/testQuestionDeliveryFailureIsClearlyShownOnTheInterruptedResult",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewUITests/InterviewFeedbackProgressUITests/testTwoSecondAnswerCountdownIsShownInTheLivePreview",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewUITests/InterviewFeedbackProgressUITests/testUnknownResultShowsFriendlyStatusAndReadOnlyRefreshRecovers",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewUITests/InterviewFinalFeedbackUITests/testDetailedFeedbackSeparatesMyAnswerFromThreeFeedbackSections",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewUITests/InterviewFinalFeedbackUITests/testFeedbackGroupsQuestionTranscriptAndJobEvidence",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewUITests/InterviewFinalFeedbackUITests/testFinishedInterviewReturnsToTheExistingMockMenu",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewUITests/InterviewFixedVoiceUITests/testSelectorHiddenForOrdinaryPreviewAndExplicitlyOptedInForAuthorizedFixture",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewUITests/InterviewFocusedLiveUITests/testVoiceOnlyInterviewKeepsCameraLargeAndHidesQuestionCaptionsAndTime",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewUITests/InterviewLocalVideoUITests/testPendingVideoAllowsRetryAndDeviceOnlyDeletionWithoutRemovingFeedback",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewUITests/InterviewPreparationSkipUITests/testApprovedAccountCanLeaveTheBlockedMicrophonePreparation",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewUITests/InterviewPreparationSkipUITests/testApprovedFixedEntryRetainsItsExplicitSelection",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewUITests/InterviewPreparationSkipUITests/testApprovedRandomEntryOpensAudioOnlyWithoutSpeakerMicOrCameraConfirmation",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewUITests/InterviewPreparationSkipUITests/testOrdinaryPreparationHasNoSkipEntry",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewUITests/InterviewQuotaMenuUITests/testMenuShowsAllowanceAndRequiresConfirmationWithoutChargingOnClose",
+          "result": "Failed"
+        },
+        {
+          "id": "InterviewUITests/InterviewRecordsUITests/testRecordsEntrySkipsPreparationAndCapture",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewUITests/InterviewTestFlightStartupUITests/testReleaseStartsInterviewTestAppWithoutLaunchArguments",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewUITests/NativePracticeAnswerStatusUITests/testJobSavedAnswersFilterWithFavoritesAndFields",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewUITests/NativePracticeAnswerStatusUITests/testPersonalitySavedAnswersFilterWithFavoritesAndFields",
+          "result": "Passed"
+        }
+      ],
+      "rawSummarySha256": "123b58e4ef0cff219ae7967ff9ddab0470c086bee26606cad03883b0f6c3c2fd",
+      "rawTestsSha256": "2e408ea8f468c4505bf39174aa237bc2b46a2e6db46c6ca1128de8f6fbe3f7e0"
+    },
+    {
+      "name": "internal-menu-retest",
+      "configuration": "Release",
+      "compilationCondition": "INTERVIEW_TEST_APP",
+      "summary": {
+        "totalTestCount": 1,
+        "passedTests": 1,
+        "failedTests": 0,
+        "skippedTests": 0,
+        "result": "Passed"
+      },
+      "cases": [
+        {
+          "id": "InterviewUITests/InterviewQuotaMenuUITests/testMenuShowsAllowanceAndRequiresConfirmationWithoutChargingOnClose",
+          "result": "Passed"
+        }
+      ],
+      "rawSummarySha256": "0466725244f8875c6267434a57617606af0a97768f918b10e906c84550e86886",
+      "rawTestsSha256": "7b63bc31cd9379b0aa46bce60fbb8a110896e60e173678bc245e8ecb65050392"
+    },
+    {
+      "name": "internal-additional",
+      "configuration": "Release",
+      "compilationCondition": "INTERVIEW_TEST_APP",
+      "summary": {
+        "totalTestCount": 45,
+        "passedTests": 45,
+        "failedTests": 0,
+        "skippedTests": 0,
+        "result": "Passed"
+      },
+      "cases": [
+        {
+          "id": "InterviewPolicyTests/InterviewCallStartupTests/testAcknowledgmentMustFollowTheBeginRequestAndIsIdempotent",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewCallStartupTests/testARealQuestionKeepsTheNormalResultFlow",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewCallStartupTests/testClosingRejectsLateReadinessAndAcknowledgment",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewCallStartupTests/testFailureBeforeTheFirstQuestionReturnsToPreparationInsteadOfFeedback",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewCallStartupTests/testFirstQuestionFailureMessageDoesNotClaimAnInterviewWasCompleted",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewCallStartupTests/testLateReadinessCannotReopenADisposedInterview",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewCallStartupTests/testMediaCannotStartBeforeRecordingAndRemoteDescription",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewCallStartupTests/testOlderServerStillUsesTheSessionStartedEvent",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewCallStartupTests/testReadinessEventsInAnyOrderBeginExactlyOnce",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewCallStartupTests/testStartFailureStillHonorsTheAttemptLimit",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewCallStartupTests/testTheModelWaitsForActualQuestionAudioAfterTheBeginAcknowledgment",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewCallStartupTests/testVerifiedProviderAndReadyMediaStartWithoutFrontendNotification",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewDeliveryPolicyTests/testDeliveryFailureAfterAudioShowsAnInterruptedResultAndStopsTheSpeakingState",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewDeliveryPolicyTests/testDeliveryFailureBeforeQuestionAudioReturnsToPreparationWithTheSpecificMessage",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewDeliveryPolicyTests/testFeedbackStripsOnlyTheKnownNoAnswerPrefixAndKeepsTheQuestionUnchanged",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewDeliveryPolicyTests/testTwoSecondCountdownAndLegacyFourSecondWireRemainSupported",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewEnvironmentPolicyTests/testAnswerPauseStateResetsOnResumedSpeechAndIgnoresInvalidDuration",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewEnvironmentPolicyTests/testDeniedMicrophonePermissionKeepsCameraClosed",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewEnvironmentPolicyTests/testDistantFaceCannotPass",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewEnvironmentPolicyTests/testEntryAutomaticallyPlaysOnceAndCameraWaitsForMicrophone",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewEnvironmentPolicyTests/testFaceAloneMissingShouldersOrCroppedWaistCannotPass",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewEnvironmentPolicyTests/testFaceRequiresTwoSecondsAndRecentFrames",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewEnvironmentPolicyTests/testFeedbackUsesTheHeardQuestionInsteadOfSourceInstructions",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewEnvironmentPolicyTests/testFramingExplainsMissingShouldersAndHoldProgressWithoutRequiringHips",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewEnvironmentPolicyTests/testLeavingGuideOrAdditionalFaceResetsHold",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewEnvironmentPolicyTests/testMicrophoneConfirmsInputWithoutSentenceLengthNoiseOrQuietRequirements",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewEnvironmentPolicyTests/testPreviewConversionAccountsForPortraitCropAndVisionOrigin",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewEnvironmentPolicyTests/testReadinessReasonNeverOverridesDeviceCheckWithGenericFailure",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewEnvironmentPolicyTests/testSpeakerTestUsesMediaVolumeAndLoudspeakerRoute",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewEnvironmentPolicyTests/testStartCannotBypassEnvironmentEvenInPreview",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewFeedbackMonitoringPolicyTests/testAnInitialRequestIsNotAutomaticallyRepeated",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewFeedbackMonitoringPolicyTests/testAnUncertainInitialRequestIsNotAutomaticallyRetried",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewFeedbackMonitoringPolicyTests/testCancellingFeedbackRetrySendsNoRequestAndExistingResultsCannotBeRetried",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewFeedbackMonitoringPolicyTests/testCompletedWithoutAReportIsVisibleAsAProblem",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewFeedbackMonitoringPolicyTests/testConfirmedRetryIgnoresDoubleTapAndReusesItsKeyAfterNetworkUncertainty",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewFeedbackMonitoringPolicyTests/testLateFullRecordReloadKeepsNewerProcessingWithoutKeepingOldRecordingLinks",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewFeedbackMonitoringPolicyTests/testManualRefreshCannotGenerateAnotherPaidRequest",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewFeedbackMonitoringPolicyTests/testNewMonitorSupersedesAnOlderInFlightRead",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewFeedbackMonitoringPolicyTests/testPartialFeedbackKeepsTheRemainingStageVisible",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewFeedbackMonitoringPolicyTests/testStatusPollingPreservesRecordingsAndTranscript",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewFeedbackMonitoringPolicyTests/testUnavailableFeedbackStopsPollingWithAnActionableNotice",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewFeedbackMonitoringPolicyTests/testUnknownLateCompletionUsesOnlyExistingStatusReads",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/InterviewFocusedPracticePolicyTests/testJobRecordingsRemainAvailableWithoutPracticeFeedback",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/NativePracticeAnswerStatusTests/testCompletionRefreshesAfterAnswerAndRecordDeletion",
+          "result": "Passed"
+        },
+        {
+          "id": "InterviewPolicyTests/NativePracticeAnswerStatusTests/testSavedAudioControlsCompletionAndScopesToAccountAndMode",
+          "result": "Passed"
+        }
+      ],
+      "rawSummarySha256": "cc56d4a19ae3251eecae8bb72faee1f352ad02de53366937927591c29ad31c6c",
+      "rawTestsSha256": "0526b1d850263a54fba54cf72d272a1540e26bbbdb877afd570a6ebb405c2c4e"
+    }
+  ],
+  "publicPassed": 21,
+  "internalFinalPassed": 188,
+  "initialHarnessFailure": "The menu preview server at 127.0.0.1:3088 was not running for one UI check. Started the existing local preview server and reran only that case successfully. No production API or quota used.",
+  "serverTestsPassed": 457,
+  "browserChecksPassed": 25,
+  "paidVoiceCallsByAgent": 0,
+  "studentMediaDownloaded": false
+}

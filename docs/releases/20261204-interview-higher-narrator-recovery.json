@@ -1,0 +1,153 @@
+{
+  "dateKST": "2026-12-04",
+  "baseline": "79cd9dcc58026bff706daf19af39bb1d3ad9428c",
+  "state": "LOCAL_VERIFIED_AWAITING_FINAL_DEPLOY_CONFIRMATION",
+  "requestedNarratorModel": "gpt-realtime-2.1",
+  "activationSetting": {
+    "key": "INTERVIEW_QUESTION_NARRATION_MODEL",
+    "value": "gpt-realtime-2.1"
+  },
+  "retainedRollout": "Existing isolated feature flag and one-account tester allowlist; no ordinary learner or admin/teacher UI changes",
+  "migration": {
+    "legacyModelDefaultRetained": "gpt-realtime-2.1-mini",
+    "explicitHigherModelEndpoint": "v1/realtime",
+    "audio": "24kHz mono PCM16, approved-pcm-v1 unchanged",
+    "voices": "cedar/marin unchanged",
+    "input": "One authored text item, no student microphone or answer/history",
+    "liveMicModelUnchanged": "gpt-live-1",
+    "adaptiveQuestionBackendUnchanged": true,
+    "miniAudioCacheNotReusedForHigherModel": true,
+    "readOnlyModelAccessPreflight": "Selected model must be available before a paid start; no silent fallback to mini"
+  },
+  "observedFailure": {
+    "source": "DB metadata and runtime diagnostics only; no media downloaded",
+    "runStartedUTC": "2026-12-03T15:20:45.461376Z",
+    "failureUTC": "2026-12-03T15:21:35.671Z",
+    "firstNativePlaybackStartAckMs": 5238,
+    "state": "interrupted",
+    "completedMainTurns": 2,
+    "nextMainCategory": "job",
+    "nextPublicQuestionTopic": "North/South maritime limits and west/east NLL comparison",
+    "reason": "question_reader_unavailable",
+    "phase": "narrating",
+    "elapsedMs": 0,
+    "actualDetailedProviderValidationReasonNotRetained": true,
+    "inference": "A previously rejected prewarming promise was reused. The original precise validation failure cannot be recovered from the generic log."
+  },
+  "fixes": [
+    "A definitively completed transcript mismatch or silent response can regenerate once on demand, including a previously rejected prewarming promise",
+    "Unknown paid outcomes, timeouts, unsupported responses and lost connections never auto-regenerate",
+    "Concurrent consumers share the bounded replacement; no failed audio reaches playback",
+    "All attempts share the existing per-run 24 fresh-response cap and the monthly budget",
+    "Log whitelisted failure reason and charge outcome without question or answer text",
+    "Parse and bill actual text/audio input, cached text/audio and text/audio output independently; reconcile all totals",
+    "Keep incompatible/ambiguous usage unconfirmed with numeric evidence; do not invent a historical charge"
+  ],
+  "ratesPerMillionTokens": {
+    "mini": {
+      "inputText": 0.6,
+      "cachedInputText": 0.06,
+      "inputAudio": 10,
+      "cachedInputAudio": 0.3,
+      "outputText": 2.4,
+      "outputAudio": 20
+    },
+    "higher": {
+      "inputText": 4,
+      "cachedInputText": 0.4,
+      "inputAudio": 32,
+      "cachedInputAudio": 0.4,
+      "outputText": 24,
+      "outputAudio": 64
+    }
+  },
+  "costExamples": [
+    {
+      "model": "gpt-realtime-2.1-mini",
+      "narratorCalls": 20,
+      "followupBackendCalls": 15,
+      "narrationUSD": 0.1804,
+      "total10MinuteExampleUSD": 1.1934,
+      "KRWAtHypothetical1500": 1790
+    },
+    {
+      "model": "gpt-realtime-2.1-mini",
+      "narratorCalls": 20,
+      "followupBackendCalls": 20,
+      "narrationUSD": 0.1804,
+      "total10MinuteExampleUSD": 1.3184,
+      "KRWAtHypothetical1500": 1978
+    },
+    {
+      "model": "gpt-realtime-2.1",
+      "narratorCalls": 20,
+      "followupBackendCalls": 15,
+      "narrationUSD": 0.6144,
+      "total10MinuteExampleUSD": 1.6274,
+      "KRWAtHypothetical1500": 2441
+    },
+    {
+      "model": "gpt-realtime-2.1",
+      "narratorCalls": 20,
+      "followupBackendCalls": 20,
+      "narrationUSD": 0.6144,
+      "total10MinuteExampleUSD": 1.7524,
+      "KRWAtHypothetical1500": 2629
+    }
+  ],
+  "exampleAssumptions": {
+    "liveActiveMinutes": 10,
+    "perNarrationTokens": {
+      "inputText": 500,
+      "inputAudio": 160,
+      "outputText": 50,
+      "outputAudio": 350
+    },
+    "backendQuestionModel": "gpt-6-astra",
+    "questionTokensPerCall": {
+      "input": 1500,
+      "output": 200
+    },
+    "reportCalls": 4,
+    "reportModel": "gpt-6.1-sol",
+    "reportTokensPerCall": {
+      "input": 3000,
+      "output": 1500
+    },
+    "jobAnswerMinutes": 6,
+    "transcriptionPasses": 2,
+    "cacheDiscountsNotAssumed": true,
+    "excludes": [
+      "Vercel/Supabase infrastructure",
+      "tax",
+      "abnormal additional attempts"
+    ],
+    "notMeasuredInvoiceOrHardPerRunDollarCap": true
+  },
+  "verification": {
+    "regressionsPassed": 343,
+    "failed": 0,
+    "skipped": 0,
+    "actualProviderNumericUsageReproduced": true,
+    "localDBSettlementBothNarratorModels": true,
+    "localBuildConfigGeneratedWithEmptyPublicEnvironment": true,
+    "realVoiceQualityTestPerformed": false,
+    "higherModelAccountAccessVerified": false,
+    "additionalPaidAPICallsByAgent": 0,
+    "privateMediaDownloads": 0,
+    "newDatabaseMigrations": 0,
+    "nativeSourceChanges": 0,
+    "newAppUploadRequired": false
+  },
+  "remaining": [
+    "Actual higher model Korean legal/public-service term pronunciation and announcer delivery need listening review",
+    "Actual higher model startup and transition speed need remeasurement",
+    "The exact original prewarming validation error was not retained; bounded recovery and detailed failure reasons cover subsequent executions",
+    "Existing whole-run emergency deadline and personal recent-question exclusion are unchanged"
+  ],
+  "officialSources": [
+    "https://developers.openai.com/api/docs/models/gpt-realtime-2.1",
+    "https://developers.openai.com/api/docs/models/gpt-realtime-2.1-mini",
+    "https://developers.openai.com/api/reference/resources/realtime/server-events"
+  ]
+}

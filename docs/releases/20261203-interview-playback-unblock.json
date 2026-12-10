@@ -1,0 +1,108 @@
+{
+  "kind": "reviewed-interview-playback-unblock-candidate",
+  "createdAt": "2026-12-03T12:42:51.201684+00:00",
+  "parentProductionSource": "fc22f3f65a237643534cd57fce74a693d4ac9799",
+  "branch": "codex/interview-playback-unblock-20261203",
+  "awaitingFinalUserApproval": true,
+  "pushed": false,
+  "deployed": false,
+  "databaseChanges": false,
+  "nativeChanges": false,
+  "newTestFlightRequired": false,
+  "compatibleInstalledTestFlight": "1.1.3 (26)",
+  "actualFailureEvidence": {
+    "phase": "generating",
+    "reason": "approval_timeout",
+    "audioChunks": 227,
+    "transcriptChunks": 16,
+    "audioBytes": 2179200,
+    "textMatches": true,
+    "audioHasGap": false,
+    "exactOldEdgeConditionNotRetrospectivelyKnown": true
+  },
+  "fixes": [
+    "Output-only AC energy gate: ignore DC bias and low trailing comfort noise relative to observed speech; microphone gate unchanged",
+    "Full exact authorized wording remains mandatory; approximate ASR edges allow a bounded 1000ms application tolerance instead of 250ms",
+    "Wait for PCM through the meaningful transcript end; ignore later spaces/punctuation as new speech boundaries",
+    "Preserve every received candidate PCM sample instead of cropping quieter syllables with ASR/VAD boundaries",
+    "Accept official untimed reflected microphone PCM only after existing playback/unmute checks; partial or invalid timing remains rejected",
+    "Add finite waitingFor diagnostics without content or account IDs"
+  ],
+  "validation": {
+    "regression": {
+      "exitCode": 0,
+      "files": 33,
+      "sourceUnchanged": true,
+      "summary": [
+        "ℹ tests 238",
+        "ℹ suites 0",
+        "ℹ pass 238",
+        "ℹ fail 0",
+        "ℹ cancelled 0",
+        "ℹ skipped 0",
+        "ℹ todo 0",
+        "ℹ duration_ms 5949.237916"
+      ]
+    },
+    "syntaxChecksPassed": true,
+    "localConfigBuildPassed": true,
+    "localConfigBuildHadNoProductionEnvironment": true,
+    "syntheticBeforeAfter": {
+      "paidApiCalls": 0,
+      "studentMediaUsed": false,
+      "cases": [
+        {
+          "variant": "approximate-ASR",
+          "before": {
+            "state": "rejected",
+            "reason": "approval_timeout",
+            "atMs": 45000,
+            "clipMs": null
+          },
+          "after": {
+            "state": "approved",
+            "reason": null,
+            "atMs": 2000,
+            "clipMs": 2000
+          }
+        },
+        {
+          "variant": "persistent-quiet-PCM",
+          "before": {
+            "state": "rejected",
+            "reason": "approval_timeout",
+            "atMs": 45000,
+            "clipMs": null
+          },
+          "after": {
+            "state": "approved",
+            "reason": null,
+            "atMs": 2000,
+            "clipMs": 2000
+          }
+        }
+      ]
+    },
+    "fixedAndRandomApprovedFifteenTurnStateChainsPassed": true,
+    "unapprovedSpeechMissingEvidenceEchoBoundaryAndLegacyTestsPassed": true,
+    "actualPaidLiveAPIVerification": false,
+    "actualIPhoneVoiceVerification": false,
+    "studentMediaDownloaded": false,
+    "studentAudioUsed": false,
+    "paidApiCalls": 0
+  },
+  "limitations": [
+    "Noise policy is verified with synthetic audio, not calibrated against the private recording",
+    "The exact old failing edge condition remains unknown; both reproducible matching failure conditions are addressed",
+    "Output VAD plus exact timed transcription is an application completion policy, not a provider whole-turn completion signal",
+    "Actual Live API and device playback/answer-onset still require verification after approved rollout"
+  ],
+  "files": {
+    "lib/interview-approved-output-activity.cjs": "1c9bcfcb5adc2c4523a5edbda7402124e3f574b69590f0e00b3c6f3df7cf6352",
+    "lib/interview-approved-playback.cjs": "f6a4649a2fa40274c8848f263fbfd28c9e14d46b5ea1293c0eadb5bc5810a2e6",
+    "lib/interview-live-engine.js": "90cebf76259527e76ed644b8208b3dafe12c32c83ef3eba78a3f45228a09731a",
+    "tests/interview-approved-playback.test.cjs": "b12146993e6a14849d5aa5fa81b12e6bdc8b1133b7ce96a0044778ac78759a3a",
+    "tests/interview-approved-playback-engine.test.cjs": "87c72d749f8633f770d69a024ecc2c4aa46857c43aec418e092f865d009d8c69",
+    "vercel.json": "dd189ff5d4ccb3d2ec8d39a92e072530afe879a130c7bc335f69b437fda0a038"
+  }
+}

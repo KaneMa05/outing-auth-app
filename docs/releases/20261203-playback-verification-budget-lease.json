@@ -1,0 +1,51 @@
+{
+  "kind": "playback-verification-budget-lease-fix",
+  "baselineSource": "3455f4cf6631f1c9adb247a730ffc29b0edf97bc",
+  "actualFailure": {
+    "runId": "1606a448-46d8-4e1d-ae25-baca62073668",
+    "reason": "speech_verification_unavailable",
+    "phase": "verifying",
+    "audioBytes": 336000,
+    "textMatches": true,
+    "turns": 0,
+    "transcriptionReservations": 0,
+    "allLiveTranscriptionsRequireRunningReport": true,
+    "runningReportExists": false
+  },
+  "fix": {
+    "explicitPlaybackVerificationPurpose": true,
+    "activeInterviewLeaseForTaggedChecks": true,
+    "ordinaryFeedbackReportLeaseUnchanged": true,
+    "subsecondAcknowledgmentReservation": true,
+    "audioDurationAndBytesUnchanged": true,
+    "monthlyCapRetained": true,
+    "noPrivilegeOrRlsChanges": true
+  },
+  "validation": {
+    "files": 38,
+    "tests": 283,
+    "passed": 283,
+    "failed": 0,
+    "skipped": 0,
+    "beforeMigrationFailsBeforeDispatch": true,
+    "afterMigrationVerifiesAndSettlesWithoutReport": true,
+    "shortAcknowledgmentIncluded": true,
+    "closedRunAndExpiredAndRoleAndCapTestsIncluded": true,
+    "syntaxAndDiffCheckPassed": true,
+    "localConfigGenerationBuildPassed": true,
+    "productionConfigBuildTested": false,
+    "actualVoiceApiCalls": 0,
+    "studentMediaDownloaded": false
+  },
+  "pushed": false,
+  "deployed": false,
+  "productionDatabaseChanged": false,
+  "nativeChanged": false,
+  "sha256": {
+    "lib/interview-monthly-budget.cjs": "390e5b462c4e7a6a2a0679190fa4078e1d39a43819e812864826bd04d854579c",
+    "lib/interview-speech-verifier.cjs": "b3b84060f9b5e496c966a8779e52fe846da6509b4efcbf4be336ca15e225be5b",
+    "vercel.json": "06f275d789b33831a8af8076829766bb8394701ae02b7756bc585b98b635e9cd",
+    "supabase/migrations/20261203133503_interview_playback_transcription_lease.sql": "923968dd043d1be7ee561d2f873265fbedd85fce1b293cd7090fafd5ce42fdeb",
+    "tests/interview-playback-budget-db.test.cjs": "11e3f3d06d642c9749d62ebffe7950eef9e9a55fab63ba8b8d77a04131070793"
+  }
+}

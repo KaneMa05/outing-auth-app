@@ -22,7 +22,10 @@ const {
 
 const ROOT = __dirname;
 const PORT = Number(process.env.PORT || 3000);
-const LOCAL_STATE_FILE = path.join(ROOT, ".local-dev-state.json");
+const PHOTO_PREVIEW_NAME = /^[a-z0-9-]+$/.test(process.env.LOCAL_STUDENT_PHOTO_PREVIEW_NAME || '') ? process.env.LOCAL_STUDENT_PHOTO_PREVIEW_NAME : 'student-photo-preview';
+const LOCAL_STATE_FILE = process.env.LOCAL_STUDENT_PHOTO_PREVIEW === "1"
+  ? path.join(ROOT, ".tmp", `${PHOTO_PREVIEW_NAME}-state.json`)
+  : path.join(ROOT, ".local-dev-state.json");
 const LOCAL_LECTURE_APPLICATIONS_FILE = path.join(ROOT, ".local-lecture-applications.json");
 const LOCAL_QUESTION_BOARD_FILE = path.join(ROOT, ".local-question-board.json");
 const LOCAL_CURRICULUM_FILE = path.join(ROOT, ".local-curriculum.json");
@@ -82,6 +85,47 @@ const mimeTypes = {
 const localHttpServer = http
   .createServer(async (req, res) => {
     const url = new URL(req.url, `http://${req.headers.host || "localhost"}`);
+    if (process.env.LOCAL_STUDENT_PHOTO_PREVIEW === '1' && url.pathname === '/config.js') {
+      res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-store' });
+      res.end('window.OUTING_APP_CONFIG = { supabaseUrl: "", supabaseAnonKey: "", studentIdentityPhotoRequired: true };');
+      return;
+    }
+    if (url.pathname === "/api/student-identity-photo") {
+      const { request, storage } = localIdentityPhotoContext();
+      const handler = require('./api/student-identity-photo').createHandler({
+        authenticate: async body => {
+          const student = getLocalAuthenticatedStudent(body, ['offline']);
+          return student ? { ...student, student_category: 'offline' } : null;
+        },
+        request, storage,
+        required: async id => Boolean((await request('GET', `student_identity_photo_requirements?student_id=eq.${id}&select=student_id`)).length),
+      });
+      await runApiHandler(handler, req, res);
+      return;
+    }
+    if (process.env.LOCAL_STUDENT_PHOTO_PREVIEW === '1' && url.pathname === '/api/student-devices') {
+      const body = await readLocalJson(req); req.body = body;
+      if (body.action !== 'register') return sendLocalJson(res, 400, {ok:false,error:'local_preview_register_only'});
+      const context = localIdentityPhotoContext();
+      const handler = require('./api/student-devices').createHandler({
+        photoRegistration: require('./lib/student-identity-photo-registration.cjs').createPhotoRegistration({...context,enabled:true}),
+        register: async credentials => {
+          const local = JSON.parse(fs.readFileSync(LOCAL_STATE_FILE, 'utf8'));
+          const student = local.students.find(row=>row.id===credentials.studentId);
+          if (!student || student.isActive === false) return {error:'student_not_found'};
+          const profiles = local.settings.studentProfiles ||= {};
+          if (profiles[student.id]?.passwordHash && profiles[student.id].passwordHash !== credentials.passwordHash) return {error:'password_mismatch'};
+          profiles[student.id] = {...profiles[student.id],passwordHash:credentials.passwordHash,deviceToken:credentials.deviceToken,track:credentials.track,gender:credentials.gender};
+          student.appRegisteredAt ||= new Date().toISOString();
+          student.track = credentials.track; student.gender = credentials.gender;
+          res.setHeader('Set-Cookie', `${LOCAL_STUDENT_PREVIEW_COOKIE}=; SameSite=Lax; Path=/; Max-Age=0`);
+          fs.writeFileSync(LOCAL_STATE_FILE, JSON.stringify(local,null,2));
+          return {status:'registered',device_id:'local-device-'+student.id,active_count:1};
+        },
+      });
+      await runApiHandler(handler, req, res);
+      return;
+    }
     if (url.pathname === "/api/criminal-law-ox") {
       const handler = require('./api/criminal-law-ox').createHandler({
         invoke: require('./local-criminal-law-ox').invoke,
@@ -184,9 +228,43 @@ const localHttpServer = http
     serveStatic(url.pathname, res);
   })
   .listen(PORT, () => {
-    console.log(`Local dev server running at http://localhost:${PORT}/`);
+    console.log(`Local dev server running at http://localhost:${localHttpServer.address().port}/`);
   });
 require('./lib/interview-live-socket').attach(localHttpServer);
+
+function localIdentityPhotoContext() {
+  return {
+    request: async (method, route, body) => {
+      const local = fs.existsSync(LOCAL_STATE_FILE) ? JSON.parse(fs.readFileSync(LOCAL_STATE_FILE, 'utf8')) : {};
+      if (method === 'GET' && route.startsWith('students?id=')) {
+        const value = decodeURIComponent(route.split('students?id=')[1].split('&')[0]);
+        const ids = value.startsWith('in.(') ? value.slice(4,-1).split(',') : [value.slice(3)];
+        return (local.students || []).filter(row=>ids.includes(row.id) && row.isActive!==false && (!route.includes('student_category=eq.offline') || (row.studentCategory||row.student_category)==='offline')).map(row=>({id:row.id,student_category:row.studentCategory||row.student_category,account_type:row.accountType||'student',app_registered_at:row.appRegisteredAt||null}));
+      }
+      if (route.startsWith('student_identity_photo_requirements?')) {
+        const file = path.join(ROOT, '.tmp', `${PHOTO_PREVIEW_NAME}-requirements.json`);
+        const requirements = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : [];
+        if (method === 'GET') { const value=decodeURIComponent(route.split('student_id=')[1].split('&')[0]);const ids=value.startsWith('in.(')?value.slice(4,-1).split(','):[value.slice(3)];return requirements.filter(row=>ids.includes(row.student_id)); }
+        if (method === 'POST') { if (!requirements.some(row=>row.student_id===body.student_id)) requirements.push({student_id:body.student_id});fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,JSON.stringify(requirements,null,2));return null; }
+        if (method === 'PATCH') { const id=decodeURIComponent(route.split('student_id=eq.')[1].split('&')[0]);const row=requirements.find(row=>row.student_id===id&&!row.reminder_shown_at);if(!row)return [];row.reminder_shown_at=body.reminder_shown_at;fs.writeFileSync(file,JSON.stringify(requirements,null,2));return [row]; }
+      }
+      if (method === 'GET' && route.startsWith('attendance_checks?student_id=eq.')) {
+        const id=decodeURIComponent(route.split('student_id=eq.')[1].split('&')[0]);
+        return (local.attendanceChecks||[]).filter(row=>row.studentId===id&&['present','pre_arrival_verified'].includes(row.status)).slice(0,1).map(row=>({id:row.id}));
+      }
+      throw new Error('invalid_local_request');
+    },
+    storage: async (action, studentId, bytes) => {
+      const directory=path.join(ROOT,'.tmp',process.env.LOCAL_STUDENT_PHOTO_PREVIEW==='1'?`${PHOTO_PREVIEW_NAME}-files`:'student-identity-photos');
+      if(action==='admin_status')return fs.existsSync(directory)?fs.readdirSync(directory).filter(name=>/^[A-Za-z0-9_-]+\.jpg$/.test(name)).map(name=>name.slice(0,-4)):[];
+      const file=path.join(directory,`${studentId}.jpg`);
+      if(action==='upload'){fs.mkdirSync(directory,{recursive:true});fs.writeFileSync(file,bytes);return;}
+      if(action==='delete'){if(fs.existsSync(file))fs.unlinkSync(file);return;}
+      if(!fs.existsSync(file))return null;
+      return action==='status'?true:fs.readFileSync(file);
+    },
+  };
+}
 
 function handleLocalAdminPreview(req, res) {
   if (req.method !== "GET") {
@@ -207,7 +285,7 @@ function handleLocalAdminPreview(req, res) {
   res.writeHead(302, {
     "Cache-Control": "no-store",
     "Set-Cookie": sessionCookie(token, req),
-    Location: "/teacher.html#students",
+    Location: new URL(req.url, 'http://localhost').searchParams.get('route') === 'student-photos' ? '/teacher.html#student-photos' : '/teacher.html#students',
   });
   res.end();
 }
@@ -781,7 +859,7 @@ function getLocalAuthenticatedStudent(body, allowedCategories) {
       ? state.students.find((item) => String(item.id || "") === studentId)
       : null;
     const category = String(student?.studentCategory || student?.student_category || "").trim();
-    if (!settings.forceLocalStudentAuth || settings.studentAuthId !== studentId) return null;
+    if (!settings.forceLocalStudentAuth || (process.env.LOCAL_STUDENT_PHOTO_PREVIEW !== '1' && settings.studentAuthId !== studentId)) return null;
     if (!studentId || !deviceToken || profile.deviceToken !== deviceToken) return null;
     if (!student || !allowedCategories.includes(category) || student.isActive === false) return null;
     return { id: studentId, name: student.name || "수강생 미리보기", track: student.track || profile.track || "" };

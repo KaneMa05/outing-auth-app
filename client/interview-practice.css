@@ -41,6 +41,7 @@
 .ip-mock-practice-segments{display:flex;gap:3px;padding:3px;margin:0 0 16px;background:#e7ecef;border-radius:9px}
 .ip-mock-practice-segments .ip-mock-practice-button{min-height:36px;margin:0;padding:6px 8px;border:0;border-radius:7px;background:transparent;color:var(--practice-ink);font-size:14px;font-weight:500}
 .ip-mock-practice-segments [aria-pressed=true]{background:white;box-shadow:0 1px 3px #20384b17}
+.ip-mock-practice-answer-filters .ip-mock-practice-button{flex:1;min-width:0;min-height:44px;padding:8px 4px;font-size:13px;white-space:nowrap}
 .ip-mock-practice-turn{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .ip-mock-practice-turn strong{font-size:18px}
 .ip-mock-practice-button.ip-mock-practice-text-button{width:auto;min-height:40px;margin:0;padding:8px 0;border:0;background:transparent;font-size:14px;font-weight:500}

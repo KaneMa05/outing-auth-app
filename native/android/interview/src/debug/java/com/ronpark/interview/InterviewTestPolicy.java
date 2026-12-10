@@ -19,12 +19,10 @@ final class InterviewTestPolicy {
         try{URI u=new URI(url);return "https".equals(u.getScheme())&&Arrays.asList("kauth.kakao.com","accounts.kakao.com").contains(u.getHost())&&(u.getPort()==-1||u.getPort()==443)&&u.getRawUserInfo()==null;}catch(Exception e){return false;}
     }
     static boolean mode(String mode){return Arrays.asList("job","personality").contains(mode);}
+    static boolean entry(org.json.JSONObject body){return body.length()==1&&!body.has("entry")||body.length()==2&&"records".equals(body.optString("entry"));}
+    static boolean liveEntry(org.json.JSONObject body){return code(body.optString("code"))&&(entry(body)||body.length()==2&&Boolean.TRUE.equals(body.opt("aiDataConsent")));}
     static boolean fieldAllowed(String field,String track){
-        if("기타".equals(track))return true;
-        if(Arrays.asList("coast_guard","domestic_maritime_law","criminal_law_investigation","international_maritime_law").contains(field))return InterviewQuestionPolicy.validTrack(track);
-        if(Arrays.asList("항해","관제").contains(track))return Arrays.asList("navigation","vts_communications").contains(field);
-        if("기관".equals(track))return "engineering_maintenance".equals(field);
-        return "방제".equals(track)&&Arrays.asList("marine_environment","engineering_maintenance").contains(field);
+        return InterviewPracticeQuestion.fieldAllowed(field,track);
     }
     static String progress(int n){int number=Math.max(1,n);int main=(number-1)/3+1,follow=(number-1)%3;return follow==0?"메인 질문 "+main+"/2":"메인 "+main+"/2 · 꼬리질문 "+follow+"/2";}
     static String retentionDate(String value){

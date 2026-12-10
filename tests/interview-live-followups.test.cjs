@@ -104,3 +104,14 @@ test('thanks and the validated next question are sent as one utterance after sav
  const f=await fixture(()=>({turnComplete:true,ask:true,question:'당시 팀원들과 어떻게 협력하셨습니까?',evidence:'의견을 들었습니다'}));
  try{await f.answer('의견을 들었습니다');assert.equal(f.saved.length,1);assert.equal(f.sent.at(-1).content,'네, 감사합니다. 당시 팀원들과 어떻게 협력하셨습니까?');}finally{await f.stop();}
 });
+
+test('combined supplementary requests keep the current completion separate from earlier answer evidence without changing the model',async()=>{
+ let body;const provider=createProvider({key:'synthetic',followupModel:'gpt-6-astra',fetchImpl:async(_url,options)=>{
+  body=JSON.parse(options.body);return Response.json({status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify({turnComplete:false,ask:false,question:'',evidence:''})}]}]});
+ }});
+ const completion={question:'현재 질문',answer:'질문을 다시 말씀해 주세요.'};
+ const output=await provider.followup({testApp:true,supplemental:true,category:'job',answer:'이전 주제의 실제 답변입니다.',asked:[],remainingFollowups:1,completion});
+ assert.equal(body.model,'gpt-6-astra');assert.equal(body.reasoning,undefined);assert.equal(body.service_tier,'default');assert.equal(body.max_output_tokens,1800);
+ assert(body.instructions.includes('Decide turnComplete using ONLY completion.answer'));
+ assert.deepEqual(JSON.parse(body.input).completion,completion);assert.equal(output.turnComplete,false);assert.equal(output.ask,false);
+});

@@ -37,6 +37,15 @@ test('ordinary live input, instructions, schema and report remain unchanged',asy
  const result=await analyzeTask({kind:'report',run},{models:{analyzer:'stub'},infer:async(input,c)=>{assert.deepEqual(input,reportInput(run));assert.equal(c.schema,reportSchema);assert.equal(c.instructions,reportInstructions);return base();}});
  assert.equal(result.audit.contextReview,undefined);assert.deepEqual(result.analysis,base());
 });
+test('minimum-duration interviews keep every supplemental answer and review it with its original topic',async()=>{
+ const mixed={session_format:'mixed15',state:'completed',turns:Array.from({length:35},(_,i)=>({kind:i<5?'initial':'followup',parentQuestionId:'q'+(i%5),question:'질문 '+i,answer:'판단 근거 '+i,complete:true,supplemental:i>=5}))};
+ const grouped=context.groupedInput(reportInput(mixed),mixed);assert.equal(grouped.turns.length,35);assert.equal(grouped.questionGroups.length,5);
+ const raw={...base(),groupReviews:grouped.questionGroups.map(g=>{const id=g.turnIds.at(-1);return {groupId:g.id,evidence:[{turnId:id,quote:grouped.turns.find(t=>t.id===id).answer}],remainingDetail:''};})};
+ const report=await analyzeTask({kind:'report',testApp:true,run:mixed},{models:{analyzer:'stub'},infer:async(input,config)=>{assert.equal(input.turns.length,35);assert(config.instructions.includes('보충 답변'));return raw;}});
+ assert.equal(report.completedAnswers,35);assert.equal(report.audit.contextReview.groups.length,5);
+ const wrong=structuredClone(raw);wrong.groupReviews[0].evidence[0]={turnId:'2',quote:mixed.turns[1].answer};assert.throws(()=>context.validate(wrong,grouped),/invalid_context/);
+ await assert.rejects(analyzeTask({kind:'report',run:{...mixed,session_format:'legacy'}},{infer:async()=>raw,models:{analyzer:'stub'}}),/report_not_ready/);
+});
 test('hold causes distinguish recognition, evaluation, invalid evidence and definite disagreements without regrading',()=>{
  const criteria=reference.criteriaForAnswer('상황을 확인합니다.');
  function rows(cause,quote=''){const raw=[{index:0,status:'uncertain',quote,reason:'확정하기 어렵습니다.',uncertaintyReason:cause}];return holds.classify(reference.validateAssessment(raw,criteria,'상황을 확인합니다.'),raw);}

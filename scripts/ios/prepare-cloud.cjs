@@ -10,7 +10,7 @@ const fixed=[
  'native/ios/App/Assets.xcassets/AppIcon.appiconset/Contents.json',
  'native/ios/App/Assets.xcassets/AppIcon.appiconset/AppIcon.png',
  'scripts/ios/install-tools.sh','scripts/ios/build-cloud.sh','scripts/ios/select-simulator.py','scripts/ios/prepare-simulator.py','scripts/ios/verify-test-results.py',
- 'scripts/ios/capture-store.sh'
+ 'scripts/ios/capture-store.sh','scripts/ios/run-bounded.py'
 ];
 function sourceFiles(sourceRoot=root){
  const files=[...fixed];
@@ -18,7 +18,7 @@ function sourceFiles(sourceRoot=root){
   const relative=folder+'/'+entry.name;
   if(entry.isSymbolicLink())throw Error('Refusing source symlink: '+relative);
   if(entry.isDirectory())swiftFiles(relative);
-  else if(entry.name.endsWith('.swift'))files.push(relative);
+  else if(entry.name.endsWith('.swift')||relative==='native/ios/InterviewNative/Sources/InterviewNative/Resources/speaker-check-ko.wav')files.push(relative);
   else throw Error('Unexpected file in Swift source: '+relative);
  }}
  for(const folder of ['native/ios/App/Sources','native/ios/App/Tests','native/ios/InterviewNative/Sources'])swiftFiles(folder);

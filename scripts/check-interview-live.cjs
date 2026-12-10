@@ -24,7 +24,7 @@ async function check(env,{remote=false,fetchImpl=fetch}={}){
  add('SUPABASE_URL',db,'https_origin_or_localhost');
  if(vercel){
   add('CRON_SECRET',(env.CRON_SECRET||'').length>=32,'scheduled_cleanup_authentication');
-  add('INTERVIEW_LIVE_RUNTIME_SECONDS',Number(env.INTERVIEW_LIVE_RUNTIME_SECONDS)>=720,'verify_vercel_plan_supports_at_least_720_seconds');
+  add('INTERVIEW_LIVE_RUNTIME_SECONDS',Number(env.INTERVIEW_LIVE_RUNTIME_SECONDS)>=(env.INTERVIEW_LIVE_MIXED_ENABLED==='true'?1350:env.INTERVIEW_LIVE_FOCUSED_ENABLED==='true'?1080:720),'verify_function_duration_and_supported_runtime_before_enabling_mixed15');
  }else{
   add('INTERVIEW_LIVE_WORKER_URL',worker,'https_origin_or_localhost');
   add('INTERVIEW_LIVE_SPOOL',Boolean(env.INTERVIEW_LIVE_SPOOL)&&path.isAbsolute(env.INTERVIEW_LIVE_SPOOL),'absolute_private_persistent_directory');
@@ -44,8 +44,8 @@ async function check(env,{remote=false,fetchImpl=fetch}={}){
    jobs.push(request(model==='gpt-live-1'?'OPENAI_LIVE_MODEL':'OPENAI_FOLLOWUP_MODEL','https://api.openai.com/v1/models/'+encodeURIComponent(model),{Authorization:'Bearer '+env.OPENAI_API_KEY},j=>j.id===model));
   if(db&&valid('SUPABASE_SERVICE_ROLE_KEY')){
    const headers={apikey:env.SUPABASE_SERVICE_ROLE_KEY,Authorization:'Bearer '+env.SUPABASE_SERVICE_ROLE_KEY};
-   jobs.push(request('LIVE_TABLE',db+'/rest/v1/ip_live_runs?select=id&limit=0',headers,Array.isArray));
-   jobs.push(request('PRIVATE_AUDIO_BUCKET',db+'/storage/v1/bucket/interview-live',headers,j=>j.id==='interview-live'&&j.public===false&&Number(j.file_size_limit)>=30000044&&
+   jobs.push(request('LIVE_TABLE',db+'/rest/v1/ip_live_runs?select='+(env.INTERVIEW_LIVE_MIXED_ENABLED==='true'||env.INTERVIEW_LIVE_FOCUSED_ENABLED==='true'?'id,session_format,conversation_started_at':'id')+'&limit=0',headers,Array.isArray));
+   jobs.push(request('PRIVATE_AUDIO_BUCKET',db+'/storage/v1/bucket/interview-live',headers,j=>j.id==='interview-live'&&j.public===false&&Number(j.file_size_limit)>=(env.INTERVIEW_LIVE_MIXED_ENABLED==='true'?60000044:30000044)&&
     (j.allowed_mime_types===null||Array.isArray(j.allowed_mime_types)&&j.allowed_mime_types.includes('audio/wav'))));
   }
   await Promise.all(jobs);

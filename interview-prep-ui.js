@@ -317,9 +317,7 @@ export async function mountAdmin(host,{request,canWrite=true,initialSection,onSe
       host.querySelector('[data-ip=enabled]').closest('.ip-row').remove();
     }
     if(tab==='live'){
-      host.querySelector('.ip-hero h2').textContent='음성 모의면접 기록';
-      host.querySelector('.ip-hero>p').textContent='학생별 최초 답변과 꼬리 질문 답변, 저장된 음성을 확인합니다.';
-      host.querySelector('.ip-hero .ip-summary').remove();
+      host.querySelector('.ip-hero').remove();
       host.querySelector('[data-ip=enabled]').closest('.ip-row').remove();
     }
   }
@@ -382,9 +380,11 @@ export async function mountAdmin(host,{request,canWrite=true,initialSection,onSe
       return;
     }
     if(tab==='live'){
-      const {mountLiveHistory}=await import('./interview-live-ui.js?v=20261111-live-admin-usage');
+      const {mountLiveAdmin}=await import('./interview-live-admin.js?v=20261207-conversation');
       if(destroyed||version!==loadVersion)return;
-      life=await mountLiveHistory(box,{admin:true});return;
+      const next=await mountLiveAdmin(box);
+      if(destroyed||version!==loadVersion)next.destroy();else life=next;
+      return;
     }
     if(tab==='review'){
       const {mountReview}=await import('./interview-review-ui.js?v=20261125-optional-feedback');

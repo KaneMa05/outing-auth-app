@@ -3,6 +3,25 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class InterviewTestPolicyTest {
+    @Test public void liveConsentHandoffAcceptsOnlyAnExplicitBooleanAndValidCode()throws Exception{
+        String code=new String(new char[43]).replace('\0','a');
+        assertTrue(InterviewTestPolicy.liveEntry(new org.json.JSONObject().put("code",code).put("aiDataConsent",true)));
+        for(Object value:new Object[]{false,"true",1})assertFalse(InterviewTestPolicy.liveEntry(new org.json.JSONObject().put("code",code).put("aiDataConsent",value)));
+        assertFalse(InterviewTestPolicy.liveEntry(new org.json.JSONObject().put("code","bad").put("aiDataConsent",true)));
+    }
+    @Test public void recordsAndExtraFieldsCannotCarryOrForgeConsent()throws Exception{
+        String code=new String(new char[43]).replace('\0','a');
+        assertTrue(InterviewTestPolicy.liveEntry(new org.json.JSONObject().put("code",code).put("entry","records")));
+        assertFalse(InterviewTestPolicy.liveEntry(new org.json.JSONObject().put("code",code).put("entry","records").put("aiDataConsent",true)));
+        assertFalse(InterviewTestPolicy.liveEntry(new org.json.JSONObject().put("code",code).put("aiDataConsent",true).put("skipPreparation",true)));
+    }
+    @Test public void recordsEntryIsStrictAndDoesNotGrantTestBypasses()throws Exception {
+        assertTrue(InterviewTestPolicy.entry(new org.json.JSONObject().put("code","fixture")));
+        assertTrue(InterviewTestPolicy.entry(new org.json.JSONObject().put("mode","job").put("entry","records")));
+        assertFalse(InterviewTestPolicy.entry(new org.json.JSONObject().put("code","fixture").put("entry","start")));
+        assertFalse(InterviewTestPolicy.entry(new org.json.JSONObject().put("entry","records")));
+        assertFalse(InterviewTestPolicy.entry(new org.json.JSONObject().put("code","fixture").put("entry","records").put("skipPreparation",true)));
+    }
     @Test public void retentionDatesUseKoreaTimeAcrossUtcBoundaries(){
         assertEquals("2026-11-12",InterviewTestPolicy.retentionDate("2026-11-11T15:00:00Z"));
         assertEquals("2026-11-11",InterviewTestPolicy.retentionDate("2026-11-11T14:59:59.999Z"));
@@ -29,7 +48,8 @@ public class InterviewTestPolicyTest {
         assertTrue(InterviewTestPolicy.mode("job"));assertTrue(InterviewTestPolicy.mode("personality"));assertFalse(InterviewTestPolicy.mode("ai"));assertTrue(InterviewTestPolicy.code(new String(new char[43]).replace('\0','a')));assertFalse(InterviewTestPolicy.code("secret"));assertFalse(InterviewTestPolicy.code(null));
     }
     @Test public void jobFieldsRespectTheIphoneTrackPolicy(){
-        assertTrue(InterviewTestPolicy.fieldAllowed("criminal_law_investigation","공채"));assertFalse(InterviewTestPolicy.fieldAllowed("navigation","공채"));assertTrue(InterviewTestPolicy.fieldAllowed("navigation","항해"));assertTrue(InterviewTestPolicy.fieldAllowed("engineering_maintenance","기관"));assertFalse(InterviewTestPolicy.fieldAllowed("marine_environment","기관"));assertTrue(InterviewTestPolicy.fieldAllowed("marine_environment","방제"));
+        assertTrue(InterviewTestPolicy.fieldAllowed("criminal_law_investigation","공채"));assertTrue(InterviewTestPolicy.fieldAllowed("navigation","공채"));assertTrue(InterviewTestPolicy.fieldAllowed("navigation","항해"));assertTrue(InterviewTestPolicy.fieldAllowed("engineering_maintenance","기관"));assertTrue(InterviewTestPolicy.fieldAllowed("marine_environment","기관"));assertTrue(InterviewTestPolicy.fieldAllowed("marine_environment","방제"));
+        assertTrue(InterviewTestPolicy.fieldAllowed("special_operations","간부"));assertFalse(InterviewTestPolicy.fieldAllowed("coast_guard","forged"));
     }
     @Test public void kakaoLoginKeepsItsCookieJarWithoutGainingNativeCapabilities(){
         for(String url:new String[]{"https://kauth.kakao.com/oauth/authorize","https://accounts.kakao.com/login"}){assertTrue(InterviewTestPolicy.navigationAllowed(url));assertFalse(InterviewTestPolicy.trusted(url));}

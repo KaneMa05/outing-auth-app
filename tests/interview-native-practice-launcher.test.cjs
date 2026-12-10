@@ -17,3 +17,11 @@ test('launcher prepares once, expires credentials and returns the underlying app
 test('leaving during preparation discards a late launch code',async()=>{
  let resolve;const h=harness(()=>new Promise(r=>resolve=r));h.view.destroy();resolve({code:'a'.repeat(43)});await settle();assert.equal(h.host.innerHTML,'');assert.equal(h.timers.size,0);
 });
+test('direct Android practice and local records use only their selected mode and known package',async()=>{
+ const h=harness(),urls=[],calls=[];h.context.location.assign=url=>urls.push(url);h.context.__ronparkAndroidNativePackage='com.ronpark.study.nativebeta';
+ const request=async(url,body)=>{calls.push([url,body.mode]);return {code:'a'.repeat(43)};};
+ await h.context.openNativePractice({mode:'job',request});assert.match(urls[0],/mode=job#Intent;.*package=com\.ronpark\.study\.nativebeta;/);
+ await h.context.openNativePractice({mode:'personality',entry:'records',request});assert.match(urls[1],/mode=personality&entry=records#/);
+ await h.context.openNativePractice({mode:'job',active:()=>false,request});assert.equal(urls.length,2);assert.deepEqual(calls.map(row=>row[1]),['job','personality','job']);
+ await assert.rejects(h.context.openNativePractice({mode:'ai',request}));h.view.destroy();
+});

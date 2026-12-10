@@ -4,9 +4,14 @@ const root=path.resolve(__dirname,'../..');
 const option=(name,fallback)=>process.argv.find(a=>a.startsWith('--'+name+'='))?.slice(name.length+3)||fallback;
 const base=path.resolve(option('base',path.join(root,'.tmp/play-android'))),target=path.resolve(option('target',path.join(root,'.tmp/play-android-native')));
 const synchronizedTest=process.argv.includes('--test-sync');
+const publicReview=process.argv.includes('--public-review');
+if(publicReview&&synchronizedTest)throw Error('Choose either QA portal or public-code review');
+const versionCode=option('version-code','2'),versionName=option('version-name','1.1.0');
+if(!/^[1-9][0-9]{0,8}$/.test(versionCode)||!/^[0-9]+\.[0-9]+\.[0-9]+$/.test(versionName))throw Error('Invalid local Android version');
 if(!fs.existsSync(path.join(base,'app/src/main/AndroidManifest.xml')))throw Error('Generate the existing TWA Android project first.');
 fs.cpSync(base,target,{recursive:true,filter:p=>!['build','.gradle','.git'].includes(path.basename(p))});
 fs.cpSync(path.join(root,'native/android/interview'),path.join(target,'interview'),{recursive:true});
+fs.writeFileSync(path.join(target,'interview/src/debug/assets/interview-live-quota.js'),fs.readFileSync(path.join(root,'client/interview-live-quota.js'),'utf8').replaceAll('export function ','function '));
 // Optional local USB test bridge. Contains a loopback token, never a Gemini API key.
 const localBridge=path.join(root,'.tmp/interview-free-api',process.argv.includes('--device-bridge')?'bridge-device.json':'bridge.json');
 if(process.argv.includes('--device-bridge')&&!fs.existsSync(localBridge))throw Error('Prepare the local Wi-Fi device bridge first.');
@@ -17,13 +22,20 @@ if(fs.existsSync(localBridge)){
 const edit=(p,fn)=>{const file=path.join(target,p);fs.writeFileSync(file,fn(fs.readFileSync(file,'utf8')));};
 edit('settings.gradle',s=>s+"\ninclude ':interview'\n");
 edit('build.gradle',s=>s.replaceAll('jcenter()','mavenCentral()'));
-edit('app/build.gradle',s=>s.replace("launchUrl: '/index.html#home'","launchUrl: '/index.html?nativeInterview=1#home'")
- .replace('versionCode 1','versionCode 2').replace("versionName \"1.0.0\"","versionName \"1.1.0\"")
+edit('app/build.gradle',s=>s.replace("launchUrl: '/index.html#home'","launchUrl: '/index.html?nativeInterview=2&nativePractice=1#home'")
+ .replace(/versionCode\s+\d+/,`versionCode ${versionCode}`).replace(/versionName\s+"[^"]+"/,`versionName "${versionName}"`)
  .replace('buildTypes {',"signingConfigs { debug { storeFile file('../debug.keystore') } }\n    buildTypes {\n        debug { applicationIdSuffix '.nativepreview'; versionNameSuffix '-native-preview' }")
  .replace('dependencies {',"dependencies {\n    implementation project(':interview')"));
+if(publicReview){
+ fs.mkdirSync(path.join(target,'interview/src/empty'),{recursive:true});
+ fs.writeFileSync(path.join(target,'interview/src/empty/AndroidManifest.xml'),'<manifest xmlns:android="http://schemas.android.com/apk/res/android"/>');
+ fs.appendFileSync(path.join(target,'interview/build.gradle'),"\nandroid { sourceSets { debug { java.setSrcDirs([]); res.setSrcDirs([]); assets.setSrcDirs([]); manifest.srcFile 'src/empty/AndroidManifest.xml' } } }\n");
+ edit('app/build.gradle',s=>s.replace("applicationIdSuffix '.nativepreview'; versionNameSuffix '-native-preview'","applicationIdSuffix '.nativebeta'; versionNameSuffix '-public-review'; resValue 'string', 'launchUrl', 'https://outing-auth-app.vercel.app/index.html?nativeInterview=2&nativePractice=1&nativePracticePackage=com.ronpark.study.nativebeta#home'"));
+ fs.appendFileSync(path.join(target,'app/build.gradle'),"\nandroid { buildTypes { productionReview { initWith release; matchingFallbacks = ['release']; applicationIdSuffix '.nativebeta'; versionNameSuffix '-public-review'; signingConfig signingConfigs.debug; resValue 'string', 'appName', '론박스터디 배포검토'; resValue 'string', 'launcherName', '론박스터디 배포검토'; resValue 'string', 'launchUrl', 'https://outing-auth-app.vercel.app/index.html?nativeInterview=2&nativePractice=1&nativePracticePackage=com.ronpark.study.nativebeta#home' } } }\n");
+}
 if(synchronizedTest){
  require('./prepare-test-question-audio.cjs').prepareTestQuestionAudio(root,target);
- edit('app/build.gradle',s=>s.replace("versionNameSuffix '-native-preview'","versionNameSuffix '-test-sync-20261111'").replace('defaultConfig {','defaultConfig {\n        testInstrumentationRunner "com.ronpark.interview.test.InterviewSyncInstrumentation"'));
+ edit('app/build.gradle',s=>s.replace("versionNameSuffix '-native-preview'","versionNameSuffix '-android-live-validation'").replace('defaultConfig {','defaultConfig {\n        testInstrumentationRunner "com.ronpark.interview.test.InterviewSyncInstrumentation"').replace('dependencies {',"dependencies {\n    androidTestImplementation 'io.github.webrtc-sdk:android:150.7871.01'"));
  const debug=path.join(target,'app/src/debug');fs.mkdirSync(debug,{recursive:true});
  fs.writeFileSync(path.join(debug,'AndroidManifest.xml'),'<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools"><application android:label="론박스터디 테스트앱" tools:replace="android:label"><activity android:name="com.ronpark.study.LauncherActivity" android:enabled="false" tools:replace="android:enabled" /></application></manifest>\n');
  fs.cpSync(path.join(root,'native/android/sync-tests'),path.join(target,'app/src/androidTest/java'),{recursive:true});

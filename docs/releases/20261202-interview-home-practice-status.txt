@@ -1,0 +1,48 @@
+홈 모의면접 바로가기 및 질문별 답변 상태 필터 — 2026-12-02
+
+변경
+- 면접반 홈의 사전과제 배너 바로 아래에 한 줄 모의면접 바로가기 추가.
+- 기존 모의면접 권한이 있는 계정에만 표시. 모의면접 메뉴로 이동하며 면접 시작/횟수 차감을 요청하지 않음.
+- 앞서 제거한 홈의 인성 항목 입력·저장한 답변 통계와 별도 강사 피드백 패널은 표시하지 않음.
+- 직무·인성 ‘질문 골라 연습’에 전체/답변 완료/답변 미완료 필터 및 완료·미완료 개수 추가.
+- 분야·지역 조건과 즐겨찾기를 먼저 적용한 뒤 답변 상태로 구분. 조건 변경 시 해당 조건의 개수를 표시.
+- 질문별 저장된 유효 녹음이 1개 이상이면 완료, 없으면 미완료. 전사/AI 피드백 완료 여부와 무관.
+- 기존 계정/모드별 기기 녹음 기록을 사용. 44바이트 이하 또는 사라진 녹음은 완료로 계산하지 않음.
+- 답변을 저장하면 목록 재진입 시 갱신되며, 기록 삭제 시 남아 있는 녹음으로 다시 판정.
+- 웹 연습 화면과 iOS 네이티브 연습 화면에 동일한 필터 적용. 운영 API/DB 스키마 및 질문·녹음·시간·횟수 정책 변경 없음.
+
+검증
+- Release 정책 59개 및 새 직무·인성 UI 2개, 합계 61개 통과. 실패/건너뜀 0.
+- 최종 Release는 기존 환경/실전/고정/기록/영상 UI를 포함하여 정책 59개 + UI 12개 = 71개 통과, 실패/건너뜀 0.
+- 최종 결과: /private/tmp/interview-home-practice-status-final-release.xcresult
+- 테스트 전용 조건이 없는 일반 출시 Release 빌드 통과.
+- 웹 답변 상태 검증: 두 모드, 유효/빈 녹음, 계정 분리, 즐겨찾기·분야·상태 조합, 개수 및 빈 목록 안내, 320/390/844px와 44px 버튼 통과.
+- 홈·기록 검증: 배너 바로 아래 위치, 권한 있는 홈 바로가기, 제거한 통계 유지, 하단 49px 기록 행 및 기존 네이티브/구버전 음성 경로 통과.
+- 기존 연습 브라우저 회귀 통과: 준비, 무음 감지, 4초 후 전환, 녹음·다시 듣기·기록·자막·업로드·계정 분리.
+- 기존 출시 통합 브라우저 회귀 통과: 베타 권한, 계정별 메뉴, 마이/로그아웃, 인적성 단과 공지 및 320/390/1280px.
+- npm run build 및 git diff --check 통과. 로컬 비어 있는 config.js와 검증 산출물은 커밋하지 않음.
+- 실제 학생 녹음/운영 DB 변경/유료 AI 호출/횟수 차감 없음.
+
+범위 및 보존
+- 오프라인/온라인/인터넷 수강생 기본 화면·교사·관리자 UI 소스와 권한 동작을 변경하지 않음.
+- 원본 작업 폴더를 보존하고 f553ee99 기준 별도 codex/interview-home-practice-status-20261202 브랜치/worktree 사용.
+- 변경 전 파일 백업: /private/tmp/ronpark-interview-home-practice-status-backup-20261202
+- 원본의 별도 진행 작업 13개 파일 해시 대조, 예상하지 못한 변경 0개.
+
+전달 상태
+- 앞서 요청한 홈 통계·피드백 제거는 사용자 최종 승인으로 79e4811c / dpl_BmApkxhdLJpyFM581NaksoUaiM3W에 운영 반영 완료.
+- 사용자가 ‘푸시·서버 반영·내부 TestFlight 18 업로드 진행’을 최종 승인.
+- 소스 0adb56c73d885479817c33174ebc13ceea4c596b 푸시 및 운영 반영 완료: dpl_A8ofQzdrmV13u7cSL7UveV3SG8b4 (READY).
+- 두 운영 도메인 정적 파일 HTTP 확인 18건 모두 200, 소스 SHA-256 일치. 다른 수강생·교사 파일 유지 확인.
+- 서명 전달 커밋 b46d3ff67be7bb85b1b1146144222cc726e40fd8을 기존 서명 브랜치에 fast-forward 푸시.
+- 내부 TestFlight 1.1.3 (18) 서명·업로드 성공. Apple 처리 VALID, 기존 내부 그룹 1개 연결 완료. 2026.12.02 23:33:03 한국 시간 확인.
+- GitHub Actions: https://github.com/KaneMa05/outing-auth-app/actions/runs/46902088008
+- 정확한 네이티브 입력 53개, 고정 파일 95개, 전달 스크립트 5개 및 Release 71개 증빙 검증 통과.
+- 기존 내부 테스터는 TestFlight에서 1.1.3 (18)로 업데이트하면 새 네이티브 필터를 사용할 수 있음. 홈 바로가기는 서버 반영 완료.
+- 새 테스터 초대·심사 제출·공개 출시 없음. 원본 작업 파일 8,542개 대조 결과 기존 타 작업 수정 11개 외 예상하지 못한 변경 0개.
+- 전달 증빙: /private/tmp/interview-testflight18-delivery/build-status.json 및 apple-processing.log.
+
+검토 화면
+- 홈: /private/tmp/interview-home-mock-shortcut.png
+- 웹 질문 필터: /private/tmp/ronpark-interview-home-practice-status-20261202/.tmp/answer-filter-review/job.png
+- 네이티브 질문 필터: /private/tmp/interview-home-practice-status-native-screenshots/B3C60FE7-C1B5-47F4-9601-680746902B30.png

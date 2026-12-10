@@ -7,7 +7,30 @@
   "git": {
     "deploymentEnabled": {
       "main": false,
-      "codex/native-practice-beta-20261119": false
+      "codex/restore-dec8-20261210": false,
+      "codex/store-release-events-20261203": false,
+      "codex/interview-live-latency-20261203": false,
+      "codex/interview-first-question-20261203": false,
+      "codex/interview-answer-gating-20261203": false,
+      "codex/interview23-real-voice-verification-20261203": false,
+      "codex/interview-voice-output-20261203": false,
+      "codex/interview-voice-output-integrated-20261203": false,
+      "codex/interview-approved-playback-20261203": false,
+      "codex/interview-startup-diagnostics-20261203": false,
+      "codex/interview-playback-unblock-20261203": false,
+      "codex/interview-three-races-20261203": false,
+      "codex/interview-playback-budget-20261203": false,
+      "codex/interview-voice-reliability-20261203": false,
+      "codex/interview-silence-authority-20261203": false,
+      "codex/interview-isolated-reader-20261203": false,
+      "codex/interview-startup-pronunciation-20261204": false,
+      "codex/interview-narration-recovery-20261204": false,
+      "codex/interview-recording-leading-silence-20261204": false,
+      "codex/native-practice-beta-20261119": false,
+      "codex/appstore-interview-production-20261204": false,
+      "codex/android-live-parity-20261204": false,
+      "codex/admin-live-release-20261207": false,
+      "codex/student-photos-20261208": false
     }
   },
   "crons": [
@@ -15,6 +38,8 @@
   ],
   "functions": {
     "api/online-managed-judge.js": {"maxDuration": 60},
+    "api/student-identity-photo.js": {"regions": ["syd1"], "maxDuration": 60},
+    "api/store-release-events.js": {"regions": ["syd1"], "maxDuration": 30},
     "api/interview-native-practice.js": {"regions": ["syd1"], "maxDuration": 60},
     "api/interview-practice-records.js": {"regions": ["syd1"], "maxDuration": 60},
     "api/study-cafe.js": {"regions": ["syd1"]},
@@ -88,7 +113,7 @@
       ]
     },
     "api/interview-live-socket.js": {
-      "maxDuration": 800,
+      "maxDuration": 1500,
       "memory": 1024,
       "regions": [
         "syd1"
@@ -101,13 +126,13 @@
       ]
     },
     "api/interview-live.js": {
-      "maxDuration": 60,
+      "maxDuration": 300,
       "regions": [
         "syd1"
       ]
     },
     "api/interview-native.js": {
-      "maxDuration": 60,
+      "maxDuration": 300,
       "regions": [
         "syd1"
       ]

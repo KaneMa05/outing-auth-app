@@ -1,0 +1,92 @@
+{
+  "baseline": "b1574a73585e3a66ecac68cd48e8de9a8ea97245",
+  "userApprovedArchitecture": "Separate question narration from Live microphone processing; prepare selected mains and notices; retain grounded AI followup selection",
+  "implementation": {
+    "readerModel": "gpt-realtime-2.1-mini",
+    "readerInput": "One authored text item, no microphone, student answer or conversation history; one isolated out-of-band audio response",
+    "voices": {
+      "male": "cedar",
+      "female": "marin"
+    },
+    "output": "24kHz mono PCM16 compatible with installed approved-pcm-v1",
+    "validation": "GA completed response with output_audio, audio done, transcript done, one audio message and exact normalized authored wording; reject silence/invalid bytes",
+    "mainPreparation": "First main overlaps Live connection; bounded remaining selected mains and five fixed phrases after playback begins",
+    "reuse": "Only public authored mains and fixed phrases share a bounded in-memory 8MB/1h cache; student-dependent followups stay per run",
+    "recording": "Only client-started narrator PCM is written to output; raw Live model audio is ignored",
+    "inputAndQuota": "Existing Live mic, actual playback completion boundary, two-second quiet, four-second no-answer, quota and ownership rules retained",
+    "inferenceRecovery": "An unavailable/invalid followup preserves the answer and selects the next authorized main without inventing a question or retrying uncertain paid inference",
+    "budget": "Existing monthly cap; reserve before dispatch, settle actual text/cached-text/audio token cost; known pre-dispatch connection failure settles zero; unknown dispatched outcome keeps reserve",
+    "access": "Model read-access preflight before a paid approved start, legacy readiness preserved",
+    "scope": "Disabled by default; both isolated feature flag and exact approved test-app actor allowlist required",
+    "rollback": "INTERVIEW_QUESTION_NARRATION=legacy",
+    "sentenceJoining": "Copy cached PCM, apply 5ms boundary ramps and a 50ms sentence gap; do not alter cached source buffers",
+    "activationSettings": [
+      "INTERVIEW_QUESTION_NARRATION=isolated",
+      "INTERVIEW_QUESTION_NARRATION_TESTERS=<one reviewed existing test account>"
+    ],
+    "maxFreshNarrationResponsesPerRun": 24
+  },
+  "verification": {
+    "tests": 328,
+    "passed": 328,
+    "failed": 0,
+    "skipped": 0,
+    "randomAndFixed15TurnMockFlows": true,
+    "actualVoiceApiCalls": 0,
+    "physicalAudioTest": false,
+    "syntaxAndDiffCheck": true,
+    "localConfigGenerationBuild": true
+  },
+  "remaining": [
+    "Actual account model/voice generation must be verified in the deployed test app",
+    "Voice identity and Korean pronunciation need listening review",
+    "Startup latency improvement is not yet measured; complete clip buffering remains",
+    "A mismatched/incomplete narrator response still fails closed; no perfect-ASR claim"
+  ],
+  "sources": [
+    "https://developers.openai.com/api/docs/guides/text-to-speech",
+    "https://developers.openai.com/api/docs/models/gpt-realtime-2.1-mini",
+    "https://developers.openai.com/api/docs/guides/realtime-conversations"
+  ],
+  "hashes": {
+    "api/interview-live.js": "82038cd9bdda69a6b061bb8189706061363d1a6988fc8a88fd8092df871587cf",
+    "lib/interview-live-engine.js": "4823ba565da2f0906e5ca8eaf7dbb354ba46ca5db39979fa59c216b0aac764d6",
+    "lib/interview-live-socket.js": "a1724c52a6687cea640f1f0d11e115207a51b4dcbceb8d8dc87ea3a52ec7237e",
+    "lib/interview-monthly-budget.cjs": "1d63cae6963a9a55b2572cbc77c1df8d1230fc0851c46b3bd4891dfba7e06b62",
+    "tests/interview-approved-playback-api.test.cjs": "1b1f663702b7ccdfb207962eab806d4d71c3c06a2045be7fcc41923b600bcd2f",
+    "tests/interview-approved-playback-engine.test.cjs": "8aa9654bb4186354bd3b7d0b778f823c212f639ac91527db9c585dedda907c38",
+    "vercel.json": "22760a4377b7583e7ba3045312be95cf2e9cfea3b7b3d0b28eb1104c5e1a4983",
+    "lib/interview-question-reader.cjs": "720a06c8a079e1d5e24ebd486adb2a16e537d533c75c231bfe66c28503e1ee03",
+    "tests/interview-question-reader.test.cjs": "08d24062705d812f1ec8bb38445a487fc78622aeb3d03aae0244c5159fc76c64"
+  },
+  "review": {
+    "previousCandidate": "ea272e9adfdf9a0c34dc5937946190a45440ba96",
+    "fixes": [
+      "GA output_audio contract corrected",
+      "Cached input text discount applied",
+      "Default-off feature and exact test account allowlist",
+      "24 fresh reader response cap per run",
+      "Known pre-dispatch failure settles zero"
+    ],
+    "nominalNarrationCallsNoCache": 20,
+    "maxFreshNarrationCalls": 24,
+    "example": {
+      "assumptionsPerCall": {
+        "inputTextTokens": 500,
+        "outputTextTokens": 50,
+        "outputAudioTokens": 350
+      },
+      "calls": 20,
+      "narrationOnlyUsd": 0.1484,
+      "notMeasuredInvoiceOrNetInterviewCost": true
+    },
+    "serverBudgetSnapshot": {
+      "limitUsd": 200,
+      "usedAndReservedUsd": 124.806493331,
+      "remainingUsd": 75.193506669
+    },
+    "notIncluded": "Personal recent-question exclusion; current random selection can repeat questions",
+    "realVoiceValidationPending": true,
+    "deployAuthorization": "User explicitly requested internal TestFlight deployment after impact/cost review"
+  }
+}

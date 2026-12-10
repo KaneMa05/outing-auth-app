@@ -9,6 +9,7 @@ const onlineManagedTasksEnabled = process.env.VERCEL_ENV !== "production" && (
   process.env.ONLINE_MANAGED_TASKS_ENABLED === "true" ||
   (process.env.VERCEL_ENV === "preview" && String(process.env.VERCEL_GIT_COMMIT_REF || "").startsWith("codex/online-managed-"))
 );
+const studentIdentityPhotoRequired = process.env.STUDENT_IDENTITY_PHOTO_REQUIRED === "true";
 
 for (const file of ["shared.js", "student.js", "teacher.js"]) {
   if (!fs.existsSync(file)) {
@@ -23,7 +24,7 @@ if (!supabaseUrl || !supabaseAnonKey) {
   console.log("SUPABASE_URL or SUPABASE_ANON_KEY is empty. Writing empty config.js.");
   fs.writeFileSync(
     "config.js",
-    `window.OUTING_APP_CONFIG = { supabaseUrl: "", supabaseAnonKey: "", studentContentSafetyEnabled: ${studentContentSafetyEnabled}, onlineManagedTasksEnabled: ${onlineManagedTasksEnabled}, interviewPreviewStudentHashes: ${JSON.stringify(getPreviewHashes())} };\n`
+    `window.OUTING_APP_CONFIG = { supabaseUrl: "", supabaseAnonKey: "", studentContentSafetyEnabled: ${studentContentSafetyEnabled}, onlineManagedTasksEnabled: ${onlineManagedTasksEnabled}, studentIdentityPhotoRequired: ${studentIdentityPhotoRequired}, interviewPreviewStudentHashes: ${JSON.stringify(getPreviewHashes())} };\n`
   );
   process.exit(0);
 }
@@ -43,6 +44,7 @@ fs.writeFileSync(
   supabaseAnonKey: ${JSON.stringify(supabaseAnonKey)},
   studentContentSafetyEnabled: ${studentContentSafetyEnabled},
   onlineManagedTasksEnabled: ${onlineManagedTasksEnabled},
+  studentIdentityPhotoRequired: ${studentIdentityPhotoRequired},
   interviewPreviewStudentHashes: ${JSON.stringify(getPreviewHashes())},
 };\n`
 );

@@ -3,6 +3,27 @@
   const page = document.currentScript?.dataset.startupPage;
   const portal = page === 'interview';
   const studentPage = page === 'student';
+  // This is a client capability, never an enrollment or QA grant. Version 1
+  // belongs to older Play binaries and must not expose the new live route.
+  if ((portal || studentPage) && /Android/i.test(navigator.userAgent || '') && location.origin === 'https://outing-auth-app.vercel.app') {
+    try {
+      const params = new URLSearchParams(location.search);
+      if (params.get('nativeInterview') === '2') {
+        sessionStorage.setItem('ronpark-android-native-v2', '1');
+        const requested = params.get('nativePracticePackage');
+        sessionStorage.setItem('ronpark-android-native-package', requested === 'com.ronpark.study.nativebeta' ? requested : 'com.ronpark.study');
+      } else if (params.get('nativeInterview') === '1') {
+        sessionStorage.removeItem('ronpark-android-native-v2');
+        sessionStorage.removeItem('ronpark-android-native-package');
+      }
+      if (sessionStorage.getItem('ronpark-android-native-v2') === '1') {
+        window.__ronparkAndroidInterviewNative = true;
+        window.__ronparkAndroidNativePackage = sessionStorage.getItem('ronpark-android-native-package') === 'com.ronpark.study.nativebeta' ? 'com.ronpark.study.nativebeta' : 'com.ronpark.study';
+        window.__ronparkConsentInQuota = true;
+        window.__ronparkInterviewRecords = true;
+      }
+    } catch { /* Storage-disabled browsers keep their existing web route. */ }
+  }
   let returning = false;
   try { returning = portal && sessionStorage.getItem('interview-app-return') === '1'; } catch {}
   const enabled = Boolean(window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone || document.referrer.startsWith('android-app://') || (portal && new URLSearchParams(location.search).get('app') === '1') || returning);

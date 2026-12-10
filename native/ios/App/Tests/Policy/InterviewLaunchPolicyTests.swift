@@ -13,6 +13,18 @@ final class InterviewLaunchPolicyTests: XCTestCase {
             XCTAssertFalse(InterviewLaunchPolicy.allowsWebNavigation(URL(string: url)!))
         }
     }
+    func testRecordsEntryOnlyAcceptsTheKnownRouteFromOurTopLevelPage() {
+        XCTAssertTrue(InterviewLaunchPolicy.accepts(scheme: "https", host: InterviewLaunchPolicy.host,
+            port: 443, isMainFrame: true, payload: ["code": code, "entry": "records"]))
+        for entry in ["live", "start", "", "admin"] {
+            XCTAssertFalse(InterviewLaunchPolicy.accepts(scheme: "https", host: InterviewLaunchPolicy.host,
+                port: 443, isMainFrame: true, payload: ["code": code, "entry": entry]))
+        }
+        XCTAssertFalse(InterviewLaunchPolicy.accepts(scheme: "https", host: "evil.example",
+            port: 443, isMainFrame: true, payload: ["code": code, "entry": "records"]))
+        XCTAssertFalse(InterviewLaunchPolicy.accepts(scheme: "https", host: InterviewLaunchPolicy.host,
+            port: 443, isMainFrame: false, payload: ["code": code, "entry": "records"]))
+    }
     func testOwnTopLevelHTTPSCanOpenNativeInterview() {
         for port in [0, 443] {
             XCTAssertTrue(InterviewLaunchPolicy.accepts(scheme: "https", host: InterviewLaunchPolicy.host,

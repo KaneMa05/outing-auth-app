@@ -1,14 +1,16 @@
+import {liveQuota,confirmLiveAttempt} from './client/interview-live-quota.js?v=20261204-list-consent';
 import {mountWorkspace} from './interview-workspace.js?v=20261127-release-ready';
 import {mountMyResources} from './client/interview-my-resources.mjs?v=20261109-db-copy';
 import {mountAptitude} from './client/interview-aptitude.mjs?v=20261127-aptitude-menu';
 import {createPracticeGateway} from './client/interview-native-practice.mjs?v=20261130-result-examples';
-import {mountNativePracticeLauncher} from './client/interview-native-practice-launcher.mjs?v=20261119-native-beta';
+import {mountNativePracticeLauncher} from './client/interview-native-practice-launcher.mjs?v=20261204-android-direct';
 import {enrollmentEnded,enrollmentNotice,watchEnrollment} from './client/interview-enrollment-access.js?v=20261125-termination';
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pages={introduction:'자기소개',motivation:'지원동기',public_service:'공직관',core:'핵심 25제'};
 const icons={home:'home',db:'question-board',writing:'study-todo',aptitude:'stopwatch',mock:'study-cafe',my:'mypage'};
 const tabs=[['home','홈'],['aptitude','적성 모의고사'],['db','DB 정리'],['writing','작성하기'],['mock','모의면접'],['my','마이']];
 const mockModes={
+ records:{title:'모의면접 기록'},
  job:{title:'직무(전공) 연습모드'},
  personality:{title:'인성 연습모드'},
  ai:{title:'실전 모의면접 (AI)'},
@@ -21,6 +23,10 @@ function homeNotices(data={}){
 }
 export async function mountInterviewApp(host,{request,aiRequest,aptitudeRequest,account={},onExit,onLogout}){
  const mockTestApp=window.__ronparkMockTestApp===true;
+ const androidLiveNative=window.__ronparkAndroidInterviewNative===true;
+ const publicLiveNative=androidLiveNative||window.__ronparkLiveInterviewNative===true&&!!window.webkit?.messageHandlers?.interviewNative;
+ const liveEnabled=mockTestApp||publicLiveNative;
+ const meteredLive=liveEnabled&&(window.__ronparkOpenAIPractice===true||window.__ronparkWindowsPractice!==true);
  const nativePractice=!mockTestApp&&window.__ronparkBetaPracticeNative===true&&typeof window.webkit?.messageHandlers?.interviewPractice?.postMessage==='function';
  const androidPractice=!mockTestApp&&typeof navigator!=='undefined'&&/Android/i.test(navigator.userAgent)&&new URLSearchParams(location.search||'').get('nativePractice')==='1';
  let practiceGateway;
@@ -39,8 +45,9 @@ export async function mountInterviewApp(host,{request,aiRequest,aptitudeRequest,
  let mockSeen=false;
  try{mockSeen=localStorage.getItem(mockSeenKey)==='1';}catch{}
  let destroyed=false,busy=false,child=null,feedbackDialog=null,generation=0,route,enrollmentAccess=account.enrollmentAccess||{};
- let mockAllowed=false;
+ let mockAllowed=false,liveAllowed=true,mockQuota=null,quotaPrompt=null;
  const hasMockAccess=access=>access?.allowed===true||access?.betaAllowed===true;
+ function applyMockAccess(access){mockAllowed=hasMockAccess(access);liveAllowed=publicLiveNative?access?.productionLiveAllowed===true:access?.liveAllowed!==false;}
  function syncFooter(){
   if(destroyed||!route)return;
   const footer=host.querySelector('.ip-app-footer');if(!footer)return;
@@ -63,8 +70,9 @@ export async function mountInterviewApp(host,{request,aiRequest,aptitudeRequest,
   catch{if(!destroyed)menuSettings=null;}
   finally{menuPending=false;if(!destroyed){syncFooter();scheduleMenuBoundary();}}
  }
- await Promise.all([refreshMenu(),(async()=>{try{mockAllowed=hasMockAccess(await request('mock_status'));}catch{}})()]);
+ await Promise.all([refreshMenu(),(async()=>{try{applyMockAccess(await request('mock_status'));}catch{}})()]);
  route=readRoute();
+ if(meteredLive&&route.tab==='mock'&&route.mockMode==='ai')route.mockMode='';
  if(route.tab==='mock'&&!mockAllowed&&!aptitudeOnly)route={...route,tab:'home',mockMode:''};
  host.className='ip-root ip-portal ip-app-shell'+(mockTestApp?' ip-test-app-shell':'');
  const canLeave=()=>!busy&&(!child?.canLeave||child.canLeave())&&(!feedbackDialog?.canLeave||feedbackDialog.canLeave());
@@ -72,7 +80,7 @@ export async function mountInterviewApp(host,{request,aiRequest,aptitudeRequest,
   const p=new URLSearchParams(location.hash.split('?')[1]||'');
   if(p.get('tab')==='preassignments')return {tab:'writing',page:'core',area:'life:basic',mockMode:''};
   const tab=availableTabs().some(([id])=>id===p.get('tab'))?p.get('tab'):'home';
-  return {tab,notice:tab==='home'&&p.get('notice')==='preassignments'?'preassignments':'',page:Object.hasOwn(pages,p.get('page'))?p.get('page'):'introduction',area:p.get('area')||'life:basic',mockMode:Object.hasOwn(mockModes,p.get('mockMode'))&&(mockTestApp||['job','personality'].includes(p.get('mockMode')))?p.get('mockMode'):'',...(p.get('legacyRecords')==='1'?{legacyRecords:'1'}:{})};
+  return {tab,notice:tab==='home'&&p.get('notice')==='preassignments'?'preassignments':'',page:Object.hasOwn(pages,p.get('page'))?p.get('page'):'introduction',area:p.get('area')||'life:basic',mockMode:!(androidLiveNative&&p.get('mockMode')==='ai')&&Object.hasOwn(mockModes,p.get('mockMode'))&&(liveEnabled||['job','personality','records'].includes(p.get('mockMode')))?p.get('mockMode'):'',...(p.get('legacyRecords')==='1'?{legacyRecords:'1'}:{})};
  }
  function url(){return '#interview-prep?'+new URLSearchParams(route);}
  function remember(){saveResume();}
@@ -81,13 +89,54 @@ export async function mountInterviewApp(host,{request,aiRequest,aptitudeRequest,
   if(destroyed||!canLeave()){if(historyChange)setUrl(true);return;}
   if(next.tab==='aptitude'&&!menuVisible())return;
   if(next.tab==='mock'&&!mockAllowed&&!aptitudeOnly)return;
-  if(!mockTestApp&&next.mockMode&&!['job','personality'].includes(next.mockMode))return;
+  if(next.tab==='mock'&&next.mockMode==='ai'&&!liveAllowed)return;
+  if(!mockTestApp&&next.mockMode&&!['job','personality','records',...(publicLiveNative?['ai']:[])].includes(next.mockMode))return;
+  if(meteredLive&&next.tab==='mock'&&next.mockMode==='ai'&&route.mockMode!=='ai'){
+   quotaPrompt=new AbortController();
+   try{mockQuota=liveQuota(await liveQuotaRequest());}catch{quotaPrompt=null;return;}
+   if(destroyed){quotaPrompt=null;return;}
+   if(mockQuota.remainingTotal<=0){quotaPrompt=null;await render();return;}
+   const counter=host.querySelector('[data-live-quota]');if(counter)counter.textContent='총 '+mockQuota.totalLimit+'회 · 가능 '+mockQuota.remainingTotal+'회';
+   const proceed=await confirmLiveAttempt(mockQuota,{signal:quotaPrompt.signal,questionsComplete:liveEnabled});quotaPrompt=null;
+   if(!proceed||destroyed)return;
+   if(androidLiveNative||(window.__ronparkOpenAIPractice===true||publicLiveNative)&&window.webkit?.messageHandlers?.interviewNative){
+    busy=true;
+    try{
+     const {openNativeInterview}=await import('./client/interview-native-launcher.js?v=20261204-android-native-v2');
+     if(!destroyed)await openNativeInterview({platform:androidLiveNative?'android':'ios',aiDataConsent:androidLiveNative,active:()=>!destroyed,request:async(url,body)=>{
+      if(aiRequest)return aiRequest(url,body);
+      const response=await fetch(url,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json',...(publicLiveNative&&['/api/interview-live','/api/interview-native'].includes(url)?{'X-Interview-Live-App':'1'}:{})},body:JSON.stringify(body)});
+      const data=await response.json();if(!response.ok||!data.ok)throw Error(data.error||'unavailable');return data;
+     }});
+    }catch{const counter=host.querySelector('[data-live-quota]');if(counter)counter.textContent='면접 준비를 열지 못했습니다. 다시 눌러주세요.';}
+    finally{busy=false;}return;
+   }
+
+  }
+  if(androidLiveNative&&next.legacyRecords!=='1'&&['job','personality'].includes(next.mockMode)){
+   busy=true;try{const {openNativePractice}=await import('./client/interview-native-practice-launcher.mjs?v=20261204-android-direct');await openNativePractice({mode:next.mockMode,request:recordRequest,active:()=>!destroyed});}
+   catch{const box=host.querySelector('[data-app-content]');if(!destroyed&&box){const status=document.createElement('p');status.setAttribute('role','status');status.textContent='연습 화면을 열지 못했습니다. 다시 눌러주세요.';box.appendChild(status);}}
+   finally{busy=false;}return;
+  }
   route={...route,...next};if(next.legacyRecords!=='1')delete route.legacyRecords;if(!historyChange)setUrl();else remember();await render();
   if(mockTestApp||route.tab!=='mock'||!['job','personality'].includes(route.mockMode))window.scrollTo({top:0,behavior:'auto'});
  }
  const link=(label,tab,page='',area='')=>`<button type="button" class="ip-app-link" data-app-tab="${tab}" ${page?`data-page="${esc(page)}"`:''} ${area?`data-area="${esc(area)}"`:''}>${esc(label)}<span aria-hidden="true">›</span></button>`;
  function assignmentArticle(){
   return `<button type="button" class="ip-btn ip-notice-back" data-app-tab="home">‹ 홈으로</button><article class="ip-panel ip-assignment-article" aria-labelledby="ip-assignment-title"><header><span class="ip-badge">수강 안내</span><h2 id="ip-assignment-title" tabindex="-1">면접반 사전과제 안내</h2><p class="ip-assignment-lead">내 경험을 정리하고, 나만의 답변을 준비하는 3단계</p></header><p>안녕하세요, 론박스터디 면접반입니다. 면접 준비의 출발점은 자신의 경험을 돌아보고, 그 경험을 질문에 맞는 답변으로 연결하는 것입니다. 아래 순서에 따라 사전과제를 진행해주세요.</p><section><h3>1. 인생그래프 인강 듣고 DB 작성하기</h3><p>먼저 인생그래프 강의를 수강하며 기억에 남는 경험과 전환점을 정리해주세요. 성공한 경험뿐 아니라 어려움을 겪거나 생각이 달라진 순간도 좋은 답변의 재료가 됩니다.</p><ul><li>기본 이력을 입력하고, 시기별로 중요한 사건과 당시의 생각을 기록합니다.</li><li>각 경험에서 내가 한 행동, 그 결과, 배운 점을 구체적으로 적습니다.</li><li>DB 정리 항목에 실제 경험을 바탕으로 내용을 채웁니다. 처음부터 완성된 문장으로 쓰기보다 사실과 핵심 내용을 충분히 남겨주세요.</li></ul>${link('나의 DB 정리하기','db')}</section><section><h3>2. 자기소개·지원동기·공직관 초안 받고 다듬기</h3><p>DB를 정리한 뒤 자기소개, 지원동기, 공직관의 초안을 받아 확인해주세요. 초안은 답변을 완성하기 위한 출발점입니다. 내 경험과 생각에 맞게 고치고, 직접 말할 수 있는 표현으로 다듬어주세요.</p><ul><li><strong>자기소개:</strong> 나의 강점이 드러나는 경험을 골라 어떤 사람인지 전달합니다.</li><li><strong>지원동기:</strong> 지원을 결심한 계기와 직무에 대한 이해를 연결합니다.</li><li><strong>공직관:</strong> 중요하게 생각하는 공직 가치와 실천 방향을 설명합니다.</li><li>사실과 다른 내용이나 과장된 표현은 수정하고, 소리 내어 읽으며 어색한 문장을 고친 뒤 저장합니다.</li></ul>${link('자기소개 작성하기','writing','introduction')}${link('지원동기 작성하기','writing','motivation')}${link('공직관 작성하기','writing','public_service')}</section><section><h3>3. 핵심 25제 인강 듣고 답변 작성 후 진단받기</h3><p>핵심 25제 강의를 수강한 뒤, 각 질문이 무엇을 묻는지 확인하고 자신의 답변을 작성해주세요. 강의 내용을 그대로 옮기기보다 본인의 판단과 경험이 드러나도록 정리하는 것이 중요합니다.</p><ul><li>질문의 핵심을 파악하고, 전달할 결론을 먼저 정리합니다.</li><li>결론을 뒷받침할 이유와 구체적인 경험을 덧붙여 답변을 작성하고 저장합니다.</li><li>작성한 답변의 진단을 받은 뒤, 부족한 근거나 설명을 보완하고 다시 저장합니다.</li></ul>${link('핵심 25제 작성하기','writing','core')}</section><aside class="ip-assignment-check"><h3>마무리 확인</h3><p>DB에 나의 경험이 구체적으로 담겼는지, 자기소개·지원동기·공직관을 내 말로 다듬었는지, 핵심 25제 답변에 진단 내용을 반영했는지 확인해주세요.</p><p>처음부터 완벽한 답변을 만들 필요는 없습니다. 먼저 작성하고, 진단과 피드백을 바탕으로 차근차근 보완해 나가세요.</p></aside></article><button type="button" class="ip-btn ip-notice-back" data-app-tab="home">홈으로 돌아가기</button>`;
+ }
+ async function liveQuotaRequest(){
+  if(aiRequest)return aiRequest('/api/interview-live',{action:'quota'});
+  const response=await fetch('/api/interview-live',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json',...(publicLiveNative?{'X-Interview-Live-App':'1'}:{})},body:JSON.stringify({action:'quota'})});
+  const data=await response.json();if(!response.ok||!data.ok)throw Error(data.error||'quota_unavailable');return data;
+ }
+ function recordsLink(){
+  return mockAllowed?'<button type="button" class="ip-app-link" data-app-mock="records">모의면접 기록<span aria-hidden="true">›</span></button>':'';
+ }
+ async function recordRequest(url,body){
+  if(aiRequest)return aiRequest(url,body);
+  const response=await fetch(url,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json',...(publicLiveNative&&['/api/interview-live','/api/interview-native'].includes(url)?{'X-Interview-Live-App':'1'}:{})},body:JSON.stringify(body)});
+  const data=await response.json();if(!response.ok||!data.ok)throw Error(data.error||'unavailable');return data;
  }
  function mockScreen(){
   const mode=mockModes[route.mockMode];
@@ -99,7 +148,7 @@ export async function mountInterviewApp(host,{request,aiRequest,aptitudeRequest,
    const extra=['job','personality'].includes(route.mockMode)&&!nativePractice&&mockTestApp?`<section class="ip-panel ip-mock-extra"><h2>질문별 연습</h2><button type="button" class="ip-app-link" data-app-mock="${route.mockMode}_questions">질문 골라 연습 · 즐겨찾기<span aria-hidden="true">›</span></button></section>`:'';
    return `${backButton}<section class="ip-panel ip-mock-coming-soon" data-mock-mode="${route.mockMode}"><span class="ip-badge">${mode.title}</span><h2>준비 중입니다.</h2><p role="status">서비스를 준비하고 있습니다.<br>조금만 기다려주세요.</p></section>${extra}`;
   }
-  return `<nav class="ip-mock-menu" aria-label="모의면접 모드 선택">${Object.entries(mockModes).filter(([id,mode])=>!mode.practiceMode&&(mockTestApp||id!=='ai')).map(([id,mode])=>`<button type="button" class="ip-app-link ip-mock-button" data-app-mock="${id}">${mode.title}<span aria-hidden="true">›</span></button>`).join('')}</nav>`;
+  return `<nav class="ip-mock-menu" aria-label="모의면접 모드 선택">${Object.entries(mockModes).filter(([id,mode])=>id!=='records'&&!mode.practiceMode&&(id!=='ai'||liveEnabled&&liveAllowed)).map(([id,mode])=>`<button type="button" class="ip-app-link ip-mock-button" data-app-mock="${id}" ${id==='ai'&&meteredLive&&(!mockQuota||mockQuota.remainingTotal<=0)?'disabled':''}>${id==='ai'&&meteredLive?`<span class="ip-mock-ai-copy">${mode.title}<small data-live-quota>${mockQuota?'총 '+mockQuota.totalLimit+'회 · 가능 '+mockQuota.remainingTotal+'회':'이용 횟수를 확인하지 못했습니다. 다시 열어주세요.'}</small></span>`:mode.title}<span aria-hidden="true">›</span></button>`).join('')}</nav>${mockAllowed?`<div class="ip-mock-records">${recordsLink()}</div>`:''}`;
  }
  async function render(){
   busy=true;const ticket=++generation;child?.destroy();child=null;
@@ -138,25 +187,64 @@ export async function mountInterviewApp(host,{request,aiRequest,aptitudeRequest,
     if(destroyed||ticket!==generation)next.destroy();else child=next;
    }else{
     // Each mode mounts only its own controller and authenticated API.
-    const [data,life,writing]=route.tab==='mock'?[]:await Promise.all(
-     route.tab==='home'?[request('bootstrap',{includeNotices:true}),request('life_get'),request('writing_list')]:[request('bootstrap')]);
+    const data=route.tab==='mock'?null:await request('bootstrap',route.tab==='home'?{includeNotices:true}:undefined);
     if(destroyed||ticket!==generation)return;
     if(route.tab==='mock'){
      const access=await request('mock_status');if(destroyed||ticket!==generation)return;
+     applyMockAccess(access);
      if(!hasMockAccess(access)){mockAllowed=false;route={...route,tab:'home',mockMode:''};setUrl(true);return await render();}
+     if(route.mockMode==='ai'&&!liveAllowed){route={...route,mockMode:''};setUrl(true);}
+     if(meteredLive&&liveAllowed&&!route.mockMode){try{mockQuota=liveQuota(await liveQuotaRequest());}catch{mockQuota=null;}if(destroyed||ticket!==generation)return;}
+     if(route.mockMode==='records'){
+      const nativeRecords=window.__ronparkInterviewRecords===true;
+      const recordMode=(id,title,label,subtitle)=>`<button type="button" class="ip-records-mode" data-native-records="${id}" aria-label="${label}"><span class="ip-records-mode-copy"><strong>${title}</strong><small>${subtitle}</small></span><span class="ip-records-chevron" aria-hidden="true">›</span></button>`;
+      const accountMode=(id,title)=>`<button type="button" class="ip-records-mode" data-server-records="${id}" aria-label="${title}"><span class="ip-records-mode-copy"><strong>${title}</strong><small>웹 · 앱 공통 기록</small></span><span class="ip-records-chevron" aria-hidden="true">›</span></button>`;
+      box.innerHTML='<button type="button" class="ip-records-back" data-app-mock="">‹ 모의면접</button><section class="ip-records-hub"><header><h2>모의면접 기록</h2><p>같은 계정의 기록을 웹과 앱에서 확인하세요.</p></header><h3>계정에 저장된 기록</h3><div class="ip-records-modes">'+accountMode('job','직무(전공) 기록')+accountMode('personality','인성 기록')+(mockTestApp||publicLiveNative?accountMode('ai','실전 AI 기록'):'')+'</div>'+(nativeRecords?'<h3>이 기기의 녹음·영상</h3><div class="ip-records-modes">'+recordMode('ai','실전 모의면접','실전 모의면접 기록','기기에 저장된 영상 · 서버 음성')+(androidLiveNative||window.webkit?.messageHandlers?.interviewPractice?recordMode('job','직무(전공) 연습','직무(전공) 연습 기록','문항별 녹음과 답변')+recordMode('personality','인성 연습','인성 연습 기록','경험별 녹음과 답변'):'')+'</div>':mockTestApp?'<button type="button" class="ip-btn" data-native-records="ai">실전 음성 기록</button>':'')+'<p class="ip-records-device-note">기기에만 저장된 녹음·영상은 녹화한 기기에서 확인하세요.</p><p role="status" class="ip-records-status" data-records-status></p></section><div data-records-history></div>';
+      box.querySelectorAll('[data-server-records]').forEach(button=>button.onclick=async()=>{
+       if(!canLeave())return;busy=true;
+       try{
+        const {mountAccountRecords}=await import('./client/interview-account-records.mjs?v=20261202-account-records');
+        if(destroyed||ticket!==generation)return;
+        child?.destroy();
+        const next=await mountAccountRecords(box.querySelector('[data-records-history]'),{mode:button.dataset.serverRecords,request:recordRequest});
+        if(destroyed||ticket!==generation)next.destroy();else child=next;
+       }catch{if(!destroyed&&ticket===generation)box.querySelector('[data-records-status]').textContent='기록을 열지 못했습니다. 다시 눌러주세요.';}
+       finally{busy=false;}
+      });
+      box.querySelectorAll('[data-native-records]').forEach(button=>button.onclick=async()=>{
+       if(!canLeave())return;busy=true;
+       try{
+        if(window.__ronparkInterviewRecords===true){
+         if(button.dataset.nativeRecords==='ai'&&window.__ronparkWindowsPractice!==true){
+          const {openNativeInterview}=await import('./client/interview-native-launcher.js?v=20261204-android-native-v2');
+          if(!destroyed)await openNativeInterview({platform:androidLiveNative?'android':'ios',entry:'records',request:recordRequest,active:()=>!destroyed});
+         }else if(androidLiveNative){const {openNativePractice}=await import('./client/interview-native-practice-launcher.mjs?v=20261204-android-direct');await openNativePractice({mode:button.dataset.nativeRecords,entry:'records',request:recordRequest,active:()=>!destroyed});}else window.webkit.messageHandlers.interviewPractice.postMessage({mode:button.dataset.nativeRecords,entry:'records'});
+        }else{
+         const {mountLiveHistory}=await import('./interview-live-ui.js?v=20261202-records');
+         if(destroyed)return;child?.destroy();child=await mountLiveHistory(box.querySelector('[data-records-history]'),{request:(action,body)=>recordRequest('/api/interview-live',{action,...body})});
+        }
+       }catch{if(!destroyed)box.querySelector('[data-records-status]').textContent='기록을 열지 못했습니다. 연결 상태를 확인하고 다시 눌러주세요.';}
+       finally{busy=false;}
+      });
+      return;
+     }
+
+     if(androidLiveNative&&route.legacyRecords!=='1'&&['job','personality'].includes(route.mockMode)){
+      const mode=route.mockMode;route={...route,mockMode:''};setUrl(true);box.innerHTML=mockScreen();const {openNativePractice}=await import('./client/interview-native-practice-launcher.mjs?v=20261204-android-direct');if(!destroyed&&ticket===generation)await openNativePractice({mode,request:recordRequest,active:()=>!destroyed&&ticket===generation});return;
+     }
      if(nativePractice&&route.legacyRecords!=='1'&&['job','personality'].includes(route.mockMode)){
       const mode=route.mockMode;route={...route,mockMode:''};setUrl(true);box.innerHTML=mockScreen();
       practiceGateway??=createPracticeGateway({accountId:account.id,onWebRecords:mode=>go({tab:'mock',mockMode:mode,legacyRecords:'1'}),request:async(url,body)=>{
        if(aiRequest)return aiRequest(url,body);
-       const response=await fetch(url,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+       const response=await fetch(url,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json',...(publicLiveNative&&['/api/interview-live','/api/interview-native'].includes(url)?{'X-Interview-Live-App':'1'}:{})},body:JSON.stringify(body)});
        const data=await response.json();if(!response.ok||!data.ok)throw Error(data.error||'unavailable');return data;
       }});
       practiceGateway.open(mode);return;
      }
-     if(androidPractice&&route.legacyRecords!=='1'&&['job','personality'].includes(route.mockMode)){
+     if(androidPractice&&!androidLiveNative&&route.legacyRecords!=='1'&&['job','personality'].includes(route.mockMode)){
       child=mountNativePracticeLauncher(box,{mode:route.mockMode,onBack:()=>go({tab:'mock',mockMode:''}),request:async(url,body)=>{
        if(aiRequest)return aiRequest(url,body);
-       const response=await fetch(url,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+       const response=await fetch(url,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json',...(publicLiveNative&&['/api/interview-live','/api/interview-native'].includes(url)?{'X-Interview-Live-App':'1'}:{})},body:JSON.stringify(body)});
        const data=await response.json();if(!response.ok||!data.ok)throw Error(data.error||'unavailable');return data;
       }});window.scrollTo({top:0,behavior:'auto'});return;
      }
@@ -167,7 +255,7 @@ export async function mountInterviewApp(host,{request,aiRequest,aptitudeRequest,
       window.webkit.messageHandlers.interviewPractice.postMessage({mode});
       return;
      }
-     if(mockTestApp&&route.mockMode==='ai'&&window.__ronparkOpenAIPractice===true&&window.webkit?.messageHandlers?.interviewNative){
+     if(liveEnabled&&route.mockMode==='ai'&&(window.__ronparkOpenAIPractice===true||publicLiveNative)&&window.webkit?.messageHandlers?.interviewNative){
       box.innerHTML='<section class="ip-panel"><p role="status">면접 준비 화면을 불러오고 있습니다.</p></section>';
       let launch;
       if(aiRequest)launch=await aiRequest('/api/interview-native',{action:'launch'});
@@ -184,11 +272,11 @@ export async function mountInterviewApp(host,{request,aiRequest,aptitudeRequest,
      if(!recordingPractice)box.innerHTML=mockScreen();
      if(!mockTestApp&&mockModes[route.mockMode]?.practiceMode)return;
      if(!mockTestApp&&['job','personality'].includes(route.mockMode)){
-      const {mountPractice}=await import('./client/interview-practice.mjs?v=20261130-result-examples');
+      const {mountPractice}=await import('./client/interview-practice.mjs?v=20261205-practice-tracks');
       if(destroyed||ticket!==generation)return;
       const next=await mountPractice(box,{mode:route.mockMode,accountId:account.id,initialScreen:route.legacyRecords==='1'?'records':'home',onClose:()=>go({tab:'mock',mockMode:''}),request:async(url,body)=>{
        if(aiRequest)return aiRequest(url,body);
-       const response=await fetch(url,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+       const response=await fetch(url,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json',...(publicLiveNative&&['/api/interview-live','/api/interview-native'].includes(url)?{'X-Interview-Live-App':'1'}:{})},body:JSON.stringify(body)});
        const data=await response.json();if(!response.ok||!data.ok)throw Error(data.error||'unavailable');return data;
       }});
       if(destroyed||ticket!==generation)next.destroy();else child=next;
@@ -200,7 +288,7 @@ export async function mountInterviewApp(host,{request,aiRequest,aptitudeRequest,
       const slot=document.createElement('div');box.querySelector('[data-mock-mode="'+route.mockMode+'"]').replaceWith(slot);
       const next=await mountPracticePilot(slot,{mode:mockModes[route.mockMode].practiceMode||route.mockMode,accountId:account.id,request:async(url,body)=>{
        if(aiRequest)return aiRequest(url,body);
-       const response=await fetch(url,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+       const response=await fetch(url,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json',...(publicLiveNative&&['/api/interview-live','/api/interview-native'].includes(url)?{'X-Interview-Live-App':'1'}:{})},body:JSON.stringify(body)});
        const data=await response.json();if(!response.ok||!data.ok)throw Error(data.error||'unavailable');return data;
       }});
       if(destroyed||ticket!==generation)next.destroy();else child=next;
@@ -240,19 +328,19 @@ export async function mountInterviewApp(host,{request,aiRequest,aptitudeRequest,
       }});
      }
      if(route.mockMode==='ai'){
-      if(window.__ronparkOpenAIPractice===true&&window.webkit?.messageHandlers?.interviewNative){
+      if((window.__ronparkOpenAIPractice===true||publicLiveNative)&&window.webkit?.messageHandlers?.interviewNative){
        const {mountNativeInterview}=await import('./client/interview-native-launcher.js?v=20261111-interview-preparation');
        if(destroyed||ticket!==generation)return;
        const slot=document.createElement('div');box.querySelector('[data-mock-mode="ai"]').replaceWith(slot);
        const next=await mountNativeInterview(slot,{platform:'ios',testApp:mockTestApp,request:async(url,body)=>{
         if(aiRequest)return aiRequest(url,body);
-        const response=await fetch(url,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+        const response=await fetch(url,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json',...(publicLiveNative&&['/api/interview-live','/api/interview-native'].includes(url)?{'X-Interview-Live-App':'1'}:{})},body:JSON.stringify(body)});
         const data=await response.json();if(!response.ok||!data.ok)throw Object.assign(Error(data.error),{code:data.error});return data;
        }});
        if(destroyed||ticket!==generation)next.destroy();else child=next;
        return;
       }
-      const {mountLive}=await import('./client/interview-live-view.js?v=20261104-windows-cli');
+      const {mountLive}=await import('./client/interview-live-view.js?v=20261204-live-track-access');
       if(destroyed||ticket!==generation)return;
       const slot=document.createElement('div');box.querySelector('[data-mock-mode="ai"]').replaceWith(slot);
       const next=await mountLive(slot,{request:async(action,body={})=>{
@@ -264,13 +352,10 @@ export async function mountInterviewApp(host,{request,aiRequest,aptitudeRequest,
      }
     }else if(route.tab==='my'){
      const m=data.member||{};
-     box.innerHTML=`<section class="ip-panel ip-app-profile"><span class="ip-badge">면접반 수강 중</span><h2>${esc(account.name||'수강생')} 님</h2><dl><dt>지원 직렬</dt><dd>${esc(m.track||'—')}</dd><dt>수험번호</dt><dd>${esc(m.exam_number||'—')}</dd><dt>이용 기간</dt><dd>${esc(m.expires_on||'별도 종료일 없음')}</dd></dl></section><div data-my-resources></div><section class="ip-panel">${account.canLinkApple?'<button class="ip-app-link" type="button" data-apple="link">Apple 계정 연결<span aria-hidden="true">›</span></button>':''}${account.canLinkKakao?'<button class="ip-app-link" type="button" data-kakao="link">카카오 계정 연결<span aria-hidden="true">›</span></button>':''}${onExit?'<button class="ip-app-link" type="button" data-app-exit>수강생 화면으로 이동<span aria-hidden="true">›</span></button>':''}<button class="ip-app-link" type="button" data-app-feedback>의견 보내기<span aria-hidden="true">›</span></button>${onLogout?'<button class="ip-app-link" type="button" data-app-logout>로그아웃<span aria-hidden="true">›</span></button>':''}</section>`;
+     box.innerHTML=`<section class="ip-panel ip-app-profile"><span class="ip-badge">면접반 수강 중</span><h2>${esc(account.name||'수강생')} 님</h2><dl><dt>지원 직렬</dt><dd>${esc(m.track||'—')}</dd><dt>수험번호</dt><dd>${esc(m.exam_number||'—')}</dd><dt>이용 기간</dt><dd>${esc(m.expires_on||'별도 종료일 없음')}</dd></dl></section>${mockAllowed?`<section class="ip-panel">${recordsLink()}</section>`:''}<div data-my-resources></div><section class="ip-panel">${account.canLinkApple?'<button class="ip-app-link" type="button" data-apple="link">Apple 계정 연결<span aria-hidden="true">›</span></button>':''}${account.canLinkKakao?'<button class="ip-app-link" type="button" data-kakao="link">카카오 계정 연결<span aria-hidden="true">›</span></button>':''}${onExit?'<button class="ip-app-link" type="button" data-app-exit>수강생 화면으로 이동<span aria-hidden="true">›</span></button>':''}<button class="ip-app-link" type="button" data-app-feedback>의견 보내기<span aria-hidden="true">›</span></button>${onLogout?'<button class="ip-app-link" type="button" data-app-logout>로그아웃<span aria-hidden="true">›</span></button>':''}</section>`;
      child=mountMyResources(box.querySelector('[data-my-resources]'),{request});
     }else{
-     const notes=data.notes||[],writings=writing.writings||[],topics=data.topics||[];
-     const filled=topics.filter(t=>notes.some(n=>n.topic_id===t.id&&Object.values(n.fields||{}).some(v=>String(v).trim()))).length;
-     const feedback=[...(life.profile?.feedback?[{label:'기본 이력',tab:'db',area:'life:basic',text:life.profile.feedback}]:[]),...notes.filter(n=>n.feedback&&topics.some(t=>t.id===n.topic_id)).map(n=>({label:topics.find(t=>t.id===n.topic_id).title,tab:'db',area:'note:'+n.topic_id,text:n.feedback})),...writings.filter(w=>w.feedback).map(w=>({label:pages[w.kind]||'작성 답변',tab:'writing',page:w.kind,text:w.feedback}))];
-     box.innerHTML=`<button type="button" class="ip-app-banner" data-app-notice="preassignments" aria-label="면접반 사전과제 안내 게시글 보기"><img src="./assets/interview-preassignment-banner-20261026.png" width="1024" height="572" fetchpriority="high" alt="론박스터디 면접반 사전과제 안내. 1. 인생그래프 인강듣고 DB 작성하기. 2. 자기소개, 지원동기, 공직관 초안받고 다듬기. 3. 핵심25제 인강듣고 답변 작성 후 진단받기."></button>${homeNotices(data)}<section class="ip-app-stats" aria-label="저장 현황"><div><strong>${filled}<small> / ${topics.length}</small></strong><span>인성 항목 입력</span></div><div><strong>${writings.filter(w=>w.body?.trim()).length}</strong><span>저장한 답변</span></div><div><strong>${feedback.length}</strong><span>강사 피드백</span></div></section><section class="ip-panel"><h2>나의 면접 준비</h2>${link('기본 이력과 인성 경험 정리','db')}${Object.entries(pages).map(([id,label])=>link(label+' 작성하기','writing',id)).join('')}</section><section class="ip-panel"><h2>강사 피드백</h2>${feedback.length?feedback.map(f=>`<article class="ip-app-feedback">${link(f.label,f.tab,f.page,f.area)}<p>${esc(f.text)}</p></article>`).join(''):'<p class="ip-help">아직 등록된 피드백이 없습니다.</p>'}</section>`;
+     box.innerHTML=`<button type="button" class="ip-app-banner" data-app-notice="preassignments" aria-label="면접반 사전과제 안내 게시글 보기"><img src="./assets/interview-preassignment-banner-20261026.png" width="1024" height="572" fetchpriority="high" alt="론박스터디 면접반 사전과제 안내. 1. 인생그래프 인강듣고 DB 작성하기. 2. 자기소개, 지원동기, 공직관 초안받고 다듬기. 3. 핵심25제 인강듣고 답변 작성 후 진단받기."></button>${mockAllowed?`<button type="button" class="ip-home-mock" data-app-mock="" aria-label="모의면접 바로가기"><span class="ip-home-mock-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M6 11v1a6 6 0 0 0 12 0v-1M12 18v3M9 21h6"/></svg></span><span class="ip-home-mock-copy"><strong>모의면접 바로가기</strong><small>직무·인성 연습과 실전 모의면접</small></span><span class="ip-home-mock-chevron" aria-hidden="true">›</span></button>`:''}${homeNotices(data)}<section class="ip-panel"><h2>나의 면접 준비</h2>${link('기본 이력과 인성 경험 정리','db')}${Object.entries(pages).map(([id,label])=>link(label+' 작성하기','writing',id)).join('')}</section>`;
     }
    }
   }catch{if(!destroyed&&ticket===generation){host.classList.toggle('ip-app-practice',false);box.innerHTML='<section class="ip-panel"><p role="alert">자료를 불러오지 못했습니다. 연결과 수강 등록 상태를 확인해주세요.</p><button type="button" class="ip-btn" data-app-reload>다시 시도</button></section>';}}
@@ -301,6 +386,8 @@ export async function mountInterviewApp(host,{request,aiRequest,aptitudeRequest,
  }
  function saveResume(){if(['db','writing'].includes(route.tab))try{localStorage.setItem('outing-interview-last-editor:'+account.id,JSON.stringify(route));}catch{}}
  const pop=()=>go(readRoute(),{historyChange:true});
+ const returned=()=>{if(!destroyed&&route.tab==='mock'&&!route.mockMode)void render();};
+ window.addEventListener('ronpark:interview-returned',returned);
  const keyboard=()=>{const v=window.visualViewport;host.classList.toggle('ip-keyboard-open',!!v&&window.innerHeight-v.height>140&&host.contains(document.activeElement)&&document.activeElement.matches('input:not([type=radio]):not([type=checkbox]),textarea,select:not([data-round-select]):not([data-timer-section-select])'));};
  const rememberClick=()=>saveResume();
  // Keep the active answer focused until saving handles the pointer tap.
@@ -313,5 +400,5 @@ export async function mountInterviewApp(host,{request,aiRequest,aptitudeRequest,
  setUrl(true);await render();
  if(!interviewOnly&&typeof aptitudeRequest==='function'){window.addEventListener('focus',refreshMenu);document.addEventListener?.('visibilitychange',refreshMenu);menuPoll=window.setInterval?.(refreshMenu,60000);}
  const enrollmentWatcher=watchEnrollment(request,async access=>{if(destroyed)return;if(access.accessProduct&&access.accessProduct!==account.accessProduct){location.reload();return;}enrollmentAccess=access;if(enrollmentEnded(access)){mockAllowed=false;route={...route,tab:'home',notice:'',mockMode:''};setUrl(true);}else{try{mockAllowed=hasMockAccess(await request('mock_status'));}catch{mockAllowed=false;}}await render();},enrollmentAccess);
- return {canLeave,destroy(){destroyed=true;++generation;enrollmentWatcher.destroy();if(menuBoundary!==null)window.clearTimeout?.(menuBoundary);if(menuPoll!==null)window.clearInterval?.(menuPoll);window.removeEventListener('focus',refreshMenu);document.removeEventListener?.('visibilitychange',refreshMenu);saveResume();practiceGateway?.destroy();child?.destroy();feedbackDialog?.destroy();host.removeEventListener('pointerdown',preserveWritingFocus);host.removeEventListener('click',click);host.removeEventListener('input',rememberClick);window.removeEventListener('hashchange',pop);window.removeEventListener('popstate',pop);window.visualViewport?.removeEventListener('resize',keyboard);host.replaceChildren();}};
+ return {canLeave,destroy(){destroyed=true;quotaPrompt?.abort();window.removeEventListener('ronpark:interview-returned',returned);++generation;enrollmentWatcher.destroy();if(menuBoundary!==null)window.clearTimeout?.(menuBoundary);if(menuPoll!==null)window.clearInterval?.(menuPoll);window.removeEventListener('focus',refreshMenu);document.removeEventListener?.('visibilitychange',refreshMenu);saveResume();practiceGateway?.destroy();child?.destroy();feedbackDialog?.destroy();host.removeEventListener('pointerdown',preserveWritingFocus);host.removeEventListener('click',click);host.removeEventListener('input',rememberClick);window.removeEventListener('hashchange',pop);window.removeEventListener('popstate',pop);window.visualViewport?.removeEventListener('resize',keyboard);host.replaceChildren();}};
 }

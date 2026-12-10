@@ -1,0 +1,146 @@
+{
+  "dateKST": "2026-12-04",
+  "baseline": "6761c8ca8aa84e43706b781ae1a77b078784aae9",
+  "scope": "TestFlight approved-playback startup, isolated narrator instructions/notice and narration usage parsing",
+  "status": "LOCAL_VERIFIED_NOT_PUSHED_OR_DEPLOYED",
+  "actualServerStartupObservation": {
+    "source": "existing diagnostic logs only; no audio downloaded",
+    "serverStartToNativePlaybackStartedAckMs": 6198,
+    "providerCreatedMs": 3470,
+    "controlAttachedMs": 3598,
+    "beginAuthorizedMs": 4782,
+    "firstQuestionRequestedMs": 4869,
+    "doesNotMeasureButtonToAudibleSoundOnPhysicalPhone": true
+  },
+  "cost": {
+    "currency": "USD",
+    "assumedKRWPerUSD": 1500,
+    "exchangeRateIsHypothetical": true,
+    "includes": "Live duration, narrator, followup inference, report inference and two transcription passes",
+    "excludes": [
+      "Vercel runtime and egress",
+      "Supabase storage/database/egress",
+      "tax",
+      "unknown outcomes and extra retries"
+    ],
+    "assumptions": {
+      "narratorCalls": 20,
+      "narratorTokensPerCall": {
+        "inputText": 500,
+        "outputText": 50,
+        "outputAudio": 350
+      },
+      "followupModel": "gpt-6-astra based on recent execution ledger; encrypted deployed model setting not decrypted",
+      "followupTokensPerCall": {
+        "input": 1500,
+        "output": 200
+      },
+      "followupCallRange": [
+        15,
+        20
+      ],
+      "reportModel": "gpt-6.1-sol",
+      "reportCalls": 4,
+      "reportTokensPerCall": {
+        "input": 3000,
+        "output": 1500
+      },
+      "jobAnswerAudioMinutes": 6,
+      "transcriptionPasses": 2
+    },
+    "costExamples": [
+      {
+        "liveConnectedMinutes": 10,
+        "followupRequests": 15,
+        "usd": 1.1614,
+        "krwAtAssumed1500": 1742
+      },
+      {
+        "liveConnectedMinutes": 10,
+        "followupRequests": 20,
+        "usd": 1.2864,
+        "krwAtAssumed1500": 1930
+      },
+      {
+        "liveConnectedMinutes": 12,
+        "followupRequests": 15,
+        "usd": 1.2614,
+        "krwAtAssumed1500": 1892
+      },
+      {
+        "liveConnectedMinutes": 12,
+        "followupRequests": 20,
+        "usd": 1.3864,
+        "krwAtAssumed1500": 2080
+      },
+      {
+        "liveConnectedMinutes": 15,
+        "followupRequests": 15,
+        "usd": 1.4114,
+        "krwAtAssumed1500": 2117
+      },
+      {
+        "liveConnectedMinutes": 15,
+        "followupRequests": 20,
+        "usd": 1.5364,
+        "krwAtAssumed1500": 2305
+      }
+    ],
+    "notMeasuredNewInterviewInvoice": true,
+    "narrationLedgerUnconfirmedEventsObserved": 11,
+    "historicalMissingProviderUsageNotReconstructed": true,
+    "caps": {
+      "narrationFreshResponses": 24,
+      "totalPerRunDollarHardCap": null,
+      "sharedMonthlyConfiguredUSD": 200
+    }
+  },
+  "changes": [
+    "Overlap the first narrator input-open confirmation with native SDP and video preparation; publish no PCM until begin and quota succeed",
+    "Overlap owner-authorized model-access, budget and history read checks before issuing start ticket",
+    "Use 답변이 없어 이어서 질문드리겠습니다 only for isolated narration; preserve legacy notice and recognize both in transcript cleanup",
+    "Use steady native Korean pronunciation guidance; changed instructions naturally invalidate the old in-memory voice cache key",
+    "Accept omitted zero modality token counters only when both totals reconcile; retain whitelisted numeric evidence for unknown usage, never guess a charge"
+  ],
+  "verification": {
+    "regressionPassed": 335,
+    "failed": 0,
+    "skipped": 0,
+    "newRegressionCases": 7,
+    "buildConfigGeneration": true,
+    "buildConfigHadEmptyLocalPublicEnvironment": true,
+    "paidVoiceCallsByAgent": 0,
+    "privateAudioDownloads": 0,
+    "nativeSourceChanged": false
+  },
+  "remaining": [
+    {
+      "priority": "P1",
+      "finding": "The existing emergency whole-run deadline still interrupts an active focused answer at 900s without a closing utterance",
+      "reproduction": "pulseFocused at 900001ms with an unfinished answer invokes finish(interrupted) and no say",
+      "changedInThisCandidate": false
+    },
+    {
+      "priority": "P2",
+      "finding": "Random selection can repeat an earlier interview question; no personal recent-question exclusion",
+      "changedInThisCandidate": false
+    },
+    {
+      "priority": "P2",
+      "finding": "Actual Korean voice quality and new startup latency must be checked after an approved rollout; provider transcripts do not prove pronunciation quality",
+      "changedInThisCandidate": false
+    },
+    {
+      "priority": "P2",
+      "finding": "The exact cause of the 11 already-unconfirmed narration charges cannot be established because original numeric provider usage was discarded; new numeric diagnostics and optional-counter compatibility cover future verification",
+      "changedInThisCandidate": true
+    }
+  ],
+  "officialSources": [
+    "https://developers.openai.com/api/docs/models/gpt-live-1",
+    "https://developers.openai.com/api/docs/models/gpt-realtime-2.1-mini",
+    "https://developers.openai.com/api/docs/models/gpt-6-astra",
+    "https://developers.openai.com/api/docs/models/gpt-6.1-sol",
+    "https://developers.openai.com/api/docs/models/gpt-transcribe"
+  ]
+}
