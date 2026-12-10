@@ -3,7 +3,7 @@ import {mountLife} from './interview-life-ui.js?v=20261127-release-ready';
 import {mountWriting} from './interview-writing-ui.js?v=20261126-review-complete';
 import {mountDiagnosis} from './interview-diagnosis-ui.js?v=20261024-school-status';
 import {mountAptitude} from './client/interview-aptitude.mjs?v=20261116-aptitude-percentile';
-import {mountMyResources,interviewMyProfile} from './client/interview-my-resources.mjs?v=20261109-db-copy';
+import {mountMyResources,interviewMyProfile} from './client/interview-my-resources.mjs?v=20261210-mock-scores';
 import {enrollmentEnded,enrollmentNotice,watchEnrollment} from './client/interview-enrollment-access.js?v=20261125-termination';
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const areas=[['basic','기본 이력'],['experiences','인생그래프']];
@@ -45,10 +45,10 @@ export async function mountWorkspace(host,{request,aiRequest,account={},initialP
    let next;
    if(page==='my'){
     host.querySelector('.ip-workspace-hero').style.display='none';
-    const info=await request('bootstrap');if(destroyed||ticket!==generation)return;
+    const info=await request('bootstrap',{includeMockInterviewResult:true});if(destroyed||ticket!==generation)return;
     const box=host.querySelector('[data-workspace-my]');
     box.className='ip-my-page';box.innerHTML=`${interviewMyProfile(account,info.member||{})}<div data-my-resources></div>`;
-    next=mountMyResources(box.querySelector('[data-my-resources]'),{request});
+    next=mountMyResources(box.querySelector('[data-my-resources]'),{request,mockInterviewResult:info.mockInterviewResult});
    }else if(page==='core'){
     host.querySelector('.ip-workspace-hero').style.display='none';
     const {mountPreassignments}=await import('./interview-preassignments.js?v=20261127-release-ready');

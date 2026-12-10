@@ -1,0 +1,30 @@
+.ip-admin-mock-scores {min-width:0}
+.ip-admin-mock-scores [hidden] {display:none}
+.ip-admin-mock-scores [data-score-summary] {color:#4c6372;font-size:14px}
+.ip-admin-mock-filters {display:grid;grid-template-columns:minmax(12rem,1fr) repeat(2,minmax(8rem,.5fr));gap:12px;margin:18px 0}
+.ip-admin-mock-filters label {margin:0}
+.ip-admin-mock-filters .ip-admin-mock-ocr-filter {display:flex;align-items:center;gap:6px;grid-column:1/-1}
+.ip-admin-mock-scroll {overflow-x:auto;border:1px solid #dde7ed;border-radius:10px}
+.ip-admin-mock-scroll table {border-collapse:collapse;width:100%;font-size:14px}
+.ip-admin-mock-scroll th,.ip-admin-mock-scroll td {text-align:left;border-bottom:1px solid #e5edf1;padding:10px 12px}
+.ip-admin-mock-scroll thead th {font-size:13px;background:#f1f6f8;white-space:nowrap}
+.ip-admin-mock-scroll tbody th {white-space:nowrap}
+.ip-admin-mock-scroll th:first-child {position:sticky;left:0}
+.ip-admin-mock-scroll tbody th:first-child {background:#fff}
+.ip-admin-mock-scroll .ip-admin-mock-review-cell {text-align:center}
+.ip-admin-mock-scroll tbody th small {display:block;color:#546b79;font-weight:400}
+.ip-admin-mock-scroll tr:last-child td,.ip-admin-mock-scroll tr:last-child th {border-bottom:0}
+.ip-admin-mock-scroll button,.ip-admin-mock-score {white-space:nowrap}
+.ip-admin-mock-score {display:block;font-size:13px}
+.ip-admin-mock-detail {padding:16px;border:1px solid #dae7ea;border-radius:10px;background:#f4f8f9;margin:16px 0}
+.ip-admin-mock-detail-title,.ip-admin-mock-reviews h4 {display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 8px}
+.ip-admin-mock-detail-title h3 {margin:0}
+.ip-admin-mock-reviews {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px}
+.ip-admin-mock-reviews article {background:#fff;border:1px solid #dde7ed;border-radius:8px;padding:13px;min-width:0}
+.ip-admin-mock-reviews h4 span {color:#275969;white-space:nowrap}
+.ip-admin-mock-feedback {white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;line-height:1.65}
+.ip-admin-mock-check {color:#7f4c0b;font-size:13px;font-weight:650}
+.ip-admin-mock-reviews summary {cursor:pointer;color:#275969;font-size:13px}
+@media(max-width:650px) {
+ .ip-admin-mock-filters,.ip-admin-mock-reviews {grid-template-columns:minmax(0,1fr)}
+}

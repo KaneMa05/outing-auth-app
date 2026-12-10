@@ -1,6 +1,6 @@
 import {liveQuota,confirmLiveAttempt} from './client/interview-live-quota.js?v=20261204-list-consent';
-import {mountWorkspace} from './interview-workspace.js?v=20261127-release-ready';
-import {mountMyResources} from './client/interview-my-resources.mjs?v=20261109-db-copy';
+import {mountWorkspace} from './interview-workspace.js?v=20261210-mock-scores';
+import {mountMyResources} from './client/interview-my-resources.mjs?v=20261210-mock-scores';
 import {mountAptitude} from './client/interview-aptitude.mjs?v=20261127-aptitude-menu';
 import {createPracticeGateway} from './client/interview-native-practice.mjs?v=20261130-result-examples';
 import {mountNativePracticeLauncher} from './client/interview-native-practice-launcher.mjs?v=20261204-android-direct';
@@ -187,7 +187,8 @@ export async function mountInterviewApp(host,{request,aiRequest,aptitudeRequest,
     if(destroyed||ticket!==generation)next.destroy();else child=next;
    }else{
     // Each mode mounts only its own controller and authenticated API.
-    const data=route.tab==='mock'?null:await request('bootstrap',route.tab==='home'?{includeNotices:true}:undefined);
+    const data=route.tab==='mock'?null:await request('bootstrap',route.tab==='home'?{includeNotices:true}:
+     route.tab==='my'?{includeMockInterviewResult:true}:undefined);
     if(destroyed||ticket!==generation)return;
     if(route.tab==='mock'){
      const access=await request('mock_status');if(destroyed||ticket!==generation)return;
@@ -353,7 +354,7 @@ export async function mountInterviewApp(host,{request,aiRequest,aptitudeRequest,
     }else if(route.tab==='my'){
      const m=data.member||{};
      box.innerHTML=`<section class="ip-panel ip-app-profile"><span class="ip-badge">면접반 수강 중</span><h2>${esc(account.name||'수강생')} 님</h2><dl><dt>지원 직렬</dt><dd>${esc(m.track||'—')}</dd><dt>수험번호</dt><dd>${esc(m.exam_number||'—')}</dd><dt>이용 기간</dt><dd>${esc(m.expires_on||'별도 종료일 없음')}</dd></dl></section>${mockAllowed?`<section class="ip-panel">${recordsLink()}</section>`:''}<div data-my-resources></div><section class="ip-panel">${account.canLinkApple?'<button class="ip-app-link" type="button" data-apple="link">Apple 계정 연결<span aria-hidden="true">›</span></button>':''}${account.canLinkKakao?'<button class="ip-app-link" type="button" data-kakao="link">카카오 계정 연결<span aria-hidden="true">›</span></button>':''}${onExit?'<button class="ip-app-link" type="button" data-app-exit>수강생 화면으로 이동<span aria-hidden="true">›</span></button>':''}<button class="ip-app-link" type="button" data-app-feedback>의견 보내기<span aria-hidden="true">›</span></button>${onLogout?'<button class="ip-app-link" type="button" data-app-logout>로그아웃<span aria-hidden="true">›</span></button>':''}</section>`;
-     child=mountMyResources(box.querySelector('[data-my-resources]'),{request});
+     child=mountMyResources(box.querySelector('[data-my-resources]'),{request,mockInterviewResult:data.mockInterviewResult});
     }else{
      box.innerHTML=`<button type="button" class="ip-app-banner" data-app-notice="preassignments" aria-label="면접반 사전과제 안내 게시글 보기"><img src="./assets/interview-preassignment-banner-20261026.png" width="1024" height="572" fetchpriority="high" alt="론박스터디 면접반 사전과제 안내. 1. 인생그래프 인강듣고 DB 작성하기. 2. 자기소개, 지원동기, 공직관 초안받고 다듬기. 3. 핵심25제 인강듣고 답변 작성 후 진단받기."></button>${mockAllowed?`<button type="button" class="ip-home-mock" data-app-mock="" aria-label="모의면접 바로가기"><span class="ip-home-mock-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M6 11v1a6 6 0 0 0 12 0v-1M12 18v3M9 21h6"/></svg></span><span class="ip-home-mock-copy"><strong>모의면접 바로가기</strong><small>직무·인성 연습과 실전 모의면접</small></span><span class="ip-home-mock-chevron" aria-hidden="true">›</span></button>`:''}${homeNotices(data)}<section class="ip-panel"><h2>나의 면접 준비</h2>${link('기본 이력과 인성 경험 정리','db')}${Object.entries(pages).map(([id,label])=>link(label+' 작성하기','writing',id)).join('')}</section>`;
     }
