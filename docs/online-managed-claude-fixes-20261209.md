@@ -304,3 +304,4 @@
 - **원인**: iOS 앱 Info.plist에 앱 언어(`CFBundleDevelopmentRegion`)가 없어 기본값 영어가 쓰였다. 사진을 고를 때 뜨는 "Photo Library / Take Photo / Choose File"은 iOS가 그리는 메뉴라 앱 언어를 따른다. 웹(사파리)과 안드로이드는 기기 언어를 따르므로 해당 없다.
 - **수정**: `native/ios/App/Info.plist`에 `CFBundleDevelopmentRegion=ko`, `CFBundleLocalizations=[ko]`, `project.yml`에 `developmentLanguage: ko`. 앱 전체의 시스템 메뉴(사진 선택, 복사·붙여넣기 등)가 한국어로 바뀐다. 웹 화면은 바뀌지 않는다.
 - **반영 조건**: 새 iOS 빌드가 필요하다. 1.2.0 (31)은 심사 중이라 이 변경이 들어 있지 않다. 다음 빌드(빌드 번호 32 이상)에 실린다. 빌드 번호는 아직 올리지 않았다.
+- **사용자 결정 (2026-12-10, "After 31 review")**: 1.2.0 (31) 심사가 끝난 뒤 빌드 번호를 32로 올려 이 수정을 싣는다. 그 전까지 `CURRENT_PROJECT_VERSION`은 31로 둔다.
