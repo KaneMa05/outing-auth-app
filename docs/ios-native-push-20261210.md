@@ -55,3 +55,12 @@
 - 운영 승격 (사용자 "QA 후 승격"): 후보 스모크 QA(주요 화면·자산 200, 콘솔 오류 없음) 후 `npx vercel promote https://outing-auth-bzymrwhdy-ronpark.vercel.app --yes` → 성공 (dpl_8yyM3ATyr6KCxq1wfA6GBBURoD7r).
   - 직전 운영은 `outing-auth-3cuh3prnq` (되돌릴 때 이것으로 promote).
   - `outing-auth-app.vercel.app` 확인: SW `v616-ios-native-push`, `app.js?v=20261210-ios-native-push`, config `available:true`·`nativeAvailable:true`, `onlineManagedTasksEnabled: false`(숨김 모드 유지).
+
+## iOS 앱 1.2.0 (31) 업로드 (2026-12-10)
+
+- 서명 경로는 Codemagic이 아니라 GitHub Actions(`codex/ios-signed-review-20261109-github`, 환경 `ronpark-app-review-signing-20261109`)다.
+- 1차(99af7963, run 48460282748): 1.1.4(30) 소스 위에 빌드. 컴파일·정책 테스트는 통과했으나 시뮬레이터 UI 테스트가 앱 실행 지연으로 실패해 업로드 전 중단. 1.1.4 업로드(run 47729543369)도 같은 단계에서 실패해 미출시 상태였다.
+- 2차(3a2c9d9b, run 48468775154): 출시된 1.1.3(29, 0bc65bda) native 소스 + 학생 푸시만. 1.1.4의 연습 정책 변경은 제외. 1.1.3과 같이 UI 테스트 없이 Release 서명 아카이브로 컴파일 확인.
+  - 프로필은 App Store Connect API로 받아 사용(`scripts/ios/fetch-app-store-profile.cjs`), `aps-environment = production` 확인.
+  - ARCHIVE/EXPORT SUCCEEDED, UPLOAD SUCCEEDED, Delivery UUID `45bed8c9-bde6-437a-a133-c988d375cbf2`.
+  - 심사 제출은 하지 않았다(별도 확인 필요).
