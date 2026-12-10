@@ -285,6 +285,15 @@ const Curriculum = require('../online-managed-curriculum.js');
       node.remove();omState.records={};return out;});
     assert.deepEqual(monthlyView,{aria:['팔굽혀펴기 기록','윗몸일으키기 기록','악력 기록'],units:['개','개','kg'],before:true,after:false,step:'0.1',
       rank:['팔굽혀펴기50개2위/ 4명','윗몸일으키기46개2위/ 4명','악력기록 없음–'],locked:true,edit:true});
+    // 주간 체력 입력 화면(목표보다 적게 적은 상태) 스크린샷.
+    await page.evaluate(()=>{
+      const now=omNow();const task={id:'t-fit-shot',kind:'weekly_fitness',week_number:4,title:'4주차 주간 체력 과제',opens_at:new Date(now.getTime()-86400000).toISOString(),due_at:new Date(now.getTime()+3*86400000).toISOString(),targets:{pushup:52,situp:57,squat:51}};
+      omState.counts={pushup:'40',situp:'57',squat:'51'};omState.cafeUploaded=false;
+      const node=renderOmFitness(task,{...omState.data,tasks:[...omState.data.tasks,task]});
+      const wrap=document.createElement('div');wrap.id='om-fit-shot';wrap.style.cssText='width:390px;background:#f3f6fa;padding:8px';wrap.appendChild(node);document.body.prepend(wrap);
+    });
+    await page.locator('#om-fit-shot').screenshot({path:path.join(output,'student-weekly-fitness.png')});
+    await page.evaluate(()=>{document.getElementById('om-fit-shot').remove();omState.counts={};});
     for (const [name,submitted] of [['student-monthly-fitness.png',false],['student-monthly-rank.png',true]]) {
       await page.evaluate((submitted)=>{
         const now=omNow();const task={id:'t-month',kind:'monthly_fitness',week_number:5,title:'1월 월간 체력평가',opens_at:new Date(now.getTime()-86400000).toISOString(),due_at:new Date(now.getTime()+86400000).toISOString(),targets:{}};
