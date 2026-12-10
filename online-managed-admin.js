@@ -42,6 +42,11 @@ async function omAdminRequest(action, payload = {}) {
   return data;
 }
 
+// 교사 로그인(8시간)이 만료되면 일반 실패 문구 대신 다시 로그인하라고 알린다.
+function omAdminFailText(error, text) {
+  return error?.status === 401 ? "교사 로그인 세션이 만료되었습니다. 다시 로그인해주세요." : text;
+}
+
 function omAdminLoad(options = {}) {
   if (omAdmin.loading) return;
   omAdmin.loading = true;
@@ -52,7 +57,7 @@ function omAdminLoad(options = {}) {
       omAdmin.week = data.week;
     })
     .catch((error) => {
-      omAdmin.error = error.status === 403 ? "이 메뉴를 볼 권한이 없어요." : "온관반 과제 정보를 불러오지 못했어요.";
+      omAdmin.error = error.status === 403 ? "이 메뉴를 볼 권한이 없어요." : omAdminFailText(error, "온관반 과제 정보를 불러오지 못했어요.");
     })
     .finally(() => {
       omAdmin.loading = false;
@@ -537,7 +542,7 @@ function renderOmAdminReviewDetail(item, data) {
       omAdmin.photoUrls[row.id] = [];
       omAdminRequest("admin-photo-urls", { submissionId: row.id })
         .then((result) => { omAdmin.photoUrls[row.id] = result.urls; })
-        .catch(() => { omAdmin.photoUrls[row.id] = null; notify("사진을 불러오지 못했어요."); })
+        .catch((error) => { omAdmin.photoUrls[row.id] = null; notify(omAdminFailText(error, "사진을 불러오지 못했어요.")); })
         .finally(() => render());
     }
     body = el("div", { className: "om-review-photos" }, (urls || []).length
@@ -613,8 +618,8 @@ async function omAdminAddPenalty(student, task, points, ruleKey, reason, note, s
       omAdmin.data[key] = omAdmin.data[key].map((row) => map.get(row.id) || row);
     }
     notify("벌점을 기록했어요.");
-  } catch {
-    notify("벌점을 기록하지 못했어요.");
+  } catch (error) {
+    notify(omAdminFailText(error, "벌점을 기록하지 못했어요."));
   } finally {
     omAdmin.saving = false;
     render();
@@ -689,7 +694,7 @@ function omAdminCancelPenalty(row) {
       notify("벌점을 취소했어요.");
       render();
     })
-    .catch(() => notify("취소하지 못했어요."));
+    .catch((error) => notify(omAdminFailText(error, "취소하지 못했어요.")));
 }
 
 function renderOmAdminSettings(data) {
@@ -750,8 +755,8 @@ function renderOmAdminSettings(data) {
       omAdmin.data.config = result.config;
       notify("설정을 저장했어요. 주차별 과제에 반영하려면 '과제 만들기·맞추기'를 눌러주세요.");
       render();
-    } catch {
-      notify("설정을 저장하지 못했어요.");
+    } catch (error) {
+      notify(omAdminFailText(error, "설정을 저장하지 못했어요."));
     }
   });
   // 누른 뒤 끝날 때까지 버튼에 진행 중임을 보여 주고 다시 누르지 못하게 한다.
@@ -770,9 +775,9 @@ function renderOmAdminSettings(data) {
       omAdmin.data = null;
       omAdminLoad();
       render();
-    } catch {
+    } catch (error) {
       omAdmin.generating = false;
-      notify("과제를 만들지 못했어요.");
+      notify(omAdminFailText(error, "과제를 만들지 못했어요."));
       render();
     }
   });
@@ -848,8 +853,8 @@ async function omAdminUpdateTask(task, patch) {
     const result = await omAdminRequest("admin-task-update", { taskId: task.id, ...patch });
     Object.assign(task, result.task || {});
     notify("과제를 고쳤어요.");
-  } catch {
-    notify("과제를 고치지 못했어요.");
+  } catch (error) {
+    notify(omAdminFailText(error, "과제를 고치지 못했어요."));
   }
   render();
 }
@@ -878,7 +883,7 @@ function omAdminReportSelect(reportId) {
   render();
   omAdminRequest("admin-report-get", { id: reportId })
     .then((result) => { if (st.selectedId === reportId) st.row = result.report; })
-    .catch(() => notify("리포트를 불러오지 못했어요."))
+    .catch((error) => notify(omAdminFailText(error, "리포트를 불러오지 못했어요.")))
     .finally(() => { st.rowLoading = false; render(); });
 }
 
@@ -891,8 +896,8 @@ async function omAdminReportAction(action, payload, success) {
     const result = await omAdminRequest(action, payload);
     if (success) notify(success(result));
     return result;
-  } catch {
-    notify("처리하지 못했어요. 다시 시도해 주세요.");
+  } catch (error) {
+    notify(omAdminFailText(error, "처리하지 못했어요. 다시 시도해 주세요."));
     return null;
   } finally {
     st.busy = false;

@@ -27,6 +27,7 @@ const Curriculum = require('../online-managed-curriculum.js');
     period:{index:1,weekFrom:1,weekTo:4,from:'2026-12-28',to:'2027-01-24'},counts:{students:1,drafted:1,reviewed:0,published:0},
     students:[{student:{id:'99001',name:'온관 테스트',track:'경찰직 - 공채(순경)'},report:{id:reportId,status:'draft',edition:0,reviewed:false},summary:{avgWrong:14,rank:12,total:150,rate:91,penaltyTotal:13},priority:2}]};
   const requests=[];
+  let teacherSessionExpired=false;
   const studyCalls=[];
   const photoUploads={active:0,max:0,done:0};
   const consultations=[];
@@ -60,6 +61,7 @@ const Curriculum = require('../online-managed-curriculum.js');
       let raw='';for await(const chunk of req)raw+=chunk;
       const body=JSON.parse(raw);requests.push(body);res.setHeader('Content-Type','application/json');
       let result={ok:true};
+      if(teacherSessionExpired&&body.action.startsWith('admin-')){res.statusCode=401;return res.end(JSON.stringify({ok:false,error:'unauthorized'}));}
       if(body.action==='overview')result=studentData;
       if(body.action==='study-check') {
         // 앞선 요청일수록 늦게 응답해 도착 순서가 뒤바뀌는 상황을 만든다.
@@ -528,6 +530,12 @@ const Curriculum = require('../online-managed-curriculum.js');
     await page.waitForFunction(()=>window.lastNotice==='과제 0개를 만들고 13개를 맞췄어요.');
     if(await page.getByRole('button',{name:'마감·과제 설정',exact:true}).count()) await page.getByRole('button',{name:'마감·과제 설정',exact:true}).click();
     await page.getByRole('button',{name:'과제 만들기·맞추기',exact:true}).waitFor();
+    // 교사 로그인이 만료되면 일반 실패 대신 다시 로그인하라고 알린다.
+    teacherSessionExpired=true;
+    page.once('dialog',dialog=>dialog.accept());
+    await page.getByRole('button',{name:'과제 만들기·맞추기',exact:true}).click();
+    await page.waitForFunction(()=>window.lastNotice==='교사 로그인 세션이 만료되었습니다. 다시 로그인해주세요.');
+    teacherSessionExpired=false;
     const cafeLinks = await page.evaluate(async ({source,daily,student})=>{
       const data = {...await omRequest('overview'),submissions:[]};
       const task = {...daily,opens_at:'2027-01-18T00:00:00Z',due_at:'2027-01-22T00:00:00Z'};
