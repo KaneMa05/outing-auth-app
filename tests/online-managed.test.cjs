@@ -300,6 +300,26 @@ test("admin actions need a teacher session and write permission", async () => {
   await assert.rejects(service.adminReview({ role: "admin" }, { submissionIds: ["22222222-2222-4222-8222-000000000001"], decision: "returned" }), /note_required/);
 });
 
+test("the saved fitness cafe reaches students and is kept by older settings clients", async () => {
+  const data = seed();
+  delete data.online_managed_config[0].data.fitnessCafeUrl;
+  const memory = createMemoryStore(data);
+  const service = createService({ requestStore: memory.store, now: () => new Date("2027-01-12T05:00:00Z") });
+  const admin = { role: "admin" };
+  const student = data.students[0];
+  const oldConfig = data.online_managed_config[0].data;
+  assert.equal((await service.studentOverview(student)).config.fitnessCafeUrl, "https://cafe.naver.com/2027ronpark1");
+
+  const url = "https://cafe.naver.com/next-cohort";
+  await service.adminConfigSave(admin, { config: { ...oldConfig, fitnessCafeUrl: ` ${url}/ ` } });
+  await service.adminConfigSave(admin, { config: oldConfig });
+  for (const value of ["", "javascript:alert(1)", "http://cafe.naver.com/next", "https://cafe.naver.com.evil.example/next"]) {
+    await assert.rejects(service.adminConfigSave(admin, { config: { ...oldConfig, fitnessCafeUrl: value } }), /invalid_fitness_cafe_url/);
+  }
+  assert.equal((await service.adminBoard(admin, {})).config.fitnessCafeUrl, url);
+  assert.equal((await service.studentOverview(student)).config.fitnessCafeUrl, url);
+});
+
 test("the feature flag is never on in production builds", () => {
   const fs = require("node:fs");
   const vm = require("node:vm");

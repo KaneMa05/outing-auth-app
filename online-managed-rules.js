@@ -33,6 +33,7 @@
     examStartWeek: 2,
     wrongNoteStartWeek: 2,
     consultThreshold: 10,
+    fitnessCafeUrl: "https://cafe.naver.com/2027ronpark1",
     // 자동 벌점은 관리자가 켤 때만 기록한다(테스트 중 실제 학생에게 벌점이 생기지 않게).
     autoPenaltyEnabled: false,
     deadlines: {
@@ -57,6 +58,16 @@
     return JSON.parse(JSON.stringify(value));
   }
 
+  function parseFitnessCafeUrl(value) {
+    if (typeof value !== "string") return null;
+    const match = /^https:\/\/cafe\.naver\.com\/([a-z\d_-]+)\/?$/i.exec(value.trim());
+    return match ? `https://cafe.naver.com/${match[1]}` : null;
+  }
+
+  function fitnessCafeUrl(config) {
+    return parseFitnessCafeUrl(config?.fitnessCafeUrl) || DEFAULT_CONFIG.fitnessCafeUrl;
+  }
+
   function normalizeConfig(input) {
     const base = clone(DEFAULT_CONFIG);
     const data = input && typeof input === "object" ? input : {};
@@ -68,6 +79,7 @@
     config.weekOverrides = data.weekOverrides && typeof data.weekOverrides === "object" ? data.weekOverrides : base.weekOverrides;
     config.fitnessItems = Array.isArray(data.fitnessItems) && data.fitnessItems.length ? data.fitnessItems : base.fitnessItems;
     config.fitnessTargets = data.fitnessTargets && typeof data.fitnessTargets === "object" ? data.fitnessTargets : {};
+    config.fitnessCafeUrl = fitnessCafeUrl(data);
     config.cohort = String(config.cohort || "").trim();
     if (!isDateKey(config.startDate) || kstWeekday(config.startDate) !== 0) config.startDate = base.startDate;
     config.weekCount = clampInt(config.weekCount, 1, 60, base.weekCount);
@@ -540,6 +552,8 @@
     TEST_STUDENT_IDS,
     isTestStudentId,
     normalizeConfig,
+    parseFitnessCafeUrl,
+    fitnessCafeUrl,
     buildTaskPlan,
     fitnessTargetsForWeek,
     evaluateFitness,

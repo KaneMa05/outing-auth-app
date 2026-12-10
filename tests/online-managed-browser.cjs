@@ -69,6 +69,9 @@ const Curriculum = require('../online-managed-curriculum.js');
         result={ok:true,items:body.items};
       }
       if(body.action==='admin-board')result=adminData;
+      if(body.action==='admin-config-save') {
+        Object.assign(config,Rules.normalizeConfig(body.config));result={ok:true,config};
+      }
       if(body.action==='study-week') {
         const week=body.week||4;
         result={ok:true,week,weekCount:4,today:'2027-01-18',days:Rules.studyWeek(Curriculum,config,week,student.track,[],'2027-01-18')};
@@ -124,6 +127,7 @@ const Curriculum = require('../online-managed-curriculum.js');
     assert.ok(await page.getByText('오늘 23:59 마감',{exact:true}).isVisible());
     assert.ok(await page.getByText('오늘 목표 · 1/18(월)',{exact:true}).isVisible());
     assert.ok(await page.getByText('3주차 주간 체력에서 목표에 미달해 받은 과제예요.',{exact:true}).isVisible());
+    assert.equal(await page.getByRole('link',{name:'카페 개인게시판에 영상 올리기'}).getAttribute('href'),'https://cafe.naver.com/2027ronpark1');
     await page.getByLabel('팔굽혀펴기 한 개수').fill('50');await page.getByLabel('윗몸일으키기 한 개수').fill('55');await page.getByLabel('스쿼트 한 개수').fill('50');
     await page.getByText('오늘 영상을 카페에 올렸어요',{exact:true}).click();
     await page.screenshot({path:path.join(output,'student-daily.png'),fullPage:true});
@@ -476,6 +480,28 @@ const Curriculum = require('../online-managed-curriculum.js');
     assert.equal(consultations[0].summary,'주간 학습 계획을 상담했습니다.');
     await page.screenshot({path:path.join(output,'admin-student-detail.png'),fullPage:true});
     await page.evaluate(()=>closeInfoModal());
+    await page.getByRole('button',{name:'마감·과제 설정',exact:true}).click();
+    const cafe = page.getByLabel('체력 과제 카페 주소');
+    assert.equal(await cafe.inputValue(),'https://cafe.naver.com/2027ronpark1');
+    const nextCafe = 'https://cafe.naver.com/next-cohort';
+    await cafe.fill(nextCafe);
+    await page.getByRole('button',{name:'설정 저장',exact:true}).click();
+    await page.waitForFunction(()=>window.lastNotice?.startsWith('설정을 저장했어요'));
+    assert.equal(requests.find(r=>r.action==='admin-config-save').config.fitnessCafeUrl,nextCafe);
+    const cafeLinks = await page.evaluate(async ({source,daily,student})=>{
+      const data = {...await omRequest('overview'),submissions:[]};
+      const task = {...daily,opens_at:'2027-01-18T00:00:00Z',due_at:'2027-01-22T00:00:00Z'};
+      const weekly = {...task,id:'cafe-weekly',kind:'weekly_fitness'};
+      const monthly = {...task,id:'cafe-monthly',kind:'monthly_fitness'};
+      const record = {id:'cafe-review',submitted_at:data.now,payload:{}};
+      const review = renderOmAdminReviewDetail({row:record,task:source,student},omAdmin.data);
+      return [
+        ...[renderOmFitness(weekly,data),renderOmDailyFitness(task,data),renderOmMonthlyFitness(monthly,data)]
+          .map(node=>node.querySelector('.om-cafe-link')?.getAttribute('href')),
+        review.querySelector('a')?.getAttribute('href'),
+      ];
+    },{source,daily,student});
+    assert.deepEqual(cafeLinks,Array(4).fill(nextCafe));
     for(const s of [{id:'99002',category:'online_managed'},{id:'99001',category:'offline'},{id:'99001',category:'lecture'}]) {
       await page.evaluate(s=>{qaStudent=s;currentRoute='online-tasks';render();},s);
       assert.ok(await page.getByText('기존 학생 화면',{exact:true}).isVisible());

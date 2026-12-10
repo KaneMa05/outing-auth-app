@@ -567,7 +567,7 @@ function renderOmAdminReviewDetail(item, data) {
         el("h3", {}, `${student.name} · ${task.title}`),
         el("p", { className: "om-note" }, `${R.trackGroup(student.track)} · ${R.formatKstDateTime(row.submitted_at)} 제출 · ${row.is_late ? "기한 후" : "기한 내"}`),
       ]),
-      ["weekly_fitness", "daily_fitness", "monthly_fitness"].includes(task.kind) ? el("a", { className: "btn secondary", href: "https://cafe.naver.com/2026ronpark2", target: "_blank", rel: "noopener" }, "카페 열기 ↗") : null,
+      ["weekly_fitness", "daily_fitness", "monthly_fitness"].includes(task.kind) ? el("a", { className: "btn secondary", href: OnlineManagedRules.fitnessCafeUrl(data.config), target: "_blank", rel: "noopener" }, "카페 열기 ↗") : null,
     ]),
     body,
     el("strong", {}, "판정"),
@@ -705,6 +705,7 @@ function renderOmAdminSettings(data) {
   const weeks = input(config.weekCount, { type: "number", min: "1", max: "60" });
   const threshold = input(config.consultThreshold, { type: "number", min: "1", max: "99" });
   const cohort = input(config.cohort, { type: "text", placeholder: "비우면 전체 온관반" });
+  const cafe = input(R.fitnessCafeUrl(config), { type: "url", autocomplete: "off" });
   const autoPenalty = el("input", { type: "checkbox", checked: config.autoPenaltyEnabled === true });
   autoPenalty.disabled = !isAdmin;
   const deadlineInputs = {};
@@ -739,6 +740,11 @@ function renderOmAdminSettings(data) {
   const save = button("설정 저장", "btn", "button", async () => {
     const next = collect();
     if (!R.isDateKey(next.startDate) || R.kstWeekday(next.startDate) !== 0) return notify("1주차 시작일은 월요일이어야 해요.");
+    next.fitnessCafeUrl = R.parseFitnessCafeUrl(cafe.value);
+    if (!next.fitnessCafeUrl) {
+      cafe.focus();
+      return notify("네이버 카페 홈 주소를 입력해 주세요. (https://cafe.naver.com/카페이름)");
+    }
     try {
       const result = await omAdminRequest("admin-config-save", { config: next });
       omAdmin.data.config = result.config;
@@ -788,6 +794,8 @@ function renderOmAdminSettings(data) {
         el("label", { className: "om-form-row" }, ["1주차 시작일(월)", start]),
         el("label", { className: "om-form-row" }, ["주차 수", weeks]),
         el("label", { className: "om-form-row" }, ["기수", cohort]),
+        el("label", { className: "om-form-row" }, ["체력 과제 카페 주소", cafe]),
+        el("p", { className: "om-note" }, "새 반을 개설할 때 카페 주소를 바꿔 주세요. 설정을 저장하면 체력 영상 제출·검수 링크에 반영돼요."),
         el("label", { className: "om-form-row" }, ["상담 기준 벌점", threshold]),
         el("label", { className: "om-form-row" }, ["자동 벌점", el("span", { style: "display:flex;gap:8px;align-items:center" }, [autoPenalty, "마감 후 미제출·지각에 1점 자동 기록"])]),
         el("p", { className: "om-note" }, config.autoPenaltyEnabled && config.autoPenaltyEnabledAt

@@ -456,6 +456,7 @@ function createService(deps = {}) {
         consultThreshold: config.consultThreshold,
         autoPenaltyEnabled: config.autoPenaltyEnabled,
         fitnessItems: config.fitnessItems,
+        fitnessCafeUrl: config.fitnessCafeUrl,
       },
       tasks,
       exemptions: extra.exemptions,
@@ -779,8 +780,12 @@ function createService(deps = {}) {
 
   async function adminConfigSave(session, body) {
     requireAdmin(session);
+    const input = body.config || {};
+    const hasCafeUrl = Object.hasOwn(input, "fitnessCafeUrl");
+    const cafeUrl = hasCafeUrl ? Rules.parseFitnessCafeUrl(input.fitnessCafeUrl) : null;
+    if (hasCafeUrl && !cafeUrl) throw Object.assign(new Error("invalid_fitness_cafe_url"), { status: 400 });
     const previous = await loadConfig();
-    const config = Rules.normalizeConfig(body.config || {});
+    const config = Rules.normalizeConfig({ ...input, fitnessCafeUrl: cafeUrl || previous.fitnessCafeUrl });
     // 켠 시각은 서버가 정한다. 계속 켜져 있으면 처음 켠 시각을 유지하고, 끄면 지운다.
     // 이 값이 생기기 전부터 켜져 있던 설정(값 없음)은 그대로 둬서 기존 판정을 바꾸지 않는다.
     config.autoPenaltyEnabledAt = !config.autoPenaltyEnabled ? null

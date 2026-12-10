@@ -1,7 +1,6 @@
 // 온라인 관리반 학생 화면: 홈(오늘 마감·오늘의 공부)과 과제 탭(주간평가·오답노트·주간 체력).
 // config.js의 onlineManagedTasksEnabled가 켜진 배포(테스트 주소)에서만 동작한다.
 // 다른 수강생 유형과 교사 화면은 이 파일의 영향을 받지 않는다.
-const OM_CAFE_URL = "https://cafe.naver.com/2026ronpark2";
 const OM_OVERVIEW_MAX_AGE_MS = 60 * 1000;
 const omState = {
   loading: false,
@@ -1406,7 +1405,7 @@ function renderOmFitness(task, data) {
     closed
       ? null
       : el("section", { className: "om-card" }, [
-          el("a", { className: "om-cafe-link", href: OM_CAFE_URL, target: "_blank", rel: "noopener" }, "카페 개인게시판에 영상 올리기"),
+          el("a", { className: "om-cafe-link", href: OnlineManagedRules.fitnessCafeUrl(data.config), target: "_blank", rel: "noopener" }, "카페 개인게시판에 영상 올리기"),
           el("label", { className: "om-confirm" }, [cafeInput, el("span", {}, "카페에 종목별 영상을 올렸어요")]),
         ]),
     closed ? null : submitButton,
@@ -1489,7 +1488,7 @@ function renderOmMonthlyFitness(task, data) {
     submitted && !editing ? null : el("section", { className: "om-card om-count-card" }, [el("span", { className: "om-eyebrow" }, "내 기록"), ...rows]),
     editing
       ? el("section", { className: "om-card" }, [
-          el("a", { className: "om-cafe-link", href: OM_CAFE_URL, target: "_blank", rel: "noopener" }, "카페 개인게시판에 영상 올리기"),
+          el("a", { className: "om-cafe-link", href: OnlineManagedRules.fitnessCafeUrl(data.config), target: "_blank", rel: "noopener" }, "카페 개인게시판에 영상 올리기"),
           el("label", { className: "om-confirm" }, [cafeInput, el("span", {}, "카페에 종목별 영상을 올렸어요")]),
         ])
       : null,
@@ -1675,7 +1674,7 @@ function renderOmDailyFitness(task, data) {
       : null,
     el("section", { className: "om-card om-count-card", ariaLabel: "오늘 한 개수" }, rows),
     closed ? null : el("section", { className: "om-card" }, [
-      el("a", { className: "om-cafe-link", href: OM_CAFE_URL, target: "_blank", rel: "noopener" }, "카페 개인게시판에 영상 올리기"),
+      el("a", { className: "om-cafe-link", href: OnlineManagedRules.fitnessCafeUrl(data.config), target: "_blank", rel: "noopener" }, "카페 개인게시판에 영상 올리기"),
       el("label", { className: "om-confirm" }, [cafeInput, el("span", {}, "오늘 영상을 카페에 올렸어요")]),
     ]),
     weekDays.length ? el("section", { className: "om-card", ariaLabel: "이번 주 진행" }, [
