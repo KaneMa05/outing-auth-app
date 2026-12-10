@@ -102,11 +102,42 @@ function omBuildMockOverview(student) {
   };
 }
 
+// 마지막으로 받은 과제 정보를 이 기기에 남겨 두고, 앱을 열면 먼저 보여 준 뒤 새로 받아 바꾼다(홈이 늦게 뜨지 않게).
+const OM_OVERVIEW_CACHE_KEY = "ronpark_om_overview_v1";
+const OM_OVERVIEW_CACHE_MAX_AGE_MS = 12 * 60 * 60 * 1000;
+
+function omReadOverviewCache(studentId) {
+  try {
+    const saved = JSON.parse(localStorage.getItem(OM_OVERVIEW_CACHE_KEY) || "null");
+    if (!saved || saved.studentId !== studentId || !saved.data?.ok) return null;
+    if (!(Date.now() - Number(saved.savedAt) < OM_OVERVIEW_CACHE_MAX_AGE_MS)) return null;
+    // 날짜가 바뀌었으면 어제의 공부 체크를 오늘 것으로 보이지 않게 비운다.
+    if (saved.data.today !== OnlineManagedRules.kstDateKey(omNow())) return { ...saved.data, studyCheck: {} };
+    return saved.data;
+  } catch {
+    return null;
+  }
+}
+
+function omWriteOverviewCache(studentId, data) {
+  try {
+    localStorage.setItem(OM_OVERVIEW_CACHE_KEY, JSON.stringify({ studentId, savedAt: Date.now(), data }));
+  } catch {
+    // 저장 공간이 없으면 캐시 없이 동작한다.
+  }
+}
+
 function ensureOnlineManagedOverview(options = {}) {
   const student = getAuthedStudent();
   if (!isOnlineManagedTasksStudent(student)) return;
   if (omState.studentId !== student.id) {
     Object.assign(omState, { data: null, error: "", loadedAt: 0, studentId: student.id, view: "list", taskId: "" });
+    const cached = omIsLocalMock() ? null : omReadOverviewCache(student.id);
+    if (cached) {
+      // 저장해 둔 정보로 바로 그린다. loadedAt은 0으로 두어 곧바로 새로 받는다.
+      omState.data = cached;
+      omStudySave.confirmed = { ...(cached.studyCheck || {}) };
+    }
   }
   const fresh = omState.data && Date.now() - omState.loadedAt < OM_OVERVIEW_MAX_AGE_MS;
   if (omState.loading || (fresh && !options.force)) return;
@@ -123,6 +154,7 @@ function ensureOnlineManagedOverview(options = {}) {
       omState.error = "";
       omState.loadedAt = Date.now();
       omState.reportCache = {};
+      if (!omIsLocalMock()) omWriteOverviewCache(student.id, data);
     })
     .catch((error) => {
       omState.error = error.message === "online_managed_only" ? "온라인 관리반 학생만 이용할 수 있어요." : "과제 정보를 불러오지 못했어요.";
@@ -504,12 +536,17 @@ function omOpenTask(task) {
 function omOpenWeeklyExam(task) {
   const status = omTaskStatus(task);
   if (status.key === "missed") return omOpenExamClosed(task);
+  // navigate("grades")가 성적 화면을 메뉴로 되돌리므로(resetStudentGradesView), 이동한 뒤에 답안 입력 화면을 고른다.
+  const already = currentRoute === "grades";
+  navigate("grades");
   if (typeof studentGradesView !== "undefined") {
     selectedStudentExamId = task.exam_id || "";
     studentExamDraft = createStudentExamDraft();
     studentGradesView = "entry";
   }
-  navigate("grades");
+  // 누른 버튼의 포커스가 새 화면의 같은 자리 카드(체력평가)로 남지 않게 한다.
+  document.activeElement?.blur?.();
+  if (already) render();
 }
 
 function omOpenExamClosed(task) {
@@ -1036,13 +1073,20 @@ function renderOmTaskRow(task) {
   const items = data?.config?.fitnessItems || [];
   let icon = status.key === "returned" ? "!" : ["upcoming", "unlinked"].includes(status.key) ? "–" : fitness ? `0/${items.length || 3}` : "!";
   let meta = omDueText(task);
+  let oneLine = true;
   if (status.key === "open") {
-    const remaining = R.remainingLabel(task.due_at, omNow());
-    if (R.kstDateKey(task.due_at) === R.kstDateKey(omNow()) && remaining) meta = `${meta} · ${remaining}`;
+    // 오늘 마감은 한 줄에 들어가게 짧게: "15:00 마감 · 4시간 남음"(1시간 안쪽이면 분 단위).
+    const ms = new Date(task.due_at).getTime() - omNow().getTime();
+    if (R.kstDateKey(task.due_at) === R.kstDateKey(omNow()) && ms > 0) {
+      const minutes = Math.max(1, Math.floor(ms / 60000));
+      const left = minutes >= 60 ? `${Math.floor(minutes / 60)}시간 남음` : `${minutes}분 남음`;
+      meta = `${R.formatKstDateTime(task.due_at, { timeOnly: true })} 마감 · ${left}`;
+    }
   }
   if (status.key === "upcoming") meta = `${R.formatKstDateTime(task.opens_at)}에 열려요`;
   if (status.key === "unlinked") meta = "시험 준비 중이에요 · 답안 입력은 시험이 연결되면 열려요";
-  if (status.key === "returned") meta = `다시 제출해 주세요 · ${status.submission?.review_note || "조교 확인 필요"}`;
+  if (status.key === "unlinked") oneLine = false;
+  if (status.key === "returned") { meta = `다시 제출해 주세요 · ${status.submission?.review_note || "조교 확인 필요"}`; oneLine = false; }
   if (daily) {
     // 시안: 일일 체력 한 줄 = 이번 주 진행(낸 날 / 전체 날), 오늘 23:59 마감 · 목표 개수.
     const week = (data?.tasks || []).filter((item) => item.kind === "daily_fitness" && item.source_task_id === task.source_task_id);
@@ -1050,6 +1094,7 @@ function renderOmTaskRow(task) {
     icon = `${sent}/${week.length}`;
     const targets = items.filter((item) => task.targets?.[item.key]).map((item) => `${item.short || item.label} ${task.targets[item.key]}개`).join(" · ");
     if (status.key === "open") meta = `오늘 23:59 마감${targets ? ` · ${targets}` : ""}`;
+    oneLine = false;
   }
   const urgent = status.key === "returned" || (status.key === "open" && (daily || R.kstDateKey(task.due_at) === R.kstDateKey(omNow())));
   const actionLabel = task.kind === "weekly_exam" ? "답안 입력" : task.kind === "wrong_note" ? (status.key === "returned" ? "다시 제출" : "제출") : daily ? "올리기" : "입력";
@@ -1057,7 +1102,7 @@ function renderOmTaskRow(task) {
     el("span", { className: `om-task-icon ${urgent && !daily ? "urgent" : ""}`, ariaHidden: "true" }, icon),
     el("div", { className: "om-task-copy" }, [
       el("strong", {}, [daily ? "일일 체력 과제" : omTaskLabel(task), fitness ? el("span", { className: `om-chip ${daily ? "om-chip-daily" : "om-chip-soft"}` }, daily ? "매일" : "주 1회") : null]),
-      el("small", { className: urgent ? (daily ? "om-urgent-daily" : "om-urgent") : "" }, meta),
+      el("small", { className: [urgent ? (daily ? "om-urgent-daily" : "om-urgent") : "", oneLine ? "om-meta-line" : ""].filter(Boolean).join(" "), ...(oneLine ? { title: meta } : {}) }, meta),
     ]),
     ["upcoming", "unlinked"].includes(status.key)
       ? null
@@ -1293,6 +1338,8 @@ function renderOmFitness(task, data) {
   const previous = status.submission?.payload?.counts || {};
   items.forEach((item) => {
     if (omState.counts[item.key] === undefined && previous[item.key] !== undefined) omState.counts[item.key] = String(previous[item.key]);
+    // 주간 체력: 아직 내지 않았으면 이번 주 목표 개수를 기본으로 채워 둔다(학생이 고쳐서 낸다).
+    if (!daily && !closed && !status.submission && omState.counts[item.key] === undefined && targets[item.key]) omState.counts[item.key] = String(targets[item.key]);
   });
   const evaluation = OnlineManagedRules.evaluateFitness(items, targets, omState.counts, []);
   const cafeInput = el("input", { type: "checkbox", checked: omState.cafeUploaded });
@@ -1388,7 +1435,8 @@ function renderOnlineManagedMypage(student) {
       el("span", { className: "om-my-avatar", ariaHidden: "true" }, String(student.name || "?").slice(0, 1)),
       el("div", {}, [
         el("strong", {}, student.name),
-        el("small", {}, ["온라인 관리반", track, student.id].filter(Boolean).join(" · ")),
+        // 반 · 직렬 · 등록번호를 한 줄에 하나씩 보여 준다(좁은 화면에서 두 줄로 섞여 꺾이지 않게).
+        ...["온라인 관리반", track, student.id].filter(Boolean).map((line) => el("small", { className: "om-my-profile-line" }, line)),
       ]),
       button("정보 수정", "om-my-edit", "button", () => notify("정보 수정은 사무실에 문의해주세요.")),
     ]),
@@ -1421,16 +1469,55 @@ function renderOnlineManagedMypage(student) {
 function omOpenDeviceManagement() {
   const student = getAuthedStudent();
   const profile = getStudentProfile(student?.id);
-  const panel = el("div", {});
+  const panel = el("div", { className: "om-device-sheet" });
   let controller = null;
-  const { modal } = openInfoModal({ title: "기기 등록·관리", className: "om-modal", content: panel }) || {};
+  const { modal } = openInfoModal({ title: "기기 등록·관리", className: "om-modal om-device-modal", content: panel }) || {};
   mountStudentDeviceManagement(panel, { studentId: student?.id, deviceToken: profile?.deviceToken }).then((value) => { controller = value; });
+  // 공용 관리 화면(student-device-manager.js)은 그대로 쓰고, 이 창 안에서만 내용을 간추린다.
+  const tidy = new MutationObserver(() => omCompactDeviceManager(panel));
+  tidy.observe(panel, { childList: true });
   // 창을 닫으면 관리 화면을 정리한다.
   const observer = new MutationObserver(() => {
-    if (!panel.isConnected) { controller?.destroy?.(); observer.disconnect(); }
+    if (!panel.isConnected) { controller?.destroy?.(); observer.disconnect(); tidy.disconnect(); }
   });
   observer.observe(document.body, { childList: true, subtree: true });
   return modal;
+}
+
+// 기기 관리 화면 간추리기: 창 제목과 겹치는 제목을 빼고, 안내 문구는 짧게, 교체 규칙은 '교체 안내'를 눌러야 보이게 한다.
+function omCompactDeviceManager(panel) {
+  const section = panel.querySelector(".ox-device-panel");
+  if (!section || section.dataset.omCompact === "1") return;
+  section.dataset.omCompact = "1";
+  section.querySelector(":scope > h3")?.remove();
+  const paragraphs = [...section.querySelectorAll(":scope > p")];
+  const intro = paragraphs[0];
+  if (intro && !intro.hasAttribute("role")) {
+    intro.textContent = "최대 2대까지 등록할 수 있어요.";
+    intro.className = "om-device-intro";
+  }
+  const rules = paragraphs.filter((node) => /^(새 기기로 직접 교체|다음 직접 교체 가능)/.test(node.textContent.trim()));
+  const formNote = section.querySelector("[data-device-replace] > p");
+  const registered = section.querySelector("[data-device-registered]");
+  if (registered) registered.textContent = "이 기기는 등록돼 있어요. 새 기기는 그 기기에서 앱에 로그인해 등록해 주세요.";
+  if (rules.length || formNote) {
+    const details = el("details", { className: "om-device-rules" }, [el("summary", {}, "교체 안내")]);
+    [...rules, formNote].filter(Boolean).forEach((node) => details.appendChild(node));
+    const check = section.querySelector("[data-device-check]");
+    section.insertBefore(details, check || null);
+  }
+  section.querySelectorAll(".ox-device-list li").forEach((item) => {
+    // " · 이 기기" 글자는 이름 옆 작은 표시로, 등록 일시는 날짜만 남긴다.
+    const mark = [...item.childNodes].find((node) => node.nodeType === 3 && node.textContent.includes("이 기기"));
+    if (mark) {
+      mark.remove();
+      item.classList.add("om-device-current");
+      item.querySelector("strong")?.appendChild(el("span", { className: "om-chip om-chip-info om-device-chip" }, "이 기기"));
+    }
+    const small = item.querySelector("small");
+    const date = small?.textContent.match(/(\d{4})\.\s*(\d{1,2})\.\s*(\d{1,2})\./);
+    if (date) small.textContent = `${date[1]}.${date[2]}.${date[3]} 등록`;
+  });
 }
 
 // 하단 '과제' 탭을 누르면 마지막에 보던 과제 탭 안 화면(기록·시간표 등)이 아니라 항상 과제 목록부터 보여 준다.

@@ -54,6 +54,8 @@
 .om-task-copy { display: grid; gap: 4px; min-width: 0; }
 .om-task-copy strong { font-size: 15.5px; display: flex; align-items: center; flex-wrap: wrap; }
 .om-task-copy small { color: #64748b; font-size: 12.5px; }
+/* 과제 안내 문구(마감·남은 시간)는 한 줄로, 넘치면 말줄임 */
+.om-task-copy small.om-meta-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .om-task-copy small.om-urgent { color: #a53a2c; font-weight: 700; }
 .om-done-list { gap: 8px; }
 .om-done-row { display: flex; gap: 10px; align-items: center; font-size: 14px; color: #475569; }
@@ -315,6 +317,7 @@ body.student-online-managed-tasks-mode .normal-student-footer [data-route="study
 .om-my-profile > div { flex: 1; min-width: 0; display: grid; gap: 3px; }
 .om-my-profile strong { font-size: 18px; }
 .om-my-profile small { font-size: 12.5px; color: #64748b; overflow-wrap: anywhere; }
+.om-my-profile small.om-my-profile-line { display: block; line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .om-my-avatar { width: 48px; height: 48px; border-radius: 50%; background: #dcecff; color: #06386f; font-weight: 800; font-size: 19px; display: grid; place-items: center; flex: none; }
 .om-my-edit { border: 1px solid #d9e5f2; background: #fff; color: #132238; border-radius: 8px; min-height: 36px; padding: 0 12px; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; flex: none; }
 .om-my-group { gap: 0; padding: 12px 18px 4px; }
@@ -430,3 +433,21 @@ body.student-online-managed-tasks-mode.student-online-mode .normal-student-foote
 .om-report-preview { max-width: 390px; padding: 12px; border-radius: 12px; background: #f3f7fb; }
 .om-table tr.om-row-selected td { background: #f3f8fe; }
 @media (max-width: 1100px) { .om-report-admin-layout { grid-template-columns: 1fr; } .om-report-editor { position: static; } }
+
+/* 온관반 마이 탭 > 기기 등록·관리 창: 공용 관리 화면을 이 창 안에서만 간결하게 보여 준다. */
+.om-device-sheet .ox-device-panel { border: 0; box-shadow: none; background: transparent; padding: 0; margin: 0; display: grid; gap: 10px; }
+.om-device-sheet .ox-device-panel p { margin: 0; font-size: 13px; color: #64748b; line-height: 1.5; }
+.om-device-sheet .om-device-intro { font-size: 13px; }
+.om-device-sheet .ox-device-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.om-device-sheet .ox-device-list li { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 2px 10px; padding: 12px 14px; border: 1px solid #e2e8f0; border-radius: 12px; background: #fff; font-size: 14px; color: #132238; }
+.om-device-sheet .ox-device-list li small { grid-column: 1; font-size: 12px; color: #64748b; }
+.om-device-sheet .ox-device-list li .mini-btn { grid-column: 2; grid-row: 1 / span 2; width: auto; }
+.om-device-sheet .ox-device-list li.om-device-current { border-color: #93c5fd; background: #f0f7ff; }
+.om-device-sheet .om-device-rules { border-top: 1px solid #e8eef6; padding-top: 8px; }
+.om-device-sheet .om-device-rules summary { cursor: pointer; font-size: 13px; font-weight: 700; color: #075da4; }
+.om-device-sheet .om-device-rules p { margin-top: 6px; }
+.om-device-sheet [data-device-replace] { display: grid; gap: 8px; }
+.om-device-sheet [data-device-replace] label { display: grid; gap: 4px; font-size: 13px; font-weight: 700; color: #334155; }
+.om-device-sheet [data-device-message]:empty { display: none; }
+.om-device-sheet [data-device-check] { justify-self: start; width: auto; }
+.om-device-sheet .om-device-chip { margin-left: 6px; font-size: 11px; vertical-align: middle; }

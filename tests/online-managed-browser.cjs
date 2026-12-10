@@ -221,6 +221,51 @@ const Curriculum = require('../online-managed-curriculum.js');
     await page.getByRole('button',{name:'뒤로',exact:true}).click();
     assert.equal(await page.evaluate(()=>currentRoute),'mypage');
     await page.screenshot({path:path.join(output,'student-mypage.png'),fullPage:true});
+    // 마이 탭 내 정보: 반 · 직렬 · 등록번호를 한 줄에 하나씩.
+    assert.deepEqual(await page.locator('.om-my-profile .om-my-profile-line').allTextContents(),['온라인 관리반','경찰직 - 공채(순경)','99001']);
+    // 기기 등록·관리 창: 공용 관리 화면을 이 창 안에서만 간추린다(제목 중복 없음, 교체 규칙은 접힘).
+    await page.evaluate(()=>{window.mountStudentDeviceManagement=async(content)=>{const {mountDeviceManager}=await import('/student-device-manager.js');
+      return mountDeviceManager(content,{request:async()=>({devices:[{id:'d1',label:'iPhone',current:true,registeredAt:'2027-01-02T00:00:00Z'},{id:'d2',label:'Galaxy Tab',current:false,registeredAt:'2027-01-05T00:00:00Z'}],registered:true,canReplace:true,request:null,nextReplacementAt:null})});};
+      omOpenDeviceManagement();});
+    await page.locator('.om-device-sheet .ox-device-list li').first().waitFor();
+    await page.waitForFunction(()=>document.querySelector('.om-device-sheet .ox-device-panel')?.dataset.omCompact==='1');
+    assert.equal(await page.locator('.om-device-sheet h3').count(),0);
+    assert.equal(await page.locator('.om-device-sheet .om-device-intro').textContent(),'최대 2대까지 등록할 수 있어요.');
+    assert.equal(await page.locator('.om-device-sheet .om-device-rules p').isVisible(),false,'교체 규칙은 접혀 있다');
+    assert.equal(await page.locator('.om-device-sheet li.om-device-current').count(),1);
+    assert.deepEqual(await page.locator('.om-device-sheet .ox-device-list li small').allTextContents(),['2027.1.2 등록','2027.1.5 등록']);
+    assert.equal(await page.locator('.om-device-sheet li.om-device-current strong').textContent(),'iPhone이 기기');
+    assert.ok(await page.getByRole('button',{name:'새 기기를 위해 해제'}).isVisible());
+    await page.screenshot({path:path.join(output,'student-device-sheet.png'),fullPage:true});
+    await page.evaluate(()=>{closeInfoModal();delete window.mountStudentDeviceManagement;});
+    // 과제 안내 문구: 오늘 마감은 한 줄("15:00 마감 · N시간 남음"), 넘치면 말줄임.
+    const metaLine = await page.evaluate(()=>{
+      const task={id:'t-today',kind:'wrong_note',week_number:4,title:'4주차 오답노트',opens_at:'2027-01-17T15:00:00Z',due_at:'2027-01-18T06:00:00Z'};
+      const row=renderOmTaskRow(task);document.body.appendChild(row);const small=row.querySelector('small');
+      const out={text:small.textContent,cls:small.className,ws:getComputedStyle(small).whiteSpace};row.remove();return out;});
+    assert.deepEqual(metaLine,{text:'15:00 마감 · 3시간 남음',cls:'om-urgent om-meta-line',ws:'nowrap'});
+    // 주간 체력: 아직 내지 않았으면 이번 주 목표 개수가 기본으로 들어가 있다.
+    const prefill = await page.evaluate(()=>{
+      const task={id:'t-fit',kind:'weekly_fitness',week_number:4,title:'4주차 주간 체력 과제',opens_at:'2027-01-17T15:00:00Z',due_at:'2027-01-24T03:00:00Z',targets:{pushup:52,situp:57,squat:51}};
+      omState.counts={};const node=renderOmFitness(task,{...omState.data,tasks:[...omState.data.tasks,task]});
+      const values=[...node.querySelectorAll('input[type=number]')].map(i=>i.value);omState.counts={};return values;});
+    assert.deepEqual(prefill,['52','57','51']);
+    // 홈이 늦게 뜨지 않게: 받은 과제 정보를 기기에 남겨 두고 다음에 먼저 보여 준다(날짜가 바뀌면 공부 체크는 비움).
+    const cache = await page.evaluate(()=>{
+      omWriteOverviewCache('99001',{ok:true,today:'2027-01-18',studyCheck:{lecture:true},tasks:[]});
+      const same=omReadOverviewCache('99001');const other=omReadOverviewCache('99002');
+      omWriteOverviewCache('99001',{ok:true,today:'2027-01-17',studyCheck:{lecture:true},tasks:[]});
+      const yesterday=omReadOverviewCache('99001');localStorage.removeItem(OM_OVERVIEW_CACHE_KEY);
+      return {same:same?.studyCheck,other,yesterday:yesterday?.studyCheck};});
+    assert.deepEqual(cache,{same:{lecture:true},other:null,yesterday:{}});
+    // 홈 > 주간평가 답안 입력: 성적 탭 이동이 화면을 메뉴로 되돌려도 답안 입력 화면이 열린다.
+    const gradeView = await page.evaluate(()=>{
+      window.studentGradesView='';window.selectedStudentExamId='';window.createStudentExamDraft=()=>({});
+      const realNavigate=navigate;window.navigate=(route)=>{if(route==='grades'){window.studentGradesView='';window.selectedStudentExamId='';}currentRoute=route;};
+      omOpenWeeklyExam({id:'t-exam',kind:'weekly_exam',week_number:4,title:'4주차 주간평가',exam_id:'exam-4',opens_at:'2027-01-17T15:00:00Z',due_at:'2027-01-18T06:00:00Z'});
+      const out={route:currentRoute,view:studentGradesView,exam:selectedStudentExamId};
+      window.navigate=realNavigate;delete window.studentGradesView;delete window.selectedStudentExamId;delete window.createStudentExamDraft;currentRoute='mypage';return out;});
+    assert.deepEqual(gradeView,{route:'grades',view:'entry',exam:'exam-4'});
     await page.evaluate(()=>navigate('online-tasks'));
     const badges = await page.evaluate(()=>[
       renderOnlineManagedCafeBadge({isMine:true})?.getAttribute('aria-label'),
