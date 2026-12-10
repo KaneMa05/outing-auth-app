@@ -1,14 +1,14 @@
-const CACHE_NAME = "outing-auth-app-v618-om-fitness-cafe";
+const CACHE_NAME = "outing-auth-app-v619-om-photo-speed";
 const APP_SHELL = [
   "/app.js?v=20261210-restore-dec8",
   "/shared.js?v=20261210-restore-dec8",
   "/styles.css?v=20261210-restore-dec8",
   "/student.js?v=20261210-restore-dec8",
-  "/online-managed.css?v=20261210-om-monthly-fitness",
+  "/online-managed.css?v=20261210-om-photo-speed",
   "/online-managed-rules.js?v=20261210-om-fitness-cafe",
   "/online-managed-report.js?v=20261209-om-issued-reports",
   "/online-managed-curriculum.js?v=20261209-online-managed-stage3",
-  "/online-managed.js?v=20261210-om-fitness-cafe",
+  "/online-managed.js?v=20261210-om-photo-speed",
   "/online-managed-admin.js?v=20261210-om-fitness-cafe",
   "/student-mypage.css?v=20261207-mypage-spacing",
   "/app.js?v=20261208-photo-album",

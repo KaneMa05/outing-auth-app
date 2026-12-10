@@ -153,18 +153,21 @@ function createService(deps = {}) {
       error.status = 400;
       throw error;
     }
-    const validation = await store("POST", "rpc/validate_student_device", {
-      p_student_id: studentId,
-      p_device_token_hash: crypto.createHash("sha256").update(deviceToken).digest("hex"),
-      p_client_display_mode: String(body.client?.displayMode || "").slice(0, 40) || null,
-      p_client_user_agent: String(body.client?.userAgent || "").slice(0, 500) || null,
-    });
+    // 기기 확인과 학생 조회를 함께 보내 왕복을 줄인다. 기기가 맞지 않으면 학생 정보는 쓰지 않는다.
+    const [validation, student] = await Promise.all([
+      store("POST", "rpc/validate_student_device", {
+        p_student_id: studentId,
+        p_device_token_hash: crypto.createHash("sha256").update(deviceToken).digest("hex"),
+        p_client_display_mode: String(body.client?.displayMode || "").slice(0, 40) || null,
+        p_client_user_agent: String(body.client?.userAgent || "").slice(0, 500) || null,
+      }),
+      loadStudent(studentId),
+    ]);
     if (validation?.valid !== true) {
       const error = new Error("device_not_active");
       error.status = 403;
       throw error;
     }
-    const student = await loadStudent(studentId);
     if (!isOnlineManagedStudent(student) || !hasStudentAccess(student)) {
       const error = new Error("online_managed_only");
       error.status = 403;
@@ -476,10 +479,25 @@ function createService(deps = {}) {
     };
   }
 
+  // 학생 기수의 활성 과제 하나만 읽는다(전체 과제 목록을 읽지 않아 오답노트 사진·제출이 빨라진다).
+  async function loadStudentTask(student, taskId) {
+    if (!/^[0-9a-f-]{36}$/i.test(taskId)) throw Object.assign(new Error("task_not_found"), { status: 404 });
+    const [config, rows] = await Promise.all([
+      loadConfig(),
+      store("GET", `online_managed_tasks?id=eq.${q(taskId)}&is_active=eq.true&select=*&limit=1`),
+    ]);
+    const task = rows?.[0];
+    if (!task || String(task.cohort ?? "") !== String(config.cohort ?? "")
+      || (config.cohort && String(student.cohort ?? "") !== config.cohort)) {
+      throw Object.assign(new Error("task_not_found"), { status: 404 });
+    }
+    return { task, config };
+  }
+
   async function uploadPhoto(student, body) {
     const taskId = String(body.taskId || "");
-    const { task } = await stage2.studentTask(student, taskId);
-    if (!task || task.kind !== "wrong_note") throw Object.assign(new Error("task_not_found"), { status: 404 });
+    const { task } = await loadStudentTask(student, taskId);
+    if (task.kind !== "wrong_note") throw Object.assign(new Error("task_not_found"), { status: 404 });
     if (new Date(task.opens_at) > clock()) throw Object.assign(new Error("not_open"), { status: 409 });
     const match = /^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/.exec(String(body.dataUrl || ""));
     if (!match) throw Object.assign(new Error("invalid_photo"), { status: 400 });
@@ -497,13 +515,17 @@ function createService(deps = {}) {
 
   async function submit(student, body) {
     const taskId = String(body.taskId || "");
-    const tasks = await store("GET", `online_managed_tasks?id=eq.${q(taskId)}&is_active=eq.true&select=*&limit=1`);
-    const task = tasks?.[0];
-    if (!task || !["wrong_note", "weekly_fitness", "monthly_fitness"].includes(task.kind)) throw Object.assign(new Error("task_not_found"), { status: 404 });
+    // 과제·설정, 면제 신청, 기존 제출을 한 번에 읽는다.
+    const [{ task, config }, exemptions, existing] = await Promise.all([
+      loadStudentTask(student, taskId),
+      stage2.loadExemptions([student]),
+      /^[0-9a-f-]{36}$/i.test(taskId)
+        ? store("GET", `online_managed_submissions?task_id=eq.${q(taskId)}&student_id=eq.${q(student.id)}&select=id,submitted_at,is_late,review_status&limit=1`)
+        : [],
+    ]);
+    if (!["wrong_note", "weekly_fitness", "monthly_fitness"].includes(task.kind)) throw Object.assign(new Error("task_not_found"), { status: 404 });
     const now = clock();
     if (new Date(task.opens_at) > now) throw Object.assign(new Error("not_open"), { status: 409 });
-    const { config } = await stage2.studentTask(student, taskId);
-    const exemptions = await stage2.loadExemptions([student]);
     if (Rules.exemptionFor(task, student.id, exemptions)?.status === 'approved') throw Object.assign(new Error('task_excused'), { status: 409 });
     const validation = Rules.validateSubmissionPayload(task.kind, body.payload, {
       fitnessItems: config.fitnessItems,
@@ -517,7 +539,6 @@ function createService(deps = {}) {
         throw Object.assign(new Error("invalid_photo"), { status: 400 });
       }
     }
-    const existing = await store("GET", `online_managed_submissions?task_id=eq.${q(task.id)}&student_id=eq.${q(student.id)}&select=id,submitted_at,is_late,review_status&limit=1`);
     const previous = existing?.[0];
     const late = now > new Date(task.due_at);
     // 기한 안에 낸 제출을 마감 뒤에 고치면 지각이 된다. 단, 조교가 반려한 제출은 다시 내도 기한 판정을 유지한다.

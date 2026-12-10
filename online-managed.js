@@ -524,6 +524,7 @@ function omOpenTask(task) {
   omState.view = task.kind;
   omState.taskId = task.id;
   omState.photos = [];
+  omState.uploading = false;
   omState.confirmed = false;
   omState.counts = {};
   omState.records = {};
@@ -1200,7 +1201,10 @@ function renderOmWrongNote(task) {
   });
   const confirmInput = el("input", { type: "checkbox", checked: omState.confirmed });
   confirmInput.addEventListener("change", () => { omState.confirmed = confirmInput.checked; render(); });
-  const submitButton = button(omState.submitting ? "제출하는 중…" : status.key === "returned" ? "다시 제출하기" : "제출하기", "btn om-primary om-block", "button", () => omSubmitWrongNote(task));
+  const submitLabel = omState.submitting ? "제출하는 중…"
+    : omState.uploading ? "사진 올리는 중…"
+    : status.key === "returned" ? "다시 제출하기" : "제출하기";
+  const submitButton = button(submitLabel, "btn om-primary om-block", "button", () => omSubmitWrongNote(task));
   submitButton.disabled = omState.submitting || omState.uploading || !omState.photos.length || !omState.confirmed || closed;
   return el("div", { className: "grid student-view om-tasks om-detail" }, [
     renderOmBackHead(task.title, `${OnlineManagedRules.formatKstDateTime(task.due_at, { timeOnly: true })} 마감`),
@@ -1227,15 +1231,13 @@ function renderOmWrongNote(task) {
       : el("section", { className: "om-card" }, [
           el("div", { className: "om-row" }, [el("strong", {}, "사진 첨부"), el("span", { className: "om-muted" }, `${omState.photos.length}장 · 최대 10장`)]),
           el("div", { className: "om-photo-grid" }, [
-            ...omState.photos.map((photo, index) => el("div", { className: "om-photo" }, [
+            ...omState.photos.map((photo, index) => el("div", { className: photo.path ? "om-photo" : "om-photo is-uploading" }, [
               el("img", { src: photo.preview, alt: `오답노트 ${index + 1}` }),
-              button("×", "om-photo-remove", "button", () => {
-                omState.photos.splice(index, 1);
-                render();
-              }),
+              photo.path ? null : el("span", { className: "om-photo-status" }, "올리는 중…"),
+              button("×", "om-photo-remove", "button", () => omRemovePhoto(photo.id)),
             ])),
             omState.photos.length < 10
-              ? el("label", { className: "om-photo-add" }, [photoInput, el("span", { ariaHidden: "true" }, "+"), el("strong", {}, omState.uploading ? "올리는 중…" : "촬영·추가")])
+              ? el("label", { className: "om-photo-add" }, [photoInput, el("span", { ariaHidden: "true" }, "+"), el("strong", {}, "촬영·추가")])
               : null,
           ]),
         ]),
@@ -1245,33 +1247,78 @@ function renderOmWrongNote(task) {
   ]);
 }
 
+// 사진은 고르는 즉시 미리보기로 보여 주고, 여러 장을 동시에 줄이고 올린다.
+const OM_PHOTO_UPLOAD_CONCURRENCY = 3;
+let omPhotoSeq = 0;
+
+function omSyncUploading() {
+  omState.uploading = omState.photos.some((photo) => !photo.path);
+}
+
+function omRemovePhoto(id) {
+  const index = omState.photos.findIndex((photo) => photo.id === id);
+  if (index < 0) return;
+  const [removed] = omState.photos.splice(index, 1);
+  if (removed?.preview?.startsWith("blob:")) URL.revokeObjectURL(removed.preview);
+  omSyncUploading();
+  render();
+}
+
+function omBlobToDataUrl(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ""));
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
+}
+
+async function omUploadOnePhoto(task, photo, file) {
+  const blob = await preparePhotoBlobForUpload(file, 1600, 0.72, 450000);
+  const path = omIsLocalMock()
+    ? `${task.id}/local/${Date.now()}-${photo.id}.jpg`
+    : (await omRequest("upload-photo", { taskId: task.id, dataUrl: await omBlobToDataUrl(blob) })).path;
+  // 올리는 사이 지웠거나 다른 과제로 옮겼으면 결과를 버린다.
+  if (!omState.photos.includes(photo)) return;
+  photo.path = path;
+  if (blob !== file && photo.preview?.startsWith("blob:")) {
+    URL.revokeObjectURL(photo.preview);
+    photo.preview = URL.createObjectURL(blob);
+  }
+}
+
 async function omAddPhotos(task, files) {
   if (!files.length) return;
-  const room = 10 - omState.photos.length;
-  omState.uploading = true;
+  const room = Math.max(0, 10 - omState.photos.length);
+  const queue = files.slice(0, room).map((file) => {
+    omPhotoSeq += 1;
+    const photo = { id: `p${omPhotoSeq}`, path: "", preview: URL.createObjectURL(file) };
+    omState.photos.push(photo);
+    return { photo, file };
+  });
+  if (files.length > room) notify("사진은 최대 10장까지 올릴 수 있어요.");
+  omSyncUploading();
   render();
-  try {
-    for (const file of files.slice(0, room)) {
-      const blob = await preparePhotoBlobForUpload(file, 1600, 0.72, 450000);
-      const dataUrl = await new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result || ""));
-        reader.onerror = () => reject(reader.error);
-        reader.readAsDataURL(blob);
-      });
-      const path = omIsLocalMock()
-        ? `${task.id}/local/${Date.now()}.jpg`
-        : (await omRequest("upload-photo", { taskId: task.id, dataUrl })).path;
-      omState.photos.push({ path, preview: dataUrl });
+  let failed = 0;
+  const worker = async () => {
+    while (queue.length) {
+      const { photo, file } = queue.shift();
+      try {
+        await omUploadOnePhoto(task, photo, file);
+      } catch (error) {
+        console.error(error);
+        if (omState.photos.includes(photo)) {
+          failed += 1;
+          omState.photos.splice(omState.photos.indexOf(photo), 1);
+          URL.revokeObjectURL(photo.preview);
+        }
+      }
+      omSyncUploading();
+      render();
     }
-    if (files.length > room) notify("사진은 최대 10장까지 올릴 수 있어요.");
-  } catch (error) {
-    console.error(error);
-    notify("사진을 올리지 못했어요. 다시 시도해주세요.");
-  } finally {
-    omState.uploading = false;
-    render();
-  }
+  };
+  await Promise.all(Array.from({ length: Math.min(OM_PHOTO_UPLOAD_CONCURRENCY, queue.length) }, worker));
+  if (failed) notify(failed > 1 ? `사진 ${failed}장을 올리지 못했어요. 다시 시도해주세요.` : "사진을 올리지 못했어요. 다시 시도해주세요.");
 }
 
 function omSubmitErrorMessage(error) {
@@ -1335,7 +1382,8 @@ async function omSubmit(task, payload) {
 }
 
 function omSubmitWrongNote(task) {
-  omSubmit(task, { photos: omState.photos.map((photo) => photo.path), confirmed: omState.confirmed === true });
+  if (omState.uploading) return;
+  omSubmit(task, { photos: omState.photos.filter((photo) => photo.path).map((photo) => photo.path), confirmed: omState.confirmed === true });
 }
 
 // 체력 개수 입력 한 줄: 종목(아래에 목표 개수·시간) | 입력칸 | "개".

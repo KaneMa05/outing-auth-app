@@ -28,6 +28,7 @@ const Curriculum = require('../online-managed-curriculum.js');
     students:[{student:{id:'99001',name:'온관 테스트',track:'경찰직 - 공채(순경)'},report:{id:reportId,status:'draft',edition:0,reviewed:false},summary:{avgWrong:14,rank:12,total:150,rate:91,penaltyTotal:13},priority:2}]};
   const requests=[];
   const studyCalls=[];
+  const photoUploads={active:0,max:0,done:0};
   const consultations=[];
   const monthReport={ok:true,month:'2027-01',firstMonth:'2026-12',lastMonth:'2027-01',progress:{completed:7,planned:9},
     records:[{date:'2027-01-18',title:daily.title,kind:daily.kind,status:'submitted'}],
@@ -67,6 +68,13 @@ const Curriculum = require('../online-managed-curriculum.js');
         await new Promise(r=>setTimeout(r,delay));
         studyCalls[studyCalls.length-1].end=Date.now();
         result={ok:true,items:body.items};
+      }
+      if(body.action==='upload-photo') {
+        // 사진 업로드는 느린 망을 흉내 내 동시에 몇 장이 올라가는지 센다.
+        photoUploads.active++;photoUploads.max=Math.max(photoUploads.max,photoUploads.active);
+        await new Promise(r=>setTimeout(r,300));
+        photoUploads.active--;photoUploads.done++;
+        result={ok:true,path:`${body.taskId}/99001/p${photoUploads.done}.jpg`};
       }
       if(body.action==='admin-board')result=adminData;
       if(body.action==='admin-config-save') {
@@ -248,6 +256,28 @@ const Curriculum = require('../online-managed-curriculum.js');
       const row=renderOmTaskRow(task);document.body.appendChild(row);const small=row.querySelector('small');
       const out={text:small.textContent,cls:small.className,ws:getComputedStyle(small).whiteSpace};row.remove();return out;});
     assert.deepEqual(metaLine,{text:'15:00 마감 · 3시간 남음',cls:'om-urgent om-meta-line',ws:'nowrap'});
+    // 오답노트 사진: 고르는 즉시 미리보기가 뜨고 여러 장을 동시에 올리며, 다 올라가기 전에는 제출 버튼이 잠긴다.
+    const photoFlow = await page.evaluate(async()=>{
+      const task={id:'t-note-photo',kind:'wrong_note',week_number:4,title:'4주차 오답노트',opens_at:'2027-01-17T15:00:00Z',due_at:'2027-01-18T06:00:00Z'};
+      window.preparePhotoBlobForUpload=async(file)=>file;
+      const draw=()=>document.querySelector('#fixture').replaceChildren(renderOmWrongNote(task));
+      const savedRender=render;render=draw;
+      Object.assign(omState,{photos:[],uploading:false,confirmed:true});draw();
+      const files=[1,2,3,4].map(i=>new File([new Uint8Array([255,216,255,i])],`n${i}.jpg`,{type:'image/jpeg'}));
+      const running=omAddPhotos(task,files);
+      const btn=()=>[...document.querySelectorAll('#fixture button.om-primary')].pop();
+      const during={tiles:document.querySelectorAll('.om-photo').length,uploading:document.querySelectorAll('.om-photo.is-uploading').length,
+        label:btn().textContent,disabled:btn().disabled};
+      document.querySelectorAll('.om-photo-remove')[1].click();
+      await running;
+      const after={tiles:document.querySelectorAll('.om-photo').length,uploading:document.querySelectorAll('.om-photo.is-uploading').length,
+        paths:omState.photos.filter(p=>p.path).length,label:btn().textContent,disabled:btn().disabled};
+      Object.assign(omState,{photos:[],uploading:false,confirmed:false});render=savedRender;render();
+      return {during,after};
+    });
+    assert.deepEqual(photoFlow.during,{tiles:4,uploading:4,label:'사진 올리는 중…',disabled:true});
+    assert.deepEqual(photoFlow.after,{tiles:3,uploading:0,paths:3,label:'제출하기',disabled:false});
+    assert.equal(photoUploads.max,3,'사진은 세 장씩 동시에 올린다');
     // 주간 체력: 아직 내지 않았으면 이번 주 목표 개수가 기본으로 들어가 있다.
     const prefill = await page.evaluate(()=>{
       const task={id:'t-fit',kind:'weekly_fitness',week_number:4,title:'4주차 주간 체력 과제',opens_at:'2027-01-17T15:00:00Z',due_at:'2027-01-24T03:00:00Z',targets:{pushup:52,situp:57,squat:51}};

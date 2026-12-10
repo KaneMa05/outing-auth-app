@@ -74,6 +74,8 @@
 .om-photo-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .om-photo, .om-photo-add { position: relative; aspect-ratio: 3 / 4; border-radius: 10px; overflow: hidden; background: #eef4fb; }
 .om-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.om-photo.is-uploading img { opacity: 0.55; }
+.om-photo-status { position: absolute; left: 6px; right: 6px; bottom: 6px; padding: 4px 0; border-radius: 8px; background: rgba(19, 34, 56, 0.72); color: #fff; font-size: 12px; font-weight: 600; text-align: center; }
 .om-photo-remove { position: absolute; top: 6px; right: 6px; width: 26px; height: 26px; border-radius: 50%; border: 0; background: rgba(19, 34, 56, 0.72); color: #fff; font-size: 16px; line-height: 1; cursor: pointer; }
 .om-photo-add { border: 1.5px dashed #8db6e0; display: grid; place-content: center; justify-items: center; gap: 4px; color: #075da4; cursor: pointer; }
 .om-photo-add span { font-size: 26px; line-height: 1; }

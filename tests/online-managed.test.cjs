@@ -288,6 +288,34 @@ test("submissions validate photos, deadlines and on-time records", async () => {
   assert.deepEqual(check.items, { lecture: true, mbt: true });
 });
 
+test("wrong-note photo upload reads only the one task and checks kind, cohort and opening", async () => {
+  const memory = createMemoryStore(seed());
+  const taskReads = [];
+  const store = (method, path, ...rest) => {
+    if (method === "GET" && path.startsWith("online_managed_tasks")) taskReads.push(path);
+    return memory.store(method, path, ...rest);
+  };
+  const uploads = [];
+  const service = createService({
+    requestStore: store,
+    requestStorage: async (method, path) => { uploads.push(path); return {}; },
+    now: () => new Date("2027-01-12T01:00:00Z"),
+  });
+  const student = memory.tables.students[0];
+  const note = taskOf(memory.tables, 3, "wrong_note");
+  const dataUrl = `data:image/jpeg;base64,${Buffer.from("photo").toString("base64")}`;
+  const saved = await service.uploadPhoto(student, { taskId: note.id, dataUrl });
+  assert.ok(saved.path.startsWith(`${note.id}/1901/`));
+  assert.equal(uploads.length, 1);
+  assert.ok(taskReads.every((path) => path.includes(`id=eq.${note.id}`)), "전체 과제 목록을 읽지 않는다");
+  await assert.rejects(service.uploadPhoto(student, { taskId: taskOf(memory.tables, 3, "weekly_fitness").id, dataUrl }), /task_not_found/);
+  await assert.rejects(service.uploadPhoto(student, { taskId: taskOf(memory.tables, 4, "wrong_note").id, dataUrl }), /not_open/);
+  await assert.rejects(service.uploadPhoto(student, { taskId: "not-a-task", dataUrl }), /task_not_found/);
+  memory.tables.online_managed_tasks.find((task) => task.id === note.id).cohort = "18";
+  await assert.rejects(service.uploadPhoto(student, { taskId: note.id, dataUrl }), /task_not_found/, "다른 기수 과제는 막는다");
+  await assert.rejects(service.submit(student, { taskId: note.id, payload: { photos: [`${note.id}/1901/a.jpg`], confirmed: true } }), /task_not_found/);
+});
+
 test("admin actions need a teacher session and write permission", async () => {
   const memory = createMemoryStore(seed());
   const service = createService({ requestStore: memory.store, now: () => new Date("2027-01-12T05:00:00Z") });
