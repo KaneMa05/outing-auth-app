@@ -263,3 +263,18 @@
     - 전역 스위치: false (숨김 유지)
     - 판정 API: secret 없으면 401
   - 되돌릴 곳: 직전 운영 `outing-auth-bi61vvq6w` (커밋 42c4d069).
+
+## 출시 마무리 (2026-12-10)
+
+- **PR**: 사용자 확인 후 `claude/online-managed-fixes-20261209`를 푸시하고 main으로 PR을 열었다 → https://github.com/KaneMa05/outing-auth-app/pull/1. 원격 `codex/online-managed-stage3-20261209`는 옮기지 않았다(내용은 PR에 모두 포함).
+- **매시 cron 등록 (사용자 "Now (99001 test)")**: `vercel.json`에 `{ "path": "/api/online-managed-judge", "schedule": "1 * * * *" }`를 넣었다. 등록되지 않았는지 확인하던 테스트는 매시 1분 등록을 확인하도록 바꿨다. 커밋 4db4e78e, `npm test`와 `npm run build` 통과.
+  - 후보 배포 (사용자 "Yes, deploy"): `npx vercel deploy --prod --skip-domain` → https://outing-auth-g4vqi8q1p-ronpark.vercel.app (dpl_65oub2cwecSPV5QwJjQpzQtEv5KC).
+    - SW `v616-ios-native-push`, 전역 스위치 false, 판정 API는 secret 없으면 401, 주요 자산 200.
+  - 운영 승격 (사용자 "Yes, promote"): `npx vercel promote` 성공. 운영 도메인에서도 같은 세 가지를 확인했다.
+  - 되돌릴 곳: 직전 운영 `outing-auth-bzymrwhdy` (dpl_8yyM3ATyr6KCxq1wfA6GBBURoD7r).
+  - 첫 실행 확인: Vercel 대시보드 Cron Jobs에 `/api/online-managed-judge`가 Active(매시 1분)로 보인다. 요청 로그에 12-10 14:01:23(KST) `GET /api/online-managed-judge` 200이 찍혔다(secret 인증 성공).
+  - 숨김 모드이므로 cron의 판정·예약 알림 대상은 99001뿐이다.
+- **숨김 모드 해제에 필요한 것**:
+  - 서버: 운영 env `ONLINE_MANAGED_TASKS_ENABLED=true`.
+  - 화면: `build-config.js`가 운영(`VERCEL_ENV=production`)에서 `onlineManagedTasksEnabled`를 항상 false로 만든다. 이 줄을 고친 뒤 다시 배포해야 한다.
+- **자동 벌점**: 관리자 과제 설정의 체크박스로 켠다. 켠 시각(`autoPenaltyEnabledAt`) 이후 마감분만 판정한다.
