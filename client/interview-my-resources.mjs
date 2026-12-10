@@ -6,7 +6,7 @@ const descriptions={experience_coach:'쓸 만한 경험을 찾고 구체화할 �
 let instance=0;
 function ensureStyle(){
  if(document.querySelector('link[data-interview-my-resources-style]'))return;
- const link=document.createElement('link');link.rel='stylesheet';link.href=new URL('../interview-my-resources.css?v=20261210-mock-scores',import.meta.url).href;link.dataset.interviewMyResourcesStyle='true';document.head.appendChild(link);
+ const link=document.createElement('link');link.rel='stylesheet';link.href=new URL('../interview-my-resources.css?v=20261210-teacher-scores',import.meta.url).href;link.dataset.interviewMyResourcesStyle='true';document.head.appendChild(link);
 }
 export function interviewMyProfile(account={},member={}){
  return `<section class="ip-panel ip-app-profile"><span class="ip-badge">면접반 수강 중</span><h2>${esc(account.name||member.name||'수강생')} 님</h2><dl><dt>지원 직렬</dt><dd>${esc(member.track||'—')}</dd><dt>수험번호</dt><dd>${esc(member.exam_number||'—')}</dd><dt>이용 기간</dt><dd>${esc(member.expires_on||'별도 종료일 없음')}</dd></dl></section>`;
@@ -14,7 +14,7 @@ export function interviewMyProfile(account={},member={}){
 
 function renderMockInterviewResult(result, titleId){
  if(!result)return '';
- const {average,rank,rankedCount}=result;
+ const {average,rank,rankedCount,teacherScores}=result;
  const hasScore=Number.isFinite(average)&&average>=1&&average<=5&&
   Number.isInteger(rank)&&rank>=1&&Number.isInteger(rankedCount)&&rank<=rankedCount;
  return `<section class="ip-panel ip-my-mock-result" aria-labelledby="${titleId}">
@@ -23,6 +23,9 @@ function renderMockInterviewResult(result, titleId){
    <div><dt>전체 평균</dt><dd><strong>${average.toFixed(2)}</strong> <span>/ 5점</span></dd></div>
    <div><dt>전체 순위</dt><dd><strong>${rank}위</strong> <span>/ ${rankedCount}명</span></dd></div>
   </dl>`:'<p class="ip-help">표시할 점수가 없습니다.</p>'}
+  ${teacherScores?.length?`<h3 class="ip-my-teacher-title" id="${titleId}-teachers">선생님별 점수</h3>
+   <ul class="ip-my-teacher-scores" aria-labelledby="${titleId}-teachers">${teacherScores.map(({interviewer,score,status})=>
+    `<li><span>${esc(interviewer)}</span><strong>${Number.isFinite(score)?`${score}점`:status==='absent'?'불참':'미채점'}</strong></li>`).join('')}</ul>`:''}
   <p class="ip-my-mock-note">※ 피드백 내용은 모의면접 당시 받은 피드백으로 참고바랍니다.</p>
  </section>`;
 }

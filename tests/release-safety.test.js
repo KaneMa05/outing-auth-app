@@ -6,7 +6,7 @@ const { test } = require("node:test");
 test("both mobile interview entry points update the cached My tab modules", () => {
   const index = fs.readFileSync("index.html", "utf8");
   const portal = fs.readFileSync("interview.html", "utf8");
-  const myTabVersion = '20261210-mock-scores';
+  const myTabVersion = '20261210-teacher-scores';
   assert.ok(index.includes('interview-prep.js?v='+myTabVersion));
   const portalVersion=portal.match(/interview-portal\.js\?v=([^"']+)/)?.[1];
   assert.equal(portalVersion,myTabVersion);

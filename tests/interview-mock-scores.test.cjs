@@ -22,6 +22,18 @@ test('My tab reads only the signed-in member’s result and leaves existing boot
       ('student-a',3.25,20,98,'12월 10일 오전 반영'),
       ('student-b',4.50,2,98,'12월 10일 오전 반영'),
       ('student-c',null,null,98,'12월 10일 오전 반영');`);
+    const adminMigration = path.join(__dirname, '../supabase/migrations/20261210051906_interview_admin_mock_scores.sql');
+    await db.exec(fs.readFileSync(adminMigration,'utf8'));
+    const rosterLinkMigration = path.join(__dirname, '../supabase/migrations/20261210090002_interview_student_mock_roster_link.sql');
+    await db.exec(fs.readFileSync(rosterLinkMigration,'utf8'));
+    await db.exec(`insert into ip_in_person_mock_roster values
+      (11,'가상 수강생 A','1','공채',3.25,20,2), (22,'가상 수강생 B','1','공채',4.50,2,1);
+      insert into ip_in_person_mock_reviews values
+      (11,1,'1/1','10:00~10:15','면접관 가',3.25,'scored','관리자용','원문','비고',false),
+      (11,2,'1/1','10:00~10:15','면접관 나',null,'absent','','','불참',false),
+      (22,1,'1/1','10:00~10:15','면접관 가',4.5,'scored','다른 수강생','다른 원문','',false);
+      update ip_mock_interview_results set roster_id=11 where student_id='student-a';
+      update ip_mock_interview_results set roster_id=22 where student_id='student-b';`);
     for (const role of ['anon', 'authenticated']) {
       await db.exec(`set role ${role}`);
       await assert.rejects(db.query('select * from public.ip_mock_interview_results'), /permission denied/);
@@ -50,9 +62,12 @@ test('My tab reads only the signed-in member’s result and leaves existing boot
         const { pathname, searchParams } = new URL(target, 'https://db.invalid/');
         assert.equal(pathname, '/ip_mock_interview_results');
         assert.equal(searchParams.get('limit'), '1');
-        assert.equal(searchParams.get('select'), 'average,rank,ranked_count');
-        const { rows } = await db.query(`select average::float8,rank,ranked_count
-          from public.ip_mock_interview_results where student_id=$1 limit 1`, [searchParams.get('student_id').slice(3)]);
+        assert.equal(searchParams.get('select'), 'average,rank,ranked_count,roster:ip_in_person_mock_roster(reviews:ip_in_person_mock_reviews(interviewer,score,status))');
+        const { rows } = await db.query(`select s.average::float8,s.rank,s.ranked_count,
+          case when p.id is not null then jsonb_build_object('reviews', (
+            select jsonb_agg(to_jsonb(r)) from public.ip_in_person_mock_reviews r where r.roster_id=p.id
+          )) end as roster from public.ip_mock_interview_results s left join public.ip_in_person_mock_roster p on s.roster_id=p.id
+          where s.student_id=$1 limit 1`, [searchParams.get('student_id').slice(3)]);
         return rows;
       },
     });
@@ -75,11 +90,15 @@ test('My tab reads only the signed-in member’s result and leaves existing boot
     }
     assert.equal(reads, 0);
 
-    const a = await call('sid-a', { ...opts, studentId: 'student-b', targetStudentId: 'student-b', actor: { id: 'student-b' } });
-    assert.deepEqual(a.payload.mockInterviewResult, { average: 3.25, rank: 20, rankedCount: 98 });
+    const a = await call('sid-a', { ...opts, studentId: 'student-b', targetStudentId: 'student-b', rosterId:22, actor: { id: 'student-b' } });
+    assert.deepEqual(a.payload.mockInterviewResult, { average: 3.25, rank: 20, rankedCount: 98, teacherScores: [
+      {interviewer:'면접관 가',score:3.25,status:'scored'}, {interviewer:'면접관 나',score:null,status:'absent'},
+    ] });
     const b = await call('sid-b', { ...opts, targetStudentId: 'student-a' });
     assert.equal(b.payload.mockInterviewResult.rank, 2);
+    assert.deepEqual(b.payload.mockInterviewResult.teacherScores,[{interviewer:'면접관 가',score:4.5,status:'scored'}]);
     assert.equal((await call('sid-c', opts)).payload.mockInterviewResult.rank, null);
+    assert.equal((await call('sid-c', opts)).payload.mockInterviewResult.teacherScores,undefined);
     assert.equal((await call('sid-none', opts)).payload.mockInterviewResult, undefined);
     unavailable = true;
     const fallback = await call('sid-a', opts);

@@ -18,4 +18,26 @@
 .ip-my-mock-result dd {margin:4px 0 0;color:#315760;font-size:12px;font-variant-numeric:tabular-nums}
 .ip-my-mock-result dd strong {font-size:22px;font-weight:750;color:#134e57;white-space:nowrap}
 .ip-my-mock-result dd span {white-space:nowrap}
+.ip-my-resources .ip-my-teacher-title {margin:18px 0 8px}
+.ip-my-teacher-scores {
+ display:grid;
+ grid-template-columns:repeat(auto-fit,minmax(min(100%,110px),1fr));
+ gap:6px;
+ margin:0;
+ padding:0;
+ list-style:none;
+}
+.ip-my-teacher-scores li {
+ display:flex;
+ justify-content:space-between;
+ align-items:baseline;
+ gap:6px;
+ padding:8px 10px;
+ border:1px solid #dce9eb;
+ border-radius:8px;
+ font-size:13px;
+ color:#3e5b66;
+}
+.ip-my-teacher-scores li span {overflow-wrap:anywhere}
+.ip-my-teacher-scores li strong {color:#134e57;white-space:nowrap;font-variant-numeric:tabular-nums}
 .ip-my-mock-result .ip-my-mock-note {margin:12px 0 0;color:#586f7d;font-size:12px;line-height:1.5;word-break:keep-all}

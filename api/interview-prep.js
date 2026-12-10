@@ -183,9 +183,17 @@ function createHandler({authenticate=authenticateStudent, previewAllowed=isPrevi
         ['interview_package','interview_only'].includes(result.member.access_product)){
         try {
           // The authenticated owner supplies the lookup key, never the request body.
-          const filter=new URLSearchParams({student_id:`eq.${actor.id}`,select:'average,rank,ranked_count',limit:'1'});
+          const filter=new URLSearchParams({student_id:`eq.${actor.id}`,
+            select:'average,rank,ranked_count,roster:ip_in_person_mock_roster(reviews:ip_in_person_mock_reviews(interviewer,score,status))',limit:'1'});
           const [score]=await read('GET',`ip_mock_interview_results?${filter}`);
-          if(score)result.mockInterviewResult={average:score.average,rank:score.rank,rankedCount:score.ranked_count};
+          if(score){
+            result.mockInterviewResult={average:score.average,rank:score.rank,rankedCount:score.ranked_count};
+            if(Array.isArray(score.roster?.reviews)){
+              result.mockInterviewResult.teacherScores=score.roster.reviews
+                .map(({interviewer,score,status})=>({interviewer,score,status}))
+                .sort((a,b)=>a.interviewer.localeCompare(b.interviewer,'ko-KR'));
+            }
+          }
         } catch {
           // A score read failure must leave the rest of the My tab usable.
         }
