@@ -1,24 +1,26 @@
 import Foundation
 
 public enum InterviewPracticePolicy {
-    public static let tracks = ["공채", "항해", "기관", "방제", "관제", "구급(응급구조)", "구조", "항공", "특공(전술)", "전산", "통신", "특임", "함정정비", "간부", "수사", "홍보", "정책", "중국어", "기타"]
-    public static func trackMatches(_ track: String, content: [String]) -> Bool {
-        guard tracks.contains(track) else { return false }
-        let specialties = Set(tracks.dropFirst(5).dropLast())
-        return content.isEmpty || content.contains(track) ||
-            (track == "기타" && !specialties.isDisjoint(with: content)) ||
-            (specialties.contains(track) && content.contains("기타"))
-    }
+    public static let tracks = ["공채", "항해", "기관", "방제", "관제", "기타"]
     public static func contentFieldAllowed(_ field: String, track: String) -> Bool {
-        // The authenticated catalog and eligible questions determine related fields.
-        return tracks.contains(track) && !field.isEmpty
+        let common: Set<String> = ["coast_guard", "domestic_maritime_law", "criminal_law_investigation", "international_maritime_law"]
+        let specialties: [String: Set<String>] = [
+            "공채": [],
+            "항해": ["navigation", "vts_communications"],
+            "기관": ["engineering_maintenance"],
+            "방제": ["marine_environment", "engineering_maintenance"],
+            "관제": ["navigation", "vts_communications"]
+        ]
+        if track == "기타" { return true }
+        guard let extra = specialties[track] else { return false }
+        return common.contains(field) || extra.contains(field)
     }
     public static func matchesSelection(fields: [String], regions: [String], field: String, region: String) -> Bool {
         (field.isEmpty || fields.contains(field)) && (region.isEmpty || regions.contains(region))
     }
     public static func eligible(category: String, tracks: [String], mode: String, track: String) -> Bool {
         guard Self.tracks.contains(track) else { return false }
-        return mode == "job" ? category == "job" && trackMatches(track, content: tracks) : category == "personality" && trackMatches(track, content: tracks)
+        return mode == "job" ? category == "job" && tracks.contains(track) : category == "personality"
     }
 }
 
