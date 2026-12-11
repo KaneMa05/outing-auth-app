@@ -1166,8 +1166,8 @@ function renderStudentAuth() {
     resetRequestArea.hidden = false;
     resetRequestArea.appendChild(
       button("기기 교체·신청", "btn secondary", "button", () => {
-        const content=el("div",{});
-        openInfoModal({title:"기기 등록·관리",content});
+        const content=el("div",{className:"student-device-manager-content"});
+        openInfoModal({title:"기기 등록·관리",className:"student-device-registration-modal",content});
         mountStudentDeviceManagement(content,credentials,()=>{closeInfoModal();form.requestSubmit();});
       })
     );
@@ -4571,13 +4571,13 @@ function isMasterStudent(student) {
   return APP_MODE === "student" && student?.id === "99001" && !isTeacherAppAccount(student);
 }
 
-function openMasterStudentMode({ interview = false } = {}) {
+function openMasterStudentMode() {
   const student = getAuthedStudent();
   if (!isMasterStudent(student) || masterStudentModeChanging) return;
   const token = getStudentProfile(student.id)?.deviceToken;
   if (!token) return;
 
-  const currentMode = interview ? "interview" : getStudentCategory(student);
+  const currentMode = getStudentCategory(student);
   const modeInput = el("select", { id: "masterStudentMode" },
     Object.entries(MASTER_STUDENT_MODES).map(([value, label]) => el("option", { value }, label)),
   );
@@ -4870,7 +4870,7 @@ async function mountStudentDeviceManagement(content,credentials,onRegistered=()=
   if(!document.querySelector("link[data-criminal-law-ox-style]"))document.head.appendChild(el("link",{rel:"stylesheet",href:"./criminal-law-ox.css?v=20261005-ox-review-chapters","data-criminal-law-ox-style":"true"}));
   content.replaceChildren(el("p",{role:"status"},"등록 기기를 확인하고 있습니다."));
   try{
-    const {mountDeviceManager}=await import("./student-device-manager.js?v=20260922-ox-device-policy");
+    const {mountDeviceManager}=await import("./student-device-manager.js?v=20261211-device-management");
     if(!content.isConnected||content.hidden)return null;
     return mountDeviceManager(content,{onRegistered,request:async(action,body={})=>{
       const result=await requestStudentDeviceAction(action,{...body,...credentials,deviceLabel:getStudentDeviceLabel()});

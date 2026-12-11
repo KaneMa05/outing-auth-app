@@ -1615,7 +1615,7 @@ function omOpenDeviceManagement() {
   let controller = null;
   const { modal } = openInfoModal({ title: "기기 등록·관리", className: "om-modal om-device-modal", content: panel }) || {};
   mountStudentDeviceManagement(panel, { studentId: student?.id, deviceToken: profile?.deviceToken }).then((value) => { controller = value; });
-  // 공용 관리 화면(student-device-manager.js)은 그대로 쓰고, 이 창 안에서만 내용을 간추린다.
+  // 창 제목과 겹치는 제목을 빼고 등록 기기 목록을 간추린다.
   const tidy = new MutationObserver(() => omCompactDeviceManager(panel));
   tidy.observe(panel, { childList: true });
   // 창을 닫으면 관리 화면을 정리한다.
@@ -1626,28 +1626,11 @@ function omOpenDeviceManagement() {
   return modal;
 }
 
-// 기기 관리 화면 간추리기: 창 제목과 겹치는 제목을 빼고, 안내 문구는 짧게, 교체 규칙은 '교체 안내'를 눌러야 보이게 한다.
 function omCompactDeviceManager(panel) {
   const section = panel.querySelector(".ox-device-panel");
   if (!section || section.dataset.omCompact === "1") return;
   section.dataset.omCompact = "1";
   section.querySelector(":scope > h3")?.remove();
-  const paragraphs = [...section.querySelectorAll(":scope > p")];
-  const intro = paragraphs[0];
-  if (intro && !intro.hasAttribute("role")) {
-    intro.textContent = "최대 2대까지 등록할 수 있어요.";
-    intro.className = "om-device-intro";
-  }
-  const rules = paragraphs.filter((node) => /^(새 기기로 직접 교체|다음 직접 교체 가능)/.test(node.textContent.trim()));
-  const formNote = section.querySelector("[data-device-replace] > p");
-  const registered = section.querySelector("[data-device-registered]");
-  if (registered) registered.textContent = "이 기기는 등록돼 있어요. 새 기기는 그 기기에서 앱에 로그인해 등록해 주세요.";
-  if (rules.length || formNote) {
-    const details = el("details", { className: "om-device-rules" }, [el("summary", {}, "교체 안내")]);
-    [...rules, formNote].filter(Boolean).forEach((node) => details.appendChild(node));
-    const check = section.querySelector("[data-device-check]");
-    section.insertBefore(details, check || null);
-  }
   section.querySelectorAll(".ox-device-list li").forEach((item) => {
     // " · 이 기기" 글자는 이름 옆 작은 표시로, 등록 일시는 날짜만 남긴다.
     const mark = [...item.childNodes].find((node) => node.nodeType === 3 && node.textContent.includes("이 기기"));

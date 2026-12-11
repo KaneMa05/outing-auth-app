@@ -8,9 +8,9 @@ let state,controller=null,busy=false,version=0,disposeLogin=null;
 const appDisplay=()=>{let returning=false;try{returning=sessionStorage.getItem('interview-app-return')==='1';}catch{}return Boolean(new URLSearchParams(location.search).get('app')==='1'||window.matchMedia?.('(display-mode: standalone)').matches||navigator.standalone||document.referrer.startsWith('android-app://')||returning);};
 const androidClient=()=>/Android/i.test(navigator.userAgent||'')||/Android/i.test(navigator.userAgentData?.platform||'')||document.referrer.startsWith('android-app://');
 const appMode=appDisplay();
-function openStudentApp(route='home'){
+function openStudentApp(){
  try{localStorage.removeItem('outing-interview-web-app');sessionStorage.removeItem('interview-app-return');}catch{}
- location.assign('/index.html?entry=student#'+route);
+ location.assign('/index.html?entry=student#home');
 }
 if(appMode)try{sessionStorage.setItem('interview-app-return','1');}catch{}
 const messages={
@@ -66,10 +66,11 @@ function render(){
   const useApp=appMode||state.member?.access_product==='aptitude_only'||enrollmentEnded(state.access);
   box.innerHTML='<p role="status">면접 준비 화면을 불러오는 중…</p>';
   const current=++version;
-  return import(useApp?'./interview-app-ui.js?v=20261211-round3-submit-flow':'./interview-workspace.js?v=20261211-round3-submit-flow').then(async module=>{
+  const studentEntry=actions.querySelector('[data-student-entry]');
+  return import(useApp?'./interview-app-ui.js?v=20261211-interview-my-nav':'./interview-workspace.js?v=20261211-round3-submit-flow').then(async module=>{
    if(current!==version)return;
-   const view=await (useApp?module.mountInterviewApp:module.mountWorkspace)(box,{account:{id:state.account.ownerId,name:state.account.name,accessProduct:state.member?.access_product,enrollmentAccess:state.access,canLinkApple:state.appleEnabled&&!state.account.appleLinked,canLinkKakao:state.kakaoEnabled&&!state.account.kakaoLinked},onLogout:async()=>{await api('logout');++version;controller?.destroy();controller=null;await refresh();},onExit:appMode?()=>openStudentApp():undefined,
-    onSwitchStudentMode:appMode&&state.account.ownerId==='99001'?()=>openStudentApp('mypage'):undefined,
+   const view=await (useApp?module.mountInterviewApp:module.mountWorkspace)(box,{account:{id:state.account.ownerId,name:state.account.name,accessProduct:state.member?.access_product,enrollmentAccess:state.access,canLinkApple:state.appleEnabled&&!state.account.appleLinked,canLinkKakao:state.kakaoEnabled&&!state.account.kakaoLinked},onLogout:async()=>{await api('logout');++version;controller?.destroy();controller=null;await refresh();},onExit:appMode?openStudentApp:undefined,
+    onPageChange:page=>{studentEntry.hidden=page==='my';},
     request:async(action,payload={})=>{
     const r=await fetch('/api/interview-prep',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({...payload,action})});
     const d=await r.json();if(!r.ok||!d.ok)throw Object.assign(Error(d.error),{code:d.error});return d;

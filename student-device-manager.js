@@ -3,7 +3,7 @@ export function mountDeviceManager(host,{request,onRegistered=()=>{}}){
   let destroyed=false,version=0,busy=false;
   const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const date=v=>v?new Date(v).toLocaleString('ko-KR'):'—';
-  const messages={unauthorized:'로그인 정보를 다시 확인해주세요.',device_replace_limit:'최근 30일간 직접 교체 1회를 사용했습니다. 새 기기의 로그인 화면에서 추가 교체를 신청해주세요.',device_request_changed:'기기 또는 신청 상태가 바뀌었습니다. 다시 확인해주세요.',device_unavailable:'등록 정보가 바뀌었습니다. 로그인 정보를 다시 확인하고 신청해주세요.',device_already_registered:'이미 등록된 기기입니다.'};
+  const messages={unauthorized:'로그인 정보를 다시 확인해주세요.',device_replace_limit:'직접 교체 한도를 사용했어요. 새 기기에서 추가 교체를 신청하세요.',device_request_changed:'기기 또는 신청 상태가 바뀌었습니다. 다시 확인해주세요.',device_unavailable:'등록 정보가 바뀌었습니다. 로그인 정보를 다시 확인하고 신청해주세요.',device_already_registered:'이미 등록된 기기입니다.'};
   const connected=()=>!destroyed&&host.isConnected;
   async function load(){
     if(!connected()||busy)return;const current=++version;
@@ -11,15 +11,18 @@ export function mountDeviceManager(host,{request,onRegistered=()=>{}}){
     try{
       const state=await request('device_state');if(!connected()||current!==version)return;
       const pending=state.request?.status==='pending';
-      host.innerHTML=`<section class="card ox-device-panel"><h3>기기 등록·관리</h3><p>앱에 등록한 기기를 모든 기능에서 함께 사용합니다. 최대 2대까지 등록할 수 있습니다.</p>
+      host.innerHTML=`<section class="card ox-device-panel"><h3>기기 등록·관리</h3><p>최대 2대 등록</p>
         <ul class="ox-device-list">${state.devices.map(d=>`<li><strong>${esc(d.label)}</strong>${d.current?' · 이 기기':''}<small>등록일 ${esc(date(d.registeredAt))}</small>${state.registered&&!d.current?`<button class="mini-btn" data-device-release="${esc(d.id)}" ${state.canReplace?'':'disabled'}>새 기기를 위해 해제</button>`:''}</li>`).join('')||'<li>등록된 기기가 없습니다.</li>'}</ul>
-        <p>새 기기로 직접 교체는 최근 30일간 1회 가능합니다. 추가 교체는 관리자 승인이 필요합니다.</p>
-        ${state.nextReplacementAt?`<p>다음 직접 교체 가능: ${esc(date(state.nextReplacementAt))}</p>`:''}
+        <details class="ox-device-rules"><summary>교체 안내</summary>
+          <p>직접 교체는 30일에 1회. 추가 교체는 관리자 승인.</p>
+          ${state.nextReplacementAt?`<p>다음 교체 가능일 ${esc(date(state.nextReplacementAt))}</p>`:''}
+          ${state.registered?'':'<p>학습 기록과 교재 이용권은 유지됩니다.</p>'}
+        </details>
         ${pending?'<p role="status">추가 기기 교체 승인 대기 중입니다.</p><button class="mini-btn" data-device-cancel>교체 신청 취소</button>':state.request?.status==='rejected'?`<p>교체 신청이 승인되지 않았습니다. ${esc(state.request.reviewReason)}</p>`:''}
-        ${state.registered?'<p data-device-registered role="status">이 기기는 등록되어 있습니다. 새 기기는 해당 기기의 앱 로그인에서 등록해주세요.</p>':`
+        ${state.registered?'<p data-device-registered role="status">새 기기는 앱에 로그인해 등록하세요.</p>':`
           <form data-device-replace><label>교체할 기존 기기<select name="targetDeviceId" required>${state.devices.map(d=>`<option value="${esc(d.id)}">${esc(d.label)}</option>`).join('')}</select></label>
           <label>교체 사유<textarea name="reason" maxlength="500" rows="3" required placeholder="예: 휴대폰 교체, 분실"></textarea></label>
-          <p>교체하면 선택한 기존 기기의 앱 이용이 종료됩니다. 학습 기록과 교재 구매 권한은 유지됩니다.</p>
+          <p>교체하면 기존 기기의 등록이 해제됩니다.</p>
           <button class="btn" type="submit" ${pending||!state.devices.length?'disabled':''}>${state.canReplace?'선택한 기기를 이 기기로 교체':'관리자에게 추가 교체 신청'}</button></form>`}
         <p role="status" data-device-message></p><button class="mini-btn" data-device-check>이용 상태 확인</button></section>`;
       host.querySelector('[data-device-check]').onclick=load;

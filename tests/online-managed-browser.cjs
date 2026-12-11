@@ -238,21 +238,52 @@ const Curriculum = require('../online-managed-curriculum.js');
     await page.screenshot({path:path.join(output,'student-mypage.png'),fullPage:true});
     // 마이 탭 내 정보: 반 · 직렬 · 등록번호를 한 줄에 하나씩.
     assert.deepEqual(await page.locator('.om-my-profile .om-my-profile-line').allTextContents(),['온라인 관리반','경찰직 - 공채(순경)','99001']);
-    // 기기 등록·관리 창: 공용 관리 화면을 이 창 안에서만 간추린다(제목 중복 없음, 교체 규칙은 접힘).
+    // 기기 관리 창에서 교체 규칙을 펼치고 작은 터치 화면에서 아래 항목을 확인한다.
     await page.evaluate(()=>{window.mountStudentDeviceManagement=async(content)=>{const {mountDeviceManager}=await import('/student-device-manager.js');
-      return mountDeviceManager(content,{request:async()=>({devices:[{id:'d1',label:'iPhone',current:true,registeredAt:'2027-01-02T00:00:00Z'},{id:'d2',label:'Galaxy Tab',current:false,registeredAt:'2027-01-05T00:00:00Z'}],registered:true,canReplace:true,request:null,nextReplacementAt:null})});};
+      return mountDeviceManager(content,{request:async()=>({devices:[{id:'d1',label:'iPhone',current:true,registeredAt:'2027-01-02T00:00:00Z'},{id:'d2',label:'Galaxy Tab',current:false,registeredAt:'2027-01-05T00:00:00Z'}],registered:true,canReplace:true,request:null,nextReplacementAt:'2027-02-01T00:00:00Z'})});};
       omOpenDeviceManagement();});
     await page.locator('.om-device-sheet .ox-device-list li').first().waitFor();
     await page.waitForFunction(()=>document.querySelector('.om-device-sheet .ox-device-panel')?.dataset.omCompact==='1');
     assert.equal(await page.locator('.om-device-sheet h3').count(),0);
-    assert.equal(await page.locator('.om-device-sheet .om-device-intro').textContent(),'최대 2대까지 등록할 수 있어요.');
-    assert.equal(await page.locator('.om-device-sheet .om-device-rules p').isVisible(),false,'교체 규칙은 접혀 있다');
+    const deviceSheet=page.locator('.om-device-sheet');
+    const nextDate=deviceSheet.getByText(/^다음 교체 가능일 /);
+    assert.equal(await deviceSheet.getByText('최대 2대 등록',{exact:true}).count(),1);
+    assert.equal(await nextDate.isVisible(),false);
     assert.equal(await page.locator('.om-device-sheet li.om-device-current').count(),1);
     assert.deepEqual(await page.locator('.om-device-sheet .ox-device-list li small').allTextContents(),['2027.1.2 등록','2027.1.5 등록']);
     assert.equal(await page.locator('.om-device-sheet li.om-device-current strong').textContent(),'iPhone이 기기');
     assert.ok(await page.getByRole('button',{name:'새 기기를 위해 해제'}).isVisible());
     await page.screenshot({path:path.join(output,'student-device-sheet.png'),fullPage:true});
-    await page.evaluate(()=>{closeInfoModal();delete window.mountStudentDeviceManagement;});
+    await page.setViewportSize({width:390,height:330});
+    await deviceSheet.getByText('교체 안내',{exact:true}).click();
+    assert.equal(await nextDate.isVisible(),true);
+    assert.equal(await deviceSheet.evaluate(sheet=>sheet.scrollHeight>sheet.clientHeight),true);
+    const scrollBefore=await deviceSheet.evaluate(sheet=>sheet.scrollTop);
+    const pageScrollBefore=await page.evaluate(()=>window.scrollY);
+    const touch=await page.context().newCDPSession(page);
+    await touch.send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1});
+    const box=await deviceSheet.boundingBox();
+    const x=Math.round(box.x+box.width/2), y=Math.round(box.y+box.height-12);
+    await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]});
+    for(let offset=24;offset<box.height-16;offset+=24){
+      await touch.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x,y:y-offset}]});
+    }
+    await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    await page.waitForFunction(scrollBefore=>{
+      const sheet=document.querySelector('.om-device-sheet');
+      const lastButton=sheet.querySelector('[data-device-check]');
+      return sheet.scrollTop>scrollBefore&&lastButton.getBoundingClientRect().bottom<=sheet.getBoundingClientRect().bottom;
+    },scrollBefore);
+    assert.equal(await page.evaluate(()=>window.scrollY),pageScrollBefore);
+    await touch.send('Emulation.setTouchEmulationEnabled',{enabled:false});
+    await touch.detach();
+    await page.locator('.om-device-modal').getByRole('button',{name:'확인',exact:true}).click();
+    await deviceSheet.waitFor({state:'detached'});
+    await page.evaluate(()=>{delete window.mountStudentDeviceManagement;window.scrollTo(0,0);});
+    await page.mouse.move(170,140);
+    await page.mouse.wheel(0,240);
+    await page.waitForFunction(()=>window.scrollY>0);
+    await page.setViewportSize({width:390,height:844});
     // 과제 안내 문구: 오늘 마감은 한 줄("15:00 마감 · N시간 남음"), 넘치면 말줄임.
     const metaLine = await page.evaluate(()=>{
       const task={id:'t-today',kind:'wrong_note',week_number:4,title:'4주차 오답노트',opens_at:'2027-01-17T15:00:00Z',due_at:'2027-01-18T06:00:00Z'};

@@ -17820,7 +17820,18 @@ body.student-online-mode .student-mypage .student-policy-links {
 
 .student-device-manager-modal {
   width: min(520px, calc(100vw - 28px));
-  max-height: calc(100dvh - 28px);
+}
+
+.info-modal-panel:is(.student-device-registration-modal, .student-device-manager-modal, .om-device-modal) {
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  max-height: calc(100vh - 44px);
+  max-height: calc(100dvh - 44px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+}
+
+.info-modal-panel > :is(.student-device-manager-content, .student-device-list, .om-device-sheet) {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
 }
 
 .student-device-manager-content,
@@ -17832,6 +17843,22 @@ body.student-online-mode .student-mypage .student-policy-links {
 .student-device-list {
   max-height: min(58dvh, 520px);
   overflow: auto;
+}
+
+.ox-device-rules {
+  border-top: 1px solid #e8eef6;
+  padding-top: 8px;
+}
+
+.ox-device-rules summary {
+  color: var(--accent-strong);
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.ox-device-rules > p {
+  padding-top: 6px;
 }
 
 .student-device-item {
