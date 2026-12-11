@@ -1,6 +1,7 @@
 import {mountAnnotations,annotatedText,writingCorrections} from './interview-writing-annotations.js?v=20261120-history-bottom';
+import {interviewReportDates,interviewReportTypeLabel,renderInterviewFollowups} from './client/interview-report-content.mjs?v=20261211-round3-dates';
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const titles={introduction:'자기소개',motivation:'지원동기',public_service:'공직관',core:'핵심 30제'};
+const titles={introduction:'자기소개',motivation:'지원동기',public_service:'공직관',core:'핵심 30제',interview_2026_round3:'2026.3차 면접'};
 const statuses={draft:'임시저장',saved:'저장 완료',needs_revision:'보완 필요',approved:'강사 확인'};
 const submissionLabels={submitted:'교사 확인 대기',needs_revision:'보완 필요',approved:'확인 완료'};
 const emptyReviewMessage='선생님이 확인했습니다. 별도로 등록된 첨삭 내용은 없습니다.';
@@ -48,6 +49,7 @@ const error=e=>({
  invalid_request:'내용을 입력해주세요. 최대 10,000자까지 저장할 수 있습니다.',
  not_enrolled:'면접반 이용 등록과 기간을 확인해주세요.',unauthorized:'다시 로그인해주세요.',
  not_submitted:'학생이 교사에게 제출한 답변에 피드백을 남길 수 있습니다.',
+ not_found:'게시판에서 이 제출물을 찾을 수 없습니다.',
  submission_not_open:submissionNotice,
  feedback_pending:feedbackPendingNotice,
  forbidden:'이 내용을 볼 권한이 없습니다.'
@@ -92,10 +94,14 @@ export function mountWriting(host,{request,kind='introduction',admin=false,stude
  function render(){
   history?.destroy();history=null;annotations?.destroy();annotations=null;
   const current=item(),saved=row();
+  const interviewDate=interviewReportDates[saved?.interview_date];
   const emptyReview=!admin&&!!saved?.submitted_at&&reviewedWithoutCorrections(saved,saved.submission_status);
   host.innerHTML=`${items.length&& (admin&&!hideQuestionPicker||kind==='core'&&!hideQuestionPicker)?`<label class="ip-writing-picker">${admin?'작성 답변 선택':'질문 선택'}<select data-writing-select>${items.map(i=>`<option value="${esc(i.key)}" ${i.key===selected?'selected':''}>${esc(i.label)}${i.retired?' (비공개·기존 답변)':''}</option>`).join('')}</select></label>`:''}
    ${admin?'':'<p class="ip-message" data-writing-message role="status"></p>'}
    ${current?`<section class="ip-panel ip-writing-editor"><div class="ip-row"><h3>${esc(current.prompt)}</h3><span class="ip-badge" data-writing-status>${emptyReview&&saved.status==='approved'?'검토 완료':(admin?reviewLabels[saved?.submission_status]:statuses[saved?.status])||statuses[saved?.status]||'미작성'}</span></div>
+    ${saved?.interview_type?`<span class="ip-badge">${interviewReportTypeLabel(saved.interview_type)}</span>`:''}
+    ${interviewDate?`<span class="ip-badge">면접일 ${interviewDate}</span>`:''}
+    ${renderInterviewFollowups(saved?.followups,{expanded:true})}
     ${hideDetails?'':saved?.submitted_at?`<div class="ip-writing-submission"><strong>${saved.submission_round||1}차 제출 · ${emptyReview?'검토 완료':(admin?reviewLabels:submissionLabels)[saved.submission_status]}</strong>${emptyReview?`<p class="ip-help" data-writing-review-complete>${emptyReviewMessage}</p>`:''}<p class="ip-help">제출일 ${esc(submittedDate(saved.submitted_at))}${saved.body!==saved.submitted_body?' · 제출 후 수정한 내용이 있습니다. 다시 제출하면 교사에게 전달됩니다.':''}</p>${!admin?`<details><summary>제출한 답변 보기</summary><p class="ip-writing-text">${esc(saved.submitted_body)}</p></details>`:''}</div>`:'<p class="ip-help">아직 교사에게 제출하지 않은 답변입니다.</p>'}
     ${!admin||saved?.feedback_revision!==saved?.submitted_revision?writingCorrections(saved):''}
     ${admin&&!hideDetails&&saved?.submitted_at?'<div data-writing-history></div>':''}

@@ -4,6 +4,8 @@
 .ip-review-summary>.ip-board-summary-button:hover,.ip-review-summary>.ip-board-summary-button[aria-pressed=true]{border-color:#234e83;background:#eef5ff}
 .ip-review-summary>.ip-board-summary-button:focus-visible{outline:3px solid #234e83;outline-offset:3px}
 .ip-review-summary strong{display:block;font-size:28px;color:#234e83}
+.ip-interview-report-board td:nth-child(3){min-width:12rem;max-width:30rem;white-space:pre-wrap;overflow-wrap:anywhere}
+.ip-interview-report-board th,.ip-interview-report-board td:nth-child(5){white-space:nowrap}
 .ip-review .ip-review-table{min-width:720px}
 .ip-review-table td:first-child{min-width:170px;max-width:230px;overflow-wrap:anywhere}
 .ip-review-table td:nth-child(2),.ip-review-table td:nth-child(3){white-space:nowrap}

@@ -7,14 +7,14 @@ test("both mobile interview entry points update the cached My tab modules", () =
   const index = fs.readFileSync("index.html", "utf8");
   const portal = fs.readFileSync("interview.html", "utf8");
   const myTabVersion = '20261210-mock-results-restore';
-  assert.ok(index.includes('interview-prep.js?v='+myTabVersion));
+  const entryVersion = '20261211-round3-dates';
+  assert.ok(index.includes('interview-prep.js?v='+entryVersion));
   const portalVersion=portal.match(/interview-portal\.js\?v=([^"']+)/)?.[1];
-  // interview-portal.js itself changed after the My tab modules (login guidance).
-  assert.equal(portalVersion,'20261210-login-guidance');
+  assert.equal(portalVersion,entryVersion);
   for (const file of ["interview-prep.js", "interview-portal.js"]) {
     const source = fs.readFileSync(file, 'utf8');
-    assert.ok(source.includes('interview-app-ui.js?v='+myTabVersion));
-    assert.ok(source.includes('interview-workspace.js?v='+myTabVersion));
+    assert.ok(source.includes('interview-app-ui.js?v='+entryVersion));
+    assert.ok(source.includes('interview-workspace.js?v='+entryVersion));
   }
   for(const file of ['interview-app-ui.js','interview-workspace.js'])
     assert.ok(fs.readFileSync(file,'utf8').includes('interview-my-resources.mjs?v='+myTabVersion));

@@ -13,6 +13,7 @@ function element(){
 function load(file,extra={}){
  const context={URLSearchParams,AbortController,document:{createElement:element},window:{addEventListener(){},removeEventListener(){},scrollTo(){}},
   enrollmentEnded:access=>['interview','app'].includes(access?.terminationScope),watchEnrollment:()=>({check:async()=>{},destroy(){}}),
+  interviewReportBanner:()=>'<button data-interview-reports>면접 질문 작성하기</button>',
   location:{hash:''},history:{replaceState(){},pushState(){}},localStorage:{getItem(){return null;},setItem(){}},mountMyResources:()=>({ready:Promise.resolve(),canLeave:()=>true,destroy(){}}),interviewMyProfile:()=>'<section>수강 정보</section>',...extra};
  vm.createContext(context);
  vm.runInContext(fs.readFileSync(file,'utf8').replace(/^import .*\r?\n/gm,'').replaceAll('export ',''),context);

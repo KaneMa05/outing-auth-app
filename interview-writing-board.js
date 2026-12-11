@@ -1,27 +1,48 @@
+import {interviewReportDates,interviewReportTypes,interviewReportTypeLabel,renderInterviewFollowups} from './client/interview-report-content.mjs?v=20261211-round3-dates';
+
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const kinds={introduction:'자기소개',motivation:'지원동기',public_service:'공직관'};
-const statuses={submitted:'확인 대기',needs_revision:'보완요청',approved:'첨삭완료 (수고하셨습니다.)'};
+const writingStatuses={submitted:'확인 대기',needs_revision:'보완요청',approved:'첨삭완료 (수고하셨습니다.)'};
 const date=v=>v?new Date(v).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}):'—';
-export function mountWritingBoard(host,{request,canWrite=false}){
- let destroyed=false,version=0,page=0,data=null,loading=false,filter={search:'',kind:'',status:'submitted'};
+export function mountWritingBoard(host,{request,canWrite=false,interviewReports=false}){
+ const statuses=interviewReports?{...writingStatuses,question_only:'질문만 제출'}:writingStatuses;
+ const heading=interviewReports?'2026.3차 면접 제출물':'제출물 첨삭 게시판';
+ const listAction=interviewReports?'admin_interview_report_board':'admin_writing_board';
+ const initialFilter={search:'',status:'submitted',...(interviewReports?{interviewType:''}:{kind:''})};
+ let destroyed=false,version=0,page=0,data=null,loading=false,filter={...initialFilter};
  const canLeave=()=>true;
- host.innerHTML=`<section class="ip-panel"><div class="ip-row"><div><h3 data-board-heading>제출물 첨삭 게시판</h3><p class="ip-help">제출한 답변을 열어 원문에 표시하고 학생에게 전달하세요. 학생별 최신 제출이 한 줄씩 표시됩니다.</p></div></div>
-  <form data-board-filter class="ip-board-filter"><label>제목 · 학생 검색<input name="search" maxlength="200" placeholder="제목, 이름, 수험번호 또는 학생 ID"></label><label>제출 항목<select name="kind"><option value="">전체 항목</option>${Object.entries(kinds).map(([v,l])=>`<option value="${v}">${l}</option>`).join('')}</select></label><label>처리 상태<select name="status">${Object.entries(statuses).map(([v,l])=>`<option value="${v}">${l}</option>`).join('')}</select></label><button class="ip-btn ip-primary">검색</button><button type="button" class="ip-btn" data-board-action="reset">초기화</button></form></section>
-  <p class="ip-help">기본 목록에는 관리자가 확인할 제출물만 표시합니다. 보완요청·첨삭완료 건수를 누르면 해당 기록을 확인할 수 있습니다.</p><p data-board-message role="status"></p><div data-board-results aria-live="polite"></div>`;
+ host.innerHTML=`<section class="ip-panel"><div class="ip-row"><div><h3 data-board-heading>${heading}</h3><p class="ip-help">${interviewReports?'면접에서 받은 질문과 수강생 답변을 확인하세요. 피드백 요청은 질문별로 첨삭할 수 있습니다.':'제출한 답변을 열어 원문에 표시하고 학생에게 전달하세요. 학생별 최신 제출이 한 줄씩 표시됩니다.'}</p></div></div>
+  <form data-board-filter class="ip-board-filter"><label>${interviewReports?'질문':'제목'} · 학생 검색<input name="search" maxlength="200" placeholder="${interviewReports?'질문':'제목'}, 이름, 수험번호 또는 학생 ID"></label>${interviewReports?`<label>면접 유형<select name="interviewType"><option value="">전체 유형</option>${Object.entries(interviewReportTypes).map(([v,l])=>`<option value="${v}">${l}</option>`).join('')}<option value="unclassified">미분류</option></select></label>`:`<label>제출 항목<select name="kind"><option value="">전체 항목</option>${Object.entries(kinds).map(([v,l])=>`<option value="${v}">${l}</option>`).join('')}</select></label>`}<label>처리 상태<select name="status">${Object.entries(statuses).map(([v,l])=>`<option value="${v}">${l}</option>`).join('')}</select></label><button class="ip-btn ip-primary">검색</button><button type="button" class="ip-btn" data-board-action="reset">초기화</button></form></section>
+  ${interviewReports?'':'<p class="ip-help">기본 목록에는 관리자가 확인할 제출물만 표시합니다. 보완요청·첨삭완료 건수를 누르면 해당 기록을 확인할 수 있습니다.</p>'}<p data-board-message role="status"></p><div data-board-results aria-live="polite"></div>`;
  const results=host.querySelector('[data-board-results]');
  const fail=()=>{results.innerHTML='<p role="alert">제출 목록을 불러오지 못했습니다. 다시 시도해주세요.</p><button type="button" class="ip-btn" data-board-action="reload">다시 시도</button>';};
+ const itemTitle=submission=>interviewReports?submission.prompt_snapshot:kinds[submission.kind];
+ function tableRow(submission,index){
+  const name=esc(submission.name),item=esc(itemTitle(submission));
+  const reviewable=submission.submission_status!=='question_only';
+  const verb=canWrite?'첨삭':'조회';
+  return `<tr><td>${data.total-page*data.pageSize-index}</td><td><strong>${name}</strong><small>${esc(submission.track)} · ${esc(submission.exam_number)}</small></td>
+   <td>${interviewReports?`<span class="ip-badge">${interviewReportTypeLabel(submission.interview_type)}</span> <span>${item}</span>${renderInterviewFollowups(submission.followups)}`:item}</td><td>${submission.submission_round?`${submission.submission_round}차`:'—'}</td>
+   ${interviewReports?`<td>${interviewReportDates[submission.interview_date]||'—'}</td>`:''}<td>${esc(date(submission.submitted_at))}</td>
+   <td><div class="ip-board-actions">${reviewable?`<button type="button" class="ip-btn" data-board-open="${index}" aria-label="${name} ${item} ${verb} 새 창 열기">${verb}</button>`:''}
+   ${canWrite?`<button type="button" class="ip-btn ip-danger" data-board-delete="${index}" aria-label="${name} ${item} 제출물 삭제">삭제</button>`:''}</div></td>
+   <td><span class="ip-badge ${esc(submission.submission_status)}">${statuses[submission.submission_status]}</span></td></tr>`;
+ }
  function render(){
   const pending=filter.status==='submitted';
-  host.querySelector('[data-board-heading]').textContent=pending?'제출물 첨삭 게시판':filter.status==='needs_revision'?'보완요청 제출물':'첨삭완료 제출물';
-  results.innerHTML=`<div class="ip-review-summary">${[['submitted','pending','확인 대기',data.pending],['needs_revision','revision','보완요청',data.revision],['approved','completed','첨삭완료',data.approved]].map(([status,action,label,count])=>`<button type="button" class="ip-board-summary-button" data-board-action="${action}" aria-pressed="${filter.status===status}" aria-label="${label} ${count}건 목록 보기">${label}<strong>${count}</strong></button>`).join('')}</div><div class="ip-row"><p>${pending?'관리자 처리 대기':filter.status==='needs_revision'?'학생 보완 대기':'첨삭완료'} <strong>${data.total}건</strong></p><div class="ip-toolbar">${!pending?'<button type="button" class="ip-btn" data-board-action="active">제출물 게시판으로</button>':''}<button type="button" class="ip-btn" data-board-action="reload">목록 새로고침</button></div></div>
-   <div class="ip-panel ip-table-wrap"><table class="ip-board-table"><caption class="ip-help">최근 제출 순 · 첨삭 또는 조회 버튼으로 답변 새 창 열기</caption><thead><tr><th scope="col">번호</th><th scope="col">학생</th><th scope="col">항목</th><th scope="col">차수</th><th scope="col">제출일</th><th scope="col">관리</th><th scope="col">처리상태</th></tr></thead><tbody>${data.submissions.map((s,i)=>`<tr><td>${data.total-page*data.pageSize-i}</td><td><strong>${esc(s.name)}</strong><small>${esc(s.track)} · ${esc(s.exam_number)}</small></td><td>${kinds[s.kind]}</td><td>${s.submission_round}차</td><td>${esc(date(s.submitted_at))}</td><td><div class="ip-board-actions"><button type="button" class="ip-btn" data-board-open="${i}" aria-label="${esc(s.name)} ${kinds[s.kind]} ${canWrite?'첨삭':'조회'} 새 창 열기">${canWrite?'첨삭':'조회'}</button>${canWrite?`<button type="button" class="ip-btn ip-danger" data-board-delete="${i}" aria-label="${esc(s.name)} ${kinds[s.kind]} 제출물 삭제">삭제</button>`:''}</div></td><td><span class="ip-badge ${s.submission_status}">${statuses[s.submission_status]}</span></td></tr>`).join('')||'<tr><td colspan="7" class="ip-empty">조건에 맞는 제출물이 없습니다.</td></tr>'}</tbody></table></div>
+  const stateLabel={submitted:'관리자 처리 대기',needs_revision:'학생 보완 대기',approved:'첨삭완료',question_only:'질문만 제출'}[filter.status];
+  const summary=[['submitted','pending','확인 대기',data.pending],['needs_revision','revision','보완요청',data.revision],['approved','completed','첨삭완료',data.approved]];
+  if(interviewReports)summary.push(['question_only','questions','질문만 제출',data.questionOnly]);
+  host.querySelector('[data-board-heading]').textContent=interviewReports||pending?heading:filter.status==='needs_revision'?'보완요청 제출물':'첨삭완료 제출물';
+  results.innerHTML=`<div class="ip-review-summary">${summary.map(([status,action,label,count])=>`<button type="button" class="ip-board-summary-button" data-board-action="${action}" aria-pressed="${filter.status===status}" aria-label="${label} ${count}건 목록 보기">${label}<strong>${count}</strong></button>`).join('')}</div><div class="ip-row"><p>${stateLabel} <strong>${data.total}건</strong></p><div class="ip-toolbar">${!pending?'<button type="button" class="ip-btn" data-board-action="active">제출물 게시판으로</button>':''}<button type="button" class="ip-btn" data-board-action="reload">목록 새로고침</button></div></div>
+   <div class="ip-panel ip-table-wrap"><table class="ip-board-table${interviewReports?' ip-interview-report-board':''}"><caption class="ip-help">최근 제출 순 · 첨삭 또는 조회 버튼으로 답변 새 창 열기</caption><thead><tr><th scope="col">번호</th><th scope="col">학생</th><th scope="col">${interviewReports?'받은 질문':'항목'}</th><th scope="col">차수</th>${interviewReports?'<th scope="col">면접일</th>':''}<th scope="col">제출일</th><th scope="col">관리</th><th scope="col">처리상태</th></tr></thead><tbody>${data.submissions.map(tableRow).join('')||`<tr><td colspan="${interviewReports?8:7}" class="ip-empty">조건에 맞는 제출물이 없습니다.</td></tr>`}</tbody></table></div>
    <div class="ip-toolbar"><button type="button" class="ip-btn" data-board-action="prev" ${page===0?'disabled':''}>이전</button><span>${page+1} / ${Math.max(1,Math.ceil(data.total/data.pageSize))} 페이지</span><button type="button" class="ip-btn" data-board-action="next" ${(page+1)*data.pageSize>=data.total?'disabled':''}>다음</button></div>`;
  }
  async function load(){
   const current=++version;loading=true;
   results.setAttribute('aria-busy','true');
   try{
-   const next=await request('admin_writing_board',{...filter,page});if(destroyed||current!==version)return;
+   const next=await request(listAction,{...filter,page});if(destroyed||current!==version)return;
    if(page>0&&page*next.pageSize>=next.total){page=Math.max(0,Math.ceil(next.total/next.pageSize)-1);return load();}
    data=next;render();
   }catch(e){if(!destroyed&&current===version)fail();}
@@ -30,7 +51,7 @@ export function mountWritingBoard(host,{request,canWrite=false}){
  function open(index){
   const submission=data?.submissions[index];if(!submission)return;
   const url=new URL('./interview-writing-review.html',location.href);
-  url.search=new URLSearchParams({studentId:submission.student_id,kind:submission.kind,itemId:submission.item_id||''}).toString();
+  url.search=new URLSearchParams({studentId:submission.student_id,kind:interviewReports?'interview_2026_round3':submission.kind,itemId:submission.item_id||''}).toString();
   url.hash=new URLSearchParams({name:submission.name}).toString();
   // Open synchronously in the click handler so the browser treats this as a user action.
   const availableWidth=window.screen.availWidth||1120,availableHeight=window.screen.availHeight||900;
@@ -45,11 +66,13 @@ export function mountWritingBoard(host,{request,canWrite=false}){
  }
  async function remove(index){
   const submission=data?.submissions[index];if(!canWrite||!submission)return;
-  if(!confirm(`${submission.name} · ${kinds[submission.kind]} 제출물을 게시판에서 삭제할까요?\n학생 원문과 첨삭 이력은 보존됩니다.`))return;
+  if(!confirm(`${submission.name} · ${itemTitle(submission)} 제출물을 게시판에서 삭제할까요?\n학생 원문과 첨삭 이력은 보존됩니다.`))return;
   const message=host.querySelector('[data-board-message]');message.textContent='삭제하는 중…';loading=true;
   host.querySelectorAll('[data-board-delete],[data-board-open]').forEach(n=>n.disabled=true);
   try{
-   await request('admin_writing_delete',{targetStudentId:submission.student_id,kind:submission.kind,itemId:submission.item_id||'',revision:submission.revision});
+   await request(interviewReports?'admin_interview_report_delete':'admin_writing_delete',{
+    targetStudentId:submission.student_id,...(interviewReports?{}:{kind:submission.kind}),itemId:submission.item_id||'',revision:submission.revision
+   });
    if(destroyed)return;message.textContent='게시판에서 삭제했습니다.';await load();
   }catch(error){
    if(destroyed)return;
@@ -67,9 +90,10 @@ export function mountWritingBoard(host,{request,canWrite=false}){
   if(b.dataset.boardDelete!==undefined){void remove(Number(b.dataset.boardDelete));return;}
   switch(b.dataset.boardAction){
    case 'completed':showStatus('approved');break;
+   case 'questions':showStatus('question_only');break;
    case 'revision':showStatus('needs_revision');break;
    case 'pending':case 'active':showStatus('submitted');break;
-   case 'reset':host.querySelector('form').reset();filter={search:'',kind:'',status:'submitted'};page=0;load();break;
+   case 'reset':host.querySelector('form').reset();filter={...initialFilter};page=0;load();break;
    case 'prev':if(page>0){page--;load();}break;
    case 'next':if(data&&(page+1)*data.pageSize<data.total){page++;load();}break;
    case 'reload':load();break;

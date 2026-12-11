@@ -1,0 +1,196 @@
+.ip-report-banner {
+  position: relative;
+  display: flex;
+  isolation: isolate;
+  align-items: center;
+  overflow: hidden;
+  width: 100%;
+  padding: clamp(18px, 4vw, 30px);
+  margin: 0 0 16px;
+  border: 1px solid #0e5148;
+  border-radius: 20px;
+  background: linear-gradient(115deg, #103f37 6%, #0a5146 72%, #125f50);
+  color: #fff;
+  text-align: left;
+  cursor: pointer;
+}
+.ip-report-banner:hover .ip-report-banner-cta { background: #fff0c8; }
+.ip-report-banner:focus-visible { outline: 3px solid #2d8d72; outline-offset: 3px; }
+.ip-report-banner-copy { display: grid; gap: 7px; position: relative; z-index: 1; font-size: .91rem; }
+.ip-report-banner-round { color: #bcebd4; font-weight: 750; }
+.ip-report-banner-copy strong { font-size: clamp(1.23rem, 4.8vw, 2rem); line-height: 1.24; letter-spacing: -.045em; }
+.ip-report-banner-cta {
+  justify-self: start;
+  display: inline-flex;
+  gap: 9px;
+  align-items: center;
+  background: #fff7df;
+  color: #193d32;
+  font-weight: 800;
+  border-radius: 22px;
+  padding: 8px 12px;
+  margin-top: 5px;
+}
+.ip-report-banner-art {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  right: clamp(-33px, 2vw, 30px);
+  top: 50%;
+  width: clamp(120px, 23vw, 235px);
+  aspect-ratio: 1;
+  border: 1px solid #bcebd447;
+  border-radius: 50%;
+  background: radial-gradient(circle, #90d9ac35, #c5edc607 59%, #bcebd423 60%, transparent 61%);
+  transform: translateY(-50%);
+}
+.ip-report-gift {
+  position: relative;
+  width: clamp(37px, 8vw, 79px);
+  aspect-ratio: 1.13;
+  margin-top: 12%;
+  border-radius: 5px 5px 9px 9px;
+  background: linear-gradient(90deg, #ffda8f 42%, #feebbe 42% 57%, #f7bd64 57%);
+  transform: rotate(-13deg);
+}
+.ip-report-gift::before {
+  content: "";
+  position: absolute;
+  inset: -7% -7% auto;
+  height: 30%;
+  border-radius: 5px;
+  background: linear-gradient(90deg, #ffdc95 43%, #fff0c8 43% 56%, #ffd588 56%);
+}
+.ip-report-gift i {
+  position: absolute;
+  width: 35%;
+  height: 36%;
+  top: -42%;
+  left: 16%;
+  border: 3px solid #ffe2a5;
+  border-radius: 60% 54% 0 60%;
+  transform: rotate(18deg);
+}
+.ip-report-gift i + i { left: 50%; transform: scaleX(-1) rotate(18deg); }
+
+.ip-report-page {
+  --report-blue: #254b78;
+  --report-text: #202b3a;
+  --report-muted: #566577;
+  --report-line: #dce3eb;
+  --report-field: #f7f9fc;
+  --report-gutter: clamp(16px, 5vw, 30px);
+  --report-safe-bottom: var(--ip-app-safe-bottom, env(safe-area-inset-bottom, 0px));
+  --report-footer-space: calc(68px + var(--report-safe-bottom) + var(--report-viewport-bottom, 0px));
+  max-width: 680px;
+  margin-inline: auto;
+  background: #fff;
+  color: var(--report-text);
+}
+.ip-app-shell.ip-app-reports { padding: 0 !important; background: #fff; }
+.ip-report-page [hidden] { display: none !important; }
+.ip-report-page .ip-btn { border-color: var(--report-line); color: var(--report-text); }
+.ip-report-page .ip-primary { background: var(--report-blue); border-color: var(--report-blue); color: #fff; }
+.ip-report-page :is(button,textarea):focus-visible { outline: 2px solid #567ba8; outline-offset: 2px; }
+.ip-report-header {
+  padding: calc(8px + env(safe-area-inset-top, 0px)) var(--report-gutter) 12px;
+}
+.ip-report-header p { margin: 0; color: var(--report-muted); font-size: .83rem; }
+.ip-report-header h1 { margin: 4px 0 6px; font-size: 1.6rem; line-height: 1.3; }
+.ip-report-title-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 5px 10px; margin-bottom: 5px; }
+.ip-report-title-row [data-report-view] { min-height: 40px; padding: 6px 9px; font-size: .8125rem; white-space: nowrap; }
+.ip-report-header .ip-report-back { border: 0; padding: 4px 8px 4px 0; margin-bottom: 6px; font-size: .875rem; }
+.ip-report-back span { font-size: 1.35rem; vertical-align: -.07em; margin-right: 2px; }
+.ip-report-header .ip-report-gift-message { word-break: keep-all; }
+.ip-report-nav,.ip-report-body { padding-inline: var(--report-gutter); }
+.ip-report-nav { display: flex; flex-wrap: wrap; gap: 16px; border-bottom: 1px solid var(--report-line); }
+.ip-report-page .ip-report-nav .ip-btn {
+  padding: 8px 2px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: var(--report-muted);
+  font-size: .875rem;
+}
+.ip-report-page .ip-report-nav [aria-current="page"] { border-bottom-color: var(--report-blue); color: var(--report-blue); font-weight: 700; }
+.ip-report-body { padding-block: 14px 17px; }
+.ip-report-body [data-report-form] { padding-bottom: var(--report-footer-space); }
+.ip-report-body [data-report-message]:empty { display: none; }
+.ip-report-body fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.ip-report-date-picker { margin-bottom: 15px; }
+.ip-report-date-picker > span { display: block; margin-bottom: 7px; font-size: .875rem; font-weight: 650; }
+.ip-report-date-picker small { margin-left: 3px; color: var(--report-muted); font-weight: 400; }
+.ip-report-date-buttons { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.ip-report-page .ip-report-date-buttons .ip-btn { padding: 6px 4px; font-size: .8125rem; white-space: nowrap; }
+.ip-report-page .ip-report-date-buttons [aria-pressed="true"] { background: #eef4fb; border-color: var(--report-blue); color: var(--report-blue); font-weight: 700; }
+.ip-report-questions { display: grid; gap: 10px; }
+.ip-report-question { background: #fff; border: 1px solid var(--report-line); border-radius: 11px; padding: 12px; }
+.ip-report-question-header { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 4px 8px; margin-bottom: 8px; }
+.ip-report-question-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
+.ip-report-question h3 { margin: 0; font-size: .98rem; overflow-wrap: anywhere; white-space: pre-wrap; }
+.ip-report-question label { display: grid; gap: 5px; margin: 12px 0 0; font-size: .875rem; font-weight: 650; }
+.ip-root .ip-report-page .ip-report-question textarea {
+  width: 100%;
+  min-height: 72px;
+  margin: 0;
+  padding: 10px 12px;
+  border-color: var(--report-line);
+  background: var(--report-field);
+  color: var(--report-text);
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 1.5;
+  resize: vertical;
+}
+.ip-report-page [data-report-form] textarea { scroll-margin-bottom: var(--report-footer-space); }
+.ip-report-page .ip-report-remove,
+.ip-report-page .ip-report-answer-toggle { min-height: 40px; padding: 6px 9px; font-size: .8125rem; white-space: nowrap; }
+.ip-report-page .ip-report-remove { border-color: transparent; color: var(--report-muted); }
+.ip-report-page .ip-report-answer-toggle { color: var(--report-blue); }
+.ip-report-page .ip-report-answer-toggle[aria-expanded="true"] { background: #eef4fb; border-color: #bccde0; }
+.ip-report-page .ip-report-followup-add {
+  min-height: 40px;
+  padding: 5px 8px;
+  margin-top: 4px;
+  border-color: transparent;
+  color: var(--report-blue);
+  font-size: .8125rem;
+}
+.ip-report-followup-fields:not(:empty) {
+  display: grid;
+  gap: 6px;
+  margin-top: 12px;
+  padding-left: 12px;
+  border-left: 2px solid var(--report-line);
+}
+.ip-report-followup-header { display: flex; align-items: center; justify-content: space-between; }
+.ip-report-followup-header label { margin: 0; }
+.ip-report-followup-list { margin-block: 8px; font-size: .875rem; }
+.ip-report-followup-list ol { margin: 6px 0; padding-left: 24px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ip-report-actions {
+  position: fixed;
+  z-index: 20;
+  inset-inline: 0;
+  bottom: var(--report-viewport-bottom, 0px);
+  border-top: 1px solid var(--report-line);
+  background: #fff;
+  box-shadow: 0 -4px 14px #19283e0d;
+}
+.ip-report-action-buttons {
+  max-width: 680px;
+  margin-inline: auto;
+  padding: 10px var(--report-gutter) calc(10px + var(--report-safe-bottom));
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 8px;
+}
+.ip-report-record { margin-bottom: 10px; }
+.ip-report-record-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.ip-report-record h3 { margin-block: 8px; }
+.ip-report-record details { margin-block: 10px; }
+.ip-report-record .ip-review-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 420px) {
+  .ip-report-banner-art { right: -30px; top: 65%; opacity: .45; }
+  .ip-report-banner-copy { max-width: 93%; }
+}

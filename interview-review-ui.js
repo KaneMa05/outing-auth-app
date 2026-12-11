@@ -1,6 +1,6 @@
 import {interviewTracks} from './client/interview-tracks.js?v=20261102-source-tracks';
 import {mountAIUsage} from './interview-ai-usage.js?v=20261102-ai-answers';
-import {mountWritingBoard} from './interview-writing-board.js?v=20261120-history-bottom';
+import {mountWritingBoard} from './interview-writing-board.js?v=20261211-round3-dates';
 import {writingCorrections} from './interview-writing-annotations.js?v=20261120-history-bottom';
 import {getTopicQuestions} from './interview-prep-prompts.js';
 import {basicFields,basicFieldText} from './client/interview-basic-fields.js?v=20261024-school-status';
@@ -28,9 +28,9 @@ const failure=e=>({'unauthorized':'로그인이 만료되었습니다. 다시 �
 export function mountReview(host,options){
  let view='board',current=null;
  host.classList.add('ip-review');
- host.innerHTML='<nav class="ip-toolbar" aria-label="첨삭 관리 보기"><button type="button" class="ip-btn" data-review-view="board" aria-current="page">제출물 게시판</button><button type="button" class="ip-btn" data-review-view="students">학생별 전체 기록</button></nav><div data-review-view-content></div>';
+ host.innerHTML='<nav class="ip-toolbar" aria-label="첨삭 관리 보기"><button type="button" class="ip-btn" data-review-view="board" aria-current="page">제출물 게시판</button><button type="button" class="ip-btn" data-review-view="reports">2026.3차 면접</button><button type="button" class="ip-btn" data-review-view="students">학생별 전체 기록</button></nav><div data-review-view-content></div>';
  const content=host.querySelector('[data-review-view-content]');
- const mount=()=>{current?.destroy();current=view==='board'?mountWritingBoard(content,options):mountStudentReview(content,options);};
+ const mount=()=>{current?.destroy();current=view==='students'?mountStudentReview(content,options):mountWritingBoard(content,{...options,interviewReports:view==='reports'});};
  host.onclick=e=>{const b=e.target.closest('[data-review-view]');if(!b||b.dataset.reviewView===view||!current.canLeave())return;e.stopPropagation();view=b.dataset.reviewView;host.querySelectorAll('[data-review-view]').forEach(n=>{if(n===b)n.setAttribute('aria-current','page');else n.removeAttribute('aria-current');});mount();};
  mount();return {ready:current.ready,canLeave:()=>current.canLeave(),destroy(){current.destroy();host.onclick=null;}};
 }

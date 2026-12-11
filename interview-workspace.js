@@ -5,6 +5,7 @@ import {mountDiagnosis} from './interview-diagnosis-ui.js?v=20261024-school-stat
 import {mountAptitude} from './client/interview-aptitude.mjs?v=20261116-aptitude-percentile';
 import {mountMyResources,interviewMyProfile} from './client/interview-my-resources.mjs?v=20261210-mock-results-restore';
 import {enrollmentEnded,enrollmentNotice,watchEnrollment} from './client/interview-enrollment-access.js?v=20261125-termination';
+import {interviewReportBanner,mountInterviewReports} from './interview-2026-round3.js?v=20261211-round3-dates';
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const areas=[['basic','기본 이력'],['experiences','인생그래프']];
 const menus=[['db','나의 DB 정리하기'],['introduction','자기소개 작성하기'],['motivation','지원동기 작성하기'],['public_service','공직관 작성하기'],['core','핵심 25제 작성하기'],['aptitude','적성 모의고사'],['my','마이']];
@@ -36,8 +37,21 @@ export async function mountWorkspace(host,{request,aiRequest,account={},initialP
   if(enrollmentEnded(enrollmentAccess)&&(enrollmentAccess.terminationScope==='app'||page!=='aptitude'||account.accessProduct==='interview_only')){
    contentHost.innerHTML=enrollmentNotice(enrollmentAccess,{aptitude:account.accessProduct!=='interview_only'&&enrollmentAccess.appEnabled===true,exit:!!onExit,logout:!!onLogout});busy=false;return;
   }
+  if(page==='reports'){
+   try{
+    child=mountInterviewReports(contentHost,{request,onBack:async()=>{
+     if(!canLeave())return;
+     page='db';
+     await render();
+     window.scrollTo({top:0,behavior:'auto'});
+     contentHost.querySelector('[data-interview-reports]')?.focus({preventScroll:true});
+    }});
+   }finally{busy=false;}
+   return;
+  }
   const title=visibleMenus.find(m=>m[0]===page)[1];
   contentHost.innerHTML=`<nav class="ip-tabs ip-workspace-tabs" aria-label="면접 준비">${visibleMenus.map(([id,label])=>`<button type="button" class="ip-btn" data-workspace-page="${id}" ${id===page?'aria-current="page"':''}>${compactNavigation?label.replace(' 작성하기',''):label}</button>`).join('')}</nav>
+   ${page==='db'&&!compactNavigation&&account.accessProduct!=='aptitude_only'?interviewReportBanner():''}
    <section class="ip-hero ip-workspace-hero"><div class="ip-workspace-hero-copy"><span class="ip-workspace-kicker">나의 경험에서 시작하는 면접 준비</span><h2>${title}</h2><p>${page==='db'?'기본 이력부터 경험과 가치관까지, 나의 답변에 사용할 소재를 한곳에 정리하세요.':page==='core'?'핵심인성 질문마다 나만의 답변을 작성하세요.':'나의 DB에 정리한 경험과 생각을 바탕으로 작성하세요.'}</p></div><div class="ip-workspace-hero-art" aria-hidden="true"><span></span><span></span><span></span></div></section>
    <p class="ip-message" data-workspace-message role="status"></p>
    ${page==='db'?`<div class="ip-db-layout">${navigation()}<div data-db-editor></div></div>`:page==='my'?'<div data-workspace-my></div>':'<div data-writing-host></div><div data-workspace-ai></div><div data-workspace-writing-history></div>'}`;
@@ -97,6 +111,15 @@ export async function mountWorkspace(host,{request,aiRequest,account={},initialP
  };
  host.addEventListener('input',invalidate,true);host.addEventListener('change',invalidate,true);host.addEventListener('click',invalidate,true);
  async function onClick(e){
+  const report=e.target.closest('[data-interview-reports]');
+  if(report){
+   if(!destroyed&&canLeave()){
+    page='reports';
+    await render();
+    window.scrollTo({top:0,behavior:'auto'});
+   }
+   return;
+  }
   const enrollment=e.target.closest('[data-enrollment-aptitude],[data-enrollment-refresh],[data-enrollment-exit],[data-enrollment-logout]');
   if(enrollment&&!destroyed&&['data-enrollment-aptitude','data-enrollment-refresh','data-enrollment-exit','data-enrollment-logout'].some(name=>enrollment.hasAttribute(name))){
    if(enrollment.hasAttribute('data-enrollment-aptitude')){page='aptitude';await render();}

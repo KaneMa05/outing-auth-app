@@ -7,6 +7,8 @@ const { isPreviewStudent } = require('../lib/interview-preview-access');
 const { authenticatePortal } = require('../lib/interview-web-auth');
 const writingSubmissionOpensAt=Date.parse('2026-11-23T00:00:00+09:00');
 const scheduledWritingKinds=new Set(['introduction','motivation','public_service']);
+const reportActions=new Set(['interview_report_list','interview_report_submit','interview_report_answer','interview_report_history',
+  'admin_interview_report_board','admin_interview_report_detail','admin_interview_report_history','admin_interview_report_feedback','admin_interview_report_delete']);
 const actions = new Set(['admin_question_example_detail','admin_question_example_save','practice_reference','admin_app_feedback_list','admin_app_feedback_update','admin_mock_monitor','admin_cli_status','admin_question_taxonomy_save','admin_draft_worker_status','admin_assignment_detail','admin_ai_usage','admin_assignment_overview','practice_bootstrap','mock_status','status','home','bootstrap','questions','question_detail','note_save','history',
   'admin_enrollment_list','admin_enrollment_history','admin_enrollment_reason_save','admin_enrollment_change',
   'admin_mock_score_roster','admin_mock_score_detail',
@@ -15,12 +17,42 @@ const actions = new Set(['admin_question_example_detail','admin_question_example
   'admin_analysis_catalog','admin_analysis_questions','admin_analysis_detail','admin_analysis_save','admin_core_questions','core_questions',
   'life_get','life_save','diagnosis_get','diagnosis_save','admin_life_get','admin_life_feedback','admin_applications','admin_application_decide','admin_application_product_save',
   'admin_writing_board','admin_writing_delete','writing_list','writing_save','writing_history','admin_writing_history','admin_writing_list','admin_writing_feedback','admin_review_students','admin_review_detail',
-  'admin_rubric_list','admin_rubric_detail','admin_rubric_save']);
+  'admin_rubric_list','admin_rubric_detail','admin_rubric_save',...reportActions]);
 const reads = new Set(['admin_question_example_detail','admin_app_feedback_list','admin_mock_monitor','admin_cli_status','admin_draft_worker_status','admin_assignment_detail','admin_ai_usage','admin_assignment_overview','admin_writing_board','admin_writing_history','admin_catalog','admin_members','admin_questions','admin_question_detail','admin_history','admin_note_detail',
-  'admin_enrollment_list','admin_enrollment_history',
+  'admin_enrollment_list','admin_enrollment_history','admin_interview_report_board','admin_interview_report_detail','admin_interview_report_history',
   'admin_mock_score_roster','admin_mock_score_detail',
   'admin_analysis_catalog','admin_analysis_questions','admin_analysis_detail','admin_core_questions','admin_life_get','admin_applications','admin_writing_list','admin_review_students','admin_review_detail','admin_rubric_list','admin_rubric_detail']);
 const fail = (code,status=400) => { throw Object.assign(new Error(code),{status}); };
+function validateReport(body) {
+  const {action,items,itemId,revision,targetStudentId,status,text,feedback,interviewType,interviewDate}=body;
+  const uuid=value=>typeof value==='string'&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(value);
+  const content=(value,max)=>typeof value==='string'&&value.length<=max&&!!value.trim();
+  if(interviewType!==undefined){
+    const filters=['','job','personality','unclassified'];
+    const allowed=action==='interview_report_submit'?['job','personality']:
+      ['interview_report_list','admin_interview_report_board'].includes(action)?filters:[];
+    if(!allowed.includes(interviewType))fail('invalid_request');
+  }
+  if(interviewDate!==undefined&&(action!=='interview_report_submit'||
+    interviewDate!==null&&(typeof interviewDate!=='string'||!/^2026-12-1[4-7]$/.test(interviewDate))))fail('invalid_request');
+  if(action==='interview_report_submit'){
+    if(!Array.isArray(items)||items.length<1||items.length>10||items.some(item=>
+      !item||!uuid(item.id)||!content(item.question,1000)||(item.answer!==null&&!content(item.answer,4000))||
+      (item.followups!==undefined&&(!Array.isArray(item.followups)||item.followups.length>5||item.followups.some(question=>!content(question,600)))))||
+      new Set(items.map(item=>item.id)).size!==items.length)fail('invalid_request');
+    return;
+  }
+  if(action==='interview_report_list')return;
+  if(action==='admin_interview_report_board'){
+    if(!['submitted','needs_revision','approved','question_only'].includes(status))fail('invalid_request');
+    return;
+  }
+  if(!uuid(itemId)||(action.startsWith('admin_')&&!targetStudentId))fail('invalid_request');
+  if(['interview_report_answer','admin_interview_report_feedback','admin_interview_report_delete'].includes(action)&&
+    (!Number.isInteger(revision)||revision<1))fail('invalid_request');
+  if(action==='interview_report_answer'&&!content(text,4000))fail('invalid_request');
+  if(action==='admin_interview_report_feedback'&&(!['needs_revision','approved'].includes(status)||typeof feedback!=='string'))fail('invalid_request');
+}
 function validate(body) {
   if (!body || Array.isArray(body) || !actions.has(body.action)) fail('unsupported_action');
   if(body.action.startsWith('admin_enrollment_'))require('../lib/interview-enrollment.cjs').validate(body);
@@ -100,12 +132,13 @@ function validate(body) {
     }
   }
   if(body.category!==undefined && !['personality','job'].includes(body.category))fail('invalid_request');
+  if(reportActions.has(body.action))validateReport(body);
   if(body.action==='admin_question_publication'&&(!body.id||body.revision<1))fail('invalid_request');
   if(body.action==='admin_question_publish' && (!Array.isArray(body.items)||body.items.length<1||body.items.length>30||
     body.items.some(q=>!q||typeof q.id!=='string'||q.id.length>120||!Number.isInteger(q.revision)||q.revision<1)))fail('invalid_request');
 }
 function createHandler({authenticate=authenticateStudent, previewAllowed=isPreviewStudent,authenticateWeb=authenticatePortal,read=requestSupabase,now=Date.now,
-  invoke=(action,actor,body)=>requestSupabase('POST',['admin_contact_list','admin_contact_save'].includes(action)?'rpc/ip_admin_contacts_service':['admin_question_example_detail','admin_question_example_save','practice_reference'].includes(action)?'rpc/ip_question_example_service':['admin_questions','admin_question_detail','admin_question_taxonomy_save'].includes(action)?'rpc/ip_taxonomy_service':['mock_status','admin_members','admin_member_save'].includes(action)?'rpc/ip_mock_access_service':action==='admin_question_publication'?'rpc/ip_question_publication_service':action==='admin_writing_board'?'rpc/ip_writing_board_service':action==='admin_writing_delete'?'rpc/ip_writing_board_delete_service':action.startsWith('diagnosis_')?'rpc/ip_diagnosis_service':['writing_history','admin_writing_history'].includes(action)?'rpc/ip_writing_history_service':action.startsWith('admin_rubric_')?'rpc/ip_rubric_service':action.startsWith('admin_review_')?'rpc/ip_review_service':/^(admin_)?writing_/.test(action)?'rpc/ip_writing_service':action.startsWith('admin_application')?'rpc/ip_portal_service':/^(admin_)?life_/.test(action)?'rpc/ip_life_service':action.startsWith('admin_analysis_')?'rpc/ip_analysis_service':['core_questions','admin_core_questions'].includes(action)?'rpc/ip_core_service':'rpc/ip_service',{p_action:action,p_actor:actor,p_body:body})}={}) {
+  invoke=(action,actor,body)=>requestSupabase('POST',reportActions.has(action)?'rpc/ip_interview_report_service':['admin_contact_list','admin_contact_save'].includes(action)?'rpc/ip_admin_contacts_service':['admin_question_example_detail','admin_question_example_save','practice_reference'].includes(action)?'rpc/ip_question_example_service':['admin_questions','admin_question_detail','admin_question_taxonomy_save'].includes(action)?'rpc/ip_taxonomy_service':['mock_status','admin_members','admin_member_save'].includes(action)?'rpc/ip_mock_access_service':action==='admin_question_publication'?'rpc/ip_question_publication_service':action==='admin_writing_board'?'rpc/ip_writing_board_service':action==='admin_writing_delete'?'rpc/ip_writing_board_delete_service':action.startsWith('diagnosis_')?'rpc/ip_diagnosis_service':['writing_history','admin_writing_history'].includes(action)?'rpc/ip_writing_history_service':action.startsWith('admin_rubric_')?'rpc/ip_rubric_service':action.startsWith('admin_review_')?'rpc/ip_review_service':/^(admin_)?writing_/.test(action)?'rpc/ip_writing_service':action.startsWith('admin_application')?'rpc/ip_portal_service':/^(admin_)?life_/.test(action)?'rpc/ip_life_service':action.startsWith('admin_analysis_')?'rpc/ip_analysis_service':['core_questions','admin_core_questions'].includes(action)?'rpc/ip_core_service':'rpc/ip_service',{p_action:action,p_actor:actor,p_body:body})}={}) {
   return async (req,res) => {
     res.setHeader('Cache-Control','no-store');
     let action;
@@ -115,7 +148,7 @@ function createHandler({authenticate=authenticateStudent, previewAllowed=isPrevi
       let body=req.body;
       if(!body){let raw='';for await(const c of req){raw+=c;if(Buffer.byteLength(raw)>400000)fail('request_too_large',413);}body=JSON.parse(raw||'{}');}
       if(typeof body==='string')body=JSON.parse(body);
-      if(Buffer.byteLength(JSON.stringify(body))>(body?.action==='admin_writing_feedback'?400000:body?.action==='life_save'?180000:body?.action==='admin_rubric_save'?200000:body?.action==='admin_question_example_save'?90000:40000))fail('request_too_large',413);
+      if(Buffer.byteLength(JSON.stringify(body))>(['admin_writing_feedback','admin_interview_report_feedback'].includes(body?.action)?400000:body?.action==='interview_report_submit'?320000:body?.action==='life_save'?180000:body?.action==='admin_rubric_save'?200000:body?.action==='admin_question_example_save'?90000:40000))fail('request_too_large',413);
       validate(body);
       action=body.action;
       let actor;
