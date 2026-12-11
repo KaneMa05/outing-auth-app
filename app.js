@@ -3320,6 +3320,7 @@ function renderStudentHome() {
   if (getStudentCategory(student) === "lecture") return renderLectureStudentHome(student);
   if (typeof isOnlineManagedTasksStudent === "function" && isOnlineManagedTasksStudent(student)) return renderOnlineManagedHome(student);
   const onlineMode = isOnlineStudentExperience(student);
+  const dday = onlineMode ? null : getAdminStudentDday();
   const activeOuting = !onlineMode && student ? getActiveOuting(student.id) : null;
   const todayAttendance = !onlineMode && student ? getStudentAttendanceForDate(student.id) : null;
   const holiday = onlineMode ? null : getAttendanceHoliday();
@@ -3328,15 +3329,15 @@ function renderStudentHome() {
   const homeAction = getStudentHomeAction(activeOuting);
   return el("div", { className: "grid student-view student-home" }, [
     renderStudentIdentityPhotoReminder(student),
-    onlineMode
-      ? null
-      : el("section", { className: "student-dday-card" }, [
+    dday
+      ? el("section", { className: "student-dday-card" }, [
           el("div", {}, [
-            el("span", {}, COAST_GUARD_EXAM_LABEL),
-            el("strong", {}, formatDday(COAST_GUARD_EXAM_DATE)),
+            el("span", {}, dday.label),
+            el("strong", {}, formatDday(dday.date)),
           ]),
-          el("p", {}, `${formatExamDate(COAST_GUARD_EXAM_DATE)} 시험 기준`),
-        ]),
+          el("p", {}, `${formatExamDate(dday.date)} 시험 기준`),
+        ])
+      : null,
     onlineMode ? renderStudyCafeHomeCard(student) : null,
     onlineMode ? null : renderStudentImportantNoticeCard(),
     !onlineMode && holiday && !todayAttendance

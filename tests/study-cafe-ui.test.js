@@ -391,6 +391,9 @@ assert.match(appSource, /themeColor\.setAttribute\("content", onlineMode \? "#0b
 assert.match(styleSource, /html\.student-online-mode\s*\{[^}]*background: #0b2746/);
 assert.match(appSource, /function openStudentDdayModal\(\)/);
 assert.match(appSource, /function openAdminStudentDdayModal\(\)/);
+const studentHomeSource = appSource.match(/function renderStudentHome\(\) \{[\s\S]*?\n\}/)?.[0];
+assert.match(studentHomeSource, /getAdminStudentDday\(\)[\s\S]*?student-dday-card[\s\S]*?dday\.label[\s\S]*?formatDday\(dday\.date\)[\s\S]*?formatExamDate\(dday\.date\)/);
+assert.doesNotMatch(studentHomeSource, /COAST_GUARD_EXAM_(DATE|LABEL)/);
 assert.match(appSource, /mode: "custom"[\s\S]*?mode: "admin"/);
 assert.match(indexSource, /<button[^>]*data-online-student-dday[^>]*\bhidden[^>]*>/);
 assert.match(indexSource, /class="online-student-logo-icon" src="app-icon\.png"/);
