@@ -1,5 +1,4 @@
-import {mountWritingHistory} from './interview-writing-ui.js?v=20261126-review-complete';
-import {writingCorrections} from './interview-writing-annotations.js?v=20261120-history-bottom';
+import {writingCorrections} from './interview-writing-annotations.js?v=20261211-round3-feedback';
 import {interviewReportDates,interviewReportTypes,interviewReportTypeLabel,renderInterviewFollowups} from './client/interview-report-content.mjs?v=20261211-round3-dates';
 
 const escapeHtml=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
@@ -8,7 +7,7 @@ const giftMessage='작성시, 모두에게 작은 선물을 드립니다';
 const defaultQuestionCount=5;
 const maxFollowups=5;
 const writeAnswerLabel='내 답변 입력하기';
-const statusLabels={question_only:'질문 제출 완료',submitted:'피드백 대기',needs_revision:'보완 요청',approved:'피드백 완료'};
+const statusLabels={question_only:'질문 제출 완료',submitted:'피드백 대기',approved:'피드백 완료'};
 const failure=error=>({
   revision_conflict:'제출 내용이 바뀌었습니다. 내 제출 내역을 새로 불러온 뒤 다시 시도해주세요.',
   feedback_pending:'선생님이 답변을 확인 중입니다. 피드백을 받은 뒤 다시 제출할 수 있어요.',
@@ -70,17 +69,15 @@ export function mountInterviewReports(host,{request,onBack}){
   const viewport=window.visualViewport;
   let destroyed=false,saving=false,page=0,loadVersion=0;
   let formType='job',recordType='';
-  let history=[];
   let answers=new Map();
   const say=(text,error=false)=>{message.textContent=text;message.dataset.error=String(error);};
   const fields=()=>Array.from(questionGroups[formType].children);
   const editableAnswers=()=>Array.from(records.querySelectorAll('textarea'));
   const hasDraft=()=>[...form.querySelectorAll('textarea'),...editableAnswers()].some(field=>field.value.trim());
   const canLeave=()=>!saving&&(!hasDraft()||confirm('제출하지 않은 내용이 있습니다. 이 페이지를 나갈까요?'));
-  const clearHistory=()=>{history.forEach(view=>view.destroy());history=[];};
   const destroy=()=>{
     if(destroyed)return;
-    destroyed=true;clearHistory();
+    destroyed=true;
     window.removeEventListener('beforeunload',beforeUnload);
     viewport?.removeEventListener('resize',syncFooter);
     viewport?.removeEventListener('scroll',syncFooter);
@@ -141,26 +138,24 @@ export function mountInterviewReports(host,{request,onBack}){
     row.querySelector('textarea').focus();
   }
   function renderRecords(data){
-    clearHistory();
     answers=new Map(data.writings.map(writing=>[writing.item_id,writing]));
     records.innerHTML=data.writings.map(writing=>{
       const id=escapeHtml(writing.item_id);
-      const status=writing.submission_status;
+      const status=writing.submission_status==='needs_revision'?'approved':writing.submission_status;
       const label=statusLabels[status]||'질문 제출 완료';
       const interviewDate=interviewReportDates[writing.interview_date];
-      const editable=status!=='submitted'||writing.hidden;
+      const canAddAnswer=!writing.submitted_at;
       return `<article class="ip-report-question ip-report-record">
         <div class="ip-report-record-meta"><span class="ip-badge">${interviewReportTypeLabel(writing.interview_type)}</span>
           ${interviewDate?`<span class="ip-badge">면접일 ${interviewDate}</span>`:''}<span class="ip-badge ${escapeHtml(status)}">${label}</span></div>
         <h3>${escapeHtml(writing.prompt_snapshot)}</h3>
         ${renderInterviewFollowups(writing.followups,{expanded:true})}
         ${writing.submitted_at?`<details><summary>제출한 답변 보기</summary><p class="ip-review-text">${escapeHtml(writing.body)}</p></details>`:''}
-        ${writingCorrections(writing)}
+        ${writingCorrections(writing,{heading:'피드백'})}
         ${status==='approved'&&!writing.feedback&&!writing.annotation_marks?.length?'<p class="ip-help">선생님이 답변을 확인했습니다.</p>':''}
-        ${writing.submitted_at?`<div data-report-history="${id}"></div>`:''}
-        ${editable?`<details><summary>${writing.submitted_at?'답변 보완해서 다시 제출':writeAnswerLabel}</summary>
+        ${canAddAnswer?`<details><summary>${writeAnswerLabel}</summary>
           <form data-report-answer="${id}"><fieldset><label>나의 답변<textarea rows="4" name="answer" maxlength="4000" required></textarea></label>
-          <button class="ip-btn ip-primary" type="submit">${writing.submitted_at?'보완 답변 제출':'답변 제출'}</button></fieldset></form></details>`:''}
+          <button class="ip-btn ip-primary" type="submit">답변 제출</button></fieldset></form></details>`:''}
       </article>`;
     }).join('')||'<p class="ip-empty">아직 제출한 면접 질문이 없습니다.</p>';
     if(data.total>data.pageSize){
@@ -169,14 +164,10 @@ export function mountInterviewReports(host,{request,onBack}){
         <span>${page+1} / ${Math.ceil(data.total/data.pageSize)}</span>
         <button type="button" class="ip-btn" data-report-page="1" ${(page+1)*data.pageSize>=data.total?'disabled':''}>다음</button></div>`);
     }
-    for(const target of records.querySelectorAll('[data-report-history]')){
-      history.push(mountWritingHistory(target,{request:(_action,payload)=>request('interview_report_history',payload),kind:'interview_2026_round3',itemId:target.dataset.reportHistory}));
-    }
   }
   async function loadRecords(){
     if(destroyed)return;
     const version=++loadVersion;
-    clearHistory();
     records.innerHTML='<p role="status">제출 내역을 불러오는 중…</p>';
     try{
       const data=await request('interview_report_list',{page,interviewType:recordType});

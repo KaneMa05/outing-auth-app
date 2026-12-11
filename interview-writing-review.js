@@ -1,4 +1,4 @@
-import {mountWriting} from './interview-writing-ui.js?v=20261211-round3-dates';
+import {mountWriting} from './interview-writing-ui.js?v=20261211-round3-feedback';
 
 const host=document.querySelector('#app');
 const kinds={introduction:'자기소개',motivation:'지원동기',public_service:'공직관',core:'핵심 30제',interview_2026_round3:'2026.3차 면접'};

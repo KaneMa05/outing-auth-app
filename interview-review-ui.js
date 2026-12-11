@@ -1,6 +1,6 @@
 import {interviewTracks} from './client/interview-tracks.js?v=20261102-source-tracks';
 import {mountAIUsage} from './interview-ai-usage.js?v=20261102-ai-answers';
-import {mountWritingBoard} from './interview-writing-board.js?v=20261211-round3-dates';
+import {mountWritingBoard} from './interview-writing-board.js?v=20261211-round3-feedback';
 import {writingCorrections} from './interview-writing-annotations.js?v=20261120-history-bottom';
 import {getTopicQuestions} from './interview-prep-prompts.js';
 import {basicFields,basicFieldText} from './client/interview-basic-fields.js?v=20261024-school-status';

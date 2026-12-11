@@ -7,6 +7,7 @@ const submissionLabels={submitted:'교사 확인 대기',needs_revision:'보완 
 const emptyReviewMessage='선생님이 확인했습니다. 별도로 등록된 첨삭 내용은 없습니다.';
 const reviewedWithoutCorrections=(row,status)=>status==='approved'&&!row?.annotation_marks?.length&&!String(row?.feedback??'').trim();
 const reviewLabels={submitted:'확인 대기',needs_revision:'보완요청',approved:'첨삭완료 (수고하셨습니다.)'};
+const reportReviewLabels={submitted:'확인 대기',needs_revision:'피드백 완료',approved:'피드백 완료'};
 const submittedDate=v=>new Date(v).toLocaleString('ko-KR');
 const submissionOpensAt=Date.parse('2026-11-23T00:00:00+09:00');
 const scheduledWritingKinds=['introduction','motivation','public_service'];
@@ -18,6 +19,7 @@ export const writingFeedbackTitle=saved=>`${saved.feedback_revision!==saved.subm
 // populate another student/question after navigation or logout.
 export function mountWritingHistory(host,{request,admin=false,studentId='',kind,itemId=''}){
  let destroyed=false,busy=false,page=0,loaded=false;
+ const labels=kind==='interview_2026_round3'?reportReviewLabels:admin?reviewLabels:submissionLabels;
  host.innerHTML='<details class="ip-writing-history"><summary>회차별 제출·피드백 기록</summary><div data-rounds-content></div></details>';
  const details=host.querySelector('details'),box=host.querySelector('[data-rounds-content]');
  async function load(){
@@ -28,7 +30,7 @@ export function mountWritingHistory(host,{request,admin=false,studentId='',kind,
    if(destroyed)return;
    box.innerHTML=result.rounds.map((r,i)=>{
     const emptyReview=!admin&&reviewedWithoutCorrections(r,r.status);
-    return `<details class="ip-writing-round" ${i===0?'open':''}><summary><strong>${r.round}차 제출 · ${emptyReview?'검토 완료':(admin?reviewLabels:submissionLabels)[r.status]}</strong></summary>${emptyReview?`<p class="ip-help" data-writing-review-complete>${emptyReviewMessage}</p>`:''}<p class="ip-help">제출일 ${esc(submittedDate(r.submitted_at))}</p><h4>제출한 답변</h4><div class="ip-annotated-text">${annotatedText(r.submitted_body,r.annotation_marks,{feedback:r.feedback})}</div>${r.feedback_at?`<small>첨삭 수정일 ${esc(submittedDate(r.feedback_at))}</small>`:''}</details>`;
+    return `<details class="ip-writing-round" ${i===0?'open':''}><summary><strong>${r.round}차 제출 · ${emptyReview?'검토 완료':labels[r.status]}</strong></summary>${emptyReview?`<p class="ip-help" data-writing-review-complete>${emptyReviewMessage}</p>`:''}<p class="ip-help">제출일 ${esc(submittedDate(r.submitted_at))}</p><h4>제출한 답변</h4><div class="ip-annotated-text">${annotatedText(r.submitted_body,r.annotation_marks,{feedback:r.feedback})}</div>${r.feedback_at?`<small>첨삭 수정일 ${esc(submittedDate(r.feedback_at))}</small>`:''}</details>`;
    }).join('')||'<p>아직 제출 기록이 없습니다.</p>';
    box.insertAdjacentHTML('beforeend',`<div class="ip-toolbar"><button class="ip-btn" type="button" data-round-page="prev" ${page===0?'disabled':''}>이전</button><span>${page+1} / ${Math.max(1,Math.ceil(result.total/result.pageSize))}</span><button class="ip-btn" type="button" data-round-page="next" ${(page+1)*result.pageSize>=result.total?'disabled':''}>다음</button></div>`);
    loaded=true;
@@ -61,6 +63,8 @@ export function mountWriting(host,{request,kind='introduction',admin=false,stude
  let submissionTimer=null;
  let feedbackSaveState='idle';
  const hideDetails=admin&&hideSubmissionDetails;
+ const isInterviewReport=kind==='interview_2026_round3';
+ const labels=isInterviewReport?reportReviewLabels:admin?reviewLabels:submissionLabels;
  const submissionPending=()=>!admin&&scheduledWritingKinds.includes(kind)&&Date.now()<submissionOpensAt;
  const row=()=>rows.find(r=>r.kind===(admin?items.find(i=>i.key===selected)?.kind:kind)&&r.item_id===(items.find(i=>i.key===selected)?.id||''));
  const feedbackPending=()=>!admin&&(row()?.awaiting_feedback??(row()?.submission_status==='submitted'));
@@ -98,15 +102,15 @@ export function mountWriting(host,{request,kind='introduction',admin=false,stude
   const emptyReview=!admin&&!!saved?.submitted_at&&reviewedWithoutCorrections(saved,saved.submission_status);
   host.innerHTML=`${items.length&& (admin&&!hideQuestionPicker||kind==='core'&&!hideQuestionPicker)?`<label class="ip-writing-picker">${admin?'작성 답변 선택':'질문 선택'}<select data-writing-select>${items.map(i=>`<option value="${esc(i.key)}" ${i.key===selected?'selected':''}>${esc(i.label)}${i.retired?' (비공개·기존 답변)':''}</option>`).join('')}</select></label>`:''}
    ${admin?'':'<p class="ip-message" data-writing-message role="status"></p>'}
-   ${current?`<section class="ip-panel ip-writing-editor"><div class="ip-row"><h3>${esc(current.prompt)}</h3><span class="ip-badge" data-writing-status>${emptyReview&&saved.status==='approved'?'검토 완료':(admin?reviewLabels[saved?.submission_status]:statuses[saved?.status])||statuses[saved?.status]||'미작성'}</span></div>
+   ${current?`<section class="ip-panel ip-writing-editor"><div class="ip-row"><h3>${esc(current.prompt)}</h3><span class="ip-badge" data-writing-status>${emptyReview&&saved.status==='approved'?'검토 완료':(admin?labels[saved?.submission_status]:statuses[saved?.status])||statuses[saved?.status]||'미작성'}</span></div>
     ${saved?.interview_type?`<span class="ip-badge">${interviewReportTypeLabel(saved.interview_type)}</span>`:''}
     ${interviewDate?`<span class="ip-badge">면접일 ${interviewDate}</span>`:''}
     ${renderInterviewFollowups(saved?.followups,{expanded:true})}
-    ${hideDetails?'':saved?.submitted_at?`<div class="ip-writing-submission"><strong>${saved.submission_round||1}차 제출 · ${emptyReview?'검토 완료':(admin?reviewLabels:submissionLabels)[saved.submission_status]}</strong>${emptyReview?`<p class="ip-help" data-writing-review-complete>${emptyReviewMessage}</p>`:''}<p class="ip-help">제출일 ${esc(submittedDate(saved.submitted_at))}${saved.body!==saved.submitted_body?' · 제출 후 수정한 내용이 있습니다. 다시 제출하면 교사에게 전달됩니다.':''}</p>${!admin?`<details><summary>제출한 답변 보기</summary><p class="ip-writing-text">${esc(saved.submitted_body)}</p></details>`:''}</div>`:'<p class="ip-help">아직 교사에게 제출하지 않은 답변입니다.</p>'}
+    ${hideDetails?'':saved?.submitted_at?`<div class="ip-writing-submission"><strong>${saved.submission_round||1}차 제출 · ${emptyReview?'검토 완료':labels[saved.submission_status]}</strong>${emptyReview?`<p class="ip-help" data-writing-review-complete>${emptyReviewMessage}</p>`:''}<p class="ip-help">제출일 ${esc(submittedDate(saved.submitted_at))}${saved.body!==saved.submitted_body?' · 제출 후 수정한 내용이 있습니다. 다시 제출하면 교사에게 전달됩니다.':''}</p>${!admin?`<details><summary>제출한 답변 보기</summary><p class="ip-writing-text">${esc(saved.submitted_body)}</p></details>`:''}</div>`:'<p class="ip-help">아직 교사에게 제출하지 않은 답변입니다.</p>'}
     ${!admin||saved?.feedback_revision!==saved?.submitted_revision?writingCorrections(saved):''}
     ${admin&&!hideDetails&&saved?.submitted_at?'<div data-writing-history></div>':''}
     ${admin?`${hideDetails?'':`<p class="ip-help">${saved?.submitted_at?'교사에게 제출된 답변':'저장된 답변 · 미제출'}</p>`}<div data-writing-annotations></div>
-    <label>처리<select data-writing-review ${canWrite?'':'disabled'}><option value="needs_revision">보완요청</option><option value="approved" ${saved?.submission_status==='approved'?'selected':''}>첨삭완료 (수고하셨습니다.)</option></select></label>
+    ${isInterviewReport?'':`<label>처리<select data-writing-review ${canWrite?'':'disabled'}><option value="needs_revision">보완요청</option><option value="approved" ${saved?.submission_status==='approved'?'selected':''}>첨삭완료 (수고하셨습니다.)</option></select></label>`}
     <div class="ip-feedback-save-actions"><button type="button" class="ip-btn ip-primary" data-writing-save="feedback" ${canWrite&&saved?.submitted_at?'':'disabled'}>첨삭 저장 · 학생에게 전달</button>${typeof onClose==='function'?'<button type="button" class="ip-btn ip-primary" data-writing-close hidden>창 닫기</button>':''}</div><p class="ip-message ip-feedback-save-message" data-writing-message role="status"></p>${hideDetails?'':'<p class="ip-help">첨삭 표시나 피드백 글 없이 처리 상태만 저장할 수 있습니다. 피드백을 수정해도 회차는 늘어나지 않습니다.</p>'}`:
     `<label>나의 답변<textarea data-writing-text maxlength="10000" placeholder="나의 DB에 정리한 경험을 바탕으로 답변을 작성해주세요." ${current.retired?'readonly':''}>${esc(saved?.body||'')}</textarea></label>
     <div class="ip-row ip-help"><span data-writing-count>${(saved?.body||'').length.toLocaleString()} / 10,000자</span><span data-writing-saved>${saved?'서버에 저장됨':'아직 저장된 내용 없음'}</span></div>
@@ -163,7 +167,7 @@ export function mountWriting(host,{request,kind='introduction',admin=false,stude
   const saved=row(),current=item();
   if(!current||current.retired)return !dirty;
   const payload={kind:admin?current.kind:kind,itemId:current.id,revision:saved?.revision||0,
-   ...(admin?{targetStudentId:studentId,status:host.querySelector('[data-writing-review]').value,feedback:annotations?.getFeedback()||'',annotations:annotations?.getMarks()||[]}:
+   ...(admin?{targetStudentId:studentId,status:isInterviewReport?'approved':host.querySelector('[data-writing-review]').value,feedback:annotations?.getFeedback()||'',annotations:annotations?.getMarks()||[]}:
     {status,text:host.querySelector('[data-writing-text]').value})};
   if(!admin&&payload.status!=='draft'&&!payload.text.trim()){tell(payload.status==='submitted'?'답변을 입력한 뒤 제출해주세요.':'답변을 입력한 뒤 저장해주세요.',true);return false;}
   busy=true;annotations?.setDisabled(true);const controls=[...host.querySelectorAll('button,select,textarea')].map(n=>[n,n.disabled]);controls.forEach(([n])=>n.disabled=true);

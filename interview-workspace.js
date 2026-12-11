@@ -5,7 +5,7 @@ import {mountDiagnosis} from './interview-diagnosis-ui.js?v=20261024-school-stat
 import {mountAptitude} from './client/interview-aptitude.mjs?v=20261116-aptitude-percentile';
 import {mountMyResources,interviewMyProfile} from './client/interview-my-resources.mjs?v=20261210-mock-results-restore';
 import {enrollmentEnded,enrollmentNotice,watchEnrollment} from './client/interview-enrollment-access.js?v=20261125-termination';
-import {interviewReportBanner,mountInterviewReports} from './interview-2026-round3.js?v=20261211-round3-dates';
+import {interviewReportBanner,mountInterviewReports} from './interview-2026-round3.js?v=20261211-round3-feedback';
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const areas=[['basic','기본 이력'],['experiences','인생그래프']];
 const menus=[['db','나의 DB 정리하기'],['introduction','자기소개 작성하기'],['motivation','지원동기 작성하기'],['public_service','공직관 작성하기'],['core','핵심 25제 작성하기'],['aptitude','적성 모의고사'],['my','마이']];

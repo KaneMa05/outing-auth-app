@@ -22,11 +22,12 @@ export function annotatedText(text='',marks=[],options={}){
  }).join('');
  return result+(options.feedback?comment(options.feedback,-1,{...options,legacy:true}):'');
 }
-export function writingCorrections(saved){
+export function writingCorrections(saved,{heading}={}){
  if(!saved?.annotation_marks?.length&&!saved?.feedback)return '';
  const body=saved.feedback_body??(saved.feedback_revision===saved.submitted_revision?saved.submitted_body:'')??'';
  const prior=saved.feedback_revision!==saved.submitted_revision?'이전 제출 · ':'';
- return `<div class="ip-corrections"><strong>${prior}${saved.feedback_round||saved.submission_round||1}차 원문 첨삭</strong><div class="ip-annotated-text">${annotatedText(body,saved.annotation_marks,{feedback:saved.feedback})}</div></div>`;
+ const label=heading??`${prior}${saved.feedback_round||saved.submission_round||1}차 원문 첨삭`;
+ return `<div class="ip-corrections"><strong>${esc(label)}</strong><div class="ip-annotated-text">${annotatedText(body,saved.annotation_marks,{feedback:saved.feedback})}</div></div>`;
 }
 export function mountAnnotations(host,{text='',marks=[],feedback='',canWrite=false,showHelp=true,onChange=()=>{}}){
  let current=validMarks(text,marks).map(m=>({...m})),legacy=feedback,selection=null,commentIndex=null,disabled=!canWrite,currentColor=defaultColor;

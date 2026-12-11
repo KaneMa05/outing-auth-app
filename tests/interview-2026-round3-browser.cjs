@@ -175,6 +175,8 @@ test('interview home, optional answers, review popup and private feedback work t
   const adminType=admin.locator('[data-board-filter] [name=interviewType]');
   const adminStatus=admin.locator('[data-board-filter] [name=status]');
   const adminSearch=admin.getByRole('button',{name:'검색',exact:true});
+  assert.equal(await adminStatus.locator('option[value=needs_revision]').getAttribute('hidden'),'');
+  assert.equal(await admin.getByRole('button',{name:/보완요청/}).count(),0);
   await adminType.selectOption('personality');
   await adminStatus.selectOption('question_only');
   await adminSearch.click();
@@ -208,19 +210,43 @@ test('interview home, optional answers, review popup and private feedback work t
   await source.press('End');
   await source.press('End');
   await source.pressSequentially(feedback);
-  await popup.locator('[data-writing-review]').selectOption('needs_revision');
+  assert.equal(await popup.locator('[data-writing-review]').count(),0);
   await popup.locator('[data-writing-save=feedback]').click();
   await popup.getByText('피드백을 저장했습니다.').waitFor();
+  assert.equal(await popup.locator('[data-writing-status]').innerText(),'피드백 완료');
   await snap(popup,'admin-feedback');
   await popup.close();
+  await admin.locator('[data-board-action=reload]').click();
+  await admin.getByRole('button',{name:'피드백 완료 1건 목록 보기'}).click();
+  await admin.getByText(question,{exact:true}).waitFor();
   await jobTab.click();
   await student.getByText(feedback,{exact:true}).waitFor();
-  await snap(student,'student-feedback');
   const record=student.locator('.ip-report-record').filter({hasText:question});
-  await record.getByText('답변 보완해서 다시 제출',{exact:true}).click();
-  await record.getByRole('textbox',{name:'나의 답변'}).fill('먼저 팀의 일정과 임무를 확인하고 시간 내 실행할 수 있는 방법으로 의견을 모았습니다.');
-  await record.getByRole('button',{name:'보완 답변 제출',exact:true}).click();
+  assert.equal(await record.locator('.ip-corrections > strong').innerText(),'피드백');
+  assert.equal(await record.getByText('피드백 완료',{exact:true}).count(),1);
+  assert.equal(await record.getByText('보완 요청',{exact:true}).count(),0);
+  assert.equal(await record.getByText('회차별 제출·피드백 기록',{exact:true}).count(),0);
+  assert.equal(await record.getByText('답변 보완해서 다시 제출',{exact:true}).count(),0);
+  assert.equal(await record.getByText('내 답변 입력하기',{exact:true}).count(),0);
+  await snap(student,'student-feedback');
+  const sharedRecord=student.locator('.ip-report-record').filter({hasText:questionOnly});
+  await sharedRecord.getByText('내 답변 입력하기',{exact:true}).click();
+  await sharedRecord.getByRole('textbox',{name:'나의 답변'}).fill('먼저 구조 대상자의 위치와 주변 위험 요인을 확인하겠습니다.');
+  await sharedRecord.getByRole('button',{name:'답변 제출',exact:true}).click();
   await student.getByText('답변을 제출했습니다. 선생님의 피드백을 기다려주세요.').waitFor();
+  const reviewed=(await (await post(student,'interview_report_list')).json()).writings.find(row=>row.item_id===submitted.item_id);
+  assert.equal(reviewed.submission_status,'approved');
+  const legacyFeedback=await (await post(admin,'admin_interview_report_feedback',{
+    targetStudentId:'ip-a',itemId:reviewed.item_id,revision:reviewed.revision,status:'needs_revision',feedback
+  })).json();
+  assert.equal(legacyFeedback.writing.submission_status,'needs_revision');
+  await admin.locator('[data-board-action=reload]').click();
+  await admin.getByRole('button',{name:'기존 피드백 1건 목록 보기'}).click();
+  await admin.getByText(question,{exact:true}).waitFor();
+  await jobTab.click();
+  await record.getByText(feedback,{exact:true}).waitFor();
+  assert.equal(await record.getByText('피드백 완료',{exact:true}).count(),1);
+  assert.equal((await post(student,'interview_report_answer',{itemId:reviewed.item_id,revision:legacyFeedback.writing.revision,text:'먼저 팀의 일정과 임무를 확인했습니다.'})).status(),200);
   const history=await (await post(student,'interview_report_history',{itemId:submitted.item_id})).json();
   assert.deepEqual(history.rounds.map(row=>row.status),['submitted','needs_revision']);
   assert.equal(history.rounds[0].round,2);
@@ -242,7 +268,6 @@ test('interview home, optional answers, review popup and private feedback work t
   assert.equal((await post(student,'interview_report_submit',{items:[{...extra,followups:['달라진 꼬리질문']}]})).status(),409);
   assert.equal((await post(student,'interview_report_submit',{items:[{...extra,followups:[null]}]})).status(),400);
   assert.equal((await post(student,'interview_report_submit',{items:[{id:randomUUID(),question:'   ',answer:null}]})).status(),400);
-  assert.equal((await post(student,'interview_report_answer',{itemId:shared.item_id,revision:shared.revision,text:'질문만 제출한 뒤 답변 추가'})).status(),200);
   await student.getByRole('button',{name:'뒤로',exact:true}).click();
   await banner.waitFor();
   assert.equal(await reportPage.count(),0);
@@ -260,6 +285,7 @@ test('interview home, optional answers, review popup and private feedback work t
   await admin.goto(url+'/admin?existing=1');
   await admin.getByRole('heading',{name:'제출물 첨삭 게시판'}).waitFor();
   await admin.getByText('조건에 맞는 제출물이 없습니다.').waitFor();
+  await admin.getByRole('button',{name:'보완요청 0건 목록 보기'}).waitFor();
   assert.deepEqual(errors,[]);
 
   const {db}=preview.fixture;
