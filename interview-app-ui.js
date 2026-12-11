@@ -5,7 +5,7 @@ import {mountAptitude} from './client/interview-aptitude.mjs?v=20261127-aptitude
 import {createPracticeGateway} from './client/interview-native-practice.mjs?v=20261130-result-examples';
 import {mountNativePracticeLauncher} from './client/interview-native-practice-launcher.mjs?v=20261204-android-direct';
 import {enrollmentEnded,enrollmentNotice,watchEnrollment} from './client/interview-enrollment-access.js?v=20261125-termination';
-import {interviewReportBanner,mountInterviewReports} from './interview-2026-round3.js?v=20261211-round3-feedback';
+import {interviewReportBanner,mountInterviewReports} from './interview-2026-round3.js?v=20261211-round3-submit-flow';
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pages={introduction:'자기소개',motivation:'지원동기',public_service:'공직관',core:'핵심 25제'};
 const icons={home:'home',db:'question-board',writing:'study-todo',aptitude:'stopwatch',mock:'study-cafe',my:'mypage'};

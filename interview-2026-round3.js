@@ -63,6 +63,7 @@ export function mountInterviewReports(host,{request,onBack}){
   const submitButton=form.querySelector('[data-report-submit]');
   const dateButtons=form.querySelectorAll('[data-report-date]');
   const selectedDates=new Map();
+  const submittedTypes=new Set();
   const viewButton=screen.querySelector('[data-report-view]');
   const records=screen.querySelector('[data-report-records]');
   const message=screen.querySelector('[data-report-message]');
@@ -115,7 +116,6 @@ export function mountInterviewReports(host,{request,onBack}){
   }
   function resetQuestions(type){
     questionGroups[type].replaceChildren(...Array.from({length:defaultQuestionCount},makeQuestion));
-    if(type===formType)updateQuestions();
   }
   function updateFollowups(card){
     const followups=card.querySelector('[data-report-followups]').children;
@@ -194,7 +194,7 @@ export function mountInterviewReports(host,{request,onBack}){
   function syncDates(){
     for(const button of dateButtons)button.setAttribute('aria-pressed',String(button.dataset.reportDate===selectedDates.get(formType)));
   }
-  function switchView(view,load=true){
+  function switchView(view){
     if(saving)return;
     const writing=view==='write';
     form.hidden=!writing;
@@ -202,7 +202,7 @@ export function mountInterviewReports(host,{request,onBack}){
     window.scrollTo({top:0,behavior:'instant'});
     viewButton.textContent=writing?'내 제출·피드백':'질문 작성';
     syncTypeTabs();
-    if(!writing&&load&&!editableAnswers().some(field=>field.value.trim()))void loadRecords();
+    if(!writing&&!editableAnswers().some(field=>field.value.trim()))void loadRecords();
   }
   async function submit(event){
     const target=event.target;
@@ -229,15 +229,20 @@ export function mountInterviewReports(host,{request,onBack}){
         questionGroups[formType].querySelector('[name=question]').focus();
         return;
       }
-      if(!await save(inputs,'interview_report_submit',{items,interviewType:formType,interviewDate:selectedDates.get(formType)??null}))return;
-      resetQuestions(formType);
-      selectedDates.delete(formType);
-      syncDates();
-      const keepRecordDraft=editableAnswers().some(field=>field.value.trim());
-      if(!keepRecordDraft){recordType=formType;page=0;}
-      switchView('records',false);
-      if(!keepRecordDraft)await loadRecords();
-      say('참여해주셔서 감사합니다. 면접 질문을 제출했습니다.');
+      const submittedType=formType;
+      if(!await save(inputs,'interview_report_submit',{items,interviewType:submittedType,interviewDate:selectedDates.get(submittedType)??null}))return;
+      resetQuestions(submittedType);
+      selectedDates.delete(submittedType);
+      submittedTypes.add(submittedType);
+      if(!editableAnswers().some(field=>field.value.trim())){recordType='';page=0;}
+      const nextType=Object.keys(interviewReportTypes).find(type=>!submittedTypes.has(type));
+      if(nextType)formType=nextType;
+      syncForm();
+      say(nextType
+        ?`${interviewReportTypes[submittedType]} 질문을 제출했습니다. ${interviewReportTypes[nextType]} 질문도 이어서 작성할 수 있어요.`
+        :'두 유형의 면접 질문을 제출했습니다. 내 제출·피드백에서 확인할 수 있어요.');
+      window.scrollTo({top:0,behavior:'instant'});
+      (nextType?screen.querySelector(`[data-report-type="${nextType}"]`):viewButton).focus({preventScroll:true});
     }else if(target.matches('[data-report-answer]')){
       const writing=answers.get(target.dataset.reportAnswer);
       const answer=target.elements.namedItem('answer');
