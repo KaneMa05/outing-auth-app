@@ -8,6 +8,10 @@ let state,controller=null,busy=false,version=0,disposeLogin=null;
 const appDisplay=()=>{let returning=false;try{returning=sessionStorage.getItem('interview-app-return')==='1';}catch{}return Boolean(new URLSearchParams(location.search).get('app')==='1'||window.matchMedia?.('(display-mode: standalone)').matches||navigator.standalone||document.referrer.startsWith('android-app://')||returning);};
 const androidClient=()=>/Android/i.test(navigator.userAgent||'')||/Android/i.test(navigator.userAgentData?.platform||'')||document.referrer.startsWith('android-app://');
 const appMode=appDisplay();
+function openStudentApp(route='home'){
+ try{localStorage.removeItem('outing-interview-web-app');sessionStorage.removeItem('interview-app-return');}catch{}
+ location.assign('/index.html?entry=student#'+route);
+}
 if(appMode)try{sessionStorage.setItem('interview-app-return','1');}catch{}
 const messages={
  unauthorized:'로그인이 만료되었습니다. 다시 로그인한 뒤 시도해주세요.',
@@ -62,9 +66,11 @@ function render(){
   const useApp=appMode||state.member?.access_product==='aptitude_only'||enrollmentEnded(state.access);
   box.innerHTML='<p role="status">면접 준비 화면을 불러오는 중…</p>';
   const current=++version;
-  return import(useApp?'./interview-app-ui.js?v=20261211-round3-feedback':'./interview-workspace.js?v=20261211-round3-feedback').then(async module=>{
+  return import(useApp?'./interview-app-ui.js?v=20261211-master-student-mode':'./interview-workspace.js?v=20261211-round3-feedback').then(async module=>{
    if(current!==version)return;
-   const view=await (useApp?module.mountInterviewApp:module.mountWorkspace)(box,{account:{id:state.account.ownerId,name:state.account.name,accessProduct:state.member?.access_product,enrollmentAccess:state.access,canLinkApple:state.appleEnabled&&!state.account.appleLinked,canLinkKakao:state.kakaoEnabled&&!state.account.kakaoLinked},onLogout:async()=>{await api('logout');++version;controller?.destroy();controller=null;await refresh();},onExit:appMode?async()=>{try{localStorage.removeItem('outing-interview-web-app');sessionStorage.removeItem('interview-app-return');}catch{}location.assign('/index.html?entry=student#home');}:undefined,request:async(action,payload={})=>{
+   const view=await (useApp?module.mountInterviewApp:module.mountWorkspace)(box,{account:{id:state.account.ownerId,name:state.account.name,accessProduct:state.member?.access_product,enrollmentAccess:state.access,canLinkApple:state.appleEnabled&&!state.account.appleLinked,canLinkKakao:state.kakaoEnabled&&!state.account.kakaoLinked},onLogout:async()=>{await api('logout');++version;controller?.destroy();controller=null;await refresh();},onExit:appMode?()=>openStudentApp():undefined,
+    onSwitchStudentMode:appMode&&state.account.ownerId==='99001'?()=>openStudentApp('mypage'):undefined,
+    request:async(action,payload={})=>{
     const r=await fetch('/api/interview-prep',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({...payload,action})});
     const d=await r.json();if(!r.ok||!d.ok)throw Object.assign(Error(d.error),{code:d.error});return d;
    },aptitudeRequest:async(action,payload={})=>{
@@ -110,10 +116,7 @@ document.addEventListener('click',e=>{
  if((n.hasAttribute('data-enrollment-logout')||n.hasAttribute('data-enrollment-exit'))&&controller)return;
  run(async()=>{
   if(controller?.canLeave&&!controller.canLeave())return;
-  if(n.hasAttribute('data-student-entry')||n.hasAttribute('data-enrollment-exit')){
-   try{localStorage.removeItem('outing-interview-web-app');sessionStorage.removeItem('interview-app-return');}catch{}
-   location.assign('/index.html?entry=student#home');
-  }
+  if(n.hasAttribute('data-student-entry')||n.hasAttribute('data-enrollment-exit'))openStudentApp();
   else if(n.hasAttribute('data-apple')){const d=await api('start',{intent:n.dataset.apple},'/api/interview-apple');location.assign(d.url);}
   else if(n.hasAttribute('data-kakao')){const d=await api('kakao_start',{intent:n.dataset.kakao});location.assign(d.url);}
   else if(n.hasAttribute('data-logout')||n.hasAttribute('data-enrollment-logout')){await api('logout');++version;controller?.destroy();controller=null;host.replaceChildren();await refresh();}

@@ -8,6 +8,8 @@ const {
 } = require("./teacher-auth-utils");
 
 const MAX_TEXT_LENGTH = 500;
+const MASTER_STUDENT_ID = "99001";
+const MASTER_STUDENT_CATEGORIES = new Set(["offline", "online_managed", "lecture"]);
 const { createPhotoRegistration } = require('../lib/student-identity-photo-registration.cjs');
 
 function createHandler({manage=args=>requestSupabase('POST','rpc/student_device_manage',args),register=registerRemoteDevice,validateDevice=validateRemoteDevice,revokeDevice=revokeRemoteDevice,listDevices=loadActiveDevices,photoRegistration=createPhotoRegistration()}={}) {
@@ -21,6 +23,25 @@ return async function handler(req, res) {
   try {
     const body = await readJson(req);
     const action = String(body.action || "register").trim();
+    if (action === "master_category") {
+      res.setHeader("Cache-Control", "no-store");
+      if (body.studentId !== MASTER_STUDENT_ID || (req.headers.origin && new URL(req.headers.origin).host !== req.headers.host)) {
+        return res.status(403).json({ ok: false, error: "forbidden" });
+      }
+      if (!MASTER_STUDENT_CATEGORIES.has(body.category)) {
+        return res.status(400).json({ ok: false, error: "invalid_category" });
+      }
+      if (typeof body.deviceToken !== "string" || !body.deviceToken || body.deviceToken.length > 256) {
+        return res.status(401).json({ ok: false, error: "device_not_active" });
+      }
+      const validation = await validateDevice({ studentId: MASTER_STUDENT_ID, deviceToken: body.deviceToken });
+      if (validation?.valid !== true) {
+        return res.status(403).json({ ok: false, error: "device_not_active" });
+      }
+      const category = await updateMasterStudentCategory(body.category);
+      if (!category) return res.status(403).json({ ok: false, error: "forbidden" });
+      return res.status(200).json({ ok: true, category });
+    }
     if (!["register", "validate", "list", "revoke", "admin_list", "admin_revoke", "device_state", "device_replace", "device_request", "device_request_cancel", "admin_device_list", "admin_device_requests", "admin_device_decide"].includes(action)) {
       res.status(400).json({ ok: false, error: "unsupported_action" });
       return;
@@ -259,7 +280,17 @@ async function revokeRemoteDevice({ studentId, requesterTokenHash, targetDeviceI
   });
 }
 
-async function requestSupabase(method, path, body) {
+async function updateMasterStudentCategory(category) {
+  const rows = await requestSupabase(
+    "PATCH",
+    `students?id=eq.${MASTER_STUDENT_ID}&is_active=eq.true&account_type=eq.student&select=student_category`,
+    { student_category: category },
+    { Prefer: "return=representation" },
+  );
+  return rows?.[0]?.student_category === category ? category : null;
+}
+
+async function requestSupabase(method, path, body, headers = {}) {
   const supabaseUrl = process.env.SUPABASE_URL || "";
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
   if (!supabaseUrl || !serviceRoleKey) {
@@ -273,6 +304,7 @@ async function requestSupabase(method, path, body) {
       apikey: serviceRoleKey,
       Authorization: `Bearer ${serviceRoleKey}`,
       "Content-Type": "application/json",
+      ...headers,
     },
     body: body ? JSON.stringify(body) : undefined,
   });

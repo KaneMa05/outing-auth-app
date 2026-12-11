@@ -55,6 +55,13 @@ const routeTitles = {
   trash: "삭제 내역",
   notices: "공지 관리",
 };
+const MASTER_STUDENT_MODES = Object.freeze({
+  offline: "오프라인반",
+  online_managed: "온라인 관리반",
+  lecture: "인강생",
+  interview: "면접반",
+});
+let masterStudentModeChanging = false;
 const STUDENT_CATEGORY_ROUTES = {
   offline: new Set(["home", "student", "student-verify", "student-return", "student-done", "attendance", "grades", "mypage", "push-settings", "other-settings", "notices"]),
   online_managed: new Set(["home", "study-todo", "study-cafe", "study-character", "study-shop", "feedback", "grades", "mypage", "push-settings", "other-settings", "notifications", "notices"]),
@@ -925,7 +932,7 @@ function render() {
           "student-done": () => requireStudentAuth(renderStudentChecklist),
           attendance: () => requireStudentAuth(renderStudentAttendance),
           grades: () => requireStudentAuth(renderStudentGrades),
-          mypage: () => requireStudentAuth(renderStudentMypage),
+          mypage: () => requireStudentAuth(renderStudentMypageWithModeSwitcher),
           faq: () => requireStudentAuth(renderStudentFaq),
           "push-settings": () => requireStudentAuth(renderStudentPushSettings),
           "other-settings": () => requireStudentAuth(renderStudentOtherSettings),
@@ -1399,8 +1406,8 @@ function renderStudentAuth() {
     state.settings.studentAuthId = studentId;
     state.settings.lastStudentId = studentId;
     saveState({ skipRemote: true });
-    currentRoute = "home";
-    if (location.hash !== "#home") location.hash = "home";
+    currentRoute = isMasterStudent(selectedStudent) && currentRoute === "mypage" ? "mypage" : "home";
+    if (location.hash !== `#${currentRoute}`) location.hash = currentRoute;
     render();
     if (identityPhotoField.dataUrl) openStudentIdentityPhotoComplete();
     else notify(isTeacherAppAccount(selectedStudent)
@@ -4557,6 +4564,93 @@ function getStudentHomeAction(outing) {
     buttonText: "복귀 인증하기",
     action: () => navigate("student-return"),
   };
+}
+
+function isMasterStudent(student) {
+  return APP_MODE === "student" && student?.id === "99001" && !isTeacherAppAccount(student);
+}
+
+function openMasterStudentMode({ interview = false } = {}) {
+  const student = getAuthedStudent();
+  if (!isMasterStudent(student) || masterStudentModeChanging) return;
+  const token = getStudentProfile(student.id)?.deviceToken;
+  if (!token) return;
+
+  const currentMode = interview ? "interview" : getStudentCategory(student);
+  const modeInput = el("select", { id: "masterStudentMode" },
+    Object.entries(MASTER_STUDENT_MODES).map(([value, label]) => el("option", { value }, label)),
+  );
+  modeInput.value = currentMode;
+  const message = el("p", { role: "status", ariaLive: "polite", hidden: true });
+  const { confirmButton } = openInfoModal({
+    title: "수강생 구분",
+    content: el("div", {}, [field("테스트할 반", modeInput), message]),
+    confirmLabel: "변경",
+    onConfirm: async () => {
+      const mode = modeInput.value;
+      if (masterStudentModeChanging || !Object.hasOwn(MASTER_STUDENT_MODES, mode)) return;
+      if (mode === currentMode) {
+        closeInfoModal();
+        return;
+      }
+
+      masterStudentModeChanging = true;
+      confirmButton.disabled = true;
+      modeInput.disabled = true;
+      message.hidden = false;
+      message.textContent = "수강생 구분을 변경하는 중이에요.";
+      const stillSignedIn = () => isMasterStudent(getAuthedStudent()) && getStudentProfile(student.id)?.deviceToken === token;
+      try {
+        const modeKey = "outing-student-mode:" + student.id;
+        if (mode === "interview") {
+          const status = await requestInterviewPrep("status", {}, { id: student.id, token });
+          if (!stillSignedIn()) return;
+          if ((status.appEnabled ?? status.enabled) !== true || status.terminationScope === "app" || status.terminationScope === "interview") {
+            message.textContent = "면접반의 수강 등록 상태를 확인해주세요.";
+            return;
+          }
+          localStorage.setItem(modeKey, "interview");
+          prepareInterviewAppEntry.cache = { key: student.id + ":" + token, state: "ready", enabled: true };
+          closeInfoModal();
+          navigate("interview-prep");
+          return;
+        }
+
+        const result = await requestStudentDeviceAction("master_category", { studentId: student.id, deviceToken: token, category: mode });
+        if (!stillSignedIn()) return;
+        if (!result.ok || result.category !== mode) throw new Error(result.error || "master_category_failed");
+        getAuthedStudent().studentCategory = result.category;
+        localStorage.setItem(modeKey, "standard");
+        saveStateToLocalStorage();
+        closeInfoModal();
+        history.replaceState(null, "", "#home");
+        location.reload();
+      } catch (error) {
+        message.textContent = error.message === "device_not_active" || error.code === "unauthorized"
+          ? "기기 등록 상태를 확인한 뒤 다시 시도해주세요."
+          : "수강생 구분을 변경하지 못했어요. 연결을 확인하고 다시 시도해주세요.";
+      } finally {
+        masterStudentModeChanging = false;
+        confirmButton.disabled = false;
+        modeInput.disabled = false;
+      }
+    },
+  });
+}
+
+function renderStudentMypageWithModeSwitcher() {
+  const student = getAuthedStudent();
+  const view = renderStudentMypage();
+  if (isMasterStudent(student)) {
+    view.prepend(button("", "student-history-button-card student-settings-link", "button", () => openMasterStudentMode(), [
+      el("div", { className: "student-history-head" }, [
+        el("h2", {}, "수강생 구분"),
+        el("span", {}, MASTER_STUDENT_MODES[getStudentCategory(student)]),
+      ]),
+      el("span", { className: "student-settings-chevron", ariaHidden: "true" }, "›"),
+    ]));
+  }
+  return view;
 }
 
 function renderStudentMypage() {

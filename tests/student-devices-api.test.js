@@ -187,6 +187,42 @@ const originalKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   assert.equal(wrongMethod.statusCode, 405);
   assert.equal(wrongMethod.headers.Allow, "POST");
 
+  const masterRequest = { action: "master_category", studentId: "99001", category: "offline", deviceToken };
+  assert.equal((await invoke({ ...masterRequest, studentId: "18001" })).statusCode, 403);
+  assert.equal((await invoke({ ...masterRequest, category: "interview" })).statusCode, 400);
+  assert.equal((await invoke({ ...masterRequest, deviceToken: "" })).statusCode, 401);
+
+  let masterDeviceValid = false;
+  let masterStudentActive = true;
+  const categoryWrites = [];
+  global.fetch = async (url, options) => {
+    const body = JSON.parse(options.body);
+    if (options.method === "POST") {
+      assert.match(url, /\/rpc\/validate_student_device$/);
+      assert.equal(body.p_student_id, masterRequest.studentId);
+      assert.equal(body.p_device_token_hash, rpcBody.p_device_token_hash);
+      return { ok: true, status: 200, json: async () => ({ valid: masterDeviceValid }) };
+    }
+    assert.equal(options.method, "PATCH");
+    assert.equal(options.headers.Prefer, "return=representation");
+    const filter = new URL(url).searchParams;
+    assert.equal(filter.get("id"), "eq.99001");
+    assert.equal(filter.get("is_active"), "eq.true");
+    assert.equal(filter.get("account_type"), "eq.student");
+    assert.deepEqual(Object.keys(body), ["student_category"]);
+    categoryWrites.push(body.student_category);
+    return { ok: true, status: 200, json: async () => masterStudentActive ? [body] : [] };
+  };
+  assert.equal((await invoke(masterRequest)).payload.error, "device_not_active");
+  assert.deepEqual(categoryWrites, []);
+  masterDeviceValid = true;
+  for (const category of ["offline", "online_managed", "lecture"]) {
+    assert.deepEqual((await invoke({ ...masterRequest, category })).payload, { ok: true, category });
+  }
+  assert.deepEqual(categoryWrites, ["offline", "online_managed", "lecture"]);
+  masterStudentActive = false;
+  assert.equal((await invoke(masterRequest)).statusCode, 403);
+
   console.log("student-devices-api tests passed");
 })()
   .finally(() => {
