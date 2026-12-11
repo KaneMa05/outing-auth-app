@@ -1,7 +1,7 @@
-const CACHE_NAME = "outing-auth-app-v626-device-management";
+const CACHE_NAME = "outing-auth-app-v627-direct-device-replacement";
 const APP_SHELL = [
-  "/app.js?v=20261211-device-management",
-  "/styles.css?v=20261211-device-management",
+  "/app.js?v=20261211-direct-device-replacement",
+  "/styles.css?v=20261211-direct-device-replacement",
   "/app.js?v=20261210-restore-dec8",
   "/shared.js?v=20261210-restore-dec8",
   "/styles.css?v=20261210-restore-dec8",
@@ -88,7 +88,7 @@ const APP_SHELL = [
   "/ox-grade-slash.png?v=20261013-pencil",
   "/criminal-law-ox.css?v=20261005-ox-review-chapters",
   "/criminal-law-ox-access.js?v=20261013-db-pressure",
-  "/student-device-manager.js?v=20261211-device-management",
+  "/student-device-manager.js?v=20261211-direct-device-replacement",
   "/criminal-law-ox-grants-admin.js?v=20261001-pass-only",
   "/criminal-law-ox-device-admin.js?v=20261001-pass-only",
   "/fonts/GongGothicLight.woff",

@@ -1161,11 +1161,11 @@ function renderStudentAuth() {
   const authDescription = el("p", {}, compactLogin ? "오프라인 · 온라인 관리반 · 인터넷 수강생은 발급받은 등록번호로 로그인해주세요." : "고유번호를 입력해 본인 정보를 확인해주세요.");
   let selectedStudent = null;
 
-  const showResetRequestButton = (credentials) => {
+  const showDeviceReplacementButton = (credentials) => {
     resetRequestArea.innerHTML = "";
     resetRequestArea.hidden = false;
     resetRequestArea.appendChild(
-      button("기기 교체·신청", "btn secondary", "button", () => {
+      button("기기 교체", "btn secondary", "button", () => {
         const content=el("div",{className:"student-device-manager-content"});
         openInfoModal({title:"기기 등록·관리",className:"student-device-registration-modal",content});
         mountStudentDeviceManagement(content,credentials,()=>{closeInfoModal();form.requestSubmit();});
@@ -1375,8 +1375,8 @@ function renderStudentAuth() {
       if (["invalid_photo", "photo_too_large"].includes(registration.error)) return notify("사진을 확인하고 다시 선택해주세요.");
       if (registration.error === "device_limit_reached") {
         lookupResult.className = "student-auth-result error";
-        lookupResult.textContent = "등록 기기 2대를 사용 중입니다. 아래에서 기존 기기를 선택해 교체하거나 추가 교체를 신청해주세요.";
-        showResetRequestButton({studentId,passwordHash,deviceToken});
+        lookupResult.textContent = "등록 기기 2대를 사용 중입니다. 기존 기기를 하나 선택해 교체해주세요.";
+        showDeviceReplacementButton({studentId,passwordHash,deviceToken});
         return notify("등록 가능한 기기 2대를 모두 사용 중입니다.");
       }
       if (registration.error === "invalid_credentials") return notify("비밀번호가 일치하지 않습니다.");
@@ -4870,7 +4870,7 @@ async function mountStudentDeviceManagement(content,credentials,onRegistered=()=
   if(!document.querySelector("link[data-criminal-law-ox-style]"))document.head.appendChild(el("link",{rel:"stylesheet",href:"./criminal-law-ox.css?v=20261005-ox-review-chapters","data-criminal-law-ox-style":"true"}));
   content.replaceChildren(el("p",{role:"status"},"등록 기기를 확인하고 있습니다."));
   try{
-    const {mountDeviceManager}=await import("./student-device-manager.js?v=20261211-device-management");
+    const {mountDeviceManager}=await import("./student-device-manager.js?v=20261211-direct-device-replacement");
     if(!content.isConnected||content.hidden)return null;
     return mountDeviceManager(content,{onRegistered,request:async(action,body={})=>{
       const result=await requestStudentDeviceAction(action,{...body,...credentials,deviceLabel:getStudentDeviceLabel()});

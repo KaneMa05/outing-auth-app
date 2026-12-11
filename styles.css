@@ -17845,22 +17845,6 @@ body.student-online-mode .student-mypage .student-policy-links {
   overflow: auto;
 }
 
-.ox-device-rules {
-  border-top: 1px solid #e8eef6;
-  padding-top: 8px;
-}
-
-.ox-device-rules summary {
-  color: var(--accent-strong);
-  cursor: pointer;
-  font-size: 13px;
-  font-weight: 700;
-}
-
-.ox-device-rules > p {
-  padding-top: 6px;
-}
-
 .student-device-item {
   display: grid;
   gap: 8px;

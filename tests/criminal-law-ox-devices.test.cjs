@@ -131,6 +131,43 @@ test('Shared app devices: inherit registration, purchase isolation, replacement,
   assert.equal(simultaneous.filter(r=>r.status==='fulfilled').length,1);
   assert.equal(simultaneous.filter(r=>r.status==='rejected').length,1);
   await assert.rejects(call('bootstrap','one',{sessionId:s4},'b'),/device_session_changed/);
+
+  const activeLabel=simultaneous[0].status==='fulfilled'?'one':'two';
+  const activeSession=simultaneous.find(result=>result.status==='fulfilled').value.sessionId;
+  const previousState=await manage('device_state',activeLabel,{},'b');
+  const targetDeviceId=previousState.devices.find(device=>device.current).id;
+  const replacement={targetDeviceId,reason:'기기 교체',deviceLabel:'new-one'};
+  await manage('device_request','new-one',replacement,'b',true);
+  const pendingRequest=(await sql('student_device_manage','admin_device_requests',admin)).items[0];
+  await db.exec('reset role');
+  await db.exec(fs.readFileSync('supabase/migrations/20261211084542_allow_direct_student_device_replacement.sql','utf8'));
+  await db.exec('set role service_role');
+  const freeState=await manage('device_state','new-one',{},'b',true);
+  assert.equal(freeState.canReplace,true);
+  assert.equal(freeState.nextReplacementAt,null);
+  assert.equal(freeState.request,null);
+  assert.deepEqual(freeState.devices.map(device=>device.id),previousState.devices.map(device=>device.id));
+  assert.equal((await sql('student_device_manage','admin_device_requests',admin)).items[0].id,pendingRequest.id);
+  await assert.rejects(manage('device_replace','new-one',replacement,'b'),/unauthorized/);
+  await assert.rejects(manage('device_request','new-one',replacement,'b',true),/device_request_changed/);
+  const unrelatedDevice=(await manage('device_state','one',{},'legacy')).devices[0];
+  await assert.rejects(manage('device_replace','new-one',{...replacement,targetDeviceId:unrelatedDevice.id},'b',true),/invalid_request/);
+  await manage('device_replace','new-one',replacement,'b',true);
+  await assert.rejects(call('device_heartbeat',activeLabel,{sessionId:activeSession},'b'),/unauthorized/);
+  assert.ok((await call('device_start','new-one',{},'b')).sessionId);
+  assert.equal((await sql('student_device_manage','admin_device_requests',admin)).total,0);
+  await assert.rejects(sql('student_device_manage','admin_device_decide',admin,{requestId:pendingRequest.id,approve:true,reason:'이전 신청'}),/device_request_changed/);
+
+  const secondTarget=(await manage('device_state','new-one',{},'b')).devices.find(device=>device.current).id;
+  await manage('device_replace','new-two',{...replacement,targetDeviceId:secondTarget,deviceLabel:'new-two'},'b',true);
+  assert.equal((await register('extra','b')).error,'device_limit_reached');
+  const remainingDevice=(await manage('device_state','new-two',{},'b')).devices.find(device=>!device.current);
+  assert.equal((await revoke(remainingDevice.id,'new-two','b')).revoked,true);
+  assert.equal((await register('extra','b')).status,'registered');
+  assert.equal((await manage('device_state','new-two',{},'b')).devices.length,2);
+  const freeHistory=(await sql('student_device_manage','admin_device_list',admin,{memberId:'b'})).changes;
+  assert.deepEqual(freeHistory.map(change=>change.new_label),[null,'new-two','new-one']);
+
   for(const role of ['anon','authenticated']){
    await db.exec('reset role');await db.exec('set role '+role);
    await assert.rejects(manage('device_state','one',{},'b'),/permission denied/);
