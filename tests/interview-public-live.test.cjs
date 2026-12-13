@@ -19,10 +19,27 @@ test('public Live uses paid enrollment, keeps QA separate and persists consent w
   const a={...actor};delete a.aiDataConsent;await assert.rejects(invoke('reserve',a,{requestKey:randomUUID()}),/ai_consent_required/);
   assert.equal((await db.query('select count(*)::int n from ip_live_runs')).rows[0].n,beforeCount);
  });
- await t.test('기타 is excluded from admission while ordinary practice eligibility is retained',async()=>{
-  await db.exec("update ip_members set track='기타' where student_id='ip-b'");const status=await access('ip-b');assert.equal(status.betaAllowed,true);assert.equal(status.productionLiveAllowed,false);
-  assert.equal((await invoke('ready',actor)).reason,'track_not_supported');await assert.rejects(invoke('reserve',actor,{requestKey:randomUUID()}),/track_not_supported/);
-  await db.exec("update ip_members set track='공채' where student_id='ip-b'");
+ await t.test('an enrolled 기타 student can start public Live with the current question pool and consent',async()=>{
+  await db.exec(`begin;
+   update ip_members set track='기타' where student_id='ip-b';
+   insert into ip_questions(id,prompt,category,status,tracks) values
+    ('other-live-j1','안전 조치는 어떻게 하시겠습니까?','job','published',array['구조']),
+    ('other-live-j2','현장 위험을 어떻게 판단하시겠습니까?','job','published',array['구조']),
+    ('other-live-j3','현장을 어떻게 통제하시겠습니까?','job','published',array['구조']),
+    ('other-live-p1','협업 경험을 말씀해주세요.','personality','published','{}'),
+    ('other-live-p2','책임감을 발휘한 경험을 말씀해주세요.','personality','published','{}');`);
+  try {
+   const status=await access('ip-b');
+   assert.equal(status.productionLiveAllowed,true);
+   assert.equal(status.allowed,false);
+   assert.equal((await invoke('ready',actor)).ready,true);
+   await db.exec('savepoint consent_check');
+   await assert.rejects(invoke('reserve',{...actor,aiDataConsent:false},{requestKey:randomUUID()}),/ai_consent_required/);
+   await db.exec('rollback to savepoint consent_check');
+   const {run}=await invoke('reserve',actor,{requestKey:randomUUID()});
+   assert.equal(run.ai_data_consent_version,'20261204-v1');
+   assert.deepEqual(run.questions.map(q=>q.category).sort(),['job','job','job','personality','personality']);
+  } finally { await db.exec('rollback'); }
  });
  await t.test('expired, disabled, terminated and aptitude-only enrollment cannot reserve',async()=>{
   for(const change of ["expires_on='2000-01-01'","enabled=false","access_product='aptitude_only'"]){

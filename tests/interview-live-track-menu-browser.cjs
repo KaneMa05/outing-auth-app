@@ -25,7 +25,7 @@ try{
  await mount({testApp:false,liveAllowed:true});const ordinary=document.querySelector('#host').innerHTML;await mount({testApp:false});check(document.querySelector('#host').innerHTML===ordinary,'ordinary app layout stays unchanged');
 
  await mount({testApp:false,production:true,qaAllowed:false,publicAllowed:true});
- check(!!document.querySelector('[data-app-mock="ai"]'),'production enrollment can see Live without a QA grant');
+ check(!!document.querySelector('[data-app-mock="ai"]'),'production eligibility shows Live even when legacy Other-track access and QA grants are absent');
  check(document.querySelectorAll('.ip-mock-menu [data-app-mock]').length===3,'production keeps both practice entries alongside Live');
  check(!!document.querySelector('[data-app-mock="records"]'),'production keeps record entry');
  check(window.apiCalls.filter(x=>x.action==='quota').length===1,'production displays current allowance');
@@ -34,7 +34,7 @@ try{
  const close=[...document.querySelectorAll('dialog[open] button')].find(b=>b.textContent.trim()==='닫기');check(!!close,'production confirmation has cancel');close.click();await settle();
  check(window.nativeCalls.length===0&&!window.apiCalls.some(x=>x.action==='launch'),'closing production popup does not launch a session');
  await mount({testApp:false,production:true,qaAllowed:false,publicAllowed:false});
- check(!document.querySelector('[data-app-mock="ai"]')&&document.querySelectorAll('.ip-mock-menu [data-app-mock]').length===2,'production 기타 keeps practice but hides Live');
+ check(!document.querySelector('[data-app-mock="ai"]')&&document.querySelectorAll('.ip-mock-menu [data-app-mock]').length===2,'when public Live is unavailable, the two practice entries remain');
  await mount({testApp:false,production:true,qaAllowed:false,legacyStatus:true});
  check(!document.querySelector('[data-app-mock="ai"]'),'production entry fails closed before the new server capability exists');
  await mount({testApp:true,production:false,qaAllowed:false,liveAllowed:false,publicAllowed:true});
