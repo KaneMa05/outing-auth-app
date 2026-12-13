@@ -220,7 +220,7 @@ export async function mountAdmin(host,{request,canWrite=true,initialSection,onSe
     });
   }
   function stopQuestionAudio(){host.querySelectorAll('audio[data-question-audio]').forEach(audio=>audio.pause());}
-  const validSections=['app_feedback','home','applications','preassignments','review','members','topics','core','questions','analysis','job','rubrics','practice','live','ai_history','aptitude','aptitude_grades','mock_scores'];
+  const validSections=['app_feedback','home','applications','preassignments','review','question_collection','members','topics','core','questions','analysis','job','rubrics','practice','live','ai_history','aptitude','aptitude_grades','mock_scores'];
   function setSection(section){
     category=['job','rubrics'].includes(section)?'job':'personality';
     tab=section==='home'?'dashboard':section==='job'?'questions':section;
@@ -336,6 +336,13 @@ export async function mountAdmin(host,{request,canWrite=true,initialSection,onSe
     stopQuestionAudio();
     const version=++loadVersion;
     const box=host.querySelector('[data-content]');
+    if(tab==='question_collection'){
+      const {mountQuestionCollection}=await import('./client/interview-question-collection.mjs?v=20261214-question-collection');
+      if(destroyed||version!==loadVersion)return;
+      life=mountQuestionCollection(box,{request});
+      await life.ready;
+      return;
+    }
     if(tab==='mock_scores'){
       const {mountAdminMockScores}=await import('./client/interview-admin-mock-scores.mjs?v=20261210-admin-mock-results-restore');
       if(destroyed||version!==loadVersion)return;
@@ -395,7 +402,7 @@ export async function mountAdmin(host,{request,canWrite=true,initialSection,onSe
       return;
     }
     if(tab==='review'){
-      const {mountReview}=await import('./interview-review-ui.js?v=20261211-round3-feedback');
+      const {mountReview}=await import('./interview-review-ui.js?v=20261213-round3-pre-questionnaire');
       if(destroyed||version!==loadVersion)return;
       life=mountReview(box,{request,templates,canWrite});
       await life.ready;
@@ -471,7 +478,16 @@ export async function mountAdmin(host,{request,canWrite=true,initialSection,onSe
     <div class="ip-toolbar">${btn('이전','prev',page===0?'disabled':'')}<span>${page+1} 페이지</span>${btn('다음','next',list.length<30?'disabled':'')}</div>`;
     bindQuestionAudio();
   }
-  async function refresh(){stopQuestionAudio();catalog=await request('admin_catalog');shell();await load();}
+  async function refresh(){
+    stopQuestionAudio();
+    if(tab==='question_collection'){
+      life?.destroy();life=null;
+      host.innerHTML='<p class="ip-message" data-message role="status"></p><div data-content>불러오는 중…</div>';
+    }else{
+      catalog=await request('admin_catalog');shell();
+    }
+    await load();
+  }
   async function updateQuestionPublication(action,payload,success){
     const controls=[...host.querySelector('[data-editor]').querySelectorAll('input,textarea,select,button')].map(node=>({node,disabled:node.disabled}));
     controls.forEach(({node})=>node.disabled=true);

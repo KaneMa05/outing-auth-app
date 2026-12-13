@@ -1,5 +1,5 @@
 import {writingCorrections} from './interview-writing-annotations.js?v=20261211-round3-feedback';
-import {interviewReportDates,interviewReportTypes,interviewReportTypeLabel,renderInterviewFollowups} from './client/interview-report-content.mjs?v=20261211-round3-dates';
+import {interviewReportDates,interviewReportTypes,interviewReportTypeLabel,preQuestionnaireReportType,renderInterviewFollowups} from './client/interview-report-content.mjs?v=20261213-round3-pre-questionnaire';
 
 const escapeHtml=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 const title='2026.3차 면접';
@@ -7,6 +7,7 @@ const giftMessage='작성시, 모두에게 작은 선물을 드립니다';
 const defaultQuestionCount=5;
 const maxFollowups=5;
 const writeAnswerLabel='내 답변 입력하기';
+const tabLabels={job:'직무',personality:'인성'};
 const statusLabels={question_only:'질문 제출 완료',submitted:'피드백 대기',approved:'피드백 완료'};
 const failure=error=>({
   revision_conflict:'제출 내용이 바뀌었습니다. 내 제출 내역을 새로 불러온 뒤 다시 시도해주세요.',
@@ -33,12 +34,12 @@ export function mountInterviewReports(host,{request,onBack}){
     <p class="ip-report-gift-message">${giftMessage}</p></header>
     <nav class="ip-report-nav" aria-label="면접 유형">
       <button type="button" class="ip-btn" data-report-type="" hidden>전체</button>
-      ${Object.entries(interviewReportTypes).map(([type,label])=>`<button type="button" class="ip-btn" data-report-type="${type}">${label}</button>`).join('')}
+      ${Object.entries(interviewReportTypes).map(([type,label])=>`<button type="button" class="ip-btn" data-report-type="${type}">${tabLabels[type]||label}</button>`).join('')}
     </nav>
     <div class="ip-report-body">
       <p class="ip-message" role="status" data-report-message></p>
       <form data-report-form>
-        <p class="ip-help">기억나는 질문만 적어주세요.<br>답변을 입력하면 피드백까지 해드립니다.</p>
+        <p class="ip-help"><span data-report-help></span><span data-report-feedback-help hidden><br>답변을 입력하면 피드백까지 해드립니다.</span></p>
         <fieldset data-report-inputs>
           <div class="ip-report-date-picker" role="group" aria-labelledby="ip-report-date-label">
             <span id="ip-report-date-label">면접 날짜 <small>선택</small></span>
@@ -61,6 +62,8 @@ export function mountInterviewReports(host,{request,onBack}){
   const questionGroups=Object.fromEntries(Array.from(form.querySelectorAll('[data-report-questions]'),node=>[node.dataset.reportQuestions,node]));
   const addButton=form.querySelector('[data-report-add]');
   const submitButton=form.querySelector('[data-report-submit]');
+  const help=form.querySelector('[data-report-help]');
+  const feedbackHelp=form.querySelector('[data-report-feedback-help]');
   const dateButtons=form.querySelectorAll('[data-report-date]');
   const selectedDates=new Map();
   const submittedTypes=new Set();
@@ -69,7 +72,7 @@ export function mountInterviewReports(host,{request,onBack}){
   const message=screen.querySelector('[data-report-message]');
   const viewport=window.visualViewport;
   let destroyed=false,saving=false,page=0,loadVersion=0;
-  let formType='job',recordType='';
+  let formType=preQuestionnaireReportType,recordType='';
   let answers=new Map();
   const say=(text,error=false)=>{message.textContent=text;message.dataset.error=String(error);};
   const fields=()=>Array.from(questionGroups[formType].children);
@@ -97,25 +100,26 @@ export function mountInterviewReports(host,{request,onBack}){
       remove.setAttribute('aria-label','질문 '+(index+1)+' 삭제');
     });
   }
-  function makeQuestion(){
+  function makeQuestion(type){
+    const questionOnly=type===preQuestionnaireReportType;
     const card=document.createElement('section');
     card.className='ip-report-question';
     card.dataset.reportId=crypto.randomUUID();
     card.innerHTML=`<div class="ip-report-question-header">
         <h3 id="question-${card.dataset.reportId}"></h3>
         <div class="ip-report-question-actions">
-          <button type="button" class="ip-btn ip-report-answer-toggle" data-report-toggle aria-expanded="false" aria-controls="answer-${card.dataset.reportId}">${writeAnswerLabel}</button>
+          ${questionOnly?'':`<button type="button" class="ip-btn ip-report-answer-toggle" data-report-toggle aria-expanded="false" aria-controls="answer-${card.dataset.reportId}">${writeAnswerLabel}</button>`}
           <button type="button" class="ip-btn ip-report-remove" data-report-remove>삭제</button>
         </div>
       </div>
-      <textarea name="question" aria-labelledby="question-${card.dataset.reportId}" rows="2" maxlength="1000" placeholder="면접에서 받은 질문을 적어주세요."></textarea>
-      <div class="ip-report-followup-fields" data-report-followups></div>
+      <textarea name="question" aria-labelledby="question-${card.dataset.reportId}" rows="2" maxlength="1000" placeholder="${questionOnly?'사전질문지에 나온 질문을 적어주세요.':'면접에서 받은 질문을 적어주세요.'}"></textarea>
+      ${questionOnly?'':`<div class="ip-report-followup-fields" data-report-followups></div>
       <button type="button" class="ip-btn ip-report-followup-add" data-report-followup-add><span aria-hidden="true">＋</span> 꼬리질문 추가</button>
-      <label id="answer-${card.dataset.reportId}" hidden>나의 답변<textarea name="answer" rows="4" maxlength="4000" placeholder="면접에서 어떻게 답했는지 적어주세요." disabled></textarea></label>`;
+      <label id="answer-${card.dataset.reportId}" hidden>나의 답변<textarea name="answer" rows="4" maxlength="4000" placeholder="면접에서 어떻게 답했는지 적어주세요." disabled></textarea></label>`}`;
     return card;
   }
   function resetQuestions(type){
-    questionGroups[type].replaceChildren(...Array.from({length:defaultQuestionCount},makeQuestion));
+    questionGroups[type].replaceChildren(...Array.from({length:defaultQuestionCount},()=>makeQuestion(type)));
   }
   function updateFollowups(card){
     const followups=card.querySelector('[data-report-followups]').children;
@@ -144,18 +148,18 @@ export function mountInterviewReports(host,{request,onBack}){
       const status=writing.submission_status==='needs_revision'?'approved':writing.submission_status;
       const label=statusLabels[status]||'질문 제출 완료';
       const interviewDate=interviewReportDates[writing.interview_date];
-      const canAddAnswer=!writing.submitted_at;
+      const questionOnly=writing.interview_type===preQuestionnaireReportType;
       return `<article class="ip-report-question ip-report-record">
         <div class="ip-report-record-meta"><span class="ip-badge">${interviewReportTypeLabel(writing.interview_type)}</span>
           ${interviewDate?`<span class="ip-badge">면접일 ${interviewDate}</span>`:''}<span class="ip-badge ${escapeHtml(status)}">${label}</span></div>
         <h3>${escapeHtml(writing.prompt_snapshot)}</h3>
-        ${renderInterviewFollowups(writing.followups,{expanded:true})}
+        ${questionOnly?'':`${renderInterviewFollowups(writing.followups,{expanded:true})}
         ${writing.submitted_at?`<details><summary>제출한 답변 보기</summary><p class="ip-review-text">${escapeHtml(writing.body)}</p></details>`:''}
         ${writingCorrections(writing,{heading:'피드백'})}
         ${status==='approved'&&!writing.feedback&&!writing.annotation_marks?.length?'<p class="ip-help">선생님이 답변을 확인했습니다.</p>':''}
-        ${canAddAnswer?`<details><summary>${writeAnswerLabel}</summary>
+        ${!writing.submitted_at?`<details><summary>${writeAnswerLabel}</summary>
           <form data-report-answer="${id}"><fieldset><label>나의 답변<textarea rows="4" name="answer" maxlength="4000" required></textarea></label>
-          <button class="ip-btn ip-primary" type="submit">답변 제출</button></fieldset></form></details>`:''}
+          <button class="ip-btn ip-primary" type="submit">답변 제출</button></fieldset></form></details>`:''}`}
       </article>`;
     }).join('')||'<p class="ip-empty">아직 제출한 면접 질문이 없습니다.</p>';
     if(data.total>data.pageSize){
@@ -177,6 +181,8 @@ export function mountInterviewReports(host,{request,onBack}){
     }
   }
   function syncTypeTabs(){
+    viewButton.textContent=form.hidden?'질문 작성':formType===preQuestionnaireReportType?'내 제출 내역':'내 제출·피드백';
+    records.setAttribute('aria-label',recordType===preQuestionnaireReportType?'내 제출 내역':'내 제출·피드백');
     for(const button of screen.querySelectorAll('[data-report-type]')){
       const type=button.dataset.reportType;
       button.hidden=!form.hidden&&type==='';
@@ -186,7 +192,10 @@ export function mountInterviewReports(host,{request,onBack}){
   }
   function syncForm(){
     for(const [type,group] of Object.entries(questionGroups))group.hidden=type!==formType;
-    submitButton.textContent=interviewReportTypes[formType]+' 질문 제출하기';
+    const questionOnly=formType===preQuestionnaireReportType;
+    help.textContent=questionOnly?'사전질문지에서 기억나는 질문을 적어주세요.':'기억나는 질문만 적어주세요.';
+    feedbackHelp.hidden=questionOnly;
+    submitButton.textContent=interviewReportTypes[formType]+(questionOnly?' 제출':' 질문 제출하기');
     updateQuestions();
     syncTypeTabs();
     syncDates();
@@ -200,9 +209,10 @@ export function mountInterviewReports(host,{request,onBack}){
     form.hidden=!writing;
     records.hidden=writing;
     window.scrollTo({top:0,behavior:'instant'});
-    viewButton.textContent=writing?'내 제출·피드백':'질문 작성';
+    const load=!writing&&!editableAnswers().some(field=>field.value.trim());
+    if(load&&formType===preQuestionnaireReportType){recordType=formType;page=0;}
     syncTypeTabs();
-    if(!writing&&!editableAnswers().some(field=>field.value.trim()))void loadRecords();
+    if(load)void loadRecords();
   }
   async function submit(event){
     const target=event.target;
@@ -214,7 +224,7 @@ export function mountInterviewReports(host,{request,onBack}){
         const questionField=card.querySelector('[name=question]');
         const answerField=card.querySelector('[name=answer]');
         const question=questionField.value.trim();
-        const answer=answerField.disabled?null:answerField.value.trim();
+        const answer=!answerField||answerField.disabled?null:answerField.value.trim();
         const followups=Array.from(card.querySelectorAll('[name=followup]'),field=>field.value.trim()).filter(Boolean);
         if(!question&&!answer&&!followups.length)continue;
         if(!question||answer===''){
@@ -238,9 +248,10 @@ export function mountInterviewReports(host,{request,onBack}){
       const nextType=Object.keys(interviewReportTypes).find(type=>!submittedTypes.has(type));
       if(nextType)formType=nextType;
       syncForm();
-      say(nextType
-        ?`${interviewReportTypes[submittedType]} 질문을 제출했습니다. ${interviewReportTypes[nextType]} 질문도 이어서 작성할 수 있어요.`
-        :'두 유형의 면접 질문을 제출했습니다. 내 제출·피드백에서 확인할 수 있어요.');
+      const submittedMessage=submittedType===preQuestionnaireReportType?'사전질문지를 제출했습니다.':`${interviewReportTypes[submittedType]} 질문을 제출했습니다.`;
+      let nextMessage=`${viewButton.textContent}에서 확인할 수 있어요.`;
+      if(nextType)nextMessage=nextType===preQuestionnaireReportType?'사전질문지도 이어서 작성할 수 있어요.':`${interviewReportTypes[nextType]} 질문도 이어서 작성할 수 있어요.`;
+      say(`${submittedMessage} ${nextMessage}`);
       window.scrollTo({top:0,behavior:'instant'});
       (nextType?screen.querySelector(`[data-report-type="${nextType}"]`):viewButton).focus({preventScroll:true});
     }else if(target.matches('[data-report-answer]')){
@@ -288,7 +299,7 @@ export function mountInterviewReports(host,{request,onBack}){
       return;
     }
     if(button.hasAttribute('data-report-add')){
-      const card=makeQuestion();
+      const card=makeQuestion(formType);
       questionGroups[formType].append(card);updateQuestions();
       card.querySelector('[name=question]').focus();
       return;

@@ -1,5 +1,5 @@
 import {mountAnnotations,annotatedText,writingCorrections} from './interview-writing-annotations.js?v=20261120-history-bottom';
-import {interviewReportDates,interviewReportTypeLabel,renderInterviewFollowups} from './client/interview-report-content.mjs?v=20261211-round3-dates';
+import {interviewReportDates,interviewReportTypeLabel,preQuestionnaireReportType,renderInterviewFollowups} from './client/interview-report-content.mjs?v=20261213-round3-pre-questionnaire';
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const titles={introduction:'자기소개',motivation:'지원동기',public_service:'공직관',core:'핵심 30제',interview_2026_round3:'2026.3차 면접'};
 const statuses={draft:'임시저장',saved:'저장 완료',needs_revision:'보완 필요',approved:'강사 확인'};
@@ -99,6 +99,12 @@ export function mountWriting(host,{request,kind='introduction',admin=false,stude
   history?.destroy();history=null;annotations?.destroy();annotations=null;
   const current=item(),saved=row();
   const interviewDate=interviewReportDates[saved?.interview_date];
+  if(isInterviewReport&&saved?.interview_type===preQuestionnaireReportType){
+   host.innerHTML=`<section class="ip-panel ip-writing-editor"><h3>${esc(current.prompt)}</h3>
+    <span class="ip-badge">${interviewReportTypeLabel(saved.interview_type)}</span>
+    ${interviewDate?`<span class="ip-badge">면접일 ${interviewDate}</span>`:''}</section>`;
+   return;
+  }
   const emptyReview=!admin&&!!saved?.submitted_at&&reviewedWithoutCorrections(saved,saved.submission_status);
   host.innerHTML=`${items.length&& (admin&&!hideQuestionPicker||kind==='core'&&!hideQuestionPicker)?`<label class="ip-writing-picker">${admin?'작성 답변 선택':'질문 선택'}<select data-writing-select>${items.map(i=>`<option value="${esc(i.key)}" ${i.key===selected?'selected':''}>${esc(i.label)}${i.retired?' (비공개·기존 답변)':''}</option>`).join('')}</select></label>`:''}
    ${admin?'':'<p class="ip-message" data-writing-message role="status"></p>'}

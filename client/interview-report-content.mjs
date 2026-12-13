@@ -1,6 +1,7 @@
 const escapeHtml=value=>String(value).replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 
-export const interviewReportTypes={job:'직무면접',personality:'인성면접'};
+export const preQuestionnaireReportType='pre_questionnaire';
+export const interviewReportTypes={[preQuestionnaireReportType]:'사전질문지',job:'직무면접',personality:'인성면접'};
 export const interviewReportTypeLabel=type=>interviewReportTypes[type]||'미분류';
 export const interviewReportDates={
   '2026-12-14':'12.14 월',

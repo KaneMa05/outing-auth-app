@@ -32,7 +32,8 @@ async function createFixture(){
       '20261113073836_interview_application_product_changes.sql','20261113075252_interview_application_review_products.sql',
       '20261117023716_interview_practice_admin_records.sql','20261118091656_interview_job_personality_beta.sql',
       '20261125050455_interview_only_product.sql','20261125054036_interview_member_termination.sql',
-      '20261125055218_interview_course_home_and_practice.sql',migration
+      '20261125055218_interview_course_home_and_practice.sql',migration,
+      '20261213151725_interview_report_pre_questionnaire.sql','20261213151734_interview_question_collection.sql'
     ])await db.exec(fs.readFileSync(path.join(root,'supabase/migrations',file),'utf8').replace(/\r\n/g,'\n'));
     for(const [id,product] of [['ip-a','interview_package'],['ip-b','interview_only'],['ip-c','aptitude_only']]){
       await rpc('ip_mock_access_service','admin_member_save',admin,{
@@ -56,9 +57,11 @@ const request=async(action,payload={})=>{
  const response=await fetch('/api/interview-prep',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,...payload})});
  const data=await response.json();if(!response.ok)throw Object.assign(Error(data.error),{code:data.error});return data;
 };
-const canWrite=!new URLSearchParams(location.search).has('readonly');
-await mountAdmin(document.querySelector('#app'),{request,canWrite,initialSection:'review'});
-if(!new URLSearchParams(location.search).has('existing'))document.querySelector('[data-review-view="reports"]')?.click();
+const params=new URLSearchParams(location.search);
+const collection=params.has('collection');
+const canWrite=!params.has('readonly');
+await mountAdmin(document.querySelector('#app'),{request,canWrite,initialSection:collection?'question_collection':'review'});
+if(!collection&&!params.has('existing'))document.querySelector('[data-review-view="reports"]')?.click();
 </script></body></html>`;
 
 async function start({port=0,seed=true}={}){
@@ -89,6 +92,7 @@ async function start({port=0,seed=true}={}){
       authenticateWeb:req=>webAuth.authenticatePortal(req,{getConfig:()=>config,call:session}),
       previewAllowed:()=>false,read:async()=>[],
       invoke:(action,actor,body)=>{
+        if(action==='admin_interview_question_collection')return rpc('ip_interview_question_collection',action,actor,body);
         if(action.includes('interview_report_'))return report(action,actor,body);
         if(action==='mock_status')return rpc('ip_mock_access_service',action,actor,body);
         return invoke(action,actor,body);

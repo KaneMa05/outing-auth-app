@@ -9,6 +9,18 @@ body.teacher-interview-mode .brand-mark{background:#234e83}
 body.teacher-interview-mode .main-shell{min-width:0}
 body.teacher-interview-mode .ip-root>.ip-category-tabs,
 body.teacher-interview-mode .ip-root>.ip-tabs{display:none}
+.ip-collection-title h2{margin:0}
+.ip-collection-filters{display:grid;gap:12px;margin-top:16px}
+.ip-collection-filters .ip-toolbar{margin:0}
+.ip-collection-filters [aria-pressed=true]{background:#244e80;color:#fff;border-color:#244e80}
+[data-collection-export-message]:empty{display:none}
+.ip-collection-date h3{margin:0 0 6px}
+.ip-collection-type{padding-block:12px;border-top:1px solid #dce5ee}
+.ip-collection-type h4{margin:0}
+.ip-collection-type ul{display:grid;gap:10px;margin:8px 0 0;padding-left:24px}
+.ip-collection-type li p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.ip-collection-type li .ip-badge{margin-bottom:3px}
+.ip-collection-type .ip-report-followup-list{margin-top:4px;overflow-wrap:anywhere}
 @media(max-width:760px){
   .teacher-mode-switch{padding:6px 12px}
   body.teacher-interview-mode [data-editor]{scroll-margin-top:175px}
