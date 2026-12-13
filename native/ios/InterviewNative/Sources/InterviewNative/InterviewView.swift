@@ -9,13 +9,20 @@ import AVKit
     @State private var showExit = false
     @State private var deletingVideo: String?
     @State private var wasBackgrounded = false
-    @State private var showPreparationInfo = false
+    @State private var preparationSheet: PreparationSheet?
     @State private var showFeedbackRetry = false
     private var embedded = false
     private var recordsOnly = false
     private var onClose: (() -> Void)?
     private let teal = Color(red: 0.03, green: 0.49, blue: 0.45)
     private let ink = Color(red: 0.08, green: 0.17, blue: 0.26)
+    private enum PreparationSheet: String, Identifiable {
+        case information = "면접 안내"
+        #if INTERVIEW_PRODUCTION
+        case analysisConsent = "AI 분석 안내"
+        #endif
+        var id: String { rawValue }
+    }
     public init(launchCode: String, embedded: Bool = false, recordsOnly: Bool = false, onClose: (() -> Void)? = nil) { self.embedded = embedded; self.recordsOnly = recordsOnly; self.onClose = onClose; _model = StateObject(wrappedValue: InterviewModel(code: launchCode, demo: false)) }
     private func close() { if let onClose { onClose() } else { dismiss() } }
     #if DEBUG || INTERVIEW_TEST_APP || INTERVIEW_PRODUCTION
@@ -147,16 +154,7 @@ import AVKit
     private var prep: some View {
         VStack(spacing: 0) {
             #if INTERVIEW_PRODUCTION
-            VStack(alignment: .leading, spacing: 8) {
-                Text("AI 분석 안내").font(.subheadline.bold())
-                Text("답변 음성과 자막은 녹음·피드백을 위해 서버에 저장되며, AI 분석을 위해 OpenAI에 전송됩니다. 면접 영상은 이 기기에만 저장됩니다.")
-                    .font(.caption).foregroundStyle(.secondary)
-                Toggle("답변 음성·자막의 AI 분석에 동의합니다", isOn: $model.aiDataConsent)
-                    .font(.subheadline).accessibilityIdentifier("interview.ai-consent")
-                Link("개인정보 처리방침", destination: URL(string: "https://app.ronparkpass.com/app-privacy.html")!)
-                    .font(.caption)
-            }.padding(14).background(.white, in: RoundedRectangle(cornerRadius: 14))
-                .padding(.horizontal, 20).padding(.bottom, 8)
+            analysisConsentButton
             #endif
             action("내 면접 기록") { Task { await model.loadRecords() } }.padding(.horizontal, 20)
             if let failure = model.startupFailureNotice {
@@ -191,25 +189,71 @@ import AVKit
             }.padding(.horizontal, 20).padding(.vertical, 8)
         }
         #endif
-        InterviewEnvironmentPanel(check: model.environmentCheck, media: model.media, serverReady: model.ready && model.dataSharingReady, serverNotice: model.notice, checkingServer: model.checkingReady, retryServer: { Task { await model.checkReady() } }) { model.start() }
+        InterviewEnvironmentPanel(
+            check: model.environmentCheck, media: model.media, serverReady: model.ready,
+            allowsStart: model.dataSharingReady && preparationSheet == nil,
+            serverNotice: model.notice, checkingServer: model.checkingReady,
+            retryServer: { Task { await model.checkReady() } }
+        ) { model.start() }
         }
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Menu {
-                        Button { showPreparationInfo = true } label: { Label("면접 안내", systemImage: "info.circle") }
+                        Button { preparationSheet = .information } label: { Label("면접 안내", systemImage: "info.circle") }
                         Button { Task { await model.loadRecords() } } label: { Label("내 면접 기록", systemImage: "clock.arrow.circlepath") }
                         if !model.ready { Button { Task { await model.checkReady() } } label: { Label("연결 다시 확인", systemImage: "arrow.clockwise") } }
                     } label: { Image(systemName: "ellipsis.circle").accessibilityLabel("면접 안내와 기록") }
                 }
             }
-            .sheet(isPresented: $showPreparationInfo) {
+            .sheet(item: $preparationSheet) { sheet in
                 NavigationStack {
-                    ScrollView { preparationInfo.padding(24) }
-                        .navigationTitle("면접 안내").navigationBarTitleDisplayMode(.inline)
-                        .toolbar { ToolbarItem(placement: .confirmationAction) { Button("닫기") { showPreparationInfo = false } } }
+                    ScrollView {
+                        Group {
+                            switch sheet {
+                            case .information: preparationInfo
+                            #if INTERVIEW_PRODUCTION
+                            case .analysisConsent: analysisConsentInfo
+                            #endif
+                            }
+                        }.padding(24)
+                    }
+                    .navigationTitle(sheet.rawValue).navigationBarTitleDisplayMode(.inline)
+                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("닫기") { preparationSheet = nil } } }
                 }
             }
     }
+    #if INTERVIEW_PRODUCTION
+    private var analysisConsentButton: some View {
+        let status = model.aiDataConsent ? "동의 완료" : "동의 필요"
+        return Button { preparationSheet = .analysisConsent } label: {
+            HStack(spacing: 8) {
+                Label("AI 분석 안내", systemImage: "info.circle").font(.subheadline.weight(.semibold))
+                Spacer(minLength: 8)
+                Text(status).font(.caption.weight(.semibold)).foregroundStyle(model.aiDataConsent ? teal : .secondary)
+                Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 12).padding(.vertical, 6)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .background(.white, in: RoundedRectangle(cornerRadius: 12))
+        .padding(.horizontal, 20).padding(.bottom, 6)
+        .accessibilityLabel("AI 분석 안내")
+        .accessibilityValue(status)
+        .accessibilityIdentifier("interview.ai-consent.details")
+    }
+    private var analysisConsentInfo: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("답변 음성과 자막은 녹음·피드백을 위해 서버에 저장되며, AI 분석을 위해 OpenAI에 전송됩니다. 면접 영상은 이 기기에만 저장됩니다.")
+                .font(.body).foregroundStyle(.secondary)
+            Link("개인정보 처리방침", destination: URL(string: "https://app.ronparkpass.com/app-privacy.html")!)
+                .font(.subheadline)
+            Toggle("답변 음성·자막의 AI 분석에 동의합니다", isOn: $model.aiDataConsent)
+                .font(.subheadline).accessibilityIdentifier("interview.ai-consent")
+        }.frame(maxWidth: .infinity, alignment: .leading)
+    }
+    #endif
     private var preparationInfo: some View {
         VStack(alignment: .leading, spacing: 18) {
             if model.demo { Text("무료 화면 테스트 · AI 음성과 실제 답변 인식은 사용하지 않습니다.").font(.subheadline) }
