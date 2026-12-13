@@ -250,12 +250,14 @@ struct InterviewEnvironmentPolicy {
     @ObservedObject var media: InterviewMedia
     @State private var showPermissionAlert = false
     let serverReady: Bool
+    let allowsStart: Bool
     let serverNotice: String
     var checkingServer = false
     var retryServer: () -> Void = {}
     let start: () -> Void
     private let teal = Color(red: 0.03, green: 0.49, blue: 0.45)
     private var step: Int { check.stage.rawValue }
+    private var canStart: Bool { serverReady && allowsStart }
 
     var body: some View {
         GeometryReader { geometry in
@@ -270,8 +272,11 @@ struct InterviewEnvironmentPolicy {
         }
         .onAppear { check.begin(media: media) }
         .onDisappear { check.end() }
-        .onChange(of: check.ready) { value in if value && serverReady { check.startCountdown(start) } }
-        .onChange(of: serverReady) { value in if value && check.ready { check.startCountdown(start) } }
+        .onChange(of: check.ready) { value in if value && canStart { check.startCountdown(start) } }
+        .onChange(of: canStart) { value in
+            if value && check.ready { check.startCountdown(start) }
+            else if !value { check.cancelCountdown() }
+        }
         .onChange(of: check.stage) { value in if value != .speaker && needsPermissionSettings { showPermissionAlert = true } }
         .alert(check.stage == .camera ? "카메라 권한이 필요합니다" : "마이크 권한이 필요합니다", isPresented: $showPermissionAlert) {
             Button("설정 열기", action: openPermissionSettings)
@@ -311,7 +316,7 @@ struct InterviewEnvironmentPolicy {
                 if check.stage == .camera {
                 Button {
                     if check.countdown != nil { check.cancelCountdown() }
-                    else { check.startCountdown(start) }
+                    else if canStart { check.startCountdown(start) }
                 } label: {
                     HStack(spacing: 8) {
                         Text(check.countdown.map { "시작 취소 · \($0)" } ?? "면접 시작하기")
@@ -320,8 +325,8 @@ struct InterviewEnvironmentPolicy {
                 }
                 .buttonStyle(.plain).background(teal, in: RoundedRectangle(cornerRadius: 16))
                 .foregroundStyle(.white)
-                .disabled(check.countdown == nil && (!serverReady || !check.ready))
-                .opacity(check.countdown != nil || (serverReady && check.ready) ? 1 : 0.4)
+                .disabled(check.countdown == nil && (!canStart || !check.ready))
+                .opacity(check.countdown != nil || (canStart && check.ready) ? 1 : 0.4)
                 .accessibilityIdentifier("interview.start")
                 Text("점검 영상은 저장·전송되지 않습니다.").font(.caption2).foregroundStyle(.secondary)
                 } else {
