@@ -76,3 +76,67 @@ jobs:
           path: testflight-build-33.json
           if-no-files-found: error
           retention-days: 7
+
+  submit-device-verified-build:
+    if: startsWith(github.event.head_commit.message, 'Submit device-verified iOS 1.2.2 build 33')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: ronpark-app-review-signing-20261109
+    env:
+      RONPARK_TESTED_COMMIT: 398d1bd982611584a0b84bba827d3c1faf48a54b
+      RONPARK_PUBLIC_RELEASE_APPROVED: 'true'
+      RONPARK_ASC_PRIVATE_KEY_B64: ${{ secrets.RONPARK_ASC_PRIVATE_KEY_B64 }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify the device-tested native source
+        run: |
+          test "$(git rev-parse HEAD^)" = "$RONPARK_TESTED_COMMIT"
+          git diff --exit-code "$RONPARK_TESTED_COMMIT" HEAD -- native/ios
+      - name: Submit the verified TestFlight build for App Store review
+        shell: bash
+        run: |
+          node scripts/ios/read-store-release-status.cjs "$RONPARK_VERSION" "$RONPARK_BUILD_NUMBER" | tail -n 1 > store-status-before.json
+          state=$(node - <<'JS'
+          const status = require('./store-status-before.json');
+          const version = status.versions.find(entry => entry.version === process.env.RONPARK_VERSION);
+          if (version?.build && version.build !== process.env.RONPARK_BUILD_NUMBER) {
+            throw Error('The App Store version already selects another build');
+          }
+          console.log(version?.state || 'NOT_CREATED');
+          JS
+          )
+          case "$state" in
+            WAITING_FOR_REVIEW|IN_REVIEW|PENDING_APPLE_RELEASE|PENDING_DEVELOPER_RELEASE|READY_FOR_DISTRIBUTION) ;;
+            *) node scripts/ios/store-public-release.cjs prepare ;;
+          esac
+          node scripts/ios/store-public-release.cjs submit
+      - name: Verify the submitted version and build in App Store Connect
+        shell: bash
+        run: |
+          for attempt in {1..6}; do
+            node scripts/ios/read-store-release-status.cjs > store-review-122-33.json
+            if node - <<'JS'
+          const status = require('./store-review-122-33.json');
+          const submittedStates = new Set(['WAITING_FOR_REVIEW', 'IN_REVIEW', 'PENDING_APPLE_RELEASE', 'PENDING_DEVELOPER_RELEASE', 'READY_FOR_DISTRIBUTION']);
+          const version = status.versions.find(entry => entry.version === process.env.RONPARK_VERSION);
+          if (version?.build !== process.env.RONPARK_BUILD_NUMBER || !submittedStates.has(version.state)) process.exit(1);
+          console.log(JSON.stringify(version));
+          JS
+            then
+              exit 0
+            fi
+            sleep 5
+          done
+          echo 'App Store review submission for the approved build could not be verified' >&2
+          exit 1
+      - name: Keep the App Store review receipt
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: ios-preparation-layout-33-app-store-review
+          path: store-review-122-33.json
+          if-no-files-found: warn
+          retention-days: 7
