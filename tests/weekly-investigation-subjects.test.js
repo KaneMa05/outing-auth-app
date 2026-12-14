@@ -58,6 +58,19 @@ for (const [track, subjects] of [
   assert.deepEqual(plain(context.getWeeklyGradeSectionsForStudent(exam, learner).map((section) => section.subject)), subjects, `${track}: teacher grade subjects`);
 }
 
+// 해사법규는 문항별 응시 직렬이 있어, 과목 설정을 켜도 대상 직렬이 아니면 시험이 나오지 않는다.
+const subjectsFor = (track) => plain(context.getStudentExamSections(exam, { id: "fixture-student", track, cohort: 18 }).map((section) => section.subject));
+const configure = (track, subjects) => subjects.forEach((subject, sortOrder) => state.examSubjectSettings.push({ track, subject, sortOrder, isActive: true }));
+configure("해수산고 특채 항해", ["해사법규", "해사영어", "항해학"]);
+configure("일반직 - 해양오염방제 기관", ["해사법규", "기관학"]);
+assert.deepEqual(subjectsFor("해수산고 특채 항해"), ["해사법규", "해사영어", "항해학"]);
+assert.deepEqual(subjectsFor("경찰직 - 특공 전술(순경)"), ["해사법규", "해양경찰학개론", "형사법"]);
+assert.deepEqual(subjectsFor("일반직 - 해양오염방제 기관"), ["기관학"], "방제는 문항에 체크해야 해사법규가 나온다");
+state.examAnswers.forEach((answer) => { answer.targetTracks = ["일반직 - 해양오염방제 기관"]; });
+assert.deepEqual(subjectsFor("일반직 - 해양오염방제 기관"), ["해사법규", "기관학"]);
+state.examAnswers.forEach((answer) => { answer.targetTracks = ["경찰직 - 공채(순경)"]; });
+assert.match(teacher, /renderWeeklyTrackBulkButton\(section, answers, "pollution"\)/);
+
 // Reproduce week 13: only the trial-procedure answer key has been entered.
 const trial = state.examSections.find((section) => section.subject === "형사법(공판)");
 state.examAnswers = state.examAnswers.filter((answer) => answer.examSectionId === trial.id);

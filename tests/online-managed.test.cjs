@@ -152,19 +152,51 @@ test("task plan follows the 온관반 deadlines and the 설 연휴 week", () => 
 
 test("today's lectures use the online viewing day and the student's track", () => {
   assert.equal(Rules.lessonsForDate(Curriculum, "2026-12-28", "경찰직 - 공채(순경)").lessons.length, 0, "개강일(현장 OT)에는 시청할 강의가 없다");
-  assert.deepEqual(Rules.lessonsForDate(Curriculum, "2026-12-29", "경찰직 - 공채(순경)").lessons.map((l) => l.subject), ["해경학개론"]);
+  assert.deepEqual(Rules.lessonsForDate(Curriculum, "2026-12-29", "경찰직 - 공채(순경)").lessons.map((l) => l.subject), ["해양경찰학개론"]);
   const sat = Rules.lessonsForDate(Curriculum, "2027-01-02", "경찰직 - 공채(순경)").lessons;
   assert.ok(sat.some((lesson) => lesson.continued), "형사법은 토요일에 이어서 본다");
   assert.equal(Rules.lessonsForDate(Curriculum, "2027-01-02", "경찰직 - 함정요원 항해(순경)").lessons.length, 0, "형사법이 없는 직렬");
   assert.equal(Rules.trackGroup("경찰직 - 해경학과 항해(경장)"), "학특");
   assert.equal(Rules.trackGroup("경찰직 - 공채(순경)"), "공채");
-  for (const track of ["경찰직 - 경위 공채(해양-항해)", "경찰직 - 경위 공채(해양-기관)", "간부해양"]) {
+  for (const [track, subject] of [["경찰직 - 경위 공채(해양-항해)", "항해학"], ["경찰직 - 경위 공채(해양-기관)", "기관학"], ["간부해양", "항해/기관"]]) {
     assert.equal(Rules.trackGroup(track), "간부", track);
-    assert.deepEqual(Rules.lessonsForDate(Curriculum, "2027-01-07", track).lessons.map((l) => l.subject), ["항해/기관"], track);
+    assert.deepEqual(Rules.lessonsForDate(Curriculum, "2027-01-07", track).lessons.map((l) => l.subject), [subject], track);
   }
   const checklist = Rules.studyChecklistFor([{ key: "crim" }]);
   assert.equal(checklist[1].label, "기출 분석 및 OX 학습");
   assert.equal(Rules.studyChecklistFor([], {}).length, 0, "강의 없는 날은 체크리스트가 없다");
+});
+
+test("each track's timetable carries exactly its weekly exam subjects", () => {
+  // 운영의 직렬별 주간평가 과목. 함정요원 경장은 필기 주간평가가 없어 제외한다.
+  const exams = {
+    "경찰직 - 공채(순경)": ["해양경찰학개론", "해사법규", "형사법"],
+    "경찰직 - 경위 공채(해양-항해)": ["해양경찰학개론", "해사법규", "항해학", "형사법", "형사법(공판)"],
+    "경찰직 - 경위 공채(해양-기관)": ["해양경찰학개론", "해사법규", "기관학", "형사법", "형사법(공판)"],
+    "경찰직 - 해경학과 항해(경장)": ["해양경찰학개론", "형사법", "항해학", "해사영어"],
+    "경찰직 - 해경학과 기관(경장)": ["해양경찰학개론", "형사법", "기관학", "해사영어"],
+    "경찰직 - 함정요원 항해(순경)": ["해양경찰학개론", "해사법규", "항해학", "해사영어"],
+    "경찰직 - 함정요원 기관(순경)": ["해양경찰학개론", "해사법규", "기관학", "해사영어"],
+    "경찰직 - 해상교통관제(VTS)(순경)": ["해양경찰학개론", "해사법규", "항해학", "해사영어"],
+    "일반직 - 선박교통관제(VTS)": ["해사법규", "항해학", "해사영어"],
+    "경찰직 - 구조(순경)": ["해양경찰학개론"],
+    "경찰직 - 특공 전술(순경)": ["해양경찰학개론", "해사법규", "형사법"],
+    "일반직 - 해양오염방제 항해": ["해사법규", "항해/기관"],
+    "일반직 - 해양오염방제 기관": ["해사법규", "기관학"],
+    "해수산고 특채 항해": ["해사법규", "항해학", "해사영어"],
+    "해수산고 특채 기관": ["해사법규", "기관학", "해사영어"],
+    "수사특채": ["해양경찰학개론", "형사법", "형사법(공판)"],
+    "기타": ["해양경찰학개론", "해사법규", "형사법"],
+  };
+  const config = Rules.normalizeConfig({ startDate: "2026-12-28", weekCount: 15 });
+  const lessons = (track) => Array.from({ length: 15 }, (_, i) => Rules.studyWeek(Curriculum, config, i + 1, track)).flat().flatMap((day) => day.lessons);
+  for (const [track, subjects] of Object.entries(exams)) {
+    const seen = lessons(track);
+    assert.deepEqual([...new Set(seen.map((l) => l.subject))].sort(), [...subjects].sort(), track);
+    assert.ok(seen.every((l) => l.text && l.text !== "undefined"), track);
+  }
+  assert.ok(lessons("경찰직 - 함정요원 기관(순경)").every((l) => !/선박의 개요|복원력/.test(l.text)), "기관 직렬에는 항해 진도가 없다");
+  assert.ok(lessons("경찰직 - 공채(순경)").every((l) => !/공판절차/.test(l.text)), "공채에는 공판 강의가 없다");
 });
 
 test("an unconfirmed curriculum shows no lessons and plans no study items", () => {
@@ -903,7 +935,7 @@ test("hidden mode: study-week shows the test student's track and saved checklist
   assert.equal(response.code,200);
   assert.equal(response.body.days.length,7);
   const tuesday = response.body.days.find((day) => day.date === "2027-01-19");
-  assert.ok(tuesday.lessons.some(({subject}) => subject === "해경학개론"));
+  assert.ok(tuesday.lessons.some(({subject}) => subject === "해양경찰학개론"));
   assert.equal(tuesday.items.find(({key}) => key==="lecture").completed,true);
   assert.equal(tuesday.items.find(({key}) => key==="analysis").completed,false);
   assert.equal(response.body.days.find((day) => day.date === "2027-01-20").elapsed,false);

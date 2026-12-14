@@ -1822,6 +1822,7 @@ function renderWeeklyExamAnswerPanel(section, sections = [], options = {}) {
             el("div", { className: "weekly-track-bulk-actions" }, [
               renderWeeklyTrackBulkButton(section, answers, "vts"),
               renderWeeklyTrackBulkButton(section, answers, "academy"),
+              renderWeeklyTrackBulkButton(section, answers, "pollution"),
             ]),
           ])
         : null,

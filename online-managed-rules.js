@@ -470,13 +470,26 @@
     return "함정·일반직";
   }
 
+  // 직렬이 보는 과목이면 강의 하나, 아니면 null. "nav"는 "항해 진도 / 기관 진도"라서 직렬에 맞는 쪽만 남긴다.
+  function lessonForTrack(curriculum, allowed, key, text) {
+    if (key === "nav") {
+      const [sail, engine] = text.split(" / ");
+      const both = allowed.includes("sail") && allowed.includes("engine");
+      if (both) return { key, subject: curriculum.subjects.nav, text };
+      if (allowed.includes("sail")) return { key, subject: "항해학", text: sail };
+      return allowed.includes("engine") && engine ? { key, subject: "기관학", text: engine } : null;
+    }
+    if (!allowed.includes(key)) return null;
+    // 공판도 공부 방법은 형사법과 같다(목요일 강의를 이틀에 나눠 보고 OX로 확인).
+    return { key: key === "trial" ? "crim" : key, subject: curriculum.subjects[key], text };
+  }
+
   // 온관반 시청일 기준 오늘의 강의. 현장 강의 다음날 보고, 토요일 강의는 다음 주 월요일에 본다.
   // startDate(운영 설정의 1주차 월요일)를 주면 설정의 N주차를 커리큘럼 N주차로 본다. 실제 개강(커리큘럼 시작일)과 같으면 결과가 같고,
   // QA처럼 시작일을 앞당기면 진도도 그 주차를 따라간다(휴강 표시도 주차 기준). 없으면 커리큘럼 시작일을 쓴다.
   function lessonsForDate(curriculum, dateKey, track, startDate) {
     if (!curriculum?.weeks || curriculum.confirmed === false) return { offDay: false, lessons: [] };
-    const group = trackGroup(track);
-    const allowed = curriculum.trackGroups?.[group] || [];
+    const allowed = curriculum.trackSubjects?.[String(track || "").trim()] || curriculum.trackGroups?.[trackGroup(track)] || [];
     const config = { startDate: isDateKey(startDate) && kstWeekday(startDate) === 0 ? startDate : curriculum.startDate };
     const weekday = kstWeekday(dateKey);
     const lessons = [];
@@ -491,16 +504,16 @@
     for (const { week, liveDow } of candidates) {
       const items = curriculum.weeks[String(week)] || [];
       items.forEach(([dow, key, text]) => {
-        if (dow !== liveDow || key === "off" || !allowed.includes(key)) return;
-        lessons.push({ key, subject: curriculum.subjects[key], text, week });
+        if (dow !== liveDow) return;
+        const lesson = lessonForTrack(curriculum, allowed, key, text);
+        if (lesson) lessons.push({ ...lesson, week });
       });
     }
     // 형사법 목요일 현장 강의는 금·토 이틀에 나눠 본다.
     if (weekday === 5) {
       (curriculum.weeks[String(ownWeek)] || []).forEach(([dow, key, text]) => {
-        if (dow === 3 && key === "crim" && allowed.includes("crim")) {
-          lessons.push({ key, subject: curriculum.subjects[key], text: `${text} (이어서)`, week: ownWeek, continued: true });
-        }
+        const lesson = dow === 3 ? lessonForTrack(curriculum, allowed, key, text) : null;
+        if (lesson?.key === "crim") lessons.push({ ...lesson, text: `${text} (이어서)`, week: ownWeek, continued: true });
       });
     }
     return { offDay, lessons };

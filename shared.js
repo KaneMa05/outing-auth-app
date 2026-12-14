@@ -398,10 +398,14 @@ const WEEKLY_QUESTION_FIXED_TRACKS = [
   WEEKLY_POLICE_VTS_TRACK,
   "경찰직 - 경위 공채(해양-기관)",
   "경찰직 - 경위 공채(해양-항해)",
+  "경찰직 - 특공 전술(순경)",
+  "해수산고 특채 항해",
+  "해수산고 특채 기관",
 ];
 const WEEKLY_QUESTION_OPTIONAL_TRACK_GROUPS = [
   { key: "vts", label: "일반직 VTS", keywords: ["VTS"], tracks: [WEEKLY_GENERAL_VTS_TRACK] },
   { key: "academy", label: "학과특채", keywords: ["해경학과"], tracks: ["경찰직 - 해경학과 항해(경장)", "경찰직 - 해경학과 기관(경장)"] },
+  { key: "pollution", label: "해양오염방제", keywords: ["해양오염방제"], tracks: ["일반직 - 해양오염방제 항해", "일반직 - 해양오염방제 기관"] },
 ];
 const WEEKLY_QUESTION_TRACK_SCOPED_SUBJECTS = ["해사법규"];
 const WEEKLY_EXAM_ROUND_ANSWER_FILE_LIMIT = 2;

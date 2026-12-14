@@ -631,7 +631,7 @@ const Curriculum = {...require('../online-managed-curriculum.js'),confirmed:true
     const pending=await page.evaluate(student=>{qaStudent=student;window.ONLINE_MANAGED_CURRICULUM={...window.ONLINE_MANAGED_CURRICULUM,confirmed:false};
       return [renderOmStudyChecklist(student,omState.data).textContent,renderOmTimetable(omState.data).textContent];},student);
     for(const text of pending) assert.match(text,/커리큘럼을 준비하고 있어요/);
-    assert.doesNotMatch(pending[1],/형사법|해사법규|해경학개론|진도 없음/);
+    assert.doesNotMatch(pending[1],/형사법|해사법규|해양경찰학개론|진도 없음/);
     assert.deepEqual(errors,[]);console.log('online-managed browser: stage 2 and 3 flows and hidden-mode regression passed');
   } finally {if(browser)await browser.close();await new Promise(resolve=>server.close(resolve));}
 })().catch(e=>{console.error(e);process.exitCode=1;});

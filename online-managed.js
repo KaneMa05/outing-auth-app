@@ -765,7 +765,7 @@ function renderOmNoticeRows(data) {
 }
 
 // ===== 주간 시간표·진도 (시안: Curriculum) =====
-const OM_SUBJECT_COLORS = { 해경학개론: "#1ea7e8", 해사법규: "#5aa832", 항해: "#d4a900", 기관: "#d4a900", 해사영어: "#f08c00", 형사법: "#c8551b" };
+const OM_SUBJECT_COLORS = { 해양경찰학개론: "#1ea7e8", 해사법규: "#5aa832", 항해: "#d4a900", 기관: "#d4a900", 해사영어: "#f08c00", 형사법: "#c8551b" };
 function omSubjectColor(subject) {
   const key = Object.keys(OM_SUBJECT_COLORS).find((name) => String(subject || "").includes(name));
   return key ? OM_SUBJECT_COLORS[key] : "#075da4";
