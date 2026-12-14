@@ -4576,13 +4576,13 @@ function isMasterStudent(student) {
   return APP_MODE === "student" && student?.id === "99001" && !isTeacherAppAccount(student);
 }
 
-function openMasterStudentMode() {
+function openMasterStudentMode({ interview = false } = {}) {
   const student = getAuthedStudent();
   if (!isMasterStudent(student) || masterStudentModeChanging) return;
   const token = getStudentProfile(student.id)?.deviceToken;
   if (!token) return;
 
-  const currentMode = getStudentCategory(student);
+  const currentMode = interview ? "interview" : getStudentCategory(student);
   const modeInput = el("select", { id: "masterStudentMode" },
     Object.entries(MASTER_STUDENT_MODES).map(([value, label]) => el("option", { value }, label)),
   );

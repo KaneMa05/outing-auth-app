@@ -1,5 +1,6 @@
-const CACHE_NAME = "outing-auth-app-v634-om-study-goal";
+const CACHE_NAME = "outing-auth-app-v635-master-mode-return";
 const APP_SHELL = [
+  "/app.js?v=20261214-master-mode-return",
   "/app.js?v=20261214-lecture-subjects",
   "/app.js?v=20261214-curriculum-tracks",
   "/app.js?v=20261214-curriculum-pending",

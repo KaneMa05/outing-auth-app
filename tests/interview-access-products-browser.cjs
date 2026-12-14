@@ -119,6 +119,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'C:/Users/W11/.cache/cod
    assert.equal(await page.locator('.ip-app-footer [data-app-tab]').count(),5);
    assert.equal(requests.some(r=>r.url==='/api/interview-aptitude'),false);
    await page.locator('.ip-app-footer [data-app-tab=my]').click();await page.locator('[data-my-export-open]').waitFor();
+   assert.equal(await page.getByRole('button',{name:/수강생 구분/}).count(),0);
    assert.equal(await page.locator('[data-app-exit]').count(),0);
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
    await page.screenshot({path:path.join(output,'interview-only-'+width+'.png'),fullPage:true});
@@ -148,7 +149,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'C:/Users/W11/.cache/cod
    await page.locator('[data-my-export-open]').waitFor();assert.equal(await page.locator('[data-my-guide]').count(),5);
    assert.equal(await page.locator('[data-student-entry]').isVisible(),false);
    assert.equal(await page.locator('[data-app-exit]').count(),0);
-   assert.equal(await page.getByRole('button',{name:/수강생 구분/}).count(),0);
+   assert.equal(await page.getByRole('button',{name:/수강생 구분/}).count(),app?1:0);
    if(app){
     assert.equal(await page.locator('[data-app-feedback]').isVisible(),true);
     assert.equal(await page.locator('[data-app-logout]').isVisible(),true);
@@ -157,6 +158,10 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'C:/Users/W11/.cache/cod
    await page.locator('[data-my-export-open]').click();await page.locator('[data-my-export-preview]').waitFor({state:'visible'});
    await page.waitForFunction(()=>document.querySelector('[data-my-export-text]').value.includes('가상 경험 확인'));
    assert.equal(requests.filter(r=>['life_get','diagnosis_get'].includes(r.body.action)).length,2);
+   if(app){
+    await page.route('**/index.html?entry=student*',route=>route.fulfill({contentType:'text/html',body:'ok'}),{times:1});
+    await page.getByRole('button',{name:/수강생 구분/}).click();await page.waitForURL('**/index.html?entry=student#mypage');
+   }
    if(!app){
     await page.locator('[data-workspace-page=db]').click();
     await page.locator('[data-student-entry]').waitFor({state:'visible'});

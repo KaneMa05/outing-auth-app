@@ -257,14 +257,15 @@ function renderInterviewPrepModule(admin) {
     if(!admin&&!document.querySelector('link[data-interview-workspace-style]'))
       document.head.appendChild(el('link',{rel:'stylesheet',href:'./interview-portal.css?v=20261203-popup-word-wrap','data-interview-workspace-style':'true'}));
     if(!admin&&accessProduct!=='aptitude_only'&&!document.querySelector('link[data-interview-report-style]'))
-      document.head.appendChild(el('link',{rel:'stylesheet',href:'./interview-2026-round3.css?v=20261214-round3-gift-contact','data-interview-report-style':'true'}));
+      document.head.appendChild(el('link',{rel:'stylesheet',href:'./interview-2026-round3.css?v=20261214-master-mode-return','data-interview-report-style':'true'}));
     const appShell=!admin&&(isStandaloneStudentApp()||accessProduct==='aptitude_only'||['interview','app'].includes(enrollmentAccess?.terminationScope));
-    const module=await (admin?import('./interview-prep-ui.js?v=20261214-round3-gift-contact'):appShell?import('./interview-app-ui.js?v=20261214-round3-gift-contact'):import('./interview-workspace.js?v=20261214-round3-gift-contact'));
+    const module=await (admin?import('./interview-prep-ui.js?v=20261214-master-mode-return'):appShell?import('./interview-app-ui.js?v=20261214-master-mode-return'):import('./interview-workspace.js?v=20261214-master-mode-return'));
     if(renderInterviewPrepModule.view!==view)return;
     if(appShell){try{localStorage.setItem('outing-student-mode:'+student.id,'interview');}catch{}prepareInterviewAppEntry.cache={key:student.id+':'+token,state:'ready',enabled:true};}
     const controller=await (admin?module.mountAdmin:appShell?module.mountInterviewApp:module.mountWorkspace)(host,{
       account:admin?{}:{id:student.id,name:student.name,accessProduct,enrollmentAccess},
       onExit:appShell?async()=>{try{localStorage.setItem('outing-student-mode:'+student.id,'standard');}catch{}view.controller?.destroy();renderInterviewPrepModule.view=null;history.replaceState(null,'','#home');render();}:undefined,
+      onSwitchStudentMode:appShell&&typeof isMasterStudent==='function'&&isMasterStudent(student)?()=>openMasterStudentMode({interview:true}):undefined,
       onLogout:appShell?()=>logoutInterviewStudent(student,token):undefined,
       request:(action,payload)=>requestInterviewPrep(action,payload,admin?null:{id:student.id,token}),
       aptitudeRequest:(action,payload)=>requestInterviewAptitude(action,payload,admin?null:{id:student.id,token}),
