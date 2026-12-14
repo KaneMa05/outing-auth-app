@@ -166,7 +166,8 @@ struct StudentWebApp: UIViewRepresentable {
         #endif
         context.coordinator.observePushOpen(of: view)
         // A tapped notification that launched the app opens its page instead of home.
-        let path = StudentPushCenter.shared.takePendingPath() ?? "/index.html#home"
+        // Internal TestFlight only (1.2.3/34): opens the 3D study cafe preview. Restore "/index.html#home" before any App Store build.
+        let path = StudentPushCenter.shared.takePendingPath() ?? "/index.html?cafe3d=1#home"
         view.load(URLRequest(url: URL(string: "https://" + Self.host + path)!))
         return view
     }
