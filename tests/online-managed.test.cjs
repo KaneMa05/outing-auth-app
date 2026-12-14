@@ -432,7 +432,7 @@ test("the saved fitness cafe reaches students and is kept by older settings clie
   assert.equal((await service.studentOverview(student)).config.fitnessCafeUrl, url);
 });
 
-test("the feature flag is never on in production builds", () => {
+test("the feature flag opens production only through ONLINE_MANAGED_TASKS_ENABLED", () => {
   const fs = require("node:fs");
   const vm = require("node:vm");
   const run = (env) => {
@@ -446,7 +446,8 @@ test("the feature flag is never on in production builds", () => {
     vm.runInNewContext(output, context);
     return context.window.OUTING_APP_CONFIG.onlineManagedTasksEnabled;
   };
-  assert.equal(run({ VERCEL_ENV: "production", ONLINE_MANAGED_TASKS_ENABLED: "true", VERCEL_GIT_COMMIT_REF: "codex/online-managed-x" }), false);
+  assert.equal(run({ VERCEL_ENV: "production", ONLINE_MANAGED_TASKS_ENABLED: "true" }), true);
+  assert.equal(run({ VERCEL_ENV: "production", VERCEL_GIT_COMMIT_REF: "codex/online-managed-x" }), false, "운영은 환경 변수 없이는 열리지 않는다");
   assert.equal(run({ VERCEL_ENV: "preview", VERCEL_GIT_COMMIT_REF: "codex/online-managed-stage1-20261209" }), true);
   assert.equal(run({ VERCEL_ENV: "preview", VERCEL_GIT_COMMIT_REF: "codex/other" }), false);
 });
@@ -512,6 +513,8 @@ test("hidden mode: global switch on opens the API to every 온관반 student", a
   const call = makeCaller(service);
   assert.equal((await call({ action: "overview", studentId: "99002", deviceToken: "device-99002" })).code, 200);
   assert.equal((await call({ action: "overview", studentId: "1801", deviceToken: "device-1801" })).code, 403, "오프라인 학생은 전역 스위치와 무관하게 불가");
+  memory.tables.students.find((row) => row.id === "99002").cohort = 18;
+  assert.equal((await call({ action: "overview", studentId: "99002", deviceToken: "device-99002" })).code, 403, "19기 이전 온관반은 열리지 않는다");
 });
 
 test("hidden mode: the board and auto penalties only cover the test student", async () => {
@@ -606,7 +609,9 @@ test("hidden mode: the student screen only changes for the test student", () => 
   assert.equal(hidden.isOnlineManagedTasksStudent({ id: "99001", category: "lecture" }), false);
   assert.equal(hidden.isOnlineManagedTasksStudent(null), false);
   const open = loadClientHelpers({ onlineManagedTasksEnabled: true });
-  assert.equal(open.isOnlineManagedTasksStudent({ id: "99002", category: "online_managed" }), true);
+  assert.equal(open.isOnlineManagedTasksStudent({ id: "1901", cohort: "19", category: "online_managed" }), true);
+  assert.equal(open.isOnlineManagedTasksStudent({ id: "1802", cohort: "18", category: "online_managed" }), false, "18기는 기존 화면을 그대로 쓴다");
+  assert.equal(open.isOnlineManagedTasksStudent({ id: "1902", cohort: "", category: "online_managed" }), false, "기수가 없으면 열리지 않는다");
   assert.equal(open.isOnlineManagedTasksStudent({ id: "1801", category: "offline" }), false);
 });
 

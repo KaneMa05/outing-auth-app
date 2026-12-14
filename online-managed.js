@@ -28,10 +28,10 @@ function isOnlineManagedTasksEnabled() {
     && new URLSearchParams(location.search).get("onlineManagedTasks") === "1";
 }
 
-// 전역 스위치가 꺼진 배포(운영)에서는 테스트 학번만 과제 기능이 보인다.
+// 전역 스위치가 켜진 배포에서는 19기부터, 꺼진 배포에서는 테스트 학번만 과제 기능이 보인다.
 function isOnlineManagedTasksStudent(student = getAuthedStudent()) {
   if (!student || getStudentCategory(student) !== "online_managed") return false;
-  if (isOnlineManagedTasksEnabled()) return true;
+  if (isOnlineManagedTasksEnabled() && window.OnlineManagedRules?.isOpenCohort(student)) return true;
   return Boolean(window.OnlineManagedRules?.isTestStudentId(student.id));
 }
 

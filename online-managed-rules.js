@@ -26,6 +26,13 @@
     return TEST_STUDENT_IDS.includes(String(id ?? "").trim());
   }
 
+  // 전역 스위치를 켜도 이 기수부터만 과제 기능이 열린다. 이전 기수 온관반은 기존 화면을 그대로 쓴다.
+  const FIRST_OPEN_COHORT = 19;
+
+  function isOpenCohort(student) {
+    return Number(student?.cohort) >= FIRST_OPEN_COHORT;
+  }
+
   const DEFAULT_CONFIG = Object.freeze({
     cohort: "",
     startDate: "2026-12-28",
@@ -567,6 +574,7 @@
     monthlyFitnessMonth,
     TEST_STUDENT_IDS,
     isTestStudentId,
+    isOpenCohort,
     normalizeConfig,
     parseFitnessCafeUrl,
     fitnessCafeUrl,

@@ -105,7 +105,7 @@ function createService(deps = {}) {
   };
   const isGlobal = () => access.globalEnabled() === true;
   const isTestStudent = (student) => access.testStudentIds.includes(String(student?.id ?? "").trim());
-  const hasStudentAccess = (student) => isGlobal() || isTestStudent(student);
+  const hasStudentAccess = (student) => (isGlobal() && Rules.isOpenCohort(student)) || isTestStudent(student);
   const paging = createPaging(store);
   const stage2 = require('../lib/online-managed-stage2.cjs').createStage2({
     store, clock, loadConfig, loadTasks, loadOnlineStudents, hasStudentAccess, isOnlineManagedStudent, requireAdmin,
