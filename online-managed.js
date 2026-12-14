@@ -1450,7 +1450,7 @@ function omFitnessCountRow(row, closed, onChange) {
   return el("label", { className: "om-count-row" }, [
     el("span", { className: "om-count-label" }, [
       el("strong", {}, row.label),
-      el("small", {}, [row.target ? `목표 ${row.target}개` : "", `${row.minutes}분`].filter(Boolean).join(" · ")),
+      el("small", {}, [row.target ? `목표 ${row.target}개` : "", row.time].filter(Boolean).join(" · ")),
     ]),
     input,
     el("span", { className: "om-count-unit", ariaHidden: "true" }, "개"),
@@ -1498,7 +1498,7 @@ function renderOmFitness(task, data) {
       hasTargets
         ? el("div", { className: "om-target-grid" }, items.map((item) => el("div", {}, [
             el("strong", {}, targets[item.key] ? String(targets[item.key]) : "–"),
-            el("small", {}, `${item.short || item.label} · ${item.minutes}분`),
+            el("small", {}, `${item.short || item.label} · ${OnlineManagedRules.fitnessTimeLabel(item, targets)}`),
           ])))
         : el("p", { className: "om-muted" }, "이번 주 목표가 아직 정해지지 않았어요. 기록한 개수는 그대로 제출할 수 있어요."),
     ]),
@@ -1752,7 +1752,7 @@ function renderOmDailyFitness(task, data) {
     el("section", { className: "om-card om-daily-hero", ariaLabel: "오늘 목표" }, [
       el("span", {}, `오늘 목표 · ${omDateLabel(task.task_date)}`),
       el("div", { className: "om-daily-targets" }, items.length
-        ? items.map((item) => el("div", {}, [el("strong", {}, `${task.targets[item.key]}개`), el("small", {}, `${item.short || item.label} · ${item.minutes}분`)]))
+        ? items.map((item) => el("div", {}, [el("strong", {}, `${task.targets[item.key]}개`), el("small", {}, `${item.short || item.label} · ${R.fitnessTimeLabel(item, task.targets)}`)]))
         : [el("small", {}, "목표가 아직 정해지지 않았어요.")]),
       el("p", {}, `${source ? `${source.week_number}주차 ` : "전 주 "}주간 체력에서 목표에 미달해 받은 과제예요.`),
     ]),

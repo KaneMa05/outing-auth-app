@@ -1828,3 +1828,30 @@ test('monthly fitness migration only widens the task kind check', async (t) => {
   await assert.rejects(db.exec("insert into online_managed_tasks(week_number,kind,title,opens_at,due_at) values (6,'spam','x','2027-01-25','2027-01-31')"));
   assert.equal((await db.query('select count(*)::int n from online_managed_tasks')).rows[0].n, 2);
 });
+
+test('weekly fitness targets follow the student gender and weekly time limit everywhere', async () => {
+  const sql = require('node:fs').readFileSync(require('node:path').join(__dirname, '../supabase/seeds/online-managed-fitness-targets.sql'), 'utf8');
+  const fitnessTargets = JSON.parse(/select '(\{[\s\S]*?\})'::jsonb/.exec(sql)[1]);
+  const planned = Rules.buildTaskPlan({ fitnessTargets }).filter((task) => task.kind === 'weekly_fitness');
+  assert.deepEqual(planned.map((task) => task.targets), Object.values(fitnessTargets));
+  const last = planned[9].targets;
+  assert.deepEqual(Rules.DEFAULT_CONFIG.fitnessItems.map((item) => Rules.fitnessTimeLabel(item, last)), ['1분 40초', '2분', '3분']);
+  assert.equal(Rules.fitnessTimeLabel(Rules.DEFAULT_CONFIG.fitnessItems[1], {}), '2분');
+
+  // 남자 목표에는 모자라지만 여자 목표는 채운 같은 기록: 남학생만 다음 주 일일 체력 대상이다.
+  const run = async (gender) => {
+    const f = stage2Fixture();
+    f.student.gender = gender;
+    f.tables.online_managed_tasks.find((task) => task.id === f.source.id).targets = { pushup: 50, pushup_female: 18, situp: 65, situp_female: 55, squat: 50 };
+    f.tables.online_managed_submissions.find((row) => row.task_id === f.source.id && row.student_id === f.student.id).payload.counts = { pushup: 20, situp: 56, squat: 50 };
+    const overview = await f.service.studentOverview(f.student);
+    return { targets: overview.tasks.find((task) => task.id === f.source.id).targets, daily: f.tables.online_managed_daily_tasks };
+  };
+  const female = await run('여');
+  assert.deepEqual(female.targets, { pushup: 18, situp: 55, squat: 50 });
+  assert.equal(female.daily.length, 0);
+  const male = await run('남');
+  assert.deepEqual(male.targets, { pushup: 50, situp: 65, squat: 50 });
+  assert.equal(male.daily.length, 7);
+  assert.deepEqual(male.daily[0].targets, male.targets);
+});
