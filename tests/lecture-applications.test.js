@@ -221,7 +221,19 @@ assert.doesNotMatch(teacherStudentsSource, /el\("td", \{ className: "student-adm
 assert.match(teacherStudentsSource, /function approveLectureApplication\(application\)/);
 assert.match(teacherStudentsSource, /function openManualLectureApplicationApprovalModal\(application\)/);
 assert.match(teacherStudentsSource, /el\("option", \{ value: "custom" \}, "새 기수 입력"\)/);
-assert.match(teacherStudentsSource, /function suggestNextManualRegistrationNumber\(cohort\)/);
+{
+  const start = teacherStudentsSource.indexOf("function suggestNextManualRegistrationNumber(");
+  const end = teacherStudentsSource.indexOf("function openRejectLectureApplicationModal(");
+  const suggest = (ids, courseType) => new Function("state", "isValidCohort", "buildStudentId",
+    `${teacherStudentsSource.slice(start, end)}; return suggestNextManualRegistrationNumber;`
+  )({ students: ids.map((id) => ({ id })) }, isValidCohort, (cohort, number) => cohort + String(number).padStart(3, "0"))("19", courseType);
+  assert.equal(suggest([], "online_managed"), "19201");
+  assert.equal(suggest(["19045", "19201", "18230"], "online_managed"), "19202");
+  assert.equal(suggest(["19045", "19201"], "offline"), "19046");
+  assert.equal(suggest(["19200", "19201"], "offline"), "");
+  assert.equal(suggest(["19999"], "online_managed"), "");
+}
+assert.match(teacherStudentsSource, /suggestNextManualRegistrationNumber\(cohort, application\.courseType\)/);
 assert.match(teacherStudentsSource, /isRegistrationNumberForCohort\(registrationNumber, cohort\)/);
 assert.match(teacherStudentsSource, /registrationNumber/);
 assert.match(teacherStudentsSource, /function openRejectLectureApplicationModal\(application\)/);

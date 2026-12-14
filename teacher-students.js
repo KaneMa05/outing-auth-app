@@ -620,7 +620,7 @@ function openManualLectureApplicationApprovalModal(application) {
     : String(cohortSelect.value || "").trim();
   const updateSuggestedRegistrationNumber = () => {
     const cohort = selectedCohort();
-    registrationNumberInput.value = isValidCohort(cohort) ? suggestNextManualRegistrationNumber(cohort) : "";
+    registrationNumberInput.value = isValidCohort(cohort) ? suggestNextManualRegistrationNumber(cohort, application.courseType) : "";
   };
   cohortSelect.addEventListener("change", () => {
     customCohortField.hidden = cohortSelect.value !== "custom";
@@ -669,15 +669,18 @@ function getManualApplicationCohortOptions() {
     .sort((a, b) => Number(a) - Number(b));
 }
 
-function suggestNextManualRegistrationNumber(cohort) {
+// 같은 기수 안에서 오프라인반은 001~200, 온라인 관리반은 201~999를 쓴다.
+function suggestNextManualRegistrationNumber(cohort, courseType) {
   const normalizedCohort = String(cohort || "").trim();
   if (!isValidCohort(normalizedCohort)) return "";
+  const [first, last] = courseType === "online_managed" ? [201, 999] : [1, 200];
   const maxSequence = (state.students || []).reduce((maxValue, student) => {
     const value = String(student?.id || "").trim();
     if (!isRegistrationNumberForCohort(value, normalizedCohort)) return maxValue;
-    return Math.max(maxValue, Number(value.slice(normalizedCohort.length)));
-  }, 0);
-  return maxSequence >= 999 ? "" : buildStudentId(normalizedCohort, maxSequence + 1);
+    const sequence = Number(value.slice(normalizedCohort.length));
+    return sequence >= first && sequence <= last ? Math.max(maxValue, sequence) : maxValue;
+  }, first - 1);
+  return maxSequence >= last ? "" : buildStudentId(normalizedCohort, maxSequence + 1);
 }
 
 function isRegistrationNumberForCohort(registrationNumber, cohort) {
