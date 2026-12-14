@@ -5007,7 +5007,9 @@ function isStudentScreenWakeLockEnabled() {
 function shouldKeepStudentScreenAwake() {
   return isStudentScreenWakeLockEnabled()
     || currentRoute === "criminal-law-ox"
-    || (typeof studyCafePreviewState !== "undefined" && studyCafePreviewState.timerFullscreen === true);
+    || (typeof studyCafePreviewState !== "undefined" && studyCafePreviewState.timerFullscreen === true)
+    // 입체 스터디카페(검은 화면 절전모드 포함)에서 공부 중이면 화면이 저절로 꺼져 일시정지되지 않게 한다.
+    || (typeof isStudyCafe3dEnabled === "function" && currentRoute === "study-cafe" && studyCafePreviewState.running && isStudyCafe3dEnabled());
 }
 
 async function requestStudentScreenWakeLock() {

@@ -75,6 +75,15 @@ const server = http.createServer((req, res) => {
       const changed = await p.evaluate(() => { const before = [...cafe3d.cells.values()].map(c => c.node.firstChild); STUDY_CAFE_PREVIEW_OCCUPANTS[13].todaySeconds = 11000; STUDY_CAFE_PREVIEW_SEATS[12].occupant.todaySeconds = 11000; refreshStudyCafeRankingRoomView(); return [...cafe3d.cells.values()].filter((c, i) => c.node.firstChild !== before[i]).length; }); assert(changed >= 1 && changed <= 3, 'changed ' + changed);
       console.log(`${w}px 통과`); await p.context().close();
     }
+    { // 공부 중에는 화면이 저절로 꺼지지 않게 잡아 두고(검은 화면 포함), 일시정지하면 놓아준다
+      const p = await open(390, 844, { clock: true }), locks = () => p.evaluate(() => window.__locks);
+      await p.evaluate(() => { window.__locks = 0; Object.defineProperty(navigator, 'wakeLock', { configurable: true, value: { request: async () => { window.__locks++; return { released: false, async release() { this.released = true; window.__locks--; }, addEventListener() {} }; } } }); });
+      await p.evaluate(() => renderStudyCafeStateUpdate()); await p.clock.runFor(500); assert.equal(await locks(), 0);
+      await p.evaluate(() => { Object.assign(studyCafePreviewState, { selectedSeatId: 'seat-20', subject: '형사법', running: true, startedAt: Date.now(), subjectStartedAt: Date.now(), subjectElapsedMs: {} }); renderStudyCafeStateUpdate(); }); await p.clock.runFor(500); assert.equal(await locks(), 1);
+      await p.evaluate(() => setStudyCafe3dPowerSaving(true)); await p.clock.runFor(60000); assert.equal(await locks(), 1); await p.evaluate(() => setStudyCafe3dPowerSaving(false));
+      await p.locator('.cafe3d-run .main').click(); await p.clock.runFor(500); assert(await p.evaluate(() => studyCafePreviewState.paused)); assert.equal(await locks(), 0);
+      await p.context().close();
+    }
     if (process.argv.includes('--soak')) { // (약 7분) 하루 10시간 켜두기: 1초 시계 36,000번과 15초 순위 갱신 2,400번, 서버 갱신 600번을 빨리 돌려 쌓이는 것이 없는지 본다
       const p = await open(390, 844, { clock: true }), cdp = await p.context().newCDPSession(p); await cdp.send('Performance.enable');
       await p.evaluate(() => { Object.assign(studyCafePreviewState, { selectedSeatId: 'seat-20', subject: '형사법', running: true, startedAt: Date.now(), subjectStartedAt: Date.now(), subjectElapsedMs: {} }); renderStudyCafeStateUpdate(); });
