@@ -3168,6 +3168,7 @@ function ensureStudyCafeRankingRoomRefresh() {
 function refreshStudyCafeRankingRoomView() {
   const student = getAuthedStudent();
   if (!student) return;
+  if (typeof isStudyCafe3dEnabled === "function" && isStudyCafe3dEnabled(student)) return updateStudyCafe3dSeats(student);
   const seatGrid = document.querySelector("[data-study-cafe-seat-grid]");
   if (!seatGrid) return;
   seatGrid.replaceChildren(
@@ -5784,8 +5785,10 @@ function updateStudentNavigationVisibility() {
   const onlineManagedTasksMode = typeof isOnlineManagedTasksStudent === "function" && isOnlineManagedTasksStudent(student);
   // 온관반은 과제 기능과 관계없이 화이트 테마를 쓰고, 스터디카페 화면에서만 네이비로 바뀐다.
   const onlineManagedWhite = onlineManagedTasksMode || (category === "online_managed" && isOnlineManagedStudyCafeEnabled());
+  // 입체 스터디카페는 홈과 같은 화이트 테마를 그대로 쓴다.
   const onlineManagedMode = category === "online_managed" && isOnlineManagedStudyCafeEnabled()
-    && ["study-cafe", "study-timer", "study-ranking", "study-character", "study-shop", "feedback"].includes(currentRoute);
+    && ["study-cafe", "study-timer", "study-ranking", "study-character", "study-shop", "feedback"].includes(currentRoute)
+    && !(typeof isStudyCafe3dEnabled === "function" && isStudyCafe3dEnabled(student));
   const onlineMode = lectureMode || onlineManagedMode;
   const studyMode = lectureMode;
   document.body.classList.toggle("student-online-managed-tasks-mode", onlineManagedWhite);
@@ -6962,6 +6965,7 @@ function renderStudentStudyCafe() {
   const ownStudyRoom = studyRoomState.room;
   const browsingPublicCafe = Boolean(ownStudyRoom && studyRoomState.browsingPublicCafe);
   if (ownStudyRoom && !browsingPublicCafe) return renderStudentPrivateStudyRoom(student);
+  if (typeof isStudyCafe3dEnabled === "function" && isStudyCafe3dEnabled(student)) return renderStudyCafe3dPage(student);
   const seated = !browsingPublicCafe && Boolean(studyCafePreviewState.selectedSeatId);
   const active = Boolean(studyCafePreviewState.selectedSeatId && studyCafePreviewState.subject);
   const selectedSeatNumber = browsingPublicCafe
@@ -8616,14 +8620,14 @@ function openStudyCafeRankingGuideModal() {
           el("span", { ariaHidden: "true" }, "1"),
           el("div", {}, [
             el("strong", {}, "오늘 순공시간으로 순위 결정"),
-            el("p", {}, "오늘 누적된 순공시간이 긴 순서대로 좌석과 순위가 정해집니다."),
+            el("p", {}, typeof isStudyCafe3dEnabled === "function" && isStudyCafe3dEnabled() ? "오늘 누적된 순공시간이 긴 순서대로 순위가 정해집니다. 고른 자리는 그대로예요." : "오늘 누적된 순공시간이 긴 순서대로 좌석과 순위가 정해집니다."),
           ]),
         ]),
         el("article", {}, [
           el("span", { ariaHidden: "true" }, "↻"),
           el("div", {}, [
             el("strong", {}, "순위는 15초마다 갱신"),
-            el("p", {}, "공부시간이 쌓이면 내 위치와 다른 수강생의 위치가 자동으로 바뀝니다."),
+            el("p", {}, typeof isStudyCafe3dEnabled === "function" && isStudyCafe3dEnabled() ? "1~3위는 이름 옆에 숫자로, 내 순위는 아래 공부 패널에 보여요." : "공부시간이 쌓이면 내 위치와 다른 수강생의 위치가 자동으로 바뀝니다."),
           ]),
         ]),
         el("article", {}, [
@@ -8642,6 +8646,7 @@ function selectStudyCafeRoom(roomIndex, student) {
   const nextIndex = Math.min(STUDY_CAFE_ROOMS.length - 1, Math.max(0, Number(roomIndex) || 0));
   if (nextIndex === studyCafePreviewState.activeRoomIndex) return;
   studyCafePreviewState.activeRoomIndex = nextIndex;
+  if (typeof isStudyCafe3dEnabled === "function" && isStudyCafe3dEnabled(student)) return renderStudyCafeStateUpdate();
 
   document.querySelectorAll("[data-study-cafe-room-index]").forEach((tab) => {
     const isActive = Number(tab.dataset.studyCafeRoomIndex) === nextIndex;
@@ -9954,7 +9959,7 @@ function renderStudyRankingPodiumCard(member, rank) {
       el("i", { ariaHidden: "true" }),
       el("strong", {}, rank),
     ]),
-    el("span", { className: `study-ranking-avatar ${member.tone}`, ariaHidden: "true" }, [
+    typeof isStudyCafe3dEnabled === "function" && isStudyCafe3dEnabled() ? renderStudyCafe3dVisual(member.tone, member.isMine === true, { portrait: true, hairStyle: member.hairStyle, studying: false, showFire: false }) : el("span", { className: `study-ranking-avatar ${member.tone}`, ariaHidden: "true" }, [
       el("i", { className: "hair" }),
       el("i", { className: "face" }),
       el("i", { className: "body" }),
@@ -10065,6 +10070,7 @@ function renderStudyCafeSeat(seat, index, student, options = {}) {
         : null,
       occupant
         ? renderStudyCafeSeatedVisual(occupant.tone, isMine, {
+          handlersOnly: options.handlersOnly,
           fireSource: occupant,
           hairStyle: occupant.hairStyle,
           equipment: occupant.equipment,
@@ -10295,6 +10301,8 @@ function renderStudyCafeAvatar(tone, isMine = false, options = {}) {
 }
 
 function renderStudyCafeSeatedVisual(tone, isMine = false, options = {}) {
+  if (options.handlersOnly) return null;
+  if (typeof isStudyCafe3dEnabled === "function" && isStudyCafe3dEnabled()) return renderStudyCafe3dVisual(tone, isMine, options);
   const studying = options.studying !== false;
   const showWritingArms = options.showWritingArms !== false;
   const className = [
@@ -10395,9 +10403,11 @@ function openStudyCafeFireGuide() {
     });
     // Guide examples are fixed illustrations, independent of today's real records.
     const fire = scene.querySelector(".study-cafe-fire");
-    fire.dataset.studyFireStage = String(index);
-    fire.title = StudyCharacterStyles.fire.getLabel(hour * 3600);
-    fire.removeAttribute("data-study-fire-mode");
+    if (fire) {
+      fire.dataset.studyFireStage = String(index);
+      fire.title = StudyCharacterStyles.fire.getLabel(hour * 3600);
+      fire.removeAttribute("data-study-fire-mode");
+    }
     return el("div", { className: "study-cafe-fire-guide-card" }, [
       el("strong", {}, hour ? `${hour}시간` : "기본"),
       el("div", { className: "study-cafe-fire-guide-character", "aria-hidden": "true" }, scene),
@@ -10734,7 +10744,7 @@ function openStudyCafeSubjectModal(seatId, student, options = {}) {
         preserveTimer
           ? "과목을 선택한 뒤 확인을 눌러주세요. 현재 자리와 전체 공부시간은 유지되고, 선택한 과목으로 이어집니다."
           : rankingRoomSeat
-            ? `과목을 선택하면 현재 기록 기준 ${prospectiveRank}위로 입장합니다. 공부시간에 따라 자리가 자동으로 이동합니다.`
+            ? `과목을 선택하면 현재 기록 기준 ${prospectiveRank}위로 입장합니다. ${typeof isStudyCafe3dEnabled === "function" && isStudyCafe3dEnabled() ? "순위가 바뀌어도 고른 자리는 그대로예요." : "공부시간에 따라 자리가 자동으로 이동합니다."}`
             : "과목을 선택하고 확인을 누르면 좌석이 확정되고 타이머 준비가 시작됩니다."
       ),
       el(
@@ -11264,6 +11274,7 @@ function isStudyCafePowerSavingActive() {
 
 function syncStudyCafePowerSavingMode() {
   document.body.classList.toggle("study-cafe-power-saving", isStudyCafePowerSavingActive());
+  if (typeof syncStudyCafe3dBlack === "function") syncStudyCafe3dBlack();
 }
 
 function renderStudyCafePowerSavingSwitch() {
@@ -11333,6 +11344,7 @@ function ensureStudyCafePreviewClock() {
       updateStudyCafeFireStages();
       studyCafePowerSavingFireUpdatedAt = now;
     }
+    if (typeof updateStudyCafe3dClock === "function") updateStudyCafe3dClock();
   }, 1000);
 }
 

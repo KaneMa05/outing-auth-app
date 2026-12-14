@@ -754,11 +754,12 @@ async function buildStudyCafeSnapshot(student, now) {
   const shopSummaryPromise = hasStudyCafeShopAccess(student)
     ? settledWallet === null ? Promise.resolve(null) : loadStudyCafeShopSummary(studentId, now, bundled?.equipment, settledWallet)
     : Promise.resolve(null);
-  const [snapshotRows, shop, botAppearances] = await Promise.all([
+  const [snapshotRows, shop, botAppearances, managedIds] = await Promise.all([
     bundled ? Promise.resolve(bundled.snapshot) : loadStudyCafeSnapshotRows(studentId, now),
     shopSummaryPromise,
     Array.isArray(bundled?.botAppearances) ? Promise.resolve(bundled.botAppearances)
       : requestSupabase("POST", "rpc/study_cafe_bot_appearance", {}, {}, { signal: AbortSignal.timeout(2000) }).catch(() => []),
+    loadOnlineManagedIds(),
   ]);
   const {
     subjects,
@@ -841,6 +842,7 @@ async function buildStudyCafeSnapshot(student, now) {
         hairStyle: characterHair.normalize(profileMap.get(row.student_id)?.hair_style),
         statusMessage: normalizeStoredStatusMessage(profileMap.get(row.student_id)?.status_message),
         todaySeconds: totalsByStudent.get(row.student_id) || 0,
+        ...(managedIds.has(row.student_id) ? { managed: true } : {}),
         isMine: row.student_id === studentId,
       };
     }),
@@ -851,6 +853,18 @@ async function buildStudyCafeSnapshot(student, now) {
     },
     shop,
   };
+}
+
+// 좌석의 관리반 표시용. 수강 유형은 거의 바뀌지 않으므로 10분 동안 다시 읽지 않고, 실패하면 표시만 생략한다.
+const ONLINE_MANAGED_IDS_TTL_MS = 10 * 60 * 1000;
+let onlineManagedIds = { ids: new Set(), expiresAt: 0, pending: null };
+async function loadOnlineManagedIds() {
+  if (Date.now() < onlineManagedIds.expiresAt) return onlineManagedIds.ids;
+  onlineManagedIds.pending ||= readCafePages(requestSupabase, "students?student_category=eq.online_managed&is_active=eq.true&select=id&order=id.asc")
+    .then((rows) => { onlineManagedIds = { ids: new Set((Array.isArray(rows) ? rows : []).map((row) => row.id)), expiresAt: Date.now() + ONLINE_MANAGED_IDS_TTL_MS, pending: null }; })
+    .catch(() => { onlineManagedIds = { ids: onlineManagedIds.ids, expiresAt: Date.now() + 30 * 1000, pending: null }; });
+  await onlineManagedIds.pending;
+  return onlineManagedIds.ids;
 }
 
 async function loadStudyCafeSnapshotBundle(studentId, now) {

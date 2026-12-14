@@ -490,8 +490,8 @@ const originalKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
         ownPresence: [],
         activeSessions: [],
         sessions: [],
-        presence: [],
-        onlineStudents: [{ id: "20001", name: "tester", track: "public" }],
+        presence: [{ student_id: "20001", seat_number: 1, status: "studying" }, { student_id: "20002", seat_number: 2, status: "studying" }],
+        onlineStudents: [{ id: "20001", name: "tester", track: "public" }, { id: "20002", name: "lecture", track: "public" }],
       });
     }
     throw new Error(`unexpected load request: ${options.method} ${url}`);
@@ -505,9 +505,15 @@ const originalKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   assert.equal(loaded.payload.ok, true);
   assert.deepEqual(loaded.payload.subjects, ["law"]);
   assert.equal(loaded.payload.profile.nickname, "tester");
+  // 관리반 학생만 표시가 붙고, 그 목록은 다시 읽지 않는다.
+  assert.deepEqual(loaded.payload.room.map((member) => member.managed === true), [true, false]);
+  const managedReads = () => loadRequests.filter((request) => request.url.includes("students?student_category=eq.online_managed")).length;
+  assert.equal(managedReads(), 1);
+  await invoke({ action: "load", studentId: "20001", deviceToken: "device-secret" });
+  assert.equal(managedReads(), 1);
   assert.equal(
     loadRequests.filter((request) => request.url.endsWith("/rpc/get_study_cafe_snapshot_data")).length,
-    1
+    2
   );
 
   global.fetch = async (url) => {

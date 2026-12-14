@@ -1,0 +1,459 @@
+// 입체 스터디카페: 좌석 배정·타이머·구매 같은 동작은 app.js·study-shop.js의 기존 함수를 그대로 쓰고 화면만 새로 그린다.
+// 온라인 관리반 테스트용. 주소에 ?cafe3d=1을 붙여 열면 그 창에서만 켜지고, 창(앱)을 닫거나 ?cafe3d=0으로 열면 꺼진다.
+// 테스트플라이트 빌드만 이 주소로 시작하므로 스토어 앱과 다른 학생 화면은 그대로다.
+const CAFE3D_STORAGE_KEY = "ronpark-study-cafe-3d";
+const CAFE3D_UNIT = 62; // 확대 1배일 때 1칸의 화면 크기(px). 원본 그림은 1칸이 128px이다.
+const CAFE3D_SCALE = CAFE3D_UNIT / 128;
+const CAFE3D_TILT = 0.92 / Math.hypot(1, 0.92, 1);
+const CAFE3D_RISE = Math.SQRT2 / Math.hypot(1, 0.92, 1);
+const CAFE3D_COLUMNS = [1.9, 4.15, 6.4, 9.7, 11.95, 14.2];
+const CAFE3D_ROWS = [3.15, 5.35, 7.55, 9.75, 12.9, 15.1, 17.3, 19.5];
+const CAFE3D_PLANTS = [[8.05, 4.3], [8.05, 8.7], [8.05, 14], [8.05, 18.4]];
+const CAFE3D_ASSET_VERSION = "20261214";
+const CAFE3D_STILL_MS = 60 * 1000;
+const cafe3d = { root: null, world: null, seats: null, cells: new Map(), x: 0, y: 0, zoom: 1, centered: "", touches: new Map(), moved: false, pinch: null, start: null, seen: null, stillTimer: null, sheet: "" };
+
+try {
+  const flag = new URLSearchParams(location.search).get("cafe3d");
+  if (flag === "1") sessionStorage.setItem(CAFE3D_STORAGE_KEY, "1");
+  if (flag === "0") sessionStorage.removeItem(CAFE3D_STORAGE_KEY);
+} catch { /* 저장 공간을 쓸 수 없으면 기존 화면을 쓴다. */ }
+
+function isStudyCafe3dEnabled(student = typeof getAuthedStudent === "function" ? getAuthedStudent() : null) {
+  if (APP_MODE !== "student" || !student || getStudentCategory(student) !== "online_managed") return false;
+  try { return sessionStorage.getItem(CAFE3D_STORAGE_KEY) === "1"; } catch { return false; }
+}
+
+function cafe3dPoint(x, z, y = 0) {
+  return [(x - z) * Math.SQRT1_2 * CAFE3D_UNIT, ((x + z) * Math.SQRT1_2 * CAFE3D_TILT - y * CAFE3D_RISE) * CAFE3D_UNIT];
+}
+
+function cafe3dSrc(name) {
+  return `/study-cafe-3d/${name}.webp?v=${CAFE3D_ASSET_VERSION}`;
+}
+
+// 캐릭터 한 명: 책상 → 의자 → 몸 → 머리 → 소품 순서로 겹친다. 그림 이름은 상점 아이템 id와 같다.
+function renderStudyCafe3dVisual(tone, isMine = false, options = {}) {
+  const owned = isMine
+    ? Object.entries(studyCafeShopState.equipment || {}).flatMap(([slot, ids]) => [].concat(ids || []).map((id) => ({ slot, id })))
+    : Array.isArray(options.equipment) ? options.equipment : [];
+  const pick = (slot) => owned.find((item) => item.slot === slot)?.id || "";
+  const known = (name, fallback) => (window.STUDY_CAFE_3D_PARTS?.[name] ? name : fallback);
+  const hair = `hair_${isMine ? studyCafePreviewState.hairStyle || "default" : options.hairStyle || "default"}`;
+  const baseHair = known(hair, "hair_default");
+  const names = options.empty ? ["empty"] : options.portrait ? [
+    known(pick("outfit"), known(`body_${tone}`, "body_navy")),
+    known(`${baseHair}-${pick("head")}`, baseHair),
+  ] : [
+    "desk",
+    known(pick("chair"), "chair_default"),
+    known(pick("outfit"), known(`body_${tone}`, "body_navy")),
+    known(`${baseHair}-${pick("head")}`, baseHair),
+    ...owned.filter((item) => item.slot === "desk").slice(0, 4).map((item) => known(item.id, "")).filter(Boolean),
+  ];
+  const node = el("span", {
+    className: `cafe3d-visual ${options.portrait ? "is-portrait" : ""} ${options.studying === false ? "is-idle" : ""} ${options.className || ""}`.trim(),
+    ariaHidden: "true",
+  }, [
+    el("span", { className: "cafe3d-figure" }, names.map((name) => {
+      const [left, top, width, height] = window.STUDY_CAFE_3D_PARTS[name];
+      return el("img", {
+        className: name.startsWith("hair_") ? "cafe3d-head" : "",
+        src: cafe3dSrc(name), alt: "", draggable: false, decoding: "async",
+        style: `left:calc(var(--cafe3d-unit)*${(left / 128).toFixed(4)});top:calc(var(--cafe3d-unit)*${(top / 128).toFixed(4)});width:calc(var(--cafe3d-unit)*${(width / 128).toFixed(4)});aspect-ratio:${width}/${height}`,
+      });
+    })),
+  ]);
+  if (options.fireSource || (isMine && options.showFire !== false)) {
+    const stage = cafe3dFireStage(options.fireSource, isMine);
+    if (stage) node.appendChild(renderStudyCafe3dFire(stage));
+  }
+  return node;
+}
+
+function cafe3dFireStage(source, isMine) {
+  return StudyCharacterStyles.fire.getStage(getStudyCafeMemberSeconds(source, isMine));
+}
+
+function renderStudyCafe3dFire(stage) {
+  return el("img", { className: `cafe3d-fire stage-${stage}`, src: cafe3dSrc(`fire-${stage}`), alt: "", draggable: false });
+}
+
+function renderStudyCafe3dShopPreview(item) {
+  const equipment = item.slot === "hair" ? [] : [{ slot: item.slot, id: item.id }];
+  return renderStudyCafe3dVisual(studyCafePreviewState.avatarTone || "navy", false, {
+    equipment,
+    hairStyle: item.slot === "hair" ? item.id.replace(/^hair_/, "") : studyCafePreviewState.hairStyle,
+    studying: false,
+  });
+}
+
+function buildStudyCafe3dRoot() {
+  const along = (index, direction) => [direction * index * 2.9 * Math.SQRT1_2, index * 2.9 * Math.SQRT1_2 * CAFE3D_TILT];
+  const walls = [
+    ...[-1, 0, 1, 2, 3, 4].map((index) => ["wall-l", -6.75 + along(index, -1)[0], -0.75 + along(index, -1)[1]]),
+    ...[-1, 0, 1].map((index) => ["wall-r", 5.5 + along(index, 1)[0], 0.6 + along(index, 1)[1]]),
+    ["corner", -2.75, -2.9],
+  ];
+  const place = (name, x, y, style = "") => {
+    const [left, top, width, height] = window.STUDY_CAFE_3D_PARTS[name];
+    return el("img", { src: cafe3dSrc(name), alt: "", draggable: false, style: `left:${x * CAFE3D_UNIT + left * CAFE3D_SCALE}px;top:${y * CAFE3D_UNIT + top * CAFE3D_SCALE}px;width:${width * CAFE3D_SCALE}px;height:${height * CAFE3D_SCALE}px;${style}` });
+  };
+  const [, , floorWidth, floorHeight] = window.STUDY_CAFE_3D_PARTS.floor;
+  const unit = CAFE3D_UNIT;
+  cafe3d.seats = el("div", { className: "cafe3d-seats", "data-cafe3d-seats": "true" });
+  cafe3d.world = el("div", { className: "cafe3d-world" }, [
+    el("div", { className: "cafe3d-floor", style: `left:${-17 * unit}px;width:${32 * unit}px;height:${24 * unit}px;background:url(${cafe3dSrc("floor")}) 0 0/${floorWidth * CAFE3D_SCALE}px ${floorHeight * CAFE3D_SCALE}px;clip-path:polygon(${17 * unit}px 0,${32 * unit}px ${15 * CAFE3D_TILT * unit}px,${32 * unit}px 100%,0 100%,0 ${17 * CAFE3D_TILT * unit}px)` }),
+    ...walls.map(([name, x, y]) => place(name, x, y)),
+    ...CAFE3D_PLANTS.map(([x, z]) => { const [left, top] = cafe3dPoint(x, z); return place("plant", left / unit - 1.6, top / unit - 1.75, `z-index:${Math.round(top)}`); }),
+    cafe3d.seats,
+  ]);
+  cafe3d.hud = el("div", { className: "cafe3d-hud" });
+  cafe3d.dock = el("div", { className: "cafe3d-dock" });
+  cafe3d.zoomIn = el("button", { type: "button", ariaLabel: "확대", onclick: () => stepStudyCafe3dZoom(1.25) }, "+");
+  cafe3d.zoomOut = el("button", { type: "button", ariaLabel: "축소", onclick: () => stepStudyCafe3dZoom(0.8) }, "−");
+  cafe3d.root = el("div", { className: "student-study-cafe-page cafe3d-page" }, [
+    cafe3d.world,
+    cafe3d.hud,
+    el("div", { className: "cafe3d-zoom" }, [
+      el("button", { type: "button", className: "cafe3d-home", ariaLabel: "내 자리로", onclick: () => { cafe3d.zoom = cafe3dMinZoom(1); centerStudyCafe3d(); } }, el("i", { ariaHidden: "true" })),
+      cafe3d.zoomIn, cafe3d.zoomOut,
+    ]),
+    cafe3d.dock,
+  ]);
+  cafe3d.seen = new IntersectionObserver((entries) => entries.forEach((entry) => entry.target.classList.toggle("on", entry.isIntersecting)), { root: cafe3d.root });
+  bindStudyCafe3dGestures();
+}
+
+function renderStudyCafe3dPage(student) {
+  ensureStudyCafeRankingRoomRefresh();
+  if (!cafe3d.root) buildStudyCafe3dRoot();
+  const browsing = Boolean(studyRoomState.room && studyRoomState.browsingPublicCafe);
+  updateStudyCafe3dHud(student, browsing);
+  updateStudyCafe3dSeats(student, browsing);
+  updateStudyCafe3dDock(student, browsing);
+  // 화면에 붙은 뒤에야 크기를 알 수 있다.
+  window.requestAnimationFrame(() => {
+    if (!cafe3d.root.isConnected) return;
+    const key = `${student.id}:${studyCafePreviewState.activeRoomIndex}:${studyCafePreviewState.selectedSeatId}`;
+    layoutStudyCafe3d();
+    if (cafe3d.centered !== key) { cafe3d.centered = key; centerStudyCafe3d(); }
+    wakeStudyCafe3d();
+  });
+  return cafe3d.root;
+}
+
+function updateStudyCafe3dHud(student, browsing) {
+  const count = getStudyCafeFocusedCount();
+  const allowed = getAllowedStudentRoutes(getStudentCategory(student));
+  const action = (label, icon, onclick) => el("button", { type: "button", onclick }, [el("i", { className: `cafe3d-icon ${icon}`, ariaHidden: "true" }), label]);
+  cafe3d.hud.replaceChildren(...[
+    el("div", { className: "cafe3d-title" }, [
+      el("div", {}, [
+        el("h2", {}, "스터디카페"),
+        el("p", { role: "status" }, Number.isFinite(count) ? `${count}명이 함께 공부 중` : "실시간 인원 연결 중"),
+      ]),
+      browsing ? button("내 스터디룸", "cafe3d-return", "button", returnToOwnStudyRoom) : renderStudyCafeShopChip(student),
+    ]),
+    el("div", { className: "cafe3d-actions" }, [
+      allowed.has("study-ranking") ? action("랭킹", "rank", () => navigate("study-ranking")) : null,
+      allowed.has("study-timer") ? action("통계", "stats", () => renderStudyCafeStatsButton(student).click()) : null,
+      action("꾸미기", "dress", () => navigate("study-character")),
+      action("더보기", "more", () => openStudyCafe3dMenu(student)),
+    ]),
+    state.settings.studyCafeRoomTabsEnabled === true ? renderStudyCafeRoomTabs(student) : null,
+  ].filter(Boolean));
+}
+
+function cafe3dSeatCell(physicalSeatNumber) {
+  const index = (physicalSeatNumber - 1) % STUDY_CAFE_ROOM_SIZE;
+  return [CAFE3D_COLUMNS[index % CAFE3D_COLUMNS.length], CAFE3D_ROWS[Math.floor(index / CAFE3D_COLUMNS.length)]];
+}
+
+// 자리는 고정하고, 내용이 바뀐 자리만 새로 만든다. 누르기는 매번 새로 만든 기존 좌석 버튼에 넘겨 최신 정보로 동작한다.
+function updateStudyCafe3dSeats(student = getAuthedStudent(), browsing = Boolean(studyRoomState.room && studyRoomState.browsingPublicCafe)) {
+  if (!cafe3d.root || cafe3d.touches.size) return;
+  const loading = !isStudyCafeLocalPreview() && !Array.isArray(studyCafeRemoteState.room);
+  cafe3d.root.classList.toggle("is-loading", loading);
+  cafe3d.root.querySelector(".study-cafe-seat-loading")?.remove();
+  if (loading) { cafe3d.root.appendChild(renderStudyCafeSeatLoading()); return; }
+  const roomIndex = studyCafePreviewState.activeRoomIndex || 0;
+  const room = STUDY_CAFE_ROOMS[roomIndex];
+  const ranking = roomIndex === STUDY_CAFE_RANKING_ROOM_INDEX;
+  const entries = ranking
+    ? getStudyCafeRankingRoomEntries(student)
+    : STUDY_CAFE_PREVIEW_SEATS.slice(room.startSeat - 1, room.endSeat).map((seat, index) => ({ seat, physicalSeatNumber: room.startSeat + index, occupant: getStudyCafeSeatOccupant(seat, room.startSeat + index, student) }));
+  entries.forEach(({ seat, physicalSeatNumber, occupant, rank = 0 }) => {
+    const slot = (physicalSeatNumber - 1) % STUDY_CAFE_ROOM_SIZE;
+    const mine = occupant?.isMine === true;
+    const source = renderStudyCafeSeat(seat, physicalSeatNumber - 1, student, { rankingRoom: ranking, rank, occupant, readOnly: browsing, handlersOnly: true });
+    const label = source.getAttribute("aria-label");
+    const fire = occupant ? cafe3dFireStage(occupant, mine) : 0;
+    const managed = occupant && (mine ? getStudentCategory(student) === "online_managed" : occupant.managed === true);
+    const key = JSON.stringify([physicalSeatNumber, occupant ? [occupant.name, occupant.tone, occupant.status, mine, managed, mine ? studyCafePreviewState.hairStyle : occupant.hairStyle, mine ? studyCafeShopState.equipment : occupant.equipment] : browsing, fire, occupant && rank <= 3 ? rank : 0]);
+    let cell = cafe3d.cells.get(slot);
+    if (!cell) {
+      const [x, z] = cafe3dSeatCell(physicalSeatNumber);
+      const [left, top] = cafe3dPoint(x, z);
+      const node = el("button", { type: "button", className: "cafe3d-seat", style: `left:${left}px;top:${top}px;--depth:${Math.round(top)}` });
+      cell = { node, key: "", source };
+      node.addEventListener("click", () => cell.source.click());
+      cafe3d.cells.set(slot, cell);
+      cafe3d.seats.appendChild(node);
+      cafe3d.seen.observe(node);
+    }
+    cell.source = source;
+    cell.node.setAttribute("aria-label", label);
+    cell.node.dataset.studyCafePhysicalSeatNumber = String(physicalSeatNumber);
+    if (cell.key === key) return;
+    cell.key = key;
+    cell.node.classList.toggle("occupied", Boolean(occupant));
+    cell.node.classList.toggle("mine", mine);
+    cell.node.classList.toggle("studying", occupant?.status === "studying");
+    cell.node.replaceChildren(...(occupant ? [
+      renderStudyCafe3dVisual(occupant.tone, mine, { hairStyle: occupant.hairStyle, equipment: occupant.equipment, studying: occupant.status === "studying", showFire: false }),
+      managed ? el("span", { className: "cafe3d-memo", ariaHidden: "true" }, [el("i"), "관리반"]) : null,
+      el("span", { className: `cafe3d-tag ${fire ? "has-fire" : ""}`, ariaHidden: "true" }, [
+        fire ? renderStudyCafe3dFire(fire) : null,
+        rank && rank <= 3 ? el("b", { className: `rank-${rank}` }, String(rank)) : null,
+        mine ? "나" : occupant.name,
+        occupant.status === "paused" ? el("em", { title: "일시정지" }, "Ⅱ") : null,
+      ].filter(Boolean)),
+    ] : [
+      renderStudyCafe3dVisual("", false, { empty: true }),
+      browsing ? null : el("span", { className: "cafe3d-tag free", ariaHidden: "true" }, "+"),
+    ]).filter(Boolean));
+  });
+}
+
+function updateStudyCafe3dDock(student, browsing) {
+  const { selectedSeatId, subject, paused, pendingSubject } = studyCafePreviewState;
+  const seated = !browsing && Boolean(selectedSeatId);
+  const seatNumber = getMyStudyCafeSeatNumber();
+  const rank = seated ? getStudyCafeRankingRoomRank(seatNumber, student) : 0;
+  const time = () => el("time", { "data-study-member-time": "mine", ariaLabel: "오늘 총 순공시간" }, formatStudyCafeMemberTime(getStudyCafeMemberSeconds(null, true)));
+  cafe3d.dock.replaceChildren(...(browsing ? [
+    el("div", { className: "cafe3d-run" }, [el("div", {}, [el("p", {}, "전체 카페를 둘러보는 중"), el("strong", {}, studyRoomState.room?.name || "내 스터디룸")]), button("내 방으로", "main", "button", returnToOwnStudyRoom)]),
+  ] : !seated ? [
+    el("div", { className: "cafe3d-run" }, [
+      el("div", {}, [el("p", {}, pendingSubject ? `${pendingSubject} 공부할 자리를 고르세요` : "빈자리(+)를 눌러 앉거나"), time()]),
+      button("바로 앉기", "main", "button", sitStudyCafe3dNearest),
+    ]),
+  ] : [
+    el("div", { className: "cafe3d-run" }, [
+      el("div", {}, [
+        el("p", {}, [subject ? `${subject} ${paused ? "잠시 멈춤" : "공부 중"}` : "공부할 과목을 선택하세요", rank ? ` · ${rank}위` : ""].join("")),
+        time(),
+      ]),
+      button("메뉴", "", "button", () => openStudyCafe3dStudyMenu(student)),
+      subject
+        ? button(paused ? "이어서 하기" : "일시정지", "main", "button", toggleStudyCafePreviewTimer)
+        : button("과목 선택", "main", "button", () => openStudyCafeSubjectModal(selectedSeatId, student, { showTimerPauseGuide: !hasSeenStudyCafeTimerPauseGuide(student) })),
+    ]),
+  ]), renderStudyCafe3dGoal());
+  updateStudyCafe3dClock();
+}
+
+function renderStudyCafe3dGoal() {
+  return el("div", { className: "cafe3d-goal", "data-cafe3d-goal": "true" }, [el("i", {}, el("b")), el("p", {}, [el("span"), el("span")])]);
+}
+
+// 1초마다 기존 시계(ensureStudyCafePreviewClock)가 부른다.
+function updateStudyCafe3dClock() {
+  if (!cafe3d.root) return;
+  const seconds = getStudyCafeMemberSeconds(null, true);
+  const weekday = OnlineManagedRules.kstWeekday(formatStudyBusinessDateKey(new Date())) < 5;
+  const goal = cafe3d.dock.querySelector("[data-cafe3d-goal]");
+  if (goal) {
+    goal.hidden = !weekday;
+    goal.querySelector("b").style.width = `${Math.min(100, seconds / OM_STUDY_DAILY_GOAL_SECONDS * 100)}%`;
+    const [left, right] = goal.querySelectorAll("span");
+    left.textContent = `오늘 목표 ${omStudyDuration(OM_STUDY_DAILY_GOAL_SECONDS)}`;
+    right.textContent = seconds < OM_STUDY_DAILY_GOAL_SECONDS ? `${omStudyDuration(Math.max(60, OM_STUDY_DAILY_GOAL_SECONDS - seconds))} 남음` : "목표를 채웠어요";
+  }
+  updateStudyCafe3dBlack();
+}
+
+function sitStudyCafe3dNearest() {
+  const free = [...cafe3d.cells.values()].find((cell) => !cell.node.classList.contains("occupied"));
+  if (!free) return notify("지금은 빈자리가 없습니다. 잠시 후 다시 확인해주세요.");
+  free.source.click();
+}
+
+function openStudyCafe3dSheet(title, rows) {
+  openInfoModal({
+    title,
+    className: "cafe3d-sheet",
+    confirmLabel: "닫기",
+    content: el("div", { className: "cafe3d-sheet-list" }, rows.filter(Boolean).map(([label, onclick]) =>
+      button(label, "cafe3d-sheet-row", "button", () => { closeInfoModal(); onclick(); }))),
+  });
+}
+
+function openStudyCafe3dStudyMenu(student) {
+  const { selectedSeatId, subject } = studyCafePreviewState;
+  openStudyCafe3dSheet("공부 메뉴", [
+    subject ? ["과목 변경", () => openStudyCafeSubjectModal(selectedSeatId, student, { preserveTimer: true })] : null,
+    subject && getAllowedStudentRoutes(getStudentCategory(student)).has("study-timer") ? ["전체화면 타이머", openStudyTimerFullscreen] : null,
+    ["내 자리 상세 보기", () => openMyStudyCafeSeatDetail(student)],
+    subject ? ["과목 종료", stopStudyCafePreviewTimer] : null,
+    !subject ? ["자리 비우기", () => releaseStudyCafeSeat()] : null,
+  ]);
+}
+
+function openStudyCafe3dMenu() {
+  openStudyCafe3dSheet("더보기", [
+    ["절전모드 (검은 화면)", () => setStudyCafe3dPowerSaving(true)],
+    ["공부시간별 불꽃 안내", openStudyCafeFireGuide],
+    ["랭킹룸 이용 안내", openStudyCafeRankingGuideModal],
+    state.settings.studyRoomListEnabled === true ? ["스터디방 목록", openStudyRoomListModal] : null,
+    ["의견 보내기", openStudyCafeFeedbackPage],
+  ]);
+}
+
+// ---- 화면 이동·확대 ----
+function cafe3dMinZoom(zoom) {
+  // 넓은 화면에서도 방 바깥이 보이지 않게 한다.
+  return Math.max(0.5, (cafe3d.root?.clientWidth || 390) / (25.5 * CAFE3D_UNIT), zoom);
+}
+
+function layoutStudyCafe3d() {
+  const footer = [...document.querySelectorAll(".student-footer-menu")].find((node) => node.getAttribute("aria-hidden") !== "true" && node.offsetHeight);
+  const inset = footer ? Math.max(0, window.innerHeight - footer.getBoundingClientRect().top) : 0;
+  cafe3d.root.style.setProperty("--cafe3d-bottom", `${inset + 10}px`);
+  cafe3d.root.style.setProperty("--cafe3d-dock", `${cafe3d.dock.offsetHeight}px`);
+  cafe3d.zoom = cafe3dMinZoom(cafe3d.zoom);
+  placeStudyCafe3d();
+}
+
+function placeStudyCafe3d() {
+  const unit = CAFE3D_UNIT * cafe3d.zoom;
+  const width = cafe3d.root.clientWidth;
+  const top = cafe3d.hud.offsetHeight;
+  cafe3d.x = Math.max(width - 10.9 * unit, Math.min(14.6 * unit, cafe3d.x));
+  cafe3d.y = Math.max(cafe3d.dock.offsetTop - 14.1 * unit, Math.min(2.9 * unit + top * 0.45, cafe3d.y));
+  cafe3d.world.style.transform = `translate(${cafe3d.x}px,${cafe3d.y}px) scale(${cafe3d.zoom})`;
+  cafe3d.world.classList.toggle("far", cafe3d.zoom < 0.8);
+  cafe3d.zoomIn.disabled = cafe3d.zoom >= 1.5;
+  cafe3d.zoomOut.disabled = cafe3d.zoom <= cafe3dMinZoom(0);
+}
+
+function centerStudyCafe3d() {
+  const seatNumber = getMyStudyCafeSeatNumber();
+  const here = seatNumber && Math.floor((seatNumber - 1) / STUDY_CAFE_ROOM_SIZE) === (studyCafePreviewState.activeRoomIndex || 0);
+  const [x, z] = here ? cafe3dSeatCell(seatNumber) : [5.6, 5.7];
+  const [left, top] = cafe3dPoint(x, z);
+  cafe3d.x = cafe3d.root.clientWidth / 2 - left * cafe3d.zoom;
+  cafe3d.y = (cafe3d.hud.offsetHeight + cafe3d.dock.offsetTop) / 2 + 20 - top * cafe3d.zoom;
+  placeStudyCafe3d();
+}
+
+function zoomStudyCafe3d(zoom, x, y) {
+  const next = Math.min(1.5, cafe3dMinZoom(zoom));
+  cafe3d.x = x - (x - cafe3d.x) * next / cafe3d.zoom;
+  cafe3d.y = y - (y - cafe3d.y) * next / cafe3d.zoom;
+  cafe3d.zoom = next;
+  placeStudyCafe3d();
+}
+
+function stepStudyCafe3dZoom(factor) {
+  zoomStudyCafe3d(cafe3d.zoom * factor, cafe3d.root.clientWidth / 2, (cafe3d.hud.offsetHeight + cafe3d.dock.offsetTop) / 2);
+}
+
+function wakeStudyCafe3d() {
+  window.clearTimeout(cafe3d.stillTimer);
+  cafe3d.root.classList.remove("still");
+  cafe3d.stillTimer = window.setTimeout(() => cafe3d.root.classList.add("still"), CAFE3D_STILL_MS);
+}
+
+function bindStudyCafe3dGestures() {
+  const { root, world, touches } = cafe3d;
+  const point = (event) => { const box = root.getBoundingClientRect(); return [event.clientX - box.left, event.clientY - box.top]; };
+  const middle = () => { const [a, b] = [...touches.values()]; return { distance: Math.max(1, Math.hypot(a[0] - b[0], a[1] - b[1])), x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 }; };
+  const overUi = (target) => Boolean(target.closest(".cafe3d-hud, .cafe3d-dock, .cafe3d-zoom, .study-cafe-seat-loading"));
+  for (const type of ["pointerdown", "keydown", "wheel"]) root.addEventListener(type, wakeStudyCafe3d, { capture: true, passive: true });
+  root.addEventListener("pointerdown", (event) => {
+    if (overUi(event.target) || touches.size > 1) return;
+    touches.set(event.pointerId, point(event));
+    if (touches.size === 1) { cafe3d.moved = false; cafe3d.start = point(event); } else { cafe3d.moved = true; cafe3d.pinch = middle(); }
+  });
+  window.addEventListener("pointermove", (event) => {
+    if (!touches.has(event.pointerId)) return;
+    const before = touches.get(event.pointerId);
+    const now = point(event);
+    if (touches.size === 2) {
+      touches.set(event.pointerId, now);
+      const next = middle();
+      cafe3d.x += next.x - cafe3d.pinch.x;
+      cafe3d.y += next.y - cafe3d.pinch.y;
+      zoomStudyCafe3d(cafe3d.zoom * next.distance / cafe3d.pinch.distance, next.x, next.y);
+      cafe3d.pinch = next;
+      return;
+    }
+    if (!cafe3d.moved && Math.hypot(now[0] - cafe3d.start[0], now[1] - cafe3d.start[1]) <= 6) return;
+    cafe3d.moved = true;
+    touches.set(event.pointerId, now);
+    cafe3d.x += now[0] - before[0];
+    cafe3d.y += now[1] - before[1];
+    placeStudyCafe3d();
+  });
+  // 드래그 직후의 탭은 브라우저가 click을 생략할 수 있어 손을 뗄 때 직접 선택한다. 키보드 선택만 click(detail 0)으로 처리한다.
+  window.addEventListener("pointerup", (event) => {
+    if (!touches.delete(event.pointerId) || cafe3d.moved) return;
+    document.elementFromPoint(event.clientX, event.clientY)?.closest(".cafe3d-seat")?.click();
+  });
+  window.addEventListener("pointercancel", (event) => { if (touches.delete(event.pointerId)) cafe3d.moved = true; });
+  world.addEventListener("click", (event) => { if (event.detail) event.stopPropagation(); }, true);
+  // 터치 뒤에 따라오는 click이 방금 열린 창의 버튼을 누르지 않게 한다.
+  root.addEventListener("touchend", (event) => { if (!overUi(event.target) && event.cancelable) event.preventDefault(); }, { passive: false });
+  root.addEventListener("wheel", (event) => { if (overUi(event.target)) return; event.preventDefault(); zoomStudyCafe3d(cafe3d.zoom * Math.exp(-event.deltaY * 0.0015), ...point(event)); }, { passive: false });
+  world.addEventListener("focusin", (event) => {
+    if (!event.target.matches(".cafe3d-seat:focus-visible")) return;
+    const box = event.target.getBoundingClientRect();
+    cafe3d.x += root.clientWidth / 2 - box.x - box.width / 2;
+    cafe3d.y += root.clientHeight * 0.42 - box.y - box.height / 2;
+    placeStudyCafe3d();
+  });
+  window.addEventListener("resize", () => { if (root.isConnected) layoutStudyCafe3d(); });
+}
+
+// ---- 검은 화면 절전모드 ----
+function setStudyCafe3dPowerSaving(on) {
+  studyCafePowerSavingPreference = on;
+  try { localStorage.setItem("study-cafe-power-saving", String(on)); } catch { /* 이번 방문에만 적용한다. */ }
+  studyCafePowerSavingMemberUpdatedAt = 0;
+  studyCafePowerSavingFireUpdatedAt = 0;
+  syncStudyCafePowerSavingMode();
+}
+
+// syncStudyCafePowerSavingMode가 부른다. 켜져 있는 동안 기존 절전 규칙(순위 60초·다른 사람 시간 30초 간격)을 그대로 따른다.
+function syncStudyCafe3dBlack() {
+  const show = isStudyCafe3dEnabled() && currentRoute === "study-cafe" && isStudyCafePowerSavingEnabled();
+  const current = document.querySelector(".cafe3d-black");
+  if (show === Boolean(current)) return;
+  if (!show) { current.remove(); return; }
+  let slid = 0;
+  const unlock = () => setStudyCafe3dPowerSaving(false);
+  const slider = el("input", { type: "range", min: "0", max: "100", value: "0", ariaLabel: "밀어서 잠금 해제" });
+  // 한 번에 건너뛴 값은 잘못 누른 것으로 보고 무시한다.
+  slider.addEventListener("input", () => { if (slider.value - slid > 35) slider.value = String(slid); slid = Number(slider.value); if (slid >= 95) unlock(); });
+  slider.addEventListener("change", () => { if (slid < 95) { slid = 0; slider.value = "0"; } });
+  slider.addEventListener("keydown", (event) => { if (event.key === "Enter" || event.key === "End") { event.preventDefault(); unlock(); } });
+  document.body.appendChild(el("div", { className: "cafe3d-black", role: "dialog", ariaModal: "true", ariaLabel: "절전 화면" }, [
+    el("div", { className: "cafe3d-black-copy" }, [el("p", {}, "론박스터디"), el("time", { "data-study-member-time": "mine" }), el("p", { "data-cafe3d-black-subject": "true" })]),
+    el("label", {}, [el("span", {}, "밀어서 잠금 해제"), slider]),
+  ]));
+  updateStudyCafe3dBlack();
+  slider.focus({ preventScroll: true });
+}
+
+function updateStudyCafe3dBlack() {
+  const black = document.querySelector(".cafe3d-black");
+  if (!black) return;
+  black.querySelector("time").textContent = formatStudyCafeMemberTime(getStudyCafeMemberSeconds(null, true));
+  black.querySelector("[data-cafe3d-black-subject]").textContent = studyCafePreviewState.subject
+    ? `${studyCafePreviewState.subject} ${studyCafePreviewState.paused ? "잠시 멈춤" : "공부 중"}` : "오늘 공부한 시간";
+  // 화면에 자국이 남지 않도록 1분마다 글자 위치를 조금 옮긴다.
+  const step = Math.floor(Date.now() / 60000) % 4;
+  black.querySelector(".cafe3d-black-copy").style.transform = `translate(${[0, 8, 0, -8][step]}px,${[0, 10, 20, 10][step]}px)`;
+}

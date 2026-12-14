@@ -480,7 +480,7 @@ function renderStudyCafeShopItemCard(item, ownedIds) {
   const equipped = defaultHair ? !studyCafeShopState.equipment.hair : isStudyCafeShopItemEquipped(item);
   const insufficient = !owned && studyCafeShopState.balance < item.price;
   return el("article", { className: `study-shop-item-card ${equipped ? "equipped" : ""}`.trim() }, [
-    el("div", { className: `study-shop-item-preview slot-${item.slot} item-${getStudyCafeShopItemCssClass(item.id)}`, ariaHidden: "true" }, item.slot === "hair"
+    typeof isStudyCafe3dEnabled === "function" && isStudyCafe3dEnabled() ? el("div", { className: "study-shop-item-preview is-3d", ariaHidden: "true" }, renderStudyCafe3dShopPreview(item)) : el("div", { className: `study-shop-item-preview slot-${item.slot} item-${getStudyCafeShopItemCssClass(item.id)}`, ariaHidden: "true" }, item.slot === "hair"
       ? renderStudyCafeAvatar(studyCafePreviewState.avatarTone || "navy", false, { includeArms: false, hairStyle: item.id.replace(/^hair_/, "") })
       : item.icon),
     el("div", { className: "study-shop-item-copy" }, [
