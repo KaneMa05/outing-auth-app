@@ -5,6 +5,7 @@ const escapeHtml=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;'
 const title='2026.3차 면접';
 const giftMessage='작성시, 모두에게 작은 선물을 드립니다';
 const defaultQuestionCount=5;
+const preQuestionnaireQuestionCount=2;
 const maxFollowups=5;
 const writeAnswerLabel='내 답변 입력하기';
 const tabLabels={job:'직무',personality:'인성'};
@@ -92,10 +93,12 @@ export function mountInterviewReports(host,{request,onBack}){
   }
   function updateQuestions(){
     const cards=fields();
-    addButton.disabled=cards.length===10;
+    addButton.hidden=formType===preQuestionnaireReportType;
+    addButton.disabled=addButton.hidden||cards.length===10;
     cards.forEach((card,index)=>{
       card.querySelector('h3').textContent='질문 '+(index+1);
       const remove=card.querySelector('[data-report-remove]');
+      if(!remove)return;
       remove.hidden=cards.length===1;
       remove.setAttribute('aria-label','질문 '+(index+1)+' 삭제');
     });
@@ -107,10 +110,10 @@ export function mountInterviewReports(host,{request,onBack}){
     card.dataset.reportId=crypto.randomUUID();
     card.innerHTML=`<div class="ip-report-question-header">
         <h3 id="question-${card.dataset.reportId}"></h3>
-        <div class="ip-report-question-actions">
-          ${questionOnly?'':`<button type="button" class="ip-btn ip-report-answer-toggle" data-report-toggle aria-expanded="false" aria-controls="answer-${card.dataset.reportId}">${writeAnswerLabel}</button>`}
+        ${questionOnly?'':`<div class="ip-report-question-actions">
+          <button type="button" class="ip-btn ip-report-answer-toggle" data-report-toggle aria-expanded="false" aria-controls="answer-${card.dataset.reportId}">${writeAnswerLabel}</button>
           <button type="button" class="ip-btn ip-report-remove" data-report-remove>삭제</button>
-        </div>
+        </div>`}
       </div>
       <textarea name="question" aria-labelledby="question-${card.dataset.reportId}" rows="2" maxlength="1000" placeholder="${questionOnly?'사전질문지에 나온 질문을 적어주세요.':'면접에서 받은 질문을 적어주세요.'}"></textarea>
       ${questionOnly?'':`<div class="ip-report-followup-fields" data-report-followups></div>
@@ -119,7 +122,8 @@ export function mountInterviewReports(host,{request,onBack}){
     return card;
   }
   function resetQuestions(type){
-    questionGroups[type].replaceChildren(...Array.from({length:defaultQuestionCount},()=>makeQuestion(type)));
+    const length=type===preQuestionnaireReportType?preQuestionnaireQuestionCount:defaultQuestionCount;
+    questionGroups[type].replaceChildren(...Array.from({length},()=>makeQuestion(type)));
   }
   function updateFollowups(card){
     const followups=card.querySelector('[data-report-followups]').children;

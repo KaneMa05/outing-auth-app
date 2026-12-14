@@ -67,7 +67,7 @@ function render(){
   box.innerHTML='<p role="status">면접 준비 화면을 불러오는 중…</p>';
   const current=++version;
   const studentEntry=actions.querySelector('[data-student-entry]');
-  return import(useApp?'./interview-app-ui.js?v=20261213-round3-pre-questionnaire':'./interview-workspace.js?v=20261213-round3-pre-questionnaire').then(async module=>{
+  return import(useApp?'./interview-app-ui.js?v=20261214-round3-two-questions':'./interview-workspace.js?v=20261214-round3-two-questions').then(async module=>{
    if(current!==version)return;
    const view=await (useApp?module.mountInterviewApp:module.mountWorkspace)(box,{account:{id:state.account.ownerId,name:state.account.name,accessProduct:state.member?.access_product,enrollmentAccess:state.access,canLinkApple:state.appleEnabled&&!state.account.appleLinked,canLinkKakao:state.kakaoEnabled&&!state.account.kakaoLinked},onLogout:async()=>{await api('logout');++version;controller?.destroy();controller=null;await refresh();},onExit:appMode?openStudentApp:undefined,
     onPageChange:page=>{studentEntry.hidden=page==='my';},

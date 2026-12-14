@@ -31,6 +31,7 @@ test('interview home, optional answers, review popup and private feedback work t
   const followups=['마지막으로 결정을 내린 기준은 무엇이었나요?','그 방법에 동의하지 않는 팀원에게는 어떻게 설명했나요?'];
   const personalityQuestion='팀원과 갈등을 해결하며 배운 점은 무엇인가요?';
   const questionnaireQuestion='공직자로서 가장 중요하게 생각하는 가치는 무엇인가요?';
+  const secondQuestionnaireQuestion='지원 직렬에 적합한 본인의 경험은 무엇인가요?';
   const feedback='실제 상황에서 어떤 기준으로 의견을 조율했는지 한 가지 예를 덧붙이면 좋겠습니다.';
 
   await student.goto(url+'/student');
@@ -56,31 +57,39 @@ test('interview home, optional answers, review popup and private feedback work t
   assert.deepEqual(await reportPage.locator('nav button:visible').allTextContents(),['사전질문지','직무','인성']);
   assert.equal(await preTab.getAttribute('aria-current'),'page');
   const preFields=student.locator('[data-report-questions="pre_questionnaire"]');
-  assert.equal(await preFields.locator('textarea[name=question]').count(),5);
-  assert.equal(await preFields.locator('[data-report-followup-add],[name=answer]').count(),0);
+  assert.equal(await preFields.locator('textarea[name=question]').count(),2);
+  assert.equal(await preFields.locator('[data-report-followup-add],[name=answer],[data-report-remove]').count(),0);
+  assert.equal(await student.locator('[data-report-add]').isVisible(),false);
   assert.equal(await student.getByText('답변을 입력하면 피드백까지 해드립니다.').isVisible(),false);
   const firstQuestion=student.getByRole('textbox',{name:'질문 1',exact:true});
+  const secondQuestion=student.getByRole('textbox',{name:'질문 2',exact:true});
   await student.setViewportSize({width:320,height:700});
   assert.equal(await student.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   await snap(student,'student-pre-questionnaire');
   await student.setViewportSize({width:390,height:844});
   await firstQuestion.fill(questionnaireQuestion);
+  await secondQuestion.fill(secondQuestionnaireQuestion);
   await jobTab.click();
   assert.equal(await firstQuestion.inputValue(),'');
   await preTab.click();
   assert.equal(await firstQuestion.inputValue(),questionnaireQuestion);
+  assert.equal(await secondQuestion.inputValue(),secondQuestionnaireQuestion);
   await student.getByRole('button',{name:'사전질문지 제출',exact:true}).click();
   await student.getByText('사전질문지를 제출했습니다. 직무면접 질문도 이어서 작성할 수 있어요.').waitFor();
   assert.equal(await jobTab.getAttribute('aria-current'),'page');
   await preTab.click();
+  assert.equal(await preFields.locator('textarea[name=question]').count(),2);
+  assert.equal(await secondQuestion.inputValue(),'');
   await student.getByRole('button',{name:'내 제출 내역',exact:true}).click();
   const preRecords=student.getByRole('region',{name:'내 제출 내역',exact:true});
   await preRecords.getByRole('heading',{name:questionnaireQuestion}).waitFor();
+  await preRecords.getByRole('heading',{name:secondQuestionnaireQuestion}).waitFor();
   assert.equal(await preRecords.locator('details,textarea').count(),0);
   await student.getByRole('button',{name:'질문 작성',exact:true}).click();
   await jobTab.click();
   const questionFields=student.locator('[data-report-questions="job"] textarea[name=question]');
   assert.equal(await questionFields.count(),5);
+  assert.equal(await student.locator('[data-report-add]').isVisible(),true);
   assert.equal(await student.locator('textarea[name=answer]:visible').count(),0);
   await student.getByText('답변을 입력하면 피드백까지 해드립니다.').waitFor();
   const feedbackToggle=student.getByRole('button',{name:'내 답변 입력하기',exact:true}).first();
@@ -336,7 +345,7 @@ test('interview home, optional answers, review popup and private feedback work t
   }
   const retryBody={...preFilter,items:[pendingQuestion]};
   for(let i=0;i<2;i++)assert.equal((await post(student,'interview_report_submit',retryBody)).status(),200);
-  assert.equal((await (await post(student,'interview_report_list',preFilter)).json()).total,2);
+  assert.equal((await (await post(student,'interview_report_list',preFilter)).json()).total,3);
   assert.equal((await post(student,'interview_report_answer',{itemId:questionnaire.item_id,revision:questionnaire.revision,text:'답변'})).status(),400);
   assert.equal((await post(admin,'admin_interview_report_feedback',{
     targetStudentId:'ip-a',itemId:questionnaire.item_id,revision:questionnaire.revision,status:'approved',feedback:'피드백'
