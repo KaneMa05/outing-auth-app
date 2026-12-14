@@ -10539,7 +10539,7 @@ function hasStudyCafeTodoForSubject(student, subject) {
 }
 
 function requiresStudyCafeTodo(student) {
-  return !isOnlineStudyStudent(student) && !isStudyCafeLocalPreview();
+  return !["online_managed", "lecture"].includes(getStudentCategory(student)) && !isStudyCafeLocalPreview();
 }
 
 function openStudyCafeTodoRedirectModal(seatId, seatNumber, subject = "", options = {}) {
