@@ -34,7 +34,7 @@ async function createFixture(){
       '20261125050455_interview_only_product.sql','20261125054036_interview_member_termination.sql',
       '20261125055218_interview_course_home_and_practice.sql',migration,
       '20261213151725_interview_report_pre_questionnaire.sql','20261213151734_interview_question_collection.sql',
-      '20261120080108_interview_admin_contacts.sql','20261214020812_interview_question_collection_regions_and_roster.sql'
+      '20261120080108_interview_admin_contacts.sql','20261214020812_interview_question_collection_regions_and_roster.sql','20261214050835_interview_report_gift_contacts.sql'
     ])await db.exec(fs.readFileSync(path.join(root,'supabase/migrations',file),'utf8').replace(/\r\n/g,'\n'));
     for(const [id,product] of [['ip-a','interview_package'],['ip-b','interview_only'],['ip-c','aptitude_only']]){
       await rpc('ip_mock_access_service','admin_member_save',admin,{
@@ -95,6 +95,7 @@ async function start({port=0,seed=true}={}){
       invoke:(action,actor,body)=>{
         if(['admin_interview_collection_roster','admin_interview_collection_region_save'].includes(action))return rpc('ip_interview_collection_roster',action,actor,body);
         if(action==='admin_interview_question_collection')return rpc('ip_interview_question_collection',action,actor,body);
+        if(['interview_report_gift_defaults','interview_report_gift_contact_save','interview_report_submit_with_contact'].includes(action))return rpc('ip_interview_report_gift_service',action,actor,body);
         if(action.includes('interview_report_'))return report(action,actor,body);
         if(action==='mock_status')return rpc('ip_mock_access_service',action,actor,body);
         return invoke(action,actor,body);

@@ -14,6 +14,8 @@ const statusLabels={question_only:'질문 제출 완료',submitted:'피드백 �
 const failure=error=>({
   revision_conflict:'제출 내용이 바뀌었습니다. 내 제출 내역을 새로 불러온 뒤 다시 시도해주세요.',
   feedback_pending:'선생님이 답변을 확인 중입니다. 피드백을 받은 뒤 다시 제출할 수 있어요.',
+  gift_contact_required:'선물 안내를 받을 휴대폰 번호를 입력해주세요.',
+  invalid_phone:'휴대폰 번호를 확인해주세요. 예시 010-1234-5678',
   not_enrolled:'면접반 등록과 이용 기간을 확인해주세요.',
   forbidden:'면접반 등록과 이용 기간을 확인해주세요.'
 }[error.code]||'처리하지 못했습니다. 입력한 내용은 유지됩니다. 다시 시도해주세요.');
@@ -40,7 +42,12 @@ export function mountInterviewReports(host,{request,onBack}){
     </nav>
     <div class="ip-report-body">
       <p class="ip-message" role="status" data-report-message></p>
-      <form data-report-form>
+      <fieldset class="ip-report-gift-contact" data-report-gift-contact hidden>
+        <label>선물 받을 휴대폰 번호<input name="giftPhone" type="tel" inputmode="tel" autocomplete="tel" maxlength="24" form="ip-round3-report" required placeholder="010-1234-5678" aria-describedby="ip-report-gift-contact-help"></label>
+        <p class="ip-help" id="ip-report-gift-contact-help">선물 전달 안내에 사용합니다.</p>
+        <button type="button" class="ip-btn" data-report-gift-contact-save hidden>연락처만 저장</button>
+      </fieldset>
+      <form id="ip-round3-report" data-report-form>
         <p class="ip-help"><span data-report-help></span><span data-report-feedback-help hidden><br>답변을 입력하면 피드백까지 해드립니다.</span></p>
         <fieldset data-report-inputs>
           <label class="ip-report-region-picker">응시 지역청
@@ -65,6 +72,9 @@ export function mountInterviewReports(host,{request,onBack}){
   const form=screen.querySelector('[data-report-form]');
   const inputs=form.querySelector('fieldset');
   const region=form.elements.interviewRegion;
+  const giftContact=screen.querySelector('[data-report-gift-contact]');
+  const giftPhone=form.elements.giftPhone;
+  const saveContactButton=giftContact.querySelector('[data-report-gift-contact-save]');
   const questionGroups=Object.fromEntries(Array.from(form.querySelectorAll('[data-report-questions]'),node=>[node.dataset.reportQuestions,node]));
   const addButton=form.querySelector('[data-report-add]');
   const submitButton=form.querySelector('[data-report-submit]');
@@ -79,11 +89,12 @@ export function mountInterviewReports(host,{request,onBack}){
   let destroyed=false,saving=false,page=0,loadVersion=0;
   let formType=preQuestionnaireReportType,recordType='';
   let selectedDate=null,dateChanged=false,regionChanged=false;
+  let hasContact=false,hasSubmitted=false;
   let answers=new Map();
   const say=(text,error=false)=>{message.textContent=text;message.dataset.error=String(error);};
   const fields=()=>Array.from(questionGroups[formType].children);
   const editableAnswers=()=>Array.from(records.querySelectorAll('textarea'));
-  const hasDraft=()=>[...form.querySelectorAll('textarea'),...editableAnswers()].some(field=>field.value.trim());
+  const hasDraft=()=>[giftPhone,...form.querySelectorAll('textarea'),...editableAnswers()].some(field=>field.value.trim());
   const canLeave=()=>!saving&&(!hasDraft()||confirm('제출하지 않은 내용이 있습니다. 이 페이지를 나갈까요?'));
   const destroy=()=>{
     if(destroyed)return;
@@ -208,17 +219,29 @@ export function mountInterviewReports(host,{request,onBack}){
     updateQuestions();
     syncTypeTabs();
     syncDates();
+    syncGiftContact();
   }
   function syncDates(){
     for(const button of dateButtons)button.setAttribute('aria-pressed',String(button.dataset.reportDate===selectedDate));
   }
+  function syncGiftContact(){
+    giftContact.hidden=hasContact||(form.hidden&&!hasSubmitted);
+    giftPhone.disabled=giftContact.hidden||saving;
+    saveContactButton.hidden=!hasSubmitted;
+    saveContactButton.disabled=saving;
+    if(hasContact)giftPhone.value='';
+  }
   async function loadDefaults(){
     try{
-      const {interviewDate,interviewRegion}=await request('interview_report_defaults');
+      const defaults=await request('interview_report_gift_defaults');
       if(destroyed)return;
+      const {interviewDate,interviewRegion}=defaults;
       if(!dateChanged&&Object.hasOwn(interviewReportDates,interviewDate))selectedDate=interviewDate;
       if(!regionChanged&&Object.hasOwn(interviewReportRegions,interviewRegion))region.value=interviewRegion;
+      hasContact=hasContact||defaults.hasContact===true;
+      hasSubmitted=hasSubmitted||defaults.hasSubmitted===true;
       syncDates();
+      syncGiftContact();
     }catch{
       // The form can still accept dates and regions when saved defaults are unavailable.
     }
@@ -232,6 +255,7 @@ export function mountInterviewReports(host,{request,onBack}){
     const load=!writing&&!editableAnswers().some(field=>field.value.trim());
     if(load&&formType===preQuestionnaireReportType){recordType=formType;page=0;}
     syncTypeTabs();
+    syncGiftContact();
     if(load)void loadRecords();
   }
   async function submit(event){
@@ -261,7 +285,10 @@ export function mountInterviewReports(host,{request,onBack}){
       }
       const submittedType=formType;
       dateChanged=regionChanged=true;
-      if(!await save(inputs,'interview_report_submit',{items,interviewType:submittedType,interviewDate:selectedDate,interviewRegion:region.value}))return;
+      const payload={items,interviewType:submittedType,interviewDate:selectedDate,interviewRegion:region.value};
+      if(!hasContact)payload.giftPhone=giftPhone.value.trim();
+      if(!await save(inputs,'interview_report_submit_with_contact',payload))return;
+      hasContact=hasSubmitted=true;
       resetQuestions(submittedType);
       submittedTypes.add(submittedType);
       if(!editableAnswers().some(field=>field.value.trim())){recordType='';page=0;}
@@ -282,11 +309,22 @@ export function mountInterviewReports(host,{request,onBack}){
       await loadRecords();say('답변을 제출했습니다. 선생님의 피드백을 기다려주세요.');
     }
   }
+  async function saveGiftContact(){
+    if(!giftPhone.reportValidity())return;
+    if(!await save(giftContact,'interview_report_gift_contact_save',{giftPhone:giftPhone.value.trim()}))return;
+    hasContact=true;
+    syncGiftContact();
+    say('선물 안내 연락처를 등록했습니다.');
+  }
   async function save(fieldset,action,payload){
-    saving=true;fieldset.disabled=true;say('제출하는 중…');
+    saving=true;fieldset.disabled=true;syncGiftContact();say('제출하는 중…');
     try{await request(action,payload);return !destroyed;}
-    catch(error){if(!destroyed)say(failure(error),true);return false;}
-    finally{saving=false;fieldset.disabled=false;}
+    catch(error){
+      if(error.code==='gift_contact_required')hasContact=false;
+      if(!destroyed)say(failure(error),true);
+      return false;
+    }
+    finally{saving=false;fieldset.disabled=false;if(!destroyed)syncGiftContact();}
   }
   function syncFooter(){
     const covered=viewport?Math.max(0,Math.round(window.innerHeight-viewport.height-viewport.offsetTop)):0;
@@ -300,6 +338,7 @@ export function mountInterviewReports(host,{request,onBack}){
     if(!button||button.disabled||saving)return;
     if(button.hasAttribute('data-report-back')){onBack();return;}
     if(button===viewButton){say('');switchView(form.hidden?'write':'records');return;}
+    if(button===saveContactButton){void saveGiftContact();return;}
     if(button.dataset.reportDate){
       const date=button.dataset.reportDate;
       dateChanged=true;

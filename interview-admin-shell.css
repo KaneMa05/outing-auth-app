@@ -15,6 +15,7 @@ body.teacher-interview-mode .ip-root>.ip-tabs{display:none}
 .ip-collection-filters [aria-pressed=true]{background:#244e80;color:#fff;border-color:#244e80}
 [data-collection-export-message]:empty,[data-collection-region-message]:empty{display:none}
 .ip-root .ip-collection-region-filter{width:min(210px,100%);margin-bottom:0}
+.ip-root .ip-collection-missing-contact{width:fit-content;margin-bottom:0;cursor:pointer}
 .ip-root .ip-collection-table-wrap{padding:0}
 .ip-collection-table{min-width:1140px;table-layout:fixed;font-size:.85rem}
 .ip-root .ip-collection-table th,.ip-root .ip-collection-table td{padding:10px 8px;overflow-wrap:anywhere}

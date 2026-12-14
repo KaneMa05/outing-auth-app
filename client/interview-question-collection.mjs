@@ -47,6 +47,7 @@ export function mountQuestionCollection(host,{request,canWrite=false}){
       <label class="ip-collection-region-filter">지역청<select data-collection-region aria-label="지역청">
         <option value="">전체 지역청</option>${interviewRegionOptions()}<option value="${unassigned}">지역청 미입력</option>
       </select></label>
+      <label class="ip-collection-missing-contact"><input type="checkbox" data-collection-missing-contact> 연락처 미입력만 보기</label>
     </div>
     <p class="ip-help">현재 조건의 전체 질문을 내려받습니다.</p>
     <p role="status" data-collection-export-message></p>
@@ -59,12 +60,13 @@ export function mountQuestionCollection(host,{request,canWrite=false}){
   const exportButton=host.querySelector('[data-collection-export]');
   const exportMessage=host.querySelector('[data-collection-export-message]');
   const regionFilter=host.querySelector('[data-collection-region]');
+  const missingContactFilter=host.querySelector('[data-collection-missing-contact]');
   const regionMessage=host.querySelector('[data-collection-region-message]');
   let date='',type='',region='',page=0,total=0,version=0,exportVersion=0,destroyed=false,loading=false,exporting=false,savingRegion=false;
   let visibleStudents=[];
 
   const filters=()=>({...(date?{interviewDate:date===undated?null:date}:{}),...(type?{interviewType:type}:{}),
-    ...(region?{interviewRegion:region===unassigned?null:region}:{})});
+    ...(region?{interviewRegion:region===unassigned?null:region}:{}),...(missingContactFilter.checked?{missingContact:true}:{})});
   const syncExport=()=>{exportButton.disabled=loading||exporting||savingRegion||!total;};
 
   function renderTable(data){
@@ -130,7 +132,7 @@ export function mountQuestionCollection(host,{request,canWrite=false}){
       const dateName=filter.interviewDate===null?'날짜 미입력':filter.interviewDate||'전체 날짜';
       const typeName=filter.interviewType?types[filter.interviewType]:'전체 유형';
       const regionName=filter.interviewRegion!==undefined?regionLabel(filter.interviewRegion):'전체 지역청';
-      link.href=url;link.download=`취합 질문_${dateName}_${regionName}_${typeName}.xlsx`;document.body.append(link);
+      link.href=url;link.download=`취합 질문_${dateName}_${regionName}_${typeName}${filter.missingContact?'_연락처 미입력':''}.xlsx`;document.body.append(link);
       try{link.click();}finally{link.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);}
       exportMessage.textContent=`수강생 ${students.length.toLocaleString('ko-KR')}명의 취합 내용을 엑셀로 다운로드했습니다.`;
     }catch{
@@ -144,6 +146,7 @@ export function mountQuestionCollection(host,{request,canWrite=false}){
   const change=event=>{
     const input=event.target;
     if(input===regionFilter){region=input.value;resetFilters();return;}
+    if(input===missingContactFilter){resetFilters();return;}
     const form=input.closest('[data-collection-region-edit]');
     if(!form)return;
     const student=visibleStudents[form.dataset.collectionRegionEdit];

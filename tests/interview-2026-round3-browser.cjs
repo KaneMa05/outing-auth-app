@@ -61,6 +61,9 @@ test('interview home, optional answers, review popup and private feedback work t
   assert.equal(await preFields.locator('[data-report-followup-add],[name=answer],[data-report-remove]').count(),0);
   assert.equal(await student.locator('[data-report-add]').isVisible(),false);
   const regionInput=student.locator('[name=interviewRegion]');
+  const giftPhone=student.getByRole('textbox',{name:'선물 받을 휴대폰 번호',exact:true});
+  assert.equal(await giftPhone.isVisible(),true);
+  await giftPhone.fill('010-0000-1111');
   assert.equal(await regionInput.inputValue(),'');
   assert.deepEqual(await regionInput.locator('option').allTextContents(),['응시 지역청 선택','본청','중부청','서해청','남해청','동해청','제주청']);
   await regionInput.selectOption('west');
@@ -93,6 +96,10 @@ test('interview home, optional answers, review popup and private feedback work t
   await student.getByRole('button',{name:'사전질문지 제출',exact:true}).click();
   await student.getByText('사전질문지를 제출했습니다. 직무면접 질문도 이어서 작성할 수 있어요.').waitFor();
   assert.equal(await jobTab.getAttribute('aria-current'),'page');
+  assert.equal(await giftPhone.isVisible(),false);
+  assert.deepEqual(await (await post(student,'interview_report_gift_defaults')).json(),{
+    ok:true,interviewRegion:'west',interviewDate:'2026-12-14',hasContact:true,hasSubmitted:true
+  });
   assert.equal(await interviewDate.getAttribute('aria-pressed'),'true');
   assert.equal(await regionInput.inputValue(),'west');
   await preTab.click();
@@ -202,6 +209,22 @@ test('interview home, optional answers, review popup and private feedback work t
   assert.deepEqual(await (await post(other,'interview_report_defaults',{targetStudentId:'ip-a'})).json(),{ok:true,interviewDate:null,interviewRegion:null});
   assert.equal((await post(other,'interview_report_history',{itemId:submitted.item_id})).status(),404);
   assert.equal((await post(other,'admin_interview_report_board',{status:'submitted'})).status(),401);
+  const otherQuestion={id:randomUUID(),question:'기존 제출 연락처 검증',answer:null};
+  const blocked=await post(other,'interview_report_submit_with_contact',{items:[otherQuestion],interviewType:'job'});
+  assert.equal(blocked.status(),400);
+  assert.equal((await blocked.json()).error,'gift_contact_required');
+  assert.equal((await (await post(other,'interview_report_list')).json()).total,0);
+  assert.equal((await post(other,'interview_report_gift_contact_save',{giftPhone:'01000002222'})).status(),400);
+  assert.equal((await post(other,'interview_report_submit',{items:[otherQuestion]})).status(),200);
+  await other.locator('[data-interview-reports]').click();
+  await other.getByRole('button',{name:'내 제출 내역',exact:true}).click();
+  await other.getByRole('textbox',{name:'선물 받을 휴대폰 번호',exact:true}).fill('010-0000-2222');
+  await other.getByRole('button',{name:'연락처만 저장',exact:true}).click();
+  await other.getByText('선물 안내 연락처를 등록했습니다.').waitFor();
+  assert.equal((await (await post(other,'interview_report_list')).json()).total,1);
+  const savedContact=await (await post(other,'interview_report_gift_defaults')).json();
+  assert.equal(savedContact.hasContact,true);
+  assert.equal(Object.hasOwn(savedContact,'phone'),false);
   await other.goto(url+'/aptitude');
   await other.getByRole('heading',{name:'나의 적성 모의고사'}).waitFor();
   assert.equal(await other.locator('[data-interview-reports]').count(),0);
@@ -216,6 +239,7 @@ test('interview home, optional answers, review popup and private feedback work t
   assert.deepEqual(await baseline.locator('.ip-report-nav button:visible').allTextContents(),['사전질문지','직무','인성']);
   await baseline.locator('[data-report-date="2026-12-14"][aria-pressed=true]').waitFor();
   assert.equal(await baseline.locator('[name=interviewRegion]').inputValue(),'west');
+  assert.equal(await baseline.locator('[name=giftPhone]').isVisible(),false);
   await baseline.getByRole('button',{name:'뒤로',exact:true}).click();
   await baseline.locator('.ip-workspace [data-interview-reports]').waitFor();
 

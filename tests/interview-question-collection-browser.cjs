@@ -46,6 +46,8 @@ test('admin collection combines all question types per student and exports all f
   await report('interview_report_submit',actor,{interviewDate:initialDate,interviewType:'job',items:[
     {id:randomUUID(),question:'자기소개',answer:null},{id:randomUUID(),question:'자기소개',answer:null}
   ]});
+  await rpc('ip_interview_report_gift_service','interview_report_gift_contact_save',
+    {type:'student',id:'roster-1'},{giftPhone:'01000001235'});
 
   const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||'C:/Program Files/Google/Chrome/Application/chrome.exe'});
   t.after(()=>browser.close());
@@ -115,14 +117,20 @@ test('admin collection combines all question types per student and exports all f
   assert.match(xml,/=1\+1 &amp; &lt;원문&gt;\n둘째 줄/);
   assert.match(xml,/꼬리질문 1\. 꼬리질문 첫째\n   꼬리질문 2\. 꼬리질문 둘째/);
   assert.match(xml,/010-0000-1234/);
+  assert.match(xml,/010-0000-1235/);
   assert.equal((xml.match(/자기소개/g)||[]).length,1);
   assert.match(xml,/>0001</);
   assert.doesNotMatch(xml,/<f[ >]|가상 직무 질문 33|취합에는 들어가지 않는 답변|roster-1|사전질문지 가상 질문/);
   await page.getByText('수강생 33명의 취합 내용을 엑셀로 다운로드했습니다.').waitFor();
+  const missingContact=page.getByRole('checkbox',{name:'연락처 미입력만 보기'});
+  await missingContact.check();
+  await page.getByText('수강생 31명',{exact:true}).waitFor();
+  assert.equal(await table.getByText('010-0000-1234',{exact:true}).count(),0);
+  assert.equal(await table.getByText('010-0000-1235',{exact:true}).count(),0);
 
   const update={targetStudentId:'ip-b',expectedRegion:null,interviewRegion:'central'};
   assert.equal((await call(page,update,saveAction)).status(),403);
-  for(const invalid of [{interviewDate:'2026-12-18'},{interviewType:'other'},{interviewRegion:'other'},{page:-1}])
+  for(const invalid of [{interviewDate:'2026-12-18'},{interviewType:'other'},{interviewRegion:'other'},{missingContact:'true'},{page:-1}])
     assert.equal((await call(page,invalid)).status(),400);
   await assert.rejects(rpc('ip_interview_collection_roster',action,actor,{}),/forbidden/);
   const grants=(await db.query("select has_function_privilege(role,'public.ip_interview_collection_roster(text,jsonb,jsonb)','EXECUTE') as allowed " +
