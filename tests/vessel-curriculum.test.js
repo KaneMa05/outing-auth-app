@@ -58,6 +58,15 @@ assert.deepEqual(vtsLectures.map((match) => Number(match[2])), Array.from({ leng
 assert.equal(vtsLectures[0][3], "해상교통안전법(1)");
 assert.equal(vtsLectures.at(-1)[3], "해양사고심판법(2)심화");
 
+const missingSql = read("supabase/add-curriculum-missing-tracks.sql");
+assert.doesNotMatch(missingSql, /\bdelete\b|do update/i);
+const missingCounts = {};
+for (const match of missingSql.matchAll(/\('([a-z0-9-]+)-lecture-\d+'/g)) missingCounts[match[1]] = (missingCounts[match[1]] || 0) + 1;
+assert.deepEqual(missingCounts, {
+  "criminal-procedure-trial": 37, "diving-theory": 25, "pollution-maritime-law": 22,
+  "pollution-physics": 13, "ship-operation-theory": 30, "ship-grade7": 50,
+});
+
 const trackCatalog = [
   { id: "criminal-law", targetTracks: ["경찰직 - 공채(순경)", "경찰직 - 해경학과 항해(경장)", "경찰직 - 해경학과 기관(경장)"] },
   { id: "navigation-technique", targetTracks: ["경찰직 - 함정요원 항해(순경)", "경찰직 - 해경학과 항해(경장)"] },

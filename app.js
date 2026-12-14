@@ -3891,7 +3891,7 @@ function getCurriculumTrackBadge() {
   if (track === "경찰직 - 함정요원 항해(순경)") return "함정요원·항해";
   if (track === "경찰직 - 함정요원 기관(순경)") return "함정요원·기관";
   if (track === "일반직 - 선박교통관제(VTS)") return "일반직·관제";
-  return "공채";
+  return track.replace(/^(경찰직|일반직) - /, "").replace(/\((순경|경장)\)$/, "") || "공채";
 }
 
 function renderCurriculumStageCard(subject, stageNumber, title) {
