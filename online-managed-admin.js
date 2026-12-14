@@ -490,7 +490,7 @@ function omAdminReviewItems(data) {
       const task = taskMap.get(row.task_id);
       let flag = "";
       if (["weekly_fitness", "daily_fitness"].includes(task.kind)) {
-        const evaluation = OnlineManagedRules.evaluateFitness(data.config.fitnessItems, task.targets || {}, row.payload?.counts || {}, row.payload?.exempt || []);
+        const evaluation = OnlineManagedRules.evaluateFitness(data.config.fitnessItems, OnlineManagedRules.fitnessTargetsFor(task.targets, studentMap.get(row.student_id).gender), row.payload?.counts || {}, row.payload?.exempt || []);
         const close = evaluation.rows.some((item) => item.target && item.value !== null && item.value >= item.target && item.value - item.target <= 1);
         if (evaluation.underQuota) flag = "할당량 미달";
         else if (close) flag = "목표 겨우 넘김";
@@ -556,11 +556,11 @@ function renderOmAdminReviewDetail(item, data) {
       recorded ? el("p", { className: "om-note" }, `${recorded} · 반려하면 다시 낼 때까지 순위에서 빠져요.`) : null,
     ]);
   } else if (["weekly_fitness", "daily_fitness"].includes(task.kind)) {
-    const evaluation = R.evaluateFitness(data.config.fitnessItems, task.targets || {}, row.payload?.counts || {}, row.payload?.exempt || []);
+    const evaluation = R.evaluateFitness(data.config.fitnessItems, R.fitnessTargetsFor(task.targets, student.gender), row.payload?.counts || {}, row.payload?.exempt || []);
     body = el("table", { className: "om-table" }, [
       el("thead", {}, el("tr", {}, ["종목", "목표", "입력 개수", "결과"].map((label) => el("th", {}, label)))),
       el("tbody", {}, evaluation.rows.map((r) => el("tr", {}, [
-        el("td", {}, `${r.label} (${r.minutes}분)`),
+        el("td", {}, `${r.label} (${r.time})`),
         el("td", {}, r.target ? String(r.target) : "–"),
         el("td", {}, el("strong", {}, r.exempt ? "면제" : String(r.value ?? "–"))),
         el("td", {}, r.exempt ? "" : !r.target ? "" : r.met ? el("span", { className: "om-tag om-tag-info" }, "달성") : el("span", { className: "om-tag om-tag-warn" }, `${r.diff} 미달`)),
@@ -751,13 +751,18 @@ function renderOmAdminSettings(data) {
     return el("tr", {}, [el("td", {}, R.TASK_LABELS[kind]), el("td", {}, dow), el("td", {}, time)]);
   });
   const targetInputs = {};
+  const targetColumns = config.fitnessItems.flatMap((item) => [
+    { key: item.key, label: `${item.short} 남`, placeholder: "" },
+    { key: `${item.key}_female`, label: `${item.short} 여`, placeholder: "같음" },
+    { key: `${item.key}_seconds`, label: `${item.short} 시간(초)`, placeholder: String(item.minutes * 60) },
+  ]);
   const targetRows = Array.from({ length: config.weekCount }, (_, i) => i + 1).map((week) => {
     targetInputs[week] = {};
     return el("tr", {}, [
       el("td", {}, `${week}주차`),
-      ...config.fitnessItems.map((item) => {
-        const node = input(config.fitnessTargets?.[week]?.[item.key] ?? "", { type: "number", min: "0", max: "999" });
-        targetInputs[week][item.key] = node;
+      ...targetColumns.map(({ key, label, placeholder }) => {
+        const node = input(config.fitnessTargets?.[week]?.[key] ?? "", { type: "number", min: "0", max: "999", placeholder, ariaLabel: `${week}주차 ${label}` });
+        targetInputs[week][key] = node;
         return el("td", {}, node);
       }),
     ]);
@@ -845,8 +850,9 @@ function renderOmAdminSettings(data) {
     ]),
     el("section", { className: "om-panel" }, [
       el("h3", {}, "주간 체력 목표"),
+      el("p", { className: "om-note" }, "여 칸을 비우면 남학생 목표와 같고, 시간을 비우면 흐리게 보이는 기본 시간을 써요."),
       el("div", { className: "table-wrap" }, el("table", { className: "om-table om-target-table" }, [
-        el("thead", {}, el("tr", {}, [el("th", {}, "주차"), ...config.fitnessItems.map((item) => el("th", {}, `${item.short} (${item.minutes}분)`))])),
+        el("thead", {}, el("tr", {}, [el("th", {}, "주차"), ...targetColumns.map(({ label }) => el("th", {}, label))])),
         el("tbody", {}, targetRows),
       ])),
     ]),

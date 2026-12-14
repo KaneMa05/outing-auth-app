@@ -1,5 +1,8 @@
-const CACHE_NAME = "outing-auth-app-v639-om-auto-tasks";
+const CACHE_NAME = "outing-auth-app-v640-fitness-gender";
 const APP_SHELL = [
+  "/online-managed-rules.js?v=20261214-fitness-gender",
+  "/online-managed.js?v=20261214-fitness-gender",
+  "/online-managed-admin.js?v=20261214-fitness-gender",
   "/app.js?v=20261214-om-cafe-badge",
   "/online-managed.js?v=20261214-om-cafe-badge",
   "/online-managed.css?v=20261214-om-cafe-badge",

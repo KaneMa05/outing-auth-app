@@ -358,10 +358,11 @@ function createService(deps = {}) {
       }
     }
     for (const task of fitness) {
-      const goals = (config.fitnessItems || []).filter((item) => task.targets?.[item.key]).map((item) => `${item.short || item.label} ${task.targets[item.key]}`).join(" · ");
       const dueKey = Rules.kstDateKey(task.due_at);
       const dueText = `${Rules.DOW_LABELS[Rules.kstWeekday(dueKey)]}요일 ${time(task.due_at)} 마감`;
       for (const student of students.filter((item) => pending(task, item))) {
+        const targets = Rules.fitnessTargetsFor(task.targets, student.gender);
+        const goals = (config.fitnessItems || []).filter((item) => targets[item.key]).map((item) => `${item.short || item.label} ${targets[item.key]}`).join(" · ");
         candidates.push({ key: `fitness_target_${task.id}_${student.id}`, kind: "fitness_target", studentId: student.id,
           title: "이번 주 주간 체력 목표", body: [goals, dueText].filter(Boolean).join(" · "),
           url: "/#online-tasks", tag: `online-managed-fitness-${task.id}` });
@@ -472,7 +473,8 @@ function createService(deps = {}) {
         fitnessItems: config.fitnessItems,
         fitnessCafeUrl: config.fitnessCafeUrl,
       },
-      tasks,
+      // 학생에게는 본인 성별의 체력 목표만 보낸다.
+      tasks: tasks.map((task) => (task.kind === "weekly_fitness" ? { ...task, targets: Rules.fitnessTargetsFor(task.targets, student.gender) } : task)),
       exemptions: extra.exemptions,
       submissions: [...(submissions || []), ...dailySubmissions],
       examStatus,
@@ -541,7 +543,7 @@ function createService(deps = {}) {
     if (Rules.exemptionFor(task, student.id, exemptions)?.status === 'approved') throw Object.assign(new Error('task_excused'), { status: 409 });
     const validation = Rules.validateSubmissionPayload(task.kind, body.payload, {
       fitnessItems: config.fitnessItems,
-      targets: task.targets || {},
+      targets: Rules.fitnessTargetsFor(task.targets, student.gender),
       exemptKeys: [],
     });
     if (!validation.ok) throw Object.assign(new Error(validation.error), { status: 400 });
