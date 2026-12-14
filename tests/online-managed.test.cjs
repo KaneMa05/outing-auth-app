@@ -35,6 +35,7 @@ function createMemoryStore(seed = {}) {
       if (expr.startsWith("eq.")) return String(value ?? "") === expr.slice(3);
       if (expr.startsWith("gte.")) return String(value) >= expr.slice(4);
       if (expr.startsWith("gt.")) return String(value) > expr.slice(3);
+      if (expr.startsWith("lt.")) return String(value) < expr.slice(3);
       if (expr.startsWith("lte.")) return String(value) <= expr.slice(4);
       if (expr.startsWith("in.(")) return expr.slice(4, -1).split(",").includes(String(value));
       throw new Error(`unsupported filter ${key}=${expr}`);
@@ -981,6 +982,30 @@ test("hidden mode: admin-student-detail and admin-consultation-add restrict the 
   }
 });
 
+test("student detail adds study-cafe time by the 4am study day without exposing it to the student report", async () => {
+  const f = stage2Fixture(true); // 지금 1/18 12:00 KST
+  const row = (n, subject_name, started_at, elapsed_seconds, extra = {}) => ({ id: `66666666-6666-4666-8666-00000000000${n}`,
+    student_id: f.student.id, subject_name, started_at, elapsed_seconds, status: "completed", ...extra });
+  f.tables.study_cafe_sessions = [
+    row(1, "형사법", "2026-12-31T18:30:00.000Z", 900), // 1/1 03:30 KST → 12/31
+    row(2, "형사법", "2027-01-06T01:00:00.000Z", 3600), // 그 전 7일
+    row(3, "헌법", "2027-01-11T18:30:00.000Z", 1800), // 1/12 03:30 KST → 1/11(그 전 7일)
+    row(4, "헌법", "2027-01-12T01:00:00.000Z", 7200), // 최근 7일 첫날
+    row(5, "형사법", "2027-01-18T02:00:00.000Z", 600, { status: "running", active_started_at: "2027-01-18T02:50:00.000Z" }), // 600 + 진행 중 600
+    { ...row(6, "형사법", "2027-01-18T01:00:00.000Z", 99999), student_id: "other" },
+  ];
+  const { study } = await f.service.studentDetail(adminActor, { studentId: f.student.id, month: "2027-01" });
+  assert.equal(study.monthSeconds, 13800);
+  assert.equal(study.studiedDays, 4);
+  assert.deepEqual(study.subjects, [{ subject: "헌법", seconds: 9000 }, { subject: "형사법", seconds: 4800 }]);
+  assert.deepEqual([study.week[0], study.week[6], study.week.length], [{ date: "2027-01-12", seconds: 7200 }, { date: "2027-01-18", seconds: 1200 }, 7]);
+  assert.equal(study.previousWeekSeconds, 5400);
+  const december = await f.service.studentDetail(adminActor, { studentId: f.student.id, month: "2026-12" });
+  assert.equal(december.study.monthSeconds, 900);
+  assert.deepEqual(december.study.week, study.week);
+  assert.equal("study" in await f.service.monthlyReport(f.student, { month: "2027-01" }), false);
+});
+
 test("stage3 in-app notices reflect upcoming deadlines, exemptions, returned work and penalty standing", () => {
   const now = new Date("2027-01-18T03:00:00Z");
   const task = (id, due, kind = "wrong_note") => ({
@@ -1282,6 +1307,9 @@ function reportFixture(hidden = true, extraDeps = {}) {
     { id: '66666666-6666-4666-8666-000000000001', student_id: sid, elapsed_seconds: 7200, started_at: '2027-01-05T01:00:00Z' },
     { id: '66666666-6666-4666-8666-000000000002', student_id: sid, elapsed_seconds: 3600, started_at: '2027-01-20T01:00:00Z' },
     { id: '66666666-6666-4666-8666-000000000003', student_id: sid, elapsed_seconds: 999999, started_at: '2027-03-20T01:00:00Z' },
+    // 새벽 4시 경계: 회차 첫날 03:30은 전날 공부라 빠지고, 종료 다음 날 03:30은 마지막 날 공부라 들어간다.
+    { id: '66666666-6666-4666-8666-000000000004', student_id: sid, elapsed_seconds: 500000, started_at: '2026-12-27T18:30:00.000Z' },
+    { id: '66666666-6666-4666-8666-000000000005', student_id: sid, elapsed_seconds: 600, started_at: '2027-01-24T18:30:00.000Z' },
   ];
   f.state.now = new Date('2027-01-25T03:00:00Z'); // 1회차(1~4주차, 12/28~1/24)가 끝난 뒤
   return f;
@@ -1300,7 +1328,7 @@ test('monthly reports: admin drafts, comments and publishes; students only see i
   const row = f.tables.online_managed_reports[0];
   assert.equal(row.status, 'draft');
   assert.deepEqual(row.data.exams.series.map((s) => [s.week, s.wrongCount, s.rank]), [[2, 20, 40], [3, 14, 25], [4, 9, 12]]);
-  assert.equal(row.data.study.seconds, 10800, '회차 기간 안의 순공시간만');
+  assert.equal(row.data.study.seconds, 11400, '회차 기간 안의 순공시간만(새벽 4시 기준)');
   assert.match(row.comment_draft, /처음 20개였던 틀린 개수가 9개까지 줄었고, 전체 석차도 40위에서 12위로 올랐어요/);
   // 발행 전에는 학생에게 보이지 않는다.
   assert.deepEqual((await f.service.studentReports(f.student)).reports, []);

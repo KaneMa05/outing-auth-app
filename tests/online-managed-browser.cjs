@@ -31,15 +31,19 @@ const Curriculum = require('../online-managed-curriculum.js');
   const studyCalls=[];
   const photoUploads={active:0,max:0,done:0};
   const consultations=[];
+  const studyTime={monthSeconds:13800,studiedDays:4,subjects:[{subject:'헌법',seconds:9000},{subject:'형사법',seconds:4800}],previousWeekSeconds:5400,
+    week:[7200,0,0,0,0,0,1200].map((seconds,i)=>({date:'2027-01-'+(12+i),seconds}))};
   const monthReport={ok:true,month:'2027-01',firstMonth:'2026-12',lastMonth:'2027-01',progress:{completed:7,planned:9},
     records:[{date:'2027-01-18',title:daily.title,kind:daily.kind,status:'submitted'}],
     rankHistory:[{rank:3,total:20,score:83,title:'2주차 주간평가'}],penalties:[],penaltyTotal:13,consultThreshold:10};
   const shared=fs.readFileSync('shared.js','utf8');
+  const app=fs.readFileSync('app.js','utf8');
   const helpers=[
     shared.slice(shared.indexOf('function el(tag,')),
     shared.slice(shared.indexOf('function button(text,'),shared.indexOf('\nfunction table(',shared.indexOf('function button(text,'))),
     shared.slice(shared.indexOf('function openInfoModal('),shared.indexOf('\nfunction openLoadingModal(')),
     shared.slice(shared.indexOf('function closeInfoModal('),shared.indexOf('\nfunction closePhotoModal(')),
+    app.slice(app.indexOf('function formatStudyCafeCompactDuration('),app.indexOf('\nfunction formatStudyTimerChartDuration(')),
   ].join('\n');
   const html=`<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/online-managed.css"><body class="student-online-managed-tasks-mode"><aside class="sidebar"><div class="brand"><div class="brand-mark">R</div><div class="brand-copy"><strong>론박스터디</strong><span>관리반 학생 전용</span></div></div></aside><main id="fixture"></main><footer class="student-footer-menu normal-student-footer"><a href="#home" data-route="home"><span>홈</span></a><a href="#online-tasks" data-route="online-tasks" onclick="event.preventDefault()"><span>과제</span></a><a href="#study-cafe" data-route="study-cafe"><span>스터디카페</span></a><a href="#attendance" data-route="attendance" hidden><span>출석</span></a></footer><script>
     window.OUTING_APP_CONFIG={onlineManagedTasksEnabled:false,supabaseUrl:'local-fixture'};
@@ -94,7 +98,7 @@ const Curriculum = require('../online-managed-curriculum.js');
       if(body.action==='admin-report-save'){adminReportRow.comment=body.comment;result={ok:true,report:{...adminReportRow,reviewed_at:'2027-01-25T02:00:00Z'}};}
       if(body.action==='admin-report-publish'){reportBoard.counts.published=1;reportBoard.students[0].report={id:reportId,status:'published',edition:1,reviewed:true,publishedAt:'2027-01-25T02:00:00Z',viewedAt:null};adminReportRow.status='published';adminReportRow.edition=1;adminReportRow.published_at='2027-01-25T02:00:00Z';result={ok:true,published:1,push:{sent:1,failed:0,students:1}};}
       if(body.action==='admin-report-draft')result={ok:true,created:0,updated:1,skipped:0};
-      if(body.action==='admin-student-detail')result={ok:true,student,report:monthReport,consultations,today:'2027-01-18'};
+      if(body.action==='admin-student-detail')result={ok:true,student,report:monthReport,study:studyTime,consultations,today:'2027-01-18'};
       if(body.action==='admin-consultation-add') {
         const row={id:body.requestId,consulted_on:body.date,consulted_at:`${body.date}T${body.time}:00+09:00`,method:body.method,summary:body.summary,follow_up:body.followUp,created_by:'admin',created_at:studentData.now};
         consultations.unshift(row);result={ok:true,consultation:row};
@@ -556,6 +560,9 @@ const Curriculum = require('../online-managed-curriculum.js');
     await page.getByRole('combobox',{name:'직렬'}).selectOption('');
     await page.getByRole('button',{name:student.name,exact:true}).click();
     await page.getByRole('heading',{name:'관리자 상담 기록',exact:true}).waitFor();
+    await page.getByRole('heading',{name:'스터디카페 순공시간',exact:true}).waitFor();
+    await page.getByText('1월 합계 3시간 50분',{exact:true}).waitFor();
+    await page.getByText('그 전 7일 1시간 30분 · 50분 늘었어요',{exact:true}).waitFor();
     await page.getByLabel('상담 내용').fill('주간 학습 계획을 상담했습니다.');
     await page.getByLabel('후속 조치').fill('다음 주 완료 여부 확인');
     // 방식·시각 없이 저장하면 막힌다.

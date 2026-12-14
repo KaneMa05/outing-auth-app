@@ -367,6 +367,36 @@ function renderOmAdminBoard(data) {
 }
 
 
+function omAdminStudyTime(study, month) {
+  const title = el("h3", {}, "스터디카페 순공시간");
+  if (!study) return el("section", {}, [title, el("p", { className: "om-muted" }, "순공시간을 불러오지 못했어요.")]);
+  const time = formatStudyCafeCompactDuration;
+  const weekSeconds = study.week.reduce((sum, day) => sum + day.seconds, 0);
+  const change = weekSeconds - study.previousWeekSeconds;
+  const row = (label, seconds, max) => el("li", { className: "om-report-rank" }, [
+    el("span", {}, label + " · " + time(seconds)),
+    el("span", { className: "om-report-rank-bar", ariaHidden: "true" }, el("i", { style: "width:" + (max ? (seconds / max) * 100 : 0) + "%" })),
+  ]);
+  const weekMax = Math.max(...study.week.map((day) => day.seconds));
+  return el("section", {}, [
+    title,
+    el("div", { className: "om-report-totals" }, [
+      el("span", {}, Number(month.slice(5)) + "월 합계 " + time(study.monthSeconds)),
+      el("span", {}, "공부한 날 " + study.studiedDays + "일"),
+      el("span", {}, "공부한 날 평균 " + time(study.studiedDays ? study.monthSeconds / study.studiedDays : 0)),
+    ]),
+    el("h4", {}, "최근 7일 (오늘 포함) · " + time(weekSeconds)),
+    el("p", { className: "om-muted" }, "그 전 7일 " + time(study.previousWeekSeconds) + " · " +
+      (change ? time(Math.abs(change)) + (change > 0 ? " 늘었어요" : " 줄었어요") : "변화 없음")),
+    el("ul", { className: "om-report-items" }, study.week.map((day) => row(day.date.slice(5).replace("-", "/"), day.seconds, weekMax))),
+    el("h4", {}, Number(month.slice(5)) + "월 과목별 합계"),
+    study.subjects.length
+      ? el("ul", { className: "om-report-items" }, study.subjects.map((item) => row(item.subject || "과목 미지정", item.seconds, study.subjects[0].seconds)))
+      : el("p", { className: "om-muted" }, "이달 순공 기록이 없어요."),
+    el("p", { className: "om-note" }, "스터디카페 타이머로 잰 시간만 집계하고, 하루는 새벽 4시에 바뀌어요."),
+  ]);
+}
+
 function omOpenAdminStudent(student) {
   const host = el("div", { className: "om-report", ariaLive: "polite" });
   openInfoModal({ title: student.name + " 학생 상세", className: "om-modal om-history-modal", content: host });
@@ -441,7 +471,7 @@ function omOpenAdminStudent(student) {
           ]),
         ]),
         el("section", { className: "om-report" }, [
-          el("h3", {}, "월간 리포트"), omReportMonthInput(report, load), renderOmMonthlyReport(report),
+          el("h3", {}, "월간 리포트"), omReportMonthInput(report, load), omAdminStudyTime(detail.study, report.month), renderOmMonthlyReport(report),
         ]),
       );
     } catch {
