@@ -1,4 +1,4 @@
-const CACHE_NAME = "outing-auth-app-v639-cafe3d";
+const CACHE_NAME = "outing-auth-app-v640-cafe3d";
 const APP_SHELL = [
   "/app.js?v=20261214-cafe3d",
   "/study-shop.js?v=20261214-cafe3d",
@@ -34,6 +34,7 @@ const APP_SHELL = [
   "/online-managed.js?v=20261214-study-goal",
   "/online-managed.js?v=20261214-subject-match",
   "/online-managed.js?v=20261214-curriculum-pending",
+  "/online-managed-admin.js?v=20261214-om-auto-tasks",
   "/online-managed-admin.js?v=20261214-om-study-time",
   "/student-mypage.css?v=20261207-mypage-spacing",
   "/app.js?v=20261208-photo-album",

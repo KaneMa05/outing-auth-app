@@ -367,40 +367,99 @@ test("wrong-note photo upload reads only the one task and checks kind, cohort an
   await assert.rejects(service.submit(student, { taskId: note.id, payload: { photos: [`${note.id}/1901/a.jpg`], confirmed: true } }), /task_not_found/);
 });
 
-test("generating tasks only patches tasks whose plan changed and keeps passed deadlines", async () => {
+test("saving settings updates tasks by itself and keeps manual deadlines, turned-off tasks and passed deadlines", async () => {
   const data = seed();
   data.online_managed_tasks = [];
+  data.online_managed_config[0].data.weekCount = 8;
   const memory = createMemoryStore(data);
   const writes = [];
   const store = (method, path, ...rest) => {
     if (method !== "GET" && path.startsWith("online_managed_tasks")) writes.push(method);
     return memory.store(method, path, ...rest);
   };
-  const service = createService({ requestStore: store, now: () => new Date("2027-01-12T05:00:00Z") });
+  const now = new Date("2027-01-12T05:00:00Z");
+  const service = createService({ requestStore: store, now: () => now });
   const admin = { role: "admin", username: "admin" };
-  const first = await service.adminGenerateTasks(admin);
-  assert.equal(first.created, first.total);
+  const config = () => JSON.parse(JSON.stringify(memory.tables.online_managed_config[0].data));
+  const tasks = () => memory.tables.online_managed_tasks;
+  const find = (week, kind) => tasks().find((task) => task.week_number === week && task.kind === kind);
+  const first = await service.adminConfigSave(admin, { config: config() });
+  assert.equal(first.created, Rules.buildTaskPlan(first.config).length, "과제가 없으면 저장만으로 만든다");
   assert.equal(first.updated, 0);
   // DB(jsonb)처럼 체력 목표의 키 순서를 바꿔 둬도 바뀐 것으로 보지 않는다.
-  for (const task of memory.tables.online_managed_tasks) {
-    task.targets = Object.fromEntries(Object.entries(task.targets || {}).reverse());
-  }
-  assert.ok(memory.tables.online_managed_tasks.some((task) => Object.keys(task.targets).length > 1));
+  for (const task of tasks()) task.targets = Object.fromEntries(Object.entries(task.targets || {}).reverse());
+  assert.ok(tasks().some((task) => Object.keys(task.targets).length > 1));
+  // 직접 고친 마감과 꺼 둔 과제는 다른 설정을 저장해도 그대로다.
+  const manualDue = "2027-01-27T03:00:00.000Z";
+  find(5, "weekly_exam").due_at = manualDue;
+  find(6, "weekly_fitness").is_active = false;
   writes.length = 0;
-  const again = await service.adminGenerateTasks(admin);
-  assert.deepEqual([again.created, again.updated, writes.length], [0, 0, 0], "바뀐 것이 없으면 아무것도 고치지 않는다");
-  const config = memory.tables.online_managed_config[0].data;
-  config.deadlines.wrong_note = { dow: 5, time: "23:59" };
-  const off = memory.tables.online_managed_tasks.filter((task) => task.kind === "wrong_note").pop();
-  off.is_active = false;
-  const changed = await service.adminGenerateTasks(admin);
-  const notes = memory.tables.online_managed_tasks.filter((task) => task.kind === "wrong_note");
-  const future = notes.filter((task) => new Date(task.due_at) > new Date("2027-01-12T05:00:00Z"));
-  assert.ok(changed.updated > 0);
-  assert.equal(changed.updated, future.length, "마감 전 오답노트만 고친다");
-  assert.ok(future.every((task) => Rules.formatKstDateTime(task.due_at).includes("(토) 23:59")));
-  assert.equal(off.is_active, false, "꺼 둔 과제는 다시 켜지지 않는다");
+  const again = await service.adminConfigSave(admin, { config: { ...config(), consultThreshold: 11 } });
+  assert.deepEqual([again.created, again.updated, writes.length], [0, 0, 0], "과제 설정이 그대로면 과제를 고치지 않는다");
+  // 체력 목표를 바꾸면 그 주 과제만 바뀐다.
+  const targets = config();
+  targets.fitnessTargets = { ...targets.fitnessTargets, 6: { pushup: 61, situp: 62, squat: 63 } };
+  assert.equal((await service.adminConfigSave(admin, { config: targets })).updated, 1);
+  assert.deepEqual(find(6, "weekly_fitness").targets, { pushup: 61, situp: 62, squat: 63 });
+  assert.equal(find(6, "weekly_fitness").is_active, false, "꺼 둔 과제는 다시 켜지지 않는다");
+  // 오답노트 마감 요일을 바꾸면 마감 전 오답노트만 바뀐다.
+  const deadlines = config();
+  deadlines.deadlines.wrong_note = { dow: 5, time: "23:59" };
+  const notes = tasks().filter((task) => task.kind === "wrong_note");
+  const future = notes.filter((task) => new Date(task.due_at) > now);
+  assert.equal((await service.adminConfigSave(admin, { config: deadlines })).updated, future.length);
+  assert.ok(future.every((task) => Rules.formatKstDateTime(task.due_at).includes(task.week_number === 7 ? "(목) 23:59" : "(토) 23:59")), "설 연휴 주는 정해진 요일을 지킨다");
   assert.ok(notes.filter((task) => !future.includes(task)).every((task) => Rules.formatKstDateTime(task.due_at).includes("13:00")), "지난 마감은 그대로");
+  assert.equal(find(5, "weekly_exam").due_at, manualDue);
+  // 주차 수를 줄이면 빠진 주의 과제는 지우지 않고 끄고, 다시 늘리면 켠다.
+  const weeks = config().weekCount;
+  const last = tasks().filter((task) => task.week_number === weeks);
+  await service.adminConfigSave(admin, { config: { ...config(), weekCount: weeks - 1 } });
+  assert.ok(last.length && last.every((task) => task.is_active === false));
+  await service.adminConfigSave(admin, { config: { ...config(), weekCount: weeks } });
+  assert.ok(last.every((task) => task.is_active === true));
+  assert.equal(find(6, "weekly_fitness").is_active, false);
+});
+
+test("a failed task update keeps the old settings so saving again finishes the job", async () => {
+  const data = seed();
+  data.online_managed_tasks = [];
+  data.online_managed_config[0].data.weekCount = 8;
+  const memory = createMemoryStore(data);
+  let broken = true;
+  const service = createService({ now: () => new Date("2027-01-12T05:00:00Z"), requestStore: (method, path, ...rest) =>
+    broken && method === "PATCH" && path.startsWith("online_managed_tasks") ? Promise.reject(new Error("db down")) : memory.store(method, path, ...rest) });
+  const admin = { role: "admin", username: "admin" };
+  await service.adminConfigSave(admin, { config: memory.tables.online_managed_config[0].data });
+  const next = JSON.parse(JSON.stringify(memory.tables.online_managed_config[0].data));
+  next.fitnessTargets = { ...next.fitnessTargets, 6: { pushup: 77 } };
+  await assert.rejects(service.adminConfigSave(admin, { config: next }), /db down/);
+  assert.notEqual(memory.tables.online_managed_config[0].data.fitnessTargets[6]?.pushup, 77);
+  broken = false;
+  await service.adminConfigSave(admin, { config: next });
+  assert.equal(memory.tables.online_managed_tasks.find((task) => task.week_number === 6 && task.kind === "weekly_fitness").targets.pushup, 77);
+});
+
+test("weekly exams link themselves to the published exam of the same cohort and lesson week", async () => {
+  const f = stage2Fixture(true); // 지금 1/18(월) 12:00 KST, 4주차 주간평가(3주차 시험) 마감 전
+  const cohort = "99";
+  await f.service.adminConfigSave(adminActor, { config: { ...f.tables.online_managed_config[0].data, weekCount: 7 } });
+  const exam = (id, week_number, extra = {}) => ({ id, cohort, week_number, name: id, is_published: true, start_at: "2027-01-17T15:00:00Z", ...extra });
+  const task = (week) => taskOf(f.tables, week, "weekly_exam");
+  f.tables.online_managed_tasks.forEach((row) => { row.exam_id = null; row.is_active = true; });
+  f.tables.exams = [exam("hidden", 3, { is_published: false }), exam("other-cohort", 3, { cohort: "18" }), exam("no-start", 3, { start_at: null }), exam("past", 2)];
+  await f.service.studentOverview(f.student);
+  assert.equal(task(4).exam_id, null, "학생이 볼 수 없는 시험은 잇지 않는다");
+  f.tables.exams.push(exam("week3", 3));
+  const overview = await f.service.studentOverview(f.student);
+  assert.equal(overview.tasks.find((row) => row.id === task(4).id).exam_id, "week3", "시험 당일 공개하면 학생 화면에서 바로 열린다");
+  assert.equal(task(4).exam_id, "week3");
+  assert.equal(task(3).exam_id, null, "마감이 지난 주간평가는 뒤늦게 잇지 않는다");
+  // 직접 고른 시험은 바꾸지 않고, 같은 주차 시험이 둘이면 고르지 않는다.
+  task(5).exam_id = "manual";
+  f.tables.exams.push(exam("week4", 4), exam("week5-a", 5), exam("week5-b", 5), exam("week6", 6));
+  await f.service.adminBoard(adminActor, {});
+  assert.deepEqual([task(5).exam_id, task(6).exam_id, task(7).exam_id], ["manual", null, "week6"]);
 });
 
 test("admin actions need a teacher session and write permission", async () => {

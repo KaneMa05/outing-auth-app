@@ -86,9 +86,9 @@ const Curriculum = {...require('../online-managed-curriculum.js'),confirmed:true
         result={ok:true,path:`${body.taskId}/99001/p${photoUploads.done}.jpg`};
       }
       if(body.action==='admin-board')result=adminData;
-      if(body.action==='admin-generate-tasks'){await new Promise(r=>setTimeout(r,600));result={ok:true,created:0,updated:13,total:43};}
       if(body.action==='admin-config-save') {
-        Object.assign(config,Rules.normalizeConfig(body.config));result={ok:true,config};
+        await new Promise(r=>setTimeout(r,600));
+        Object.assign(config,Rules.normalizeConfig(body.config));result={ok:true,config,created:0,updated:13};
       }
       if(body.action==='study-week') {
         const week=body.week||4;
@@ -604,22 +604,19 @@ const Curriculum = {...require('../online-managed-curriculum.js'),confirmed:true
     assert.equal(await cafe.inputValue(),'https://cafe.naver.com/2027ronpark1');
     const nextCafe = 'https://cafe.naver.com/next-cohort';
     await cafe.fill(nextCafe);
+    // 설정 저장: 끝날 때까지 "저장하는 중…"으로 잠기고, 과제에 반영한 수를 알려 준다. 따로 누를 버튼은 없다.
+    assert.equal(await page.getByRole('button',{name:/맞추기/}).count(),0);
     await page.getByRole('button',{name:'설정 저장',exact:true}).click();
-    await page.waitForFunction(()=>window.lastNotice?.startsWith('설정을 저장했어요'));
-    assert.equal(requests.find(r=>r.action==='admin-config-save').config.fitnessCafeUrl,nextCafe);
-    // 과제 만들기·맞추기: 누르면 끝날 때까지 "맞추는 중…"으로 잠기고, 끝나면 결과를 알려 준다.
-    page.once('dialog',dialog=>dialog.accept());
-    await page.getByRole('button',{name:'과제 만들기·맞추기',exact:true}).click();
-    const busy = page.getByRole('button',{name:'맞추는 중…',exact:true});
+    const busy = page.getByRole('button',{name:'저장하는 중…',exact:true});
     await busy.waitFor();
     assert.equal(await busy.isDisabled(),true);
-    await page.waitForFunction(()=>window.lastNotice==='과제 0개를 만들고 13개를 맞췄어요.');
-    if(await page.getByRole('button',{name:'마감·과제 설정',exact:true}).count()) await page.getByRole('button',{name:'마감·과제 설정',exact:true}).click();
-    await page.getByRole('button',{name:'과제 만들기·맞추기',exact:true}).waitFor();
+    await page.waitForFunction(()=>window.lastNotice==='설정을 저장하고 과제 13개에 반영했어요.');
+    assert.equal(requests.find(r=>r.action==='admin-config-save').config.fitnessCafeUrl,nextCafe);
+    await page.getByRole('button',{name:'설정 저장',exact:true}).waitFor();
+    await page.screenshot({path:path.join(output,'admin-settings.png'),fullPage:true});
     // 교사 로그인이 만료되면 일반 실패 대신 다시 로그인하라고 알린다.
     teacherSessionExpired=true;
-    page.once('dialog',dialog=>dialog.accept());
-    await page.getByRole('button',{name:'과제 만들기·맞추기',exact:true}).click();
+    await page.getByRole('button',{name:'설정 저장',exact:true}).click();
     await page.waitForFunction(()=>window.lastNotice==='교사 로그인 세션이 만료되었습니다. 다시 로그인해주세요.');
     teacherSessionExpired=false;
     const cafeLinks = await page.evaluate(async ({source,daily,student})=>{

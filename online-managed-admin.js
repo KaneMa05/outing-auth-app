@@ -772,7 +772,8 @@ function renderOmAdminSettings(data) {
     });
     return next;
   };
-  const save = button("설정 저장", "btn", "button", async () => {
+  const save = button(omAdmin.savingSettings ? "저장하는 중…" : "설정 저장", "btn", "button", async () => {
+    if (omAdmin.savingSettings) return;
     const next = collect();
     if (!R.isDateKey(next.startDate) || R.kstWeekday(next.startDate) !== 0) return notify("1주차 시작일은 월요일이어야 해요.");
     next.fitnessCafeUrl = R.parseFitnessCafeUrl(cafe.value);
@@ -780,40 +781,28 @@ function renderOmAdminSettings(data) {
       cafe.focus();
       return notify("네이버 카페 홈 주소를 입력해 주세요. (https://cafe.naver.com/카페이름)");
     }
+    if ((next.startDate !== config.startDate || next.cohort !== config.cohort || next.weekCount !== config.weekCount)
+      && !window.confirm("기수·시작일·주차 수를 바꾸면 학생에게 보이는 주차별 과제가 바로 바뀝니다. 저장할까요?")) return;
+    omAdmin.savingSettings = true;
+    save.disabled = true;
+    save.textContent = "저장하는 중…";
     try {
       const result = await omAdminRequest("admin-config-save", { config: next });
-      omAdmin.data.config = result.config;
-      notify("설정을 저장했어요. 주차별 과제에 반영하려면 '과제 만들기·맞추기'를 눌러주세요.");
-      render();
-    } catch (error) {
-      notify(omAdminFailText(error, "설정을 저장하지 못했어요."));
-    }
-  });
-  // 누른 뒤 끝날 때까지 버튼에 진행 중임을 보여 주고 다시 누르지 못하게 한다.
-  const generate = button(omAdmin.generating ? "맞추는 중…" : "과제 만들기·맞추기", "btn secondary", "button", async () => {
-    if (omAdmin.generating) return;
-    if (!window.confirm("저장된 설정으로 주차별 과제를 만들고, 마감 전 과제의 시각·체력 목표를 맞춥니다. 진행할까요?")) return;
-    omAdmin.generating = true;
-    generate.disabled = true;
-    generate.textContent = "맞추는 중…";
-    try {
-      const result = await omAdminRequest("admin-generate-tasks");
-      notify(result.created || result.updated
-        ? `과제 ${result.created}개를 만들고 ${result.updated}개를 맞췄어요.`
-        : "이미 설정과 같아서 바꿀 과제가 없어요.");
-      omAdmin.generating = false;
+      const changed = (result.created || 0) + (result.updated || 0);
+      notify(changed ? `설정을 저장하고 과제 ${changed}개에 반영했어요.` : "설정을 저장했어요.");
+      omAdmin.savingSettings = false;
       omAdmin.data = null;
       omAdminLoad();
-      render();
     } catch (error) {
-      omAdmin.generating = false;
-      notify(omAdminFailText(error, "과제를 만들지 못했어요."));
-      render();
+      omAdmin.savingSettings = false;
+      save.disabled = false;
+      save.textContent = "설정 저장";
+      return notify(omAdminFailText(error, "설정을 저장하지 못했어요."));
     }
+    render();
   });
-  save.disabled = !isAdmin;
-  generate.disabled = !isAdmin || omAdmin.generating === true;
-  const examOptions = [el("option", { value: "" }, "연결 안 함")].concat(data.exams.map((exam) => el("option", { value: exam.id }, `${exam.name}${exam.cohort ? ` (${exam.cohort}기)` : ""}`)));
+  save.disabled = !isAdmin || omAdmin.savingSettings === true;
+  const examOptions = [el("option", { value: "" }, "자동 연결 (시험 공개 대기)")].concat(data.exams.map((exam) => el("option", { value: exam.id }, `${exam.name}${exam.cohort ? ` (${exam.cohort}기)` : ""}`)));
   const taskRows = data.tasks.map((task) => {
     const due = input(omAdminLocalInputValue(task.due_at), { type: "datetime-local" });
     due.addEventListener("change", () => omAdminUpdateTask(task, { dueAt: new Date(`${due.value}:00+09:00`).toISOString() }));
@@ -861,13 +850,13 @@ function renderOmAdminSettings(data) {
         el("tbody", {}, targetRows),
       ])),
     ]),
-    el("div", { className: "om-review-actions" }, [save, generate]),
+    el("div", { className: "om-review-actions" }, [save]),
     el("section", { className: "om-panel" }, [
       el("h3", {}, `주차별 과제 (${data.tasks.length}개)`),
-      el("p", { className: "om-note" }, "주간평가는 시험을 연결해야 제출 여부와 자동 벌점을 판정해요. 마감 시각을 바꾸면 바로 저장돼요."),
+      el("p", { className: "om-note" }, "주간평가는 성적 메뉴에서 같은 기수·주차 시험을 공개하면 자동으로 연결돼요. 다른 시험을 쓸 때만 직접 고르세요. 마감 시각을 바꾸면 바로 저장돼요."),
       el("div", { className: "table-wrap" }, el("table", { className: "om-table" }, [
         el("thead", {}, el("tr", {}, ["주차", "과제", "열림", "마감", "연결 시험"].map((label) => el("th", {}, label)))),
-        el("tbody", {}, taskRows.length ? taskRows : [el("tr", {}, el("td", { colSpan: 5 }, "아직 과제가 없어요. 설정을 저장한 뒤 '과제 만들기·맞추기'를 눌러주세요."))]),
+        el("tbody", {}, taskRows.length ? taskRows : [el("tr", {}, el("td", { colSpan: 5 }, "아직 과제가 없어요. 설정을 저장하면 주차별 과제가 만들어져요."))]),
       ])),
     ]),
   ]);

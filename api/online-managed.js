@@ -22,7 +22,6 @@ const ADMIN_ACTIONS = new Set([
   "admin-penalty-cancel",
   "admin-penalty-add",
   "admin-config-save",
-  "admin-generate-tasks",
   "admin-task-update",
   "admin-photo-urls",
   "admin-exemption-decide",
@@ -388,6 +387,7 @@ function createService(deps = {}) {
   async function judgeAll() {
     const config = await loadConfig();
     const [tasks, students] = await Promise.all([loadTasks(config), loadOnlineStudents(config)]);
+    await linkExams(config, tasks);
     const since = Rules.addDays(Rules.kstDateKey(clock()), -JUDGE_LOOKBACK_DAYS);
     const extra = await stage2.prepare(tasks, students, config, { since });
     const result = await judgeTasks([...tasks, ...extra.dailyTasks], students, config);
@@ -428,6 +428,10 @@ function createService(deps = {}) {
   async function studentOverview(student) {
     const config = await loadConfig();
     const regularTasks = inCohort(student, config) ? await loadTasks(config) : [];
+    // 시험 당일에 공개한 시험도 정시 실행을 기다리지 않고 바로 열리게 한다.
+    if (regularTasks.some((task) => task.kind === "weekly_exam" && !task.exam_id && new Date(task.opens_at) <= clock() && clock() < new Date(task.due_at))) {
+      await linkExams(config, regularTasks);
+    }
     const extra = await stage2.prepare(regularTasks, [student], config);
     const tasks = [...regularTasks, ...extra.dailyTasks];
     const today = Rules.kstDateKey(clock());
@@ -595,6 +599,7 @@ function createService(deps = {}) {
     if (!isGlobal()) requireAdmin(session);
     const config = await loadConfig();
     const [regularTasks, students] = await Promise.all([loadTasks(config), loadOnlineStudents(config)]);
+    await linkExams(config, regularTasks);
     const extra = await stage2.prepare(regularTasks, students, config);
     await judgeTasks([...regularTasks, ...extra.dailyTasks], students, config);
     // 석차 갱신은 학원 전체 답안을 읽어 오래 걸린다. 화면을 기다리게 하지 않고 응답 뒤에 이어서 한다.
@@ -824,55 +829,80 @@ function createService(deps = {}) {
     config.autoPenaltyEnabledAt = !config.autoPenaltyEnabled ? null
       : previous.autoPenaltyEnabled ? (previous.autoPenaltyEnabledAt || null)
       : clock().toISOString();
+    // 과제를 먼저 맞춘다. 도중에 실패하면 설정이 예전 값으로 남아, 다시 저장하면 이어서 맞춰진다.
+    const synced = await syncTasks(previous, config);
     await store("POST", "online_managed_config?on_conflict=id", {
       id: "default",
       data: config,
       updated_by: session.username || "admin",
       updated_at: clock().toISOString(),
     }, { Prefer: "resolution=merge-duplicates,return=minimal" });
-    return { ok: true, config };
+    return { ok: true, config, ...synced };
   }
 
-  // 설정으로 주차별 과제를 만든다. 이미 있는 과제는 마감이 지나지 않은 것만 시각·목표를 맞추고, 시험 연결은 유지한다.
-  async function adminGenerateTasks(session) {
-    requireAdmin(session);
-    const config = await loadConfig();
-    const plan = Rules.buildTaskPlan(config);
-    const existing = (await store("GET", `online_managed_tasks?cohort=eq.${q(config.cohort)}&select=id,week_number,kind,title,opens_at,due_at,targets,is_active`)) || [];
-    const existingMap = new Map(existing.map((task) => [`${task.week_number}:${task.kind}`, task]));
+  // 저장할 설정대로 주차별 과제를 맞춘다. 없는 과제는 만들고, 마감 전 과제는 이번에 설정이 바뀐 항목만 고친다.
+  // 설정이 그대로인 항목은 두므로 과제별로 직접 고친 마감이나 꺼 둔 과제가 저장할 때마다 되돌아가지 않는다.
+  async function syncTasks(previous, config) {
+    const keyOf = (task) => `${task.week_number}:${task.kind}`;
+    const before = new Map(Rules.buildTaskPlan({ ...previous, cohort: config.cohort }).map((task) => [keyOf(task), task]));
+    const rows = (await store("GET", `online_managed_tasks?cohort=eq.${q(config.cohort)}&select=id,week_number,kind,title,opens_at,due_at,targets,is_active`)) || [];
+    const existing = new Map(rows.map((task) => [keyOf(task), task]));
     const now = clock();
-    const sameTime = (a, b) => new Date(a).getTime() === new Date(b).getTime();
+    const sameTimes = (a, b) => ["opens_at", "due_at"].every((key) => new Date(a[key]).getTime() === new Date(b[key]).getTime());
     // DB(jsonb)는 키 순서를 바꿔 돌려주므로 키를 정렬해 비교한다.
-    const stable = (value) => (value && typeof value === "object" && !Array.isArray(value)
-      ? `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${stable(value[key])}`).join(",")}}`
-      : JSON.stringify(value ?? null));
-    const sameTargets = (a, b) => stable(a || {}) === stable(b || {});
+    const stable = (targets) => JSON.stringify(Object.entries(targets || {}).sort(([a], [b]) => (a < b ? -1 : 1)));
     const creates = [];
     const patches = [];
-    for (const item of plan) {
-      const current = existingMap.get(`${item.week_number}:${item.kind}`);
+    for (const item of Rules.buildTaskPlan(config)) {
+      const current = existing.get(keyOf(item));
+      existing.delete(keyOf(item));
       if (!current) {
         creates.push(item);
-      } else if (new Date(current.due_at) > now) {
-        // 꺼 둔 과제(시험 뒤 과제 등)는 시각·목표만 맞추고 다시 켜지 않는다.
-        // 바뀐 과제만 고친다(예전에는 마감 전 과제를 전부 하나씩 고쳐 오래 걸렸다).
-        const unchanged = current.title === item.title && sameTime(current.opens_at, item.opens_at)
-          && sameTime(current.due_at, item.due_at) && sameTargets(current.targets, item.targets);
-        if (!unchanged) patches.push({ id: current.id, item });
+        continue;
       }
+      if (new Date(current.due_at) <= now) continue;
+      const old = before.get(keyOf(item));
+      const patch = {};
+      if (current.title !== item.title) patch.title = item.title;
+      if ((!old || !sameTimes(old, item)) && !sameTimes(current, item)) Object.assign(patch, { opens_at: item.opens_at, due_at: item.due_at });
+      if ((!old || stable(old.targets) !== stable(item.targets)) && stable(current.targets) !== stable(item.targets)) patch.targets = item.targets;
+      if (!old && current.is_active === false) patch.is_active = true;
+      if (Object.keys(patch).length) patches.push({ id: current.id, patch });
     }
-    for (let index = 0; index < creates.length; index += 8) {
-      await Promise.all(creates.slice(index, index + 8).map((item) => store("POST", "online_managed_tasks", item, { Prefer: "return=minimal" })));
+    // 주차 수를 줄여 빠진 과제는 지우지 않고 끈다(다시 늘리면 켜진다).
+    for (const [key, current] of existing) {
+      if (before.has(key) && current.is_active !== false && new Date(current.due_at) > now) patches.push({ id: current.id, patch: { is_active: false } });
     }
     // 여러 건을 동시에 보낸다(한 번에 8건씩).
-    for (let index = 0; index < patches.length; index += 8) {
-      await Promise.all(patches.slice(index, index + 8).map(({ id, item }) => store("PATCH", `online_managed_tasks?id=eq.${q(id)}`, {
-        title: item.title, opens_at: item.opens_at, due_at: item.due_at, targets: item.targets, updated_at: now.toISOString(),
-      }, { Prefer: "return=minimal" })));
+    for (const part of chunk(creates, 8)) {
+      await Promise.all(part.map((item) => store("POST", "online_managed_tasks", item, { Prefer: "return=minimal" })));
     }
-    const created = creates.length;
-    const updated = patches.length;
-    return { ok: true, created, updated, total: plan.length };
+    for (const part of chunk(patches, 8)) {
+      await Promise.all(part.map(({ id, patch }) => store("PATCH", `online_managed_tasks?id=eq.${q(id)}`, { ...patch, updated_at: now.toISOString() }, { Prefer: "return=minimal" })));
+    }
+    return { created: creates.length, updated: patches.length };
+  }
+
+  // 아직 시험이 없는 주간평가에 같은 기수·주차의 시험을 잇는다. N주차의 주간평가는 지난주(N-1주차) 시험이다(Rules의 과제 제목과 같음).
+  // 공개되어 학생이 응시할 수 있는 시험만 잇는다. 비공개 시험을 이으면 낼 수 없는 시험에 미제출 벌점이 생긴다.
+  async function linkExams(config, tasks) {
+    const now = clock();
+    const waiting = tasks.filter((task) => task.kind === "weekly_exam" && !task.exam_id && new Date(task.due_at) > now);
+    if (!waiting.length || !config.cohort) return;
+    try {
+      const exams = (await store("GET", `exams?cohort=eq.${q(config.cohort)}&is_published=eq.true&select=id,week_number,start_at&limit=200`)) || [];
+      const used = new Set(tasks.map((task) => task.exam_id).filter(Boolean));
+      for (const task of waiting) {
+        const matches = exams.filter((exam) => Number(exam.week_number) === Math.max(1, task.week_number - 1) && !used.has(exam.id)
+          && exam.start_at && new Date(exam.start_at) < new Date(task.due_at));
+        if (matches.length !== 1) continue; // 같은 주차 시험이 여럿이면 관리자가 고른다.
+        await store("PATCH", `online_managed_tasks?id=eq.${q(task.id)}&exam_id=is.null`, { exam_id: matches[0].id, updated_at: now.toISOString() }, { Prefer: "return=minimal" });
+        task.exam_id = matches[0].id;
+        used.add(task.exam_id);
+      }
+    } catch (error) {
+      console.error("online_managed_exam_link_failed", error?.status || "", String(error?.message || "").slice(0, 120));
+    }
   }
 
   async function adminTaskUpdate(session, body) {
@@ -930,7 +960,6 @@ function createService(deps = {}) {
     adminPenaltyUpdate,
     adminPenaltyCancel,
     adminConfigSave,
-    adminGenerateTasks,
     adminTaskUpdate,
     adminPhotoUrls,
     judgeTasks,
@@ -1011,7 +1040,6 @@ function createHandler(service = createService()) {
           "admin-penalty-update": service.adminPenaltyUpdate,
           "admin-penalty-cancel": service.adminPenaltyCancel,
           "admin-config-save": service.adminConfigSave,
-          "admin-generate-tasks": service.adminGenerateTasks,
           "admin-task-update": service.adminTaskUpdate,
           "admin-photo-urls": service.adminPhotoUrls,
           "admin-exemption-decide": service.decideExemption,
