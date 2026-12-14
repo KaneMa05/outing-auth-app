@@ -606,12 +606,14 @@ const Curriculum = {...require('../online-managed-curriculum.js'),confirmed:true
     await cafe.fill(nextCafe);
     // 설정 저장: 끝날 때까지 "저장하는 중…"으로 잠기고, 과제에 반영한 수를 알려 준다. 따로 누를 버튼은 없다.
     assert.equal(await page.getByRole('button',{name:/맞추기/}).count(),0);
+    await page.getByLabel('4주차 팔굽 남',{exact:true}).fill('40');await page.getByLabel('4주차 팔굽 여',{exact:true}).fill('13');await page.getByLabel('4주차 팔굽 시간(초)',{exact:true}).fill('100');
     await page.getByRole('button',{name:'설정 저장',exact:true}).click();
     const busy = page.getByRole('button',{name:'저장하는 중…',exact:true});
     await busy.waitFor();
     assert.equal(await busy.isDisabled(),true);
     await page.waitForFunction(()=>window.lastNotice==='설정을 저장하고 과제 13개에 반영했어요.');
     assert.equal(requests.find(r=>r.action==='admin-config-save').config.fitnessCafeUrl,nextCafe);
+    {const saved=requests.find(r=>r.action==='admin-config-save').config.fitnessTargets[4];assert.deepEqual([saved.pushup,saved.pushup_female,saved.pushup_seconds],[40,13,100]);}
     await page.getByRole('button',{name:'설정 저장',exact:true}).waitFor();
     await page.screenshot({path:path.join(output,'admin-settings.png'),fullPage:true});
     // 교사 로그인이 만료되면 일반 실패 대신 다시 로그인하라고 알린다.

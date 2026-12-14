@@ -239,10 +239,31 @@
     const saved = config.fitnessTargets?.[week] || config.fitnessTargets?.[String(week)] || {};
     const targets = {};
     config.fitnessItems.forEach((item) => {
-      const value = Math.floor(Number(saved[item.key]));
-      if (Number.isFinite(value) && value > 0) targets[item.key] = value;
+      // pushup = 기본(남) 목표, pushup_female = 여학생 목표, pushup_seconds = 그 주 제한 시간(초). 뒤 둘은 다를 때만 있다.
+      [item.key, `${item.key}_female`, `${item.key}_seconds`].forEach((key) => {
+        const value = Math.floor(Number(saved[key]));
+        if (Number.isFinite(value) && value > 0) targets[key] = value;
+      });
     });
     return targets;
+  }
+
+  function isFemale(gender) {
+    return ["여", "여자", "여성", "female", "f"].includes(String(gender || "").trim().toLowerCase());
+  }
+
+  // 학생 성별에 맞는 목표만 남긴다. 여학생 목표가 없는 종목은 기본 목표를 쓴다.
+  function fitnessTargetsFor(targets, gender) {
+    const result = {};
+    Object.entries(targets || {}).forEach(([key, value]) => {
+      if (!key.endsWith("_female")) result[key] = (isFemale(gender) && targets[`${key}_female`]) || value;
+    });
+    return result;
+  }
+
+  function fitnessTimeLabel(item, targets) {
+    const seconds = Number(targets?.[`${item.key}_seconds`]) || item.minutes * 60;
+    return [seconds >= 60 ? `${Math.floor(seconds / 60)}분` : "", seconds % 60 ? `${seconds % 60}초` : ""].filter(Boolean).join(" ");
   }
 
   function evaluateFitness(items, targets, counts, exemptKeys = []) {
@@ -257,7 +278,7 @@
       return {
         key: item.key,
         label: item.label,
-        minutes: item.minutes,
+        time: fitnessTimeLabel(item, targets),
         target,
         value: valid ? value : null,
         exempt: isExempt,
@@ -580,6 +601,9 @@
     fitnessCafeUrl,
     buildTaskPlan,
     fitnessTargetsForWeek,
+    isFemale,
+    fitnessTargetsFor,
+    fitnessTimeLabel,
     evaluateFitness,
     validateSubmissionPayload,
     judgeTask,

@@ -1,4 +1,4 @@
-const CACHE_NAME = "outing-auth-app-v641-cafe3d-awake";
+const CACHE_NAME = "outing-auth-app-v642-cafe3d-awake";
 const APP_SHELL = [
   "/app.js?v=20261214-cafe3d-awake",
   "/app.js?v=20261214-cafe3d",
@@ -6,6 +6,9 @@ const APP_SHELL = [
   "/study-cafe-3d.js?v=20261214-cafe3d",
   "/study-cafe-3d-parts.js?v=20261214-cafe3d",
   "/study-cafe-3d.css?v=20261214-cafe3d",
+  "/online-managed-rules.js?v=20261214-fitness-gender",
+  "/online-managed.js?v=20261214-fitness-gender",
+  "/online-managed-admin.js?v=20261214-fitness-gender",
   "/app.js?v=20261214-om-cafe-badge",
   "/online-managed.js?v=20261214-om-cafe-badge",
   "/online-managed.css?v=20261214-om-cafe-badge",
