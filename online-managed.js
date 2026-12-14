@@ -39,8 +39,7 @@ function renderOnlineManagedCafeBadge(member, ranking = false) {
   if (member?.isMine !== true || !isOnlineManagedTasksStudent()) return null;
   return ranking
     ? el("span", { className: "om-cafe-badge om-cafe-ranking-badge", title: "온라인 관리반" }, "온관반")
-    : el("span", { className: "om-cafe-badge", role: "img", ariaLabel: "온라인 관리반", title: "온라인 관리반" },
-        el("span", { className: "om-cafe-badge-check", ariaHidden: "true" }, "✓"));
+    : el("span", { className: "om-cafe-seat-badge", role: "img", ariaLabel: "온라인 관리반", title: "온라인 관리반" });
 }
 
 function omNow() {

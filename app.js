@@ -7626,10 +7626,10 @@ function renderPrivateStudyRoomSeat(seatNumber, room, student) {
     occupant
       ? el("span", { className: "study-cafe-seat-name", title: `${occupant.name} / ${occupant.track || "온라인 수강"}` }, [
           el("strong", {}, `${occupant.name}${occupant.role === "host" ? " (방장)" : ""}`),
-          typeof renderOnlineManagedCafeBadge === "function" ? renderOnlineManagedCafeBadge(occupant) : null,
           el("em", {}, occupant.track || "온라인 수강"),
         ])
       : null,
+    typeof renderOnlineManagedCafeBadge === "function" ? renderOnlineManagedCafeBadge(occupant) : null,
     occupant
       ? el(
           "time",
@@ -10036,10 +10036,10 @@ function renderStudyCafeSeat(seat, index, student, options = {}) {
             },
             [
               el("strong", {}, occupant.name),
-              typeof renderOnlineManagedCafeBadge === "function" ? renderOnlineManagedCafeBadge(occupant) : null,
             ]
           )
         : null,
+      typeof renderOnlineManagedCafeBadge === "function" ? renderOnlineManagedCafeBadge(occupant) : null,
       occupant
         ? el(
             "time",
