@@ -39,6 +39,9 @@ const ALLOWED_ACTIONS = new Set([
   "timer_resume",
   "timer_stop",
   "keep_seat",
+  "external_status",
+  "external_start",
+  "external_finish",
   "heartbeat",
 ]);
 const AVATAR_TONES = new Set(["navy", "blue", "mint", "purple", "orange", "rose"]);
@@ -450,6 +453,18 @@ module.exports = async function handler(req, res) {
       }
       await broadcastStudyCafeStateChange("seat");
       res.status(200).json({ ok: true });
+      return;
+    }
+
+    if (["external_status", "external_start", "external_finish"].includes(action)) {
+      const visitId = action === "external_finish" ? normalizeTodoId(body.visitId) : undefined;
+      const seconds = Math.min(24 * 60 * 60, Math.max(0, Math.floor(Number(body.seconds) || 0)));
+      const result = await requestSupabase("POST", `rpc/study_cafe_${action}`, {
+        p_student_id: studentId,
+        ...(visitId ? { p_visit_id: visitId, p_seconds: seconds } : {}),
+      });
+      if (result?.ok === true && action !== "external_status") await broadcastStudyCafeStateChange("timer");
+      res.status(result?.ok === true ? 200 : 409).json(result || { ok: false, error: "external_unavailable" });
       return;
     }
 

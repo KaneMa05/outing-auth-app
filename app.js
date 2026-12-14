@@ -448,6 +448,8 @@ const studyRoomPreviewData = {
 const STUDY_ROOM_REALTIME_REFRESH_INTERVAL_MS = 15 * 1000;
 const STUDY_ROOM_FALLBACK_REFRESH_INTERVAL_MS = 4000;
 const STUDY_CAFE_AUTO_PAUSE_DELAY_MS = 30 * 1000;
+// 인강·MBT를 여는 주소. 비어 있으면 버튼과 관련 서버 요청이 모두 꺼진다.
+const STUDY_CAFE_LECTURE_SITE_URL = "https://ronpark.com/member/mypage/";
 const STUDY_CAFE_REQUEST_TIMEOUT_MS = 12 * 1000;
 const studyCafePendingRequests = new Set();
 let studyCafeTimerActionPending = false;
@@ -496,6 +498,9 @@ let studyCafeAutoPauseTimer = null;
 let studyCafeAutoPauseDeadline = 0;
 let studyCafeAutoPauseRecovery = null;
 let studyCafeAutoPauseRecoveryPromise = null;
+let studyCafeExternalStudentId = "";
+let studyCafeExternalAvailable = false;
+let studyCafeExternalVisit = null;
 let studyTodoMutationRevision = 0;
 let studySubjectMutationRevision = 0;
 let studyTodoDeleteQueue = Promise.resolve();
@@ -2658,6 +2663,7 @@ async function ensureStudyCafeRemoteLoaded(options = {}) {
   if (studyCafeRemoteState.studentId && studyCafeRemoteState.studentId !== String(student.id)) {
     clearStudyCafeAutoPauseRecovery();
     closeStudyCafeAutoPauseModal();
+    closeStudyCafeExternalModal();
     studyCafeLocalFallback = false;
     studyCafeRemoteState.available = null;
     studyCafeRemoteState.loaded = false;
@@ -2757,6 +2763,7 @@ async function ensureStudyCafeRemoteLoaded(options = {}) {
         todoRevisionAtRequest !== studyTodoMutationRevision,
     });
     studyCafeRemoteState.realtimeLoadedRevision = realtimeRevisionAtRequest;
+    loadStudyCafeExternalStatus();
     if (currentRoute === "home") {
       updateStudyCafeHomeLiveCount();
       updateLectureHomeSummary();
@@ -3140,6 +3147,7 @@ function ensureStudyCafeRemoteTimers() {
         document.hasFocus() &&
         !isStudyCafeTimerRecoveryRequired() &&
         !studyCafeTimerActionPending &&
+        !studyCafeExternalVisit &&
         studyCafePreviewState.selectedSeatId
       ) {
         mutateStudyCafeRemote("heartbeat", {}, { notify: false });
@@ -9278,6 +9286,9 @@ function renderStudyTimerFullscreen(student) {
           "button",
           toggleStudyCafePreviewTimer
         ),
+        canStartStudyCafeExternalVisit()
+          ? button("인강·MBT", "btn secondary", "button", startStudyCafeExternalVisit)
+          : null,
         button("과목 변경", "btn secondary", "button", () => {
           openStudyCafeSubjectModal(studyCafePreviewState.selectedSeatId, student, { preserveTimer: true });
         }),
@@ -11172,6 +11183,9 @@ function renderStudyCafeFloatingActions(student) {
     }),
     action("과목 종료", "■", "stop", stopStudyCafePreviewTimer)
   );
+  if (canStartStudyCafeExternalVisit()) {
+    actionMenu.prepend(action("인강·MBT", "↗", "external", startStudyCafeExternalVisit));
+  }
 
   menuButton.addEventListener("click", (event) => {
     event.stopPropagation();
@@ -11535,6 +11549,153 @@ async function pauseStudyCafeTimer(options = {}) {
   invalidateStudyTimerStatsCache();
   if (typeof scheduleStudentRewardsSync === "function") scheduleStudentRewardsSync({ force: true });
   return true;
+}
+
+function canStartStudyCafeExternalVisit() {
+  return Boolean(STUDY_CAFE_LECTURE_SITE_URL && studyCafeExternalAvailable && studyCafePreviewState.running);
+}
+
+async function loadStudyCafeExternalStatus() {
+  const studentId = String(getAuthedStudent()?.id || "");
+  if (!STUDY_CAFE_LECTURE_SITE_URL || !studentId || studyCafeExternalStudentId === studentId) return;
+  studyCafeExternalStudentId = studentId;
+  const result = await requestStudyCafeAction("external_status").catch(() => ({ ok: false }));
+  if (studyCafeExternalStudentId !== studentId) return;
+  if (!result.ok) {
+    // 서버가 거절했으면 반복 요청하지 않고, 연결 실패일 때만 다음 새로고침에 다시 확인한다.
+    if (!result.httpStatus) studyCafeExternalStudentId = "";
+    return;
+  }
+  studyCafeExternalAvailable = true;
+  if (result.visit) showStudyCafeExternalModal(result.visit, { opened: true });
+  else if (isStudyCafeRoute()) renderStudyCafeStateUpdate();
+}
+
+async function startStudyCafeExternalVisit() {
+  if (isStudyCafeTimerRecoveryRequired()) {
+    reconcileStudyCafeAfterBackgroundAutoPause({ interactive: true });
+    return;
+  }
+  if (studyCafeTimerActionPending || !studyCafePreviewState.running) return;
+  studyCafeTimerActionPending = true;
+  beginStudyCafeLocalSessionMutation();
+  let result;
+  try {
+    result = await mutateStudyCafeRemote("external_start", {}, { refresh: false, notify: false });
+    if (result.ok) {
+      const elapsedMs = getStudyCafeElapsedMs();
+      commitCurrentStudySubjectElapsed();
+      Object.assign(studyCafePreviewState, {
+        elapsedMs, startedAt: 0, running: false, paused: true,
+        // 인정 한도까지는 자리 비움으로 보지 않는다.
+        idleSince: Date.now() + result.visit.maxSeconds * 1000,
+      });
+    }
+  } finally {
+    studyCafeTimerActionPending = false;
+    finishStudyCafeLocalSessionMutation();
+  }
+  if (result.visit) {
+    renderStudyCafeStateUpdate();
+    showStudyCafeExternalModal(result.visit, { opened: result.error === "external_pending" });
+    return;
+  }
+  if (result.error === "external_limit_reached") {
+    notify("오늘 인강·MBT로 인정되는 5시간을 모두 채웠습니다.");
+    return;
+  }
+  notify("인강·MBT 기록을 시작하지 못했습니다. 잠시 후 다시 시도해주세요.");
+  // 응답만 끊겼을 수 있으므로 서버에 저장된 상태를 다시 확인한다.
+  studyCafeExternalStudentId = "";
+  requestStudyCafeRemoteRefresh();
+}
+
+function closeStudyCafeExternalModal() {
+  document.removeEventListener("visibilitychange", studyCafeExternalVisit?.onVisibility);
+  studyCafeExternalStudentId = "";
+  studyCafeExternalAvailable = false;
+  studyCafeExternalVisit = null;
+  document.querySelector(".study-cafe-external-modal")?.remove();
+}
+
+function showStudyCafeExternalModal(visit, { opened = false } = {}) {
+  if (studyCafeExternalVisit) return;
+  const receivedAt = Date.now();
+  let returnedAt = opened ? receivedAt : 0;
+  let pending = false;
+  const awaySeconds = () => Math.floor(
+    Number(visit.elapsedSeconds) + ((returnedAt || Date.now()) - receivedAt) / 1000
+  );
+  const title = el("strong", {});
+  const copy = el("p", {});
+  const actions = el("div", { className: "info-modal-panel-actions", style: "display:grid;gap:12px" });
+  const finish = async (seconds, { resume = false } = {}) => {
+    if (pending) return;
+    pending = true;
+    actions.querySelectorAll("button").forEach((node) => { node.disabled = true; });
+    const result = await mutateStudyCafeRemote("external_finish", { visitId: visit.id, seconds }, { notify: false });
+    if (studyCafeExternalVisit?.id !== visit.id) return;
+    if (!result.ok && result.error !== "external_not_found") {
+      pending = false;
+      actions.querySelectorAll("button").forEach((node) => { node.disabled = false; });
+      notify("기록을 저장하지 못했습니다. 인터넷 연결을 확인하고 다시 눌러주세요.");
+      return;
+    }
+    const studentId = studyCafeExternalStudentId;
+    closeStudyCafeExternalModal();
+    studyCafeExternalStudentId = studentId;
+    studyCafeExternalAvailable = true;
+    if (!studyCafePreviewState.running) studyCafePreviewState.idleSince = Date.now();
+    invalidateStudyTimerStatsCache();
+    if (resume) {
+      await beginStudyCafeTimer(studyCafePreviewState.selectedSeatId, studyCafePreviewState.subject, true);
+      return;
+    }
+    const minutes = Math.floor((Number(result.creditedSeconds) || 0) / 60);
+    notify(minutes
+      ? `인강·MBT ${minutes}분을 공부시간에 더했습니다. 이어서 공부하려면 다시 시작을 눌러주세요.`
+      : "인강·MBT 시간을 더하지 않았습니다.");
+  };
+  const update = () => {
+    const maxMinutes = Math.floor(visit.maxSeconds / 60);
+    if (!opened) {
+      title.textContent = "인강 사이트로 이동할까요?";
+      copy.textContent = `인강을 듣거나 MBT를 푼 뒤 이 화면으로 돌아와 확인하면 공부시간에 더해집니다. 이번에는 최대 ${maxMinutes}분까지 인정됩니다.`;
+      const link = el("a", {
+        className: "btn", style: "text-decoration:none", href: STUDY_CAFE_LECTURE_SITE_URL, target: "_blank", rel: "noopener",
+      }, "인강 사이트 열기");
+      link.addEventListener("click", () => {
+        opened = true;
+        // 링크가 열린 뒤에 화면을 바꿔야 이동이 취소되지 않는다.
+        window.setTimeout(update, 0);
+      });
+      actions.replaceChildren(link, button("취소하고 계속 공부", "btn secondary", "button", () => finish(0, { resume: true })));
+      return;
+    }
+    const minutes = Math.floor(Math.min(awaySeconds(), visit.maxSeconds) / 60);
+    title.textContent = "인강·MBT를 공부했나요?";
+    copy.textContent = `${visit.subject} ${minutes}분을 공부시간에 더합니다. 한 번에 최대 ${maxMinutes}분까지 인정됩니다.`;
+    actions.replaceChildren(
+      button("네, 공부했어요", "btn", "button", () => finish(awaySeconds())),
+      button("아니요, 더하지 않기", "btn secondary", "button", () => finish(0))
+    );
+  };
+  const onVisibility = () => {
+    // 잠깐 돌아왔다 다시 나가면 마지막으로 돌아온 시각을 쓴다.
+    returnedAt = document.visibilityState === "hidden" ? 0 : Date.now();
+    if (returnedAt && opened && !pending) update();
+  };
+  studyCafeExternalVisit = { id: visit.id, onVisibility };
+  document.addEventListener("visibilitychange", onVisibility);
+  update();
+  const modal = el("div", {
+    className: "study-cafe-external-modal", role: "alertdialog", ariaModal: "true", ariaLabel: "인강·MBT 공부 기록",
+  }, [
+    el("div", { className: "info-modal-backdrop", ariaHidden: "true" }),
+    el("div", { className: "info-modal-panel" }, [title, copy, actions]),
+  ]);
+  document.body.appendChild(modal);
+  window.requestAnimationFrame(() => actions.firstElementChild?.focus({ preventScroll: true }));
 }
 
 async function toggleStudyCafePreviewTimer() {

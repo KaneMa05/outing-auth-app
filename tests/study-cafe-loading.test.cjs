@@ -19,7 +19,7 @@ function harness() {
     studyCafeCountdownInterval: null, studyTodoDeletePendingKeys: new Set(),
     getAuthedStudent: () => ({ id: '20000' }), isOnlineStudentExperience: () => true,
     isStudyCafeLocalPreview: () => false, isLocalStudentPreview: () => false,
-    isStudyCafeRoute: () => true, ensureStudyCafeRemoteTimers() {},
+    isStudyCafeRoute: () => true, ensureStudyCafeRemoteTimers() {}, loadStudyCafeExternalStatus() {},
     requestStudyCafeAction: async action => { calls.push(action); return { ok: true, room: [{ seatNumber: 1 }] }; },
     hydrateStudyCafeSnapshot: snapshot => { if (snapshot.scope !== 'personal') c.studyCafeRemoteState.room = snapshot.room; },
     renderStudyCafeStateUpdate: () => views.push(c.renderStudyCafeRoomSeatNodes(0, {})),

@@ -4644,6 +4644,7 @@ body:not([data-app-mode="teacher"]) .student-answer-nav {
   background: #111;
 }
 
+.study-cafe-external-modal,
 .info-modal,
 .study-cafe-auto-pause-modal {
   position: fixed;

@@ -50,7 +50,7 @@ function harness({ fullscreen = false, privateSeat = false } = {}) {
     studyCafeAutoPauseRecovery: null, studyCafeAutoPauseRecoveryPromise: null,
     studyCafeAutoPauseDeadline: 0, studyCafeAutoPauseTimer: null,
     studyCafeSessionRevision: 0, studyCafeIdleReleasePending: false,
-    studyCafeCountdownInterval: null, studyCafeLocalFallback: false,
+    studyCafeCountdownInterval: null, studyCafeLocalFallback: false, loadStudyCafeExternalStatus() {}, closeStudyCafeExternalModal() {},
     studyCafePreviewState: {
       selectedSeatId: seatId, subject: server.subject, running: true, paused: false,
       startedAt: now - 1000, subjectStartedAt: now - 1000, elapsedMs: 0,
