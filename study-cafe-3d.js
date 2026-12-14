@@ -283,7 +283,7 @@ function updateStudyCafe3dDock(student, browsing) {
   ] : [
     el("div", { className: "cafe3d-run" }, [
       el("div", {}, [
-        el("p", {}, [subject ? `${subject} ${paused ? "잠시 멈춤" : "공부 중"}` : "공부할 과목을 선택하세요", rank ? ` · ${rank}위` : ""].join("")),
+        el("p", {}, [subject ? `${subject} ${studyCafeExternalVisit ? "인강·MBT 공부 중" : paused ? "잠시 멈춤" : "공부 중"}` : "공부할 과목을 선택하세요", rank ? ` · ${rank}위` : ""].join("")),
         time(),
       ]),
       button("메뉴", "", "button", () => openStudyCafe3dStudyMenu(student)),
@@ -335,6 +335,7 @@ function openStudyCafe3dStudyMenu(student) {
   const { selectedSeatId, subject } = studyCafePreviewState;
   openStudyCafe3dSheet("공부 메뉴", [
     subject ? ["과목 변경", () => openStudyCafeSubjectModal(selectedSeatId, student, { preserveTimer: true })] : null,
+    canStartStudyCafeExternalVisit() ? ["인강·MBT", startStudyCafeExternalVisit] : null,
     subject && getAllowedStudentRoutes(getStudentCategory(student)).has("study-timer") ? ["전체화면 타이머", openStudyTimerFullscreen] : null,
     ["내 자리 상세 보기", () => openMyStudyCafeSeatDetail(student)],
     subject ? ["과목 종료", stopStudyCafePreviewTimer] : null,
@@ -493,7 +494,7 @@ function updateStudyCafe3dBlack() {
   if (!black) return;
   black.querySelector("time").textContent = formatStudyCafeMemberTime(getStudyCafeMemberSeconds(null, true));
   black.querySelector("[data-cafe3d-black-subject]").textContent = studyCafePreviewState.subject
-    ? `${studyCafePreviewState.subject} ${studyCafePreviewState.paused ? "잠시 멈춤" : "공부 중"}` : "오늘 공부한 시간";
+    ? `${studyCafePreviewState.subject} ${studyCafeExternalVisit ? "인강·MBT 공부 중" : studyCafePreviewState.paused ? "잠시 멈춤" : "공부 중"}` : "오늘 공부한 시간";
   // 화면에 자국이 남지 않도록 1분마다 글자 위치를 조금 옮긴다.
   const step = Math.floor(Date.now() / 60000) % 4;
   black.querySelector(".cafe3d-black-copy").style.transform = `translate(${[0, 8, 0, -8][step]}px,${[0, 10, 20, 10][step]}px)`;

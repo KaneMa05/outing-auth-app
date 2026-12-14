@@ -62,6 +62,18 @@ const server = http.createServer((req, res) => {
         assert(r.w >= 44 && r.h >= 44 && r.left >= 0 && !r.clipped && !r.overlap, JSON.stringify(r));
         await p.locator('.cafe3d-saver').tap(); assert.equal(await p.locator('.cafe3d-black').count(), 1); await p.locator('.cafe3d-black input').press('End'); assert.equal(await p.locator('.cafe3d-black').count(), 0);
       }
+      { // 인강·MBT: 메뉴에서 시작하고, 확인 창이 공부 패널을 가리며, 취소하면 타이머가 이어진다
+        const menu = () => p.locator('.cafe3d-run button', { hasText: '메뉴' }).click();
+        await menu(); assert.equal(await p.locator('.cafe3d-sheet-row', { hasText: '인강·MBT' }).count(), 0); await p.evaluate('closeInfoModal()'); // 서버 준비 전에는 숨긴다
+        await p.evaluate(() => { studyCafeExternalAvailable = true; window.realMutate = mutateStudyCafeRemote; mutateStudyCafeRemote = async (action, ...rest) => action === 'external_start' ? { ok: true, visit: { id: 'v1', subject: studyCafePreviewState.subject, maxSeconds: 5400, elapsedSeconds: 0 } } : action === 'external_finish' ? { ok: true, creditedSeconds: 0 } : window.realMutate(action, ...rest); });
+        await menu(); await p.locator('.cafe3d-sheet-row', { hasText: '인강·MBT' }).click(); await p.waitForSelector('.study-cafe-external-modal'); await shot(p, `external-${w}`);
+        assert.equal(await p.locator('.study-cafe-external-modal a').getAttribute('href'), 'https://ronpark.com/member/mypage/');
+        assert.match(await p.locator('.cafe3d-run p').innerText(), /인강·MBT 공부 중/);
+        assert(await p.evaluate(() => { const b = document.querySelector('.cafe3d-run .main').getBoundingClientRect(); return Boolean(document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2).closest('.study-cafe-external-modal')); }));
+        await p.locator('.study-cafe-external-modal button', { hasText: '취소' }).click(); await p.waitForFunction(() => studyCafePreviewState.running);
+        assert.equal(await p.locator('.study-cafe-external-modal').count(), 0); assert.doesNotMatch(await p.locator('.cafe3d-run p').innerText(), /인강/);
+        await p.evaluate(() => { mutateStudyCafeRemote = window.realMutate; studyCafeExternalAvailable = false; });
+      }
       await p.locator('.cafe3d-run .main').click(); await p.waitForTimeout(400); assert(await p.evaluate(() => studyCafePreviewState.paused)); assert.equal(await p.locator('.mine .cafe3d-tag em').count(), 1);
       // 자리 이동: 기존 확인 창을 거치고 과목은 유지된다
       await tapSeat(p, 27); await p.locator('.info-modal button', { hasText: '좌석 이동' }).last().click(); await p.waitForTimeout(400); assert.equal(await p.locator('.cafe3d-seat.mine').getAttribute('data-study-cafe-physical-seat-number'), '27'); assert(await p.evaluate(() => Boolean(studyCafePreviewState.subject)));

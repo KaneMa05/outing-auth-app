@@ -11596,8 +11596,8 @@ async function startStudyCafeExternalVisit() {
     finishStudyCafeLocalSessionMutation();
   }
   if (result.visit) {
-    renderStudyCafeStateUpdate();
     showStudyCafeExternalModal(result.visit, { opened: result.error === "external_pending" });
+    renderStudyCafeStateUpdate();
     return;
   }
   if (result.error === "external_limit_reached") {
@@ -11647,6 +11647,7 @@ function showStudyCafeExternalModal(visit, { opened = false } = {}) {
     studyCafeExternalAvailable = true;
     if (!studyCafePreviewState.running) studyCafePreviewState.idleSince = Date.now();
     invalidateStudyTimerStatsCache();
+    renderStudyCafeStateUpdate();
     if (resume) {
       await beginStudyCafeTimer(studyCafePreviewState.selectedSeatId, studyCafePreviewState.subject, true);
       return;
