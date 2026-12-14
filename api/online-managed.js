@@ -433,13 +433,18 @@ function createService(deps = {}) {
     const today = Rules.kstDateKey(clock());
     // 서로 기다릴 필요 없는 조회는 한꺼번에 보낸다. 벌점 합계만 자동 판정(벌점 기록)이 끝난 뒤 읽는다.
     const examIds = [...new Set(tasks.filter((task) => task.kind === "weekly_exam" && task.exam_id).map((task) => task.exam_id))];
-    const [penalties, submissions, checks, examRows, dailySubmissions, reportList] = await Promise.all([
+    const [penalties, submissions, checks, examRows, dailySubmissions, reportList, studyTime] = await Promise.all([
       (inCohort(student, config) ? judgeTasks(tasks, [student], config) : Promise.resolve()).then(() => penaltyTotal(student.id)),
       store("GET", `online_managed_submissions?student_id=eq.${q(student.id)}&select=id,task_id,submitted_at,is_late,payload,review_status,review_note,reviewed_at&limit=500`),
       store("GET", `online_managed_study_checks?student_id=eq.${q(student.id)}&study_date=eq.${today}&select=items&limit=1`),
       Promise.all(examIds.map((examId) => examSubmissionsFor(examId, [student.id]))),
       stage2.dailySubmissions(extra.dailyTasks, [student]),
       reports.studentList(student),
+      // 순공시간을 못 읽어도 홈은 연다. 0시간으로 오해하지 않게 null로 알린다.
+      stage3.studyProgress(student, config).catch((error) => {
+        console.error("online_managed_study_progress_failed", error?.status || "", String(error?.message || "").slice(0, 120));
+        return null;
+      }),
     ]);
     const examStatus = {};
     examIds.forEach((examId, index) => {
@@ -475,6 +480,7 @@ function createService(deps = {}) {
         })),
       },
       studyCheck: checks?.[0]?.items || {},
+      studyTime,
       // 발행된 월간 리포트 목록(새 리포트 알림·보관함). 내용은 report-get으로 연다.
       reports: reportList,
       today,

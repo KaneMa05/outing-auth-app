@@ -1053,6 +1053,24 @@ test("student detail adds study-cafe time by the 4am study day without exposing 
   assert.equal("study" in await f.service.monthlyReport(f.student, { month: "2027-01" }), false);
 });
 
+test("student overview adds today's and this week's study-cafe time by the 4am study day", async () => {
+  const f = stage2Fixture(true); // 지금 1/18(월) 12:00 KST
+  const row = (n, started_at, elapsed_seconds, extra = {}) => ({ id: `66666666-6666-4666-8666-00000000000${n}`,
+    student_id: f.student.id, subject_name: "형사법", started_at, elapsed_seconds, status: "completed", ...extra });
+  f.tables.study_cafe_sessions = [
+    row(1, "2027-01-17T18:30:00.000Z", 900), // 1/18 03:30 KST → 1/17(지난주 일요일)
+    row(2, "2027-01-17T19:30:00.000Z", 3600), // 1/18 04:30 KST
+    row(3, "2027-01-18T02:00:00.000Z", 600, { status: "running", active_started_at: "2027-01-18T02:50:00.000Z" }),
+    { ...row(4, "2027-01-18T01:00:00.000Z", 99999), student_id: "other" },
+  ];
+  assert.deepEqual((await f.service.studentOverview(f.student)).studyTime, { date: "2027-01-18", todaySeconds: 4800, weekSeconds: 4800 });
+  f.state.now = new Date("2027-01-18T18:30:00.000Z"); // 1/19 03:30 KST는 아직 1/18
+  f.tables.study_cafe_sessions[2].status = "completed";
+  assert.equal((await f.service.studentOverview(f.student)).studyTime.date, "2027-01-18");
+  f.state.now = new Date("2027-01-19T03:00:00.000Z");
+  assert.deepEqual((await f.service.studentOverview(f.student)).studyTime, { date: "2027-01-19", todaySeconds: 0, weekSeconds: 4200 });
+});
+
 test("stage3 in-app notices reflect upcoming deadlines, exemptions, returned work and penalty standing", () => {
   const now = new Date("2027-01-18T03:00:00Z");
   const task = (id, due, kind = "wrong_note") => ({

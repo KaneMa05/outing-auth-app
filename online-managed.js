@@ -2,6 +2,9 @@
 // config.js의 onlineManagedTasksEnabled가 켜진 배포(테스트 주소)에서만 동작한다.
 // 다른 수강생 유형과 교사 화면은 이 파일의 영향을 받지 않는다.
 const OM_OVERVIEW_MAX_AGE_MS = 60 * 1000;
+// 모집 공지의 순공시간 기준: 평일 하루 5시간, 주간 30시간.
+const OM_STUDY_DAILY_GOAL_SECONDS = 5 * 60 * 60;
+const OM_STUDY_WEEKLY_GOAL_SECONDS = 30 * 60 * 60;
 const omState = {
   loading: false,
   data: null,
@@ -96,6 +99,7 @@ function omBuildMockOverview(student) {
     examStatus: omState.mockExamStatus || {},
     penalties: { total: 1, recent: [{ id: "p1", points: 1, reason: "1주차 주간 체력 과제 미제출 (자동)", created_at: now.toISOString(), source: "auto" }] },
     studyCheck: omState.mockStudyCheck || {},
+    studyTime: { date: omStudyDateKey(), todaySeconds: 12000, weekSeconds: 67200 },
     exemptions: omState.mockExemptions || [],
     today: OnlineManagedRules.kstDateKey(now),
   };
@@ -111,7 +115,7 @@ function omReadOverviewCache(studentId) {
     if (!saved || saved.studentId !== studentId || !saved.data?.ok) return null;
     if (!(Date.now() - Number(saved.savedAt) < OM_OVERVIEW_CACHE_MAX_AGE_MS)) return null;
     // 날짜가 바뀌었으면 어제의 공부 체크를 오늘 것으로 보이지 않게 비운다.
-    if (saved.data.today !== OnlineManagedRules.kstDateKey(omNow())) return { ...saved.data, studyCheck: {} };
+    if (saved.data.today !== OnlineManagedRules.kstDateKey(omNow())) return { ...saved.data, studyCheck: {}, studyTime: null };
     return saved.data;
   } catch {
     return null;
@@ -230,11 +234,11 @@ function renderOnlineManagedHome(student) {
     omSyncHeaderBell(),
     toast ? el("div", { className: "om-toast", role: "status" }, toast) : null,
     data && week === 1 ? renderOmWeekOneCard(data) : null,
-    omRenderDdayCard(),
     !data && omState.error ? omErrorCard() : null,
     !data && !omState.error ? el("section", { className: "om-card om-skeleton", ariaLabel: "과제 정보를 불러오는 중" }, [el("span"), el("span"), el("span")]) : null,
     data && todayDue ? renderOmTodayDueCard(todayDue) : null,
     data && !todayDue && todayDone.length ? renderOmTodayDoneCard(todayDone) : null,
+    data ? renderOmStudyTime(data) : null,
     data ? renderOmStudyChecklist(student, data) : null,
     data ? renderOmWeekRemaining(pending, todayDue) : null,
   ]);
@@ -279,8 +283,14 @@ function omSyncHeaderBell() {
       el("span", { className: "om-bell-icon", ariaHidden: "true" }),
       el("span", { className: "om-bell-dot", ariaHidden: "true" }),
     ]);
-    brand.appendChild(bell);
+    brand.append(el("span", { className: "om-brand-dday" }), bell);
   }
+  // 디데이는 종 왼쪽에 작게. 과제 기능이 없는 온관반은 홈에 D-day 카드가 따로 있어 숨긴다.
+  const dday = getAdminStudentDday();
+  const ddayChip = brand.querySelector(".om-brand-dday");
+  ddayChip.hidden = !isOnlineManagedTasksStudent();
+  ddayChip.textContent = formatDday(dday.date);
+  ddayChip.title = `${dday.label} ${formatExamDate(dday.date)}`;
   // 빨간 점은 알림 화면에서 아직 보지 않은 과제 알림이나 읽지 않은 받은 알림이 있을 때만 보인다.
   const unseen = (omState.data ? omUnseenNotices(omNotices(omState.data)).length : 0) + omUnreadInboxCount();
   bell.querySelector(".om-bell-dot").hidden = !unseen;
@@ -368,14 +378,6 @@ function omNotices(data) {
   return OnlineManagedRules.buildNotices({ studentId: getAuthedStudent()?.id, data, now: omNow() });
 }
 
-function omRenderDdayCard() {
-  const dday = typeof getAdminStudentDday === "function" ? getAdminStudentDday() : { label: COAST_GUARD_EXAM_LABEL, date: COAST_GUARD_EXAM_DATE };
-  return el("section", { className: "student-dday-card" }, [
-    el("div", {}, [el("span", {}, dday.label), el("strong", {}, formatDday(dday.date))]),
-    el("p", {}, `${formatExamDate(dday.date)} 시험 기준`),
-  ]);
-}
-
 function omErrorCard() {
   return el("section", { className: "om-card om-error" }, [
     el("strong", {}, omState.error),
@@ -390,15 +392,19 @@ function omErrorCard() {
 function renderOmTodayDueCard(task) {
   const status = omTaskStatus(task);
   const remaining = OnlineManagedRules.remainingLabel(task.due_at, omNow());
-  const copy = task.kind === "weekly_exam" ? "답안 입력" : task.kind === "wrong_note" ? "사진 찍어서 제출하기" : "개수 입력하기";
+  const copy = task.kind === "weekly_exam" ? "답안 입력" : task.kind === "wrong_note" ? "제출하기" : "입력하기";
   return el("section", { className: "om-card om-today" }, [
     el("div", { className: "om-row" }, [
       el("span", { className: "om-eyebrow" }, "오늘 마감"),
       remaining ? el("span", { className: "om-chip om-chip-warn" }, remaining) : null,
     ]),
-    el("strong", { className: "om-today-title" }, status.key === "returned" ? `${omTaskLabel(task)} 다시 제출` : `${omTaskLabel(task)} 제출`),
-    el("p", { className: "om-muted" }, task.kind === 'daily_fitness' ? '오늘 자정까지' : `${OnlineManagedRules.formatKstDateTime(task.due_at, { timeOnly: true })}까지`),
-    button(copy, "btn om-primary", "button", () => omOpenTask(task)),
+    el("div", { className: "om-row om-today-action" }, [
+      el("div", {}, [
+        el("strong", { className: "om-today-title" }, status.key === "returned" ? `${omTaskLabel(task)} 다시 제출` : `${omTaskLabel(task)} 제출`),
+        el("p", { className: "om-muted" }, task.kind === 'daily_fitness' ? '오늘 자정까지' : `${OnlineManagedRules.formatKstDateTime(task.due_at, { timeOnly: true })}까지`),
+      ]),
+      button(copy, "btn om-primary om-small om-next-action", "button", () => omOpenTask(task)),
+    ]),
   ]);
 }
 
@@ -412,6 +418,43 @@ function renderOnlineManagedCurriculumPending() {
     el("span", { className: "om-eyebrow" }, "커리큘럼"),
     el("strong", {}, "커리큘럼을 준비하고 있어요"),
     el("p", { className: "om-muted" }, "확정되면 앱에서 강의 시간표와 진도를 볼 수 있어요."),
+  ]);
+}
+
+// 스터디카페의 하루는 새벽 4시에 바뀐다.
+function omStudyDateKey() {
+  return OnlineManagedRules.kstDateKey(new Date(omNow().getTime() - 4 * 60 * 60 * 1000));
+}
+
+function omStudyDuration(seconds) {
+  const minutes = Math.floor(seconds / 60);
+  return [minutes >= 60 ? `${Math.floor(minutes / 60)}시간` : "", minutes % 60 || minutes < 60 ? `${minutes % 60}분` : ""].filter(Boolean).join(" ");
+}
+
+function omStudyTimeBar(label, seconds, goal) {
+  const done = goal && seconds >= goal;
+  const text = goal ? `${omStudyDuration(seconds)} / ${omStudyDuration(goal)}` : omStudyDuration(seconds);
+  return el("div", { className: "om-study-time-row" }, [
+    el("div", { className: "om-row" }, [el("strong", {}, label), el("span", { className: "om-count" }, `${done ? "✓ " : ""}${text}`)]),
+    goal ? el("progress", { max: goal, value: Math.min(seconds, goal), ariaLabel: `${label} ${text}` }) : null,
+  ]);
+}
+
+// 순공시간 카드: 스터디카페 기록으로만 채워진다. 하루 기준은 평일에만 있어 주말의 오늘 순공은 시간만 보여 준다.
+function renderOmStudyTime(data) {
+  // 관리자가 온관반 스터디카페를 닫아 두면 채울 수 없는 목표라 숨긴다.
+  if (!isOnlineManagedStudyCafeEnabled()) return null;
+  const time = data.studyTime;
+  // 어제 받은 기록을 오늘 것으로 보이지 않게 한다.
+  if (!time || time.date !== omStudyDateKey()) return null;
+  const weekday = OnlineManagedRules.kstWeekday(time.date) < 5;
+  return el("section", { className: "om-card om-study-time" }, [
+    el("div", { className: "om-row" }, [
+      el("span", { className: "om-eyebrow" }, "순공시간"),
+      button("스터디카페 →", "om-link", "button", () => navigate("study-cafe")),
+    ]),
+    omStudyTimeBar("오늘 순공", time.todaySeconds, weekday ? OM_STUDY_DAILY_GOAL_SECONDS : 0),
+    omStudyTimeBar("주간 순공", time.weekSeconds, OM_STUDY_WEEKLY_GOAL_SECONDS),
   ]);
 }
 

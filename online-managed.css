@@ -23,7 +23,7 @@
 .om-link, .om-text-link { background: none; border: 0; color: #075da4; font-weight: 800; font-size: 14px; padding: 6px 0; cursor: pointer; }
 .om-text-link { color: #64748b; text-decoration: underline; font-weight: 500; }
 .om-today-title { font-size: 19px; }
-.om-today .btn { min-height: 46px; }
+.om-today-action > div { flex: 1; min-width: 0; display: grid; gap: 3px; }
 .om-study-subject { font-size: 18px; }
 .om-study-units { border-bottom: 1px solid #e8eef6; padding-bottom: 10px; }
 .om-checklist { list-style: none; margin: 0; padding: 0; display: grid; }
@@ -34,6 +34,13 @@
 .om-checklist strong { font-size: 15px; }
 .om-checklist small { color: #64748b; font-size: 12.5px; }
 .om-checklist label.done strong { text-decoration: line-through; color: #64748b; }
+.om-study-time-row { display: grid; gap: 8px; }
+.om-study-time strong { font-size: 15px; }
+.om-study-time progress { appearance: none; -webkit-appearance: none; display: block; width: 100%; height: 8px; border: 0; border-radius: 8px; background: #e7eff8; overflow: hidden; }
+.om-study-time progress::-webkit-progress-bar { background: #e7eff8; }
+.om-study-time progress::-webkit-progress-value { background: #075da4; border-radius: 8px; }
+.om-study-time progress::-moz-progress-bar { background: #075da4; border-radius: 8px; }
+.om-study-time .om-link { min-height: 44px; margin: -12px 0; }
 .om-week-left { grid-template-columns: 1fr auto; align-items: center; }
 .om-error { border-color: #f3c7bf; }
 .om-skeleton { min-height: 120px; }
@@ -315,6 +322,9 @@ body.student-online-managed-tasks-mode:not(.student-online-mode) .student-study-
 .om-dday-button { width: 100%; text-align: left; font: inherit; cursor: pointer; }
 .om-brand-bell { display: none; }
 body.student-online-managed-tasks-mode:not(.student-online-mode) .om-brand-bell { display: grid; }
+.om-brand-dday { display: none; }
+body.student-online-managed-tasks-mode:not(.student-online-mode) .brand .om-brand-dday:not([hidden]) { display: block; margin: 0 0 0 auto; color: #06386f; font-size: 15px; font-weight: 800; white-space: nowrap; }
+.om-brand-dday:not([hidden]) + .om-brand-bell { margin-left: 0; }
 .brand .om-bell span { margin-top: 0; }
 .om-bell-dot[hidden] { display: none; }
 /* 하단 스터디카페 탭: 공통 CSS는 네이비 테마(student-online-mode)에서만 보여 준다.
@@ -383,7 +393,7 @@ body.student-online-managed-tasks-mode .normal-student-footer [data-route="study
 .om-daily-btn { background: #5b3fa6; border-color: #5b3fa6; }
 
 /* 다음 마감 카드: 공통 .btn의 전체 폭을 풀어 제목 옆에 붙인다. */
-body:not([data-app-mode="teacher"]) .om-next-card > .om-next-action { width: auto; min-width: 0; flex: 0 0 auto; margin: 0; }
+body:not([data-app-mode="teacher"]) .om-next-action { width: auto; min-width: 0; flex: 0 0 auto; margin: 0; }
 .om-next-card > div { flex: 1 1 auto; }
 .om-next-card .om-eyebrow { white-space: nowrap; }
 /* 마이 탭 하단 정책 링크는 작게 */

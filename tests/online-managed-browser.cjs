@@ -54,9 +54,11 @@ const Curriculum = {...require('../online-managed-curriculum.js'),confirmed:true
     function isLocalStudentPreview(){return false;} function isTeacherAdmin(){return qaAdmin;}
     function notify(s){window.lastNotice=s;} function closeLoadingModal(){} function resetStudentPullRefresh(){}
     function panel(title,children){return el('section',{},[el('h2',{},title),...children]);}
+    function getAdminStudentDday(){return {label:'필기시험',date:'2027-03-13'};} function formatDday(){return 'D-54';} function formatExamDate(date){return date;}
     function renderStudentHome(){return el('p',{},'기존 학생 화면');}
     function navigate(route){currentRoute=route;render();} function render(){document.querySelector('#fixture').replaceChildren(currentRoute==='online-managed-admin'?renderOnlineManagedAdmin():currentRoute==='notifications'?renderOnlineManagedNotificationsPage():currentRoute==='mypage'?renderOnlineManagedMypage(qaStudent):renderOnlineManagedTasks());}
   </script><script>${helpers}</script><script src="/online-managed-rules.js"></script><script src="/online-managed-curriculum.js"></script><script>window.ONLINE_MANAGED_CURRICULUM={...window.ONLINE_MANAGED_CURRICULUM,confirmed:true};</script><script src="/online-managed-report.js"></script><script src="/online-managed.js"></script><script src="/online-managed-admin.js"></script><script>
+    window.isOnlineManagedStudyCafeEnabled=()=>true;
     omNow=()=>new Date('2027-01-18T03:00:00Z');
     Object.assign(omState,{data:${JSON.stringify(studentData)},studentId:'99001',loadedAt:Date.now()});
     Object.assign(omAdmin,{data:${JSON.stringify(adminData)},week:4});render();
@@ -202,10 +204,11 @@ const Curriculum = {...require('../online-managed-curriculum.js'),confirmed:true
     const header = await page.evaluate(()=>({brands:[...document.querySelectorAll('strong')].filter(n=>n.textContent==='론박스터디').length,
       inner:document.querySelectorAll('#fixture .om-app-header, #fixture .om-app-title').length,
       bells:document.querySelectorAll('.sidebar .brand .om-brand-bell').length,
+      dday:document.querySelector('.om-brand-dday').textContent,ddayBeforeBell:document.querySelector('.om-brand-dday').getBoundingClientRect().right<=document.querySelector('.om-brand-bell').getBoundingClientRect().left,
       label:document.querySelector('.om-brand-bell')?.getAttribute('aria-label'),
       dot:!document.querySelector('.om-brand-bell .om-bell-dot').hidden,
       visible:getComputedStyle(document.querySelector('.om-brand-bell')).display!=='none'}));
-    assert.deepEqual(header,{brands:1,inner:0,bells:1,label:'새 알림 1건',dot:true,visible:true});
+    assert.deepEqual(header,{brands:1,inner:0,bells:1,dday:'D-54',ddayBeforeBell:true,label:'새 알림 1건',dot:true,visible:true});
     // 알림은 과제 탭 안이 아니라 별도 알림 화면(notifications 경로)으로 열리고, 보고 나면 빨간 점이 사라진다.
     await page.locator('.om-brand-bell').click();
     await page.getByRole('heading',{name:'알림',exact:true}).waitFor();
@@ -502,6 +505,23 @@ const Curriculum = {...require('../online-managed-curriculum.js'),confirmed:true
     assert.equal(await page.locator('.om-checklist input:checked').count(),3);
     assert.deepEqual(studyCalls[studyCalls.length-1].items,{lecture:true,analysis:true,mbt:true});
     for(let i=1;i<studyCalls.length;i++) assert.ok(studyCalls[i].start>=studyCalls[i-1].end,'저장 요청이 겹치지 않는다');
+    // 순공시간 카드: 스터디카페 기록으로만 채워지는 오늘·주간 막대. 주말에는 하루 기준이 없어 오늘 막대가 없다.
+    const studyGoal=(now,studyTime,open=true)=>page.evaluate(([now,studyTime,open])=>{window.isOnlineManagedStudyCafeEnabled=()=>open;omNow=()=>new Date(now);omState.data.studyTime=studyTime;
+      document.querySelector('#fixture').replaceChildren(...[renderOmStudyTime(omState.data)].filter(Boolean));
+      const card=document.querySelector('.om-study-time');return card&&{text:card.textContent,bars:[...card.querySelectorAll('progress')].map(bar=>bar.value/bar.max)};},[now,studyTime,open]);
+    const tuesday='2027-01-19T03:00:00Z',sunday='2027-01-24T03:00:00Z';
+    const short=await studyGoal(tuesday,{date:'2027-01-19',todaySeconds:17999,weekSeconds:54000});
+    assert.equal(short.text,'순공시간스터디카페 →오늘 순공4시간 59분 / 5시간주간 순공15시간 / 30시간');
+    assert.deepEqual(short.bars,[17999/18000,0.5]);
+    const full=await studyGoal(tuesday,{date:'2027-01-19',todaySeconds:20000,weekSeconds:108000});
+    assert.equal(full.text,'순공시간스터디카페 →오늘 순공✓ 5시간 33분 / 5시간주간 순공✓ 30시간 / 30시간');
+    assert.deepEqual(full.bars,[1,1]);
+    const weekend=await studyGoal(sunday,{date:'2027-01-24',todaySeconds:0,weekSeconds:54000});
+    assert.equal(weekend.text,'순공시간스터디카페 →오늘 순공0분주간 순공15시간 / 30시간');
+    assert.deepEqual(weekend.bars,[0.5]);
+    assert.equal(await studyGoal(tuesday,{date:'2027-01-18',todaySeconds:18000,weekSeconds:18000}),null,'어제 기록은 오늘 것으로 보이지 않는다');
+    assert.equal(await studyGoal(tuesday,null),null,'기록을 못 읽으면 0시간으로 보이지 않는다');
+    assert.equal(await studyGoal(tuesday,{date:'2027-01-19',todaySeconds:0,weekSeconds:0},false),null,'스터디카페가 닫혀 있으면 숨긴다');
     await page.evaluate(()=>{omNow=()=>new Date('2027-01-18T03:00:00Z');render=()=>document.querySelector('#fixture').replaceChildren(currentRoute==='online-managed-admin'?renderOnlineManagedAdmin():renderOnlineManagedTasks());});
     await page.setViewportSize({width:1280,height:900});
     await page.evaluate(()=>{currentRoute='online-managed-admin';omAdmin.data=null;omAdmin.error='';render();});
