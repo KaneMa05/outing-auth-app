@@ -25,6 +25,17 @@ assert.match(appSource, /cache: "no-store"/);
 assert.doesNotMatch(appSource, /renderCurriculumQuestHomeCard|lecture-home-summary-card/);
 assert.match(appSource, /route !== "curriculum"/);
 assert.match(adminSource, /function renderCurriculumAdmin\(/);
+{
+  const source = adminSource.replace(/\r\n/g, "\n").match(/function buildCurriculumAdminTrackRows\([\s\S]*?\n}/)[0];
+  const build = new Function("getStudentCategory", `${source}; return buildCurriculumAdminTrackRows;`)((student) => student.category);
+  const lecture = (track, isActive = true) => ({ track, isActive, category: "lecture" });
+  const rows = build([
+    { name: "형사법", targetTracks: ["공채"], isPublished: true },
+    { name: "준비 과목", targetTracks: ["관제"], isPublished: false },
+  ], ["공채", "관제"], [lecture("공채"), lecture("구조"), lecture("구조"), lecture("선생님"), lecture("공채", false), { track: "공채", isActive: true, category: "offline" }]);
+  assert.deepEqual(rows.map((row) => [row.track, row.studentCount, row.missing, row.subjects.length]), [["구조", 2, true, 0], ["관제", 0, true, 1], ["공채", 1, false, 1]]);
+  assert.equal(build([{ name: "공통", targetTracks: ["*"] }], ["관제"], [])[0].missing, false);
+}
 assert.match(adminSource, /function addCurriculumAdminSubject\(/);
 assert.match(adminSource, /function addCurriculumAdminStage\(/);
 assert.match(adminSource, /function addCurriculumAdminLecture\(/);

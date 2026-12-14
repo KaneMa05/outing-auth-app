@@ -38,6 +38,7 @@ function renderCurriculumAdmin() {
     ].filter(Boolean)),
     renderCurriculumAdminReleaseControl(),
     curriculumAdminState.error ? el("div", { className: "curriculum-admin-alert" }, curriculumAdminState.error) : null,
+    renderCurriculumAdminTrackOverview(),
     el("div", { className: "curriculum-admin-workspace" }, [
       renderCurriculumAdminSubjectRail(subject),
       subject ? renderCurriculumAdminEditor(subject, stage) : renderCurriculumAdminEmpty(),
@@ -64,6 +65,50 @@ function renderCurriculumAdminReleaseControl() {
         : "현재 수강생 화면·직접 주소·진행도 API가 모두 차단되어 있습니다."),
     ]),
     toggleButton,
+  ]);
+}
+
+// 직렬별 과목 현황. 학생 화면과 같은 기준(공개 과목 · 직렬명 일치 · *는 전체)으로 센다.
+function buildCurriculumAdminTrackRows(subjects, trackOptions, students) {
+  const counts = new Map();
+  (students || []).forEach((student) => {
+    const track = String(student?.track || "").trim();
+    if (student?.isActive === false || getStudentCategory(student) !== "lecture" || !track || track === "선생님") return;
+    counts.set(track, (counts.get(track) || 0) + 1);
+  });
+  const targets = subjects.flatMap((subject) => subject.targetTracks).filter((track) => track !== "*");
+  return [...new Set([...trackOptions, ...counts.keys(), ...targets])].map((track) => {
+    const matched = subjects.filter((subject) => subject.targetTracks.includes("*") || subject.targetTracks.includes(track));
+    return { track, studentCount: counts.get(track) || 0, subjects: matched, missing: !matched.some((subject) => subject.isPublished !== false) };
+  }).sort((a, b) => Number(b.missing) - Number(a.missing) || b.studentCount - a.studentCount);
+}
+
+function renderCurriculumAdminTrackOverview() {
+  const rows = buildCurriculumAdminTrackRows(curriculumAdminState.subjects, getCoastGuardTrackOptions(), state.students);
+  const missing = rows.filter((row) => row.missing);
+  return el("section", { className: "curriculum-admin-tracks" }, [
+    el("h3", {}, "직렬별 과목 현황"),
+    el("p", {}, missing.length
+      ? `직렬 ${rows.length}개 중 ${missing.length}개에 학생이 볼 수 있는 커리큘럼이 없습니다. 과목을 누르면 아래에서 편집할 수 있습니다.`
+      : `직렬 ${rows.length}개 모두 커리큘럼이 있습니다. 과목을 누르면 아래에서 편집할 수 있습니다.`),
+    table(["직렬", "인강생", "과목"], rows.map((row) => el("tr", { className: row.missing ? "missing" : "" }, [
+      el("td", {}, el("strong", {}, row.track)),
+      el("td", {}, `${row.studentCount}명`),
+      el("td", {}, el("div", { className: "curriculum-admin-track-subjects" }, [
+        row.missing ? el("span", { className: "badge rejected" }, "커리큘럼 없음") : null,
+        ...row.subjects.map((subject) => button(
+          `${subject.name}${subject.isPublished === false ? " (비공개)" : ""}`,
+          "mini-btn",
+          "button",
+          () => {
+            curriculumAdminState.selectedSubjectId = subject.id;
+            curriculumAdminState.selectedStageId = subject.stages?.[0]?.id || "";
+            render();
+            document.querySelector(".curriculum-admin-workspace")?.scrollIntoView({ block: "start" });
+          }
+        )),
+      ])),
+    ]))),
   ]);
 }
 

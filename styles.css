@@ -7030,6 +7030,12 @@ body:not([data-app-mode="teacher"]) .student-view {
   font-weight: 800;
 }
 
+.curriculum-admin-tracks { padding: 20px 22px; border: 1px solid #dbe5ef; border-radius: 18px; background: #fff; }
+.curriculum-admin-tracks h3 { margin: 0; color: #173c67; font-size: 1.05rem; }
+.curriculum-admin-tracks p { margin: 5px 0 14px; color: #52637a; font-size: 0.82rem; }
+.curriculum-admin-tracks tr.missing td { background: #fff5f3; }
+.curriculum-admin-track-subjects { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+
 .curriculum-admin-workspace {
   min-height: 650px;
   display: grid;

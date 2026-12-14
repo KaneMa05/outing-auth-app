@@ -402,8 +402,22 @@ function renderOmTodayDueCard(task) {
   ]);
 }
 
+function isOnlineManagedCurriculumPending() {
+  return window.ONLINE_MANAGED_CURRICULUM?.confirmed === false;
+}
+
+// 커리큘럼 확정 전 안내. 과제 기능이 꺼진 온관반 홈(app.js)에서도 쓴다.
+function renderOnlineManagedCurriculumPending() {
+  return el("section", { className: "om-card om-curriculum-pending", ariaLabel: "커리큘럼 안내" }, [
+    el("span", { className: "om-eyebrow" }, "커리큘럼"),
+    el("strong", {}, "커리큘럼을 준비하고 있어요"),
+    el("p", { className: "om-muted" }, "확정되면 앱에서 강의 시간표와 진도를 볼 수 있어요."),
+  ]);
+}
+
 function renderOmStudyChecklist(student, data) {
   if (!window.ONLINE_MANAGED_CURRICULUM) return null;
+  if (isOnlineManagedCurriculumPending()) return renderOnlineManagedCurriculumPending();
   const today = OnlineManagedRules.kstDateKey(omNow());
   const { lessons } = OnlineManagedRules.lessonsForDate(window.ONLINE_MANAGED_CURRICULUM, today, student.track, data.config?.startDate);
   const orientation = lessons.length === 1 && /오리엔테이션|OT/.test(lessons[0].text);
@@ -783,6 +797,7 @@ function renderOmTimetable(data) {
       el("div", {}, [el("strong", {}, `${week}주차`), el("span", {}, `${omDateLabel(monday)} ~ ${omDateLabel(R.addDays(monday, 6))} · 온관반 시청일 기준`)]),
       next,
     ]),
+    isOnlineManagedCurriculumPending() ? renderOnlineManagedCurriculumPending() : null,
     el("section", { className: "om-card om-tt-card", ariaLabel: "요일별 진도" }, Array.from({ length: 7 }, (_, index) => {
       const date = R.addDays(monday, index);
       const day = days.find((item) => item.date === date);
@@ -792,7 +807,7 @@ function renderOmTimetable(data) {
         })),
         ...(day?.lessons || []).map((lesson) => ({ subject: lesson.subject, text: lesson.text, color: omSubjectColor(lesson.subject) })),
       ];
-      if (!items.length) items.push({ subject: "", text: day?.offDay ? "휴강" : "진도 없음 · 복습", color: "#cbd5e1" });
+      if (!items.length) items.push({ subject: "", text: isOnlineManagedCurriculumPending() ? "준비 중" : day?.offDay ? "휴강" : "진도 없음 · 복습", color: "#cbd5e1" });
       const [, m, d] = date.split("-").map(Number);
       return el("div", { className: "om-tt-day" }, [
         el("div", { className: `om-tt-date${date === today ? " today" : ""}` }, [el("strong", {}, R.DOW_LABELS[index]), el("span", {}, `${m}/${d}`)]),

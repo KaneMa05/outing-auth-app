@@ -463,9 +463,10 @@
 
   function trackGroup(track) {
     const value = String(track || "");
+    // "경위 공채"(간부)에도 "공채"가 들어 있어 간부를 먼저 판정한다.
+    if (value.includes("경위") || value.includes("간부")) return "간부";
     if (value.includes("공채")) return "공채";
     if (value.includes("해경학과")) return "학특";
-    if (value.includes("간부")) return "간부";
     return "함정·일반직";
   }
 
@@ -473,7 +474,7 @@
   // startDate(운영 설정의 1주차 월요일)를 주면 설정의 N주차를 커리큘럼 N주차로 본다. 실제 개강(커리큘럼 시작일)과 같으면 결과가 같고,
   // QA처럼 시작일을 앞당기면 진도도 그 주차를 따라간다(휴강 표시도 주차 기준). 없으면 커리큘럼 시작일을 쓴다.
   function lessonsForDate(curriculum, dateKey, track, startDate) {
-    if (!curriculum?.weeks) return { offDay: false, lessons: [] };
+    if (!curriculum?.weeks || curriculum.confirmed === false) return { offDay: false, lessons: [] };
     const group = trackGroup(track);
     const allowed = curriculum.trackGroups?.[group] || [];
     const config = { startDate: isDateKey(startDate) && kstWeekday(startDate) === 0 ? startDate : curriculum.startDate };

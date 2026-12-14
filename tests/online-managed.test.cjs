@@ -1,7 +1,10 @@
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
 const Rules = require("../online-managed-rules.js");
-const Curriculum = require("../online-managed-curriculum.js");
+const PublishedCurriculum = require("../online-managed-curriculum.js");
+// 날짜·직렬 규칙은 확정 여부와 관계없이 검증한다.
+const Curriculum = { ...PublishedCurriculum, confirmed: true };
+require.cache[require.resolve("../online-managed-curriculum.js")].exports = Curriculum;
 const { createService: createRawService, createHandler } = require("../api/online-managed.js")._private;
 // 기존 시나리오는 전역 스위치가 켜진 상태를 기준으로 한다. 숨김 모드는 아래 별도 테스트에서 검사한다.
 // 응답 뒤 작업(석차 갱신)은 테스트에서 끝날 때까지 기다린다.
@@ -154,9 +157,21 @@ test("today's lectures use the online viewing day and the student's track", () =
   assert.ok(sat.some((lesson) => lesson.continued), "형사법은 토요일에 이어서 본다");
   assert.equal(Rules.lessonsForDate(Curriculum, "2027-01-02", "경찰직 - 함정요원 항해(순경)").lessons.length, 0, "형사법이 없는 직렬");
   assert.equal(Rules.trackGroup("경찰직 - 해경학과 항해(경장)"), "학특");
+  assert.equal(Rules.trackGroup("경찰직 - 공채(순경)"), "공채");
+  for (const track of ["경찰직 - 경위 공채(해양-항해)", "경찰직 - 경위 공채(해양-기관)", "간부해양"]) {
+    assert.equal(Rules.trackGroup(track), "간부", track);
+    assert.deepEqual(Rules.lessonsForDate(Curriculum, "2027-01-07", track).lessons.map((l) => l.subject), ["항해/기관"], track);
+  }
   const checklist = Rules.studyChecklistFor([{ key: "crim" }]);
   assert.equal(checklist[1].label, "기출 분석 및 OX 학습");
   assert.equal(Rules.studyChecklistFor([], {}).length, 0, "강의 없는 날은 체크리스트가 없다");
+});
+
+test("an unconfirmed curriculum shows no lessons and plans no study items", () => {
+  const draft = { ...Curriculum, confirmed: false };
+  const config = Rules.normalizeConfig({ startDate: "2026-12-28" });
+  assert.deepEqual(Rules.lessonsForDate(draft, "2027-01-08", "경찰직 - 공채(순경)"), { offDay: false, lessons: [] });
+  assert.equal(Rules.studyWeek(draft, config, 2, "경찰직 - 공채(순경)").flatMap((day) => day.items).length, 0);
 });
 
 test("fitness evaluation marks shortfalls without penalties", () => {

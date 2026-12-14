@@ -32,6 +32,9 @@ for (const name of ["getExamSections", "getWeeklyGradeSectionsForStudent", "isWe
 const plain = (value) => JSON.parse(JSON.stringify(value));
 const expected = ["해양경찰학개론", "형사법", "형사법(공판)"];
 assert.deepEqual(plain(context.getConfiguredWeeklySubjectsForTrack("수사특채")), expected);
+for (const track of ["경찰직 - 해경학과 항해(경장)", "경찰직 - 해경학과 기관(경장)"]) {
+  assert.ok(context.getDefaultWeeklySubjectsForTrack(track).includes("해사영어"), `${track}: 해사영어`);
+}
 assert.deepEqual(plain(context.getFinalGradeSubjectsForTrack("수사특채", ["법규", "개론", "형사", "형소법(공판)"])), ["개론", "형사", "형소법(공판)"]);
 
 const exam = { id: "week13", cohort: "18", weekNumber: 13, isPublished: true, startAt: "2020-01-01T00:00:00Z" };

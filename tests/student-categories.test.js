@@ -46,6 +46,8 @@ assert.match(appSource, /function defaultRoute\(\) \{\s*return "home";/);
 assert.match(appSource, /visibleLectureTabs = new Set\(\["home", "study-todo", "study-cafe", "mypage"\]\)/);
 assert.match(appSource, /category === "online_managed" && isOnlineManagedStudyCafeEnabled\(\)/);
 assert.match(appSource, /const onlineMode = lectureMode \|\| onlineManagedMode/);
+assert.match(appSource, /classList\.toggle\("student-online-managed-tasks-mode", onlineManagedWhite\)/);
+assert.match(appSource, /const onlineManagedMode = category === "online_managed" && isOnlineManagedStudyCafeEnabled\(\)\s*&& \["study-cafe"/);
 assert.match(appSource, /classList\.toggle\("student-online-managed-mode", onlineManagedMode\)/);
 assert.match(appSource, /!isOnlineStudentExperience\(student\) \? renderStudentOutingHistoryButton\(student\.id\) : null/);
 assert.match(appSource, /const infoEditMessage = category === "lecture"\s*\? "정보 수정은 ‘문의하기’를 이용해주세요\."\s*:\s*"정보 수정은 사무실에 문의해주세요\."/);

@@ -310,6 +310,9 @@ body:not([data-app-mode="teacher"]) .om-tasks.student-view { gap: 12px; }
 .om-ex-tasks input[type="checkbox"] { min-height: 0; padding: 0; }
 
 /* 알림 종: 앱 공통 상단(론박스터디) 오른쪽. 과제 기능이 켜진 온관반 학생 화면에서만 보인다. */
+/* 화이트 홈의 파란 스터디카페 카드: 운영 시간 글자가 배경에 묻히지 않게 한다. */
+body.student-online-managed-tasks-mode:not(.student-online-mode) .student-study-cafe-operating-hours > * { color: #fff; }
+.om-dday-button { width: 100%; text-align: left; font: inherit; cursor: pointer; }
 .om-brand-bell { display: none; }
 body.student-online-managed-tasks-mode:not(.student-online-mode) .om-brand-bell { display: grid; }
 .brand .om-bell span { margin-top: 0; }

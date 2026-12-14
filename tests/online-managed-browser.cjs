@@ -3,7 +3,8 @@
 const fs = require('node:fs'), path = require('node:path'), http = require('node:http'), assert = require('node:assert/strict');
 const { chromium } = require('C:/Users/W11/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright');
 const Rules = require('../online-managed-rules.js');
-const Curriculum = require('../online-managed-curriculum.js');
+// 확정된 커리큘럼 화면을 검증한다. 준비 중 화면은 끝에서 따로 확인한다.
+const Curriculum = {...require('../online-managed-curriculum.js'),confirmed:true};
 (async () => {
   const output = path.resolve('.tmp/online-managed-stage3-qa'); fs.mkdirSync(output, {recursive:true});
   const config = Rules.normalizeConfig({startDate:'2026-12-28',weekCount:4,cohort:'99',autoPenaltyEnabled:true});
@@ -55,7 +56,7 @@ const Curriculum = require('../online-managed-curriculum.js');
     function panel(title,children){return el('section',{},[el('h2',{},title),...children]);}
     function renderStudentHome(){return el('p',{},'기존 학생 화면');}
     function navigate(route){currentRoute=route;render();} function render(){document.querySelector('#fixture').replaceChildren(currentRoute==='online-managed-admin'?renderOnlineManagedAdmin():currentRoute==='notifications'?renderOnlineManagedNotificationsPage():currentRoute==='mypage'?renderOnlineManagedMypage(qaStudent):renderOnlineManagedTasks());}
-  </script><script>${helpers}</script><script src="/online-managed-rules.js"></script><script src="/online-managed-curriculum.js"></script><script src="/online-managed-report.js"></script><script src="/online-managed.js"></script><script src="/online-managed-admin.js"></script><script>
+  </script><script>${helpers}</script><script src="/online-managed-rules.js"></script><script src="/online-managed-curriculum.js"></script><script>window.ONLINE_MANAGED_CURRICULUM={...window.ONLINE_MANAGED_CURRICULUM,confirmed:true};</script><script src="/online-managed-report.js"></script><script src="/online-managed.js"></script><script src="/online-managed-admin.js"></script><script>
     omNow=()=>new Date('2027-01-18T03:00:00Z');
     Object.assign(omState,{data:${JSON.stringify(studentData)},studentId:'99001',loadedAt:Date.now()});
     Object.assign(omAdmin,{data:${JSON.stringify(adminData)},week:4});render();
@@ -626,6 +627,11 @@ const Curriculum = require('../online-managed-curriculum.js');
     await page.evaluate(()=>{omAdmin.data={...omAdmin.data,isAdmin:false,dailyTasks:[],dailySubmissions:[]};omAdmin.tab='board';render();});
     assert.equal(await page.locator('.om-table thead th',{hasText:'일일 체력'}).count(),0);
     assert.equal(await page.locator('.om-summary-daily').count(),0);
+    // 커리큘럼 확정 전: 홈 카드와 시간표가 준비 중으로 보이고 강의는 나오지 않는다.
+    const pending=await page.evaluate(student=>{qaStudent=student;window.ONLINE_MANAGED_CURRICULUM={...window.ONLINE_MANAGED_CURRICULUM,confirmed:false};
+      return [renderOmStudyChecklist(student,omState.data).textContent,renderOmTimetable(omState.data).textContent];},student);
+    for(const text of pending) assert.match(text,/커리큘럼을 준비하고 있어요/);
+    assert.doesNotMatch(pending[1],/형사법|해사법규|해경학개론|진도 없음/);
     assert.deepEqual(errors,[]);console.log('online-managed browser: stage 2 and 3 flows and hidden-mode regression passed');
   } finally {if(browser)await browser.close();await new Promise(resolve=>server.close(resolve));}
 })().catch(e=>{console.error(e);process.exitCode=1;});

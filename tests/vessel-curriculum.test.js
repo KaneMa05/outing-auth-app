@@ -51,6 +51,12 @@ assert.match(resequenceSql, /delete from public\.curriculum_student_stage_progre
 assert.match(appSource, /if \(initialLoad\) \{[\s\S]*?CURRICULUM_QUEST_SUBJECTS\.splice\(0, CURRICULUM_QUEST_SUBJECTS\.length\);[\s\S]*?curriculumQuestCatalogError/);
 assert.match(appSource, /return "함정요원·항해"/);
 assert.match(appSource, /return "함정요원·기관"/);
+assert.match(appSource, /return "일반직·관제"/);
+
+const vtsLectures = [...read("supabase/add-curriculum-vts-track.sql").matchAll(/-lecture-(\d+)', '[^']+', '(\d+)강', '([^']+)'/g)];
+assert.deepEqual(vtsLectures.map((match) => Number(match[2])), Array.from({ length: 29 }, (_, index) => index + 3));
+assert.equal(vtsLectures[0][3], "해상교통안전법(1)");
+assert.equal(vtsLectures.at(-1)[3], "해양사고심판법(2)심화");
 
 const trackCatalog = [
   { id: "criminal-law", targetTracks: ["경찰직 - 공채(순경)", "경찰직 - 해경학과 항해(경장)", "경찰직 - 해경학과 기관(경장)"] },

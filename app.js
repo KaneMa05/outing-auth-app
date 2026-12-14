@@ -3338,7 +3338,11 @@ function renderStudentHome() {
           el("p", {}, `${formatExamDate(dday.date)} 시험 기준`),
         ])
       : null,
+    onlineMode && getStudentCategory(student) === "online_managed" ? renderOnlineManagedDdayButton(student) : null,
     onlineMode ? renderStudyCafeHomeCard(student) : null,
+    getStudentCategory(student) === "online_managed" && typeof isOnlineManagedCurriculumPending === "function" && isOnlineManagedCurriculumPending()
+      ? renderOnlineManagedCurriculumPending()
+      : null,
     onlineMode ? null : renderStudentImportantNoticeCard(),
     !onlineMode && holiday && !todayAttendance
       ? el("section", { className: "student-summary-card" }, [
@@ -3886,6 +3890,7 @@ function getCurriculumTrackBadge() {
   const track = normalizeCoastGuardTrack(getAuthedStudent()?.track || "");
   if (track === "경찰직 - 함정요원 항해(순경)") return "함정요원·항해";
   if (track === "경찰직 - 함정요원 기관(순경)") return "함정요원·기관";
+  if (track === "일반직 - 선박교통관제(VTS)") return "일반직·관제";
   return "공채";
 }
 
@@ -5606,6 +5611,17 @@ function updateStudentDdayHeader() {
   });
 }
 
+// 화이트 테마에는 네이비 상단의 D-day 버튼이 없어, 온관반 홈 카드에서 보고 바꾼다.
+function renderOnlineManagedDdayButton(student) {
+  if (state.settings.studentDdayVisible !== true) return null;
+  const selected = getSelectedStudentDday(student);
+  const card = button("", "student-dday-card om-dday-button", "button", openStudentDdayModal, [
+    el("div", {}, [el("span", {}, selected.label), el("strong", {}, formatDday(selected.date))]),
+    el("p", {}, `${formatExamDate(selected.date)} · 눌러서 변경`),
+  ]);
+  return card;
+}
+
 function openStudentDdayModal() {
   const student = getAuthedStudent();
   if (!student || !isOnlineStudentExperience(student)) return;
@@ -5766,12 +5782,14 @@ function updateStudentNavigationVisibility() {
   const lectureMode = category === "lecture";
   window.__studentViewport?.update(category);
   const onlineManagedTasksMode = typeof isOnlineManagedTasksStudent === "function" && isOnlineManagedTasksStudent(student);
-  // 과제 기능이 켜진 온관반은 화이트 테마를 쓰고, 스터디카페 화면에서만 네이비로 바뀐다.
+  // 온관반은 과제 기능과 관계없이 화이트 테마를 쓰고, 스터디카페 화면에서만 네이비로 바뀐다.
+  const onlineManagedWhite = onlineManagedTasksMode || (category === "online_managed" && isOnlineManagedStudyCafeEnabled());
   const onlineManagedMode = category === "online_managed" && isOnlineManagedStudyCafeEnabled()
-    && (!onlineManagedTasksMode || ["study-cafe", "study-timer", "study-ranking", "study-character", "study-shop", "feedback"].includes(currentRoute));
+    && ["study-cafe", "study-timer", "study-ranking", "study-character", "study-shop", "feedback"].includes(currentRoute);
   const onlineMode = lectureMode || onlineManagedMode;
   const studyMode = lectureMode;
-  document.body.classList.toggle("student-online-managed-tasks-mode", onlineManagedTasksMode);
+  document.body.classList.toggle("student-online-managed-tasks-mode", onlineManagedWhite);
+  if (onlineManagedWhite && typeof omSyncHeaderBell === "function") omSyncHeaderBell();
   document.documentElement.classList.toggle("student-online-mode", onlineMode);
   document.body.classList.toggle("student-online-mode", onlineMode);
   document.body.classList.toggle("student-online-managed-mode", onlineManagedMode);
@@ -5780,7 +5798,7 @@ function updateStudentNavigationVisibility() {
   const themeColor = document.querySelector('meta[name="theme-color"]');
   if (themeColor) themeColor.setAttribute("content", onlineMode ? "#0b2746" : "#f3f7fb");
   updateStudentDdayHeader();
-  if (onlineMode && student) ensureStudentNotificationInboxLoaded(student);
+  if ((onlineMode || onlineManagedWhite) && student) ensureStudentNotificationInboxLoaded(student);
   else document.querySelectorAll("[data-student-notification-badge]").forEach((badge) => { badge.hidden = true; });
   document.querySelectorAll(".normal-student-footer [data-route]").forEach((item) => {
     const allowedRoutes = getAllowedStudentRoutes(category);

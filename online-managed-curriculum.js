@@ -7,6 +7,8 @@
   else root.ONLINE_MANAGED_CURRICULUM = data;
 })(typeof self !== "undefined" ? self : this, function () {
   return Object.freeze({
+    // 확정 전에는 false: 학생 화면은 "준비 중"으로 보이고 강의·공부 진도를 세지 않는다. 확정되면 true로 바꾼다.
+    confirmed: false,
     startDate: "2026-12-28",
     subjects: {
       intro: "해경학개론",
