@@ -166,8 +166,8 @@ assert.match(
 assert.match(appSource, /function hasStudyCafeTodoForSubject\(student, subject\)/);
 assert.match(
   appSource,
-  /function requiresStudyCafeTodo\(student\) \{\s*return !isOnlineStudyStudent\(student\) && !isStudyCafeLocalPreview\(\);\s*\}/,
-  "internet students should be able to select a study-cafe seat without creating a todo"
+  /function requiresStudyCafeTodo\(student\) \{\s*return !\["online_managed", "lecture"\]\.includes\(getStudentCategory\(student\)\) && !isStudyCafeLocalPreview\(\);\s*\}/,
+  "internet and online managed students should be able to select a study-cafe seat without creating a todo"
 );
 assert.match(
   appSource,
