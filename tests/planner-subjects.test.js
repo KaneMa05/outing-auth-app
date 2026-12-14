@@ -11,7 +11,13 @@ function extract(source, name) {
   return match[0];
 }
 const plain = value => JSON.parse(JSON.stringify(value));
-const customTracks = ["경찰직 - 구조(순경)", "경찰직 - 특공 전술(순경)", "일반직 - 해양오염방제 항해", "일반직 - 해양오염방제 기관", "기타"];
+const customTracks = ["경찰직 - 특공 전술(순경)", "기타"];
+const curriculumTracks = {
+  "경찰직 - 구조(순경)": ["잠수이론", "해양경찰학개론"],
+  "일반직 - 해양오염방제 항해": ["항해학", "기관학", "방제과 해사법규", "방제과 물리"],
+  "일반직 - 해양오염방제 기관": ["기관학", "운용이론", "방제과 해사법규", "방제과 물리"],
+  "해수부 일반선박 7급": ["일반선박 7급"],
+};
 
 function element(tag, props = {}, children = []) {
   return {
@@ -97,7 +103,7 @@ test("all lecture tracks can manage subjects while other student categories reta
     }
   }
   const tracks = new Function(app.match(/const COAST_GUARD_TRACK_OPTIONS = \[[^]*?\n\];/)[0] + "; return COAST_GUARD_TRACK_OPTIONS;")();
-  for (const track of tracks.filter(track => !customTracks.includes(track) && !/함정요원.*경장/.test(track))) {
+  for (const track of tracks.filter(track => !customTracks.includes(track) && !curriculumTracks[track] && !/함정요원.*경장/.test(track))) {
     const c = harness(track);
     const defaults = plain(c.getConfiguredWeeklySubjectsForTrack(track));
     assert.deepEqual(c.subjects(), defaults);
@@ -111,6 +117,19 @@ test("all lecture tracks can manage subjects while other student categories reta
       c.studyCafePreviewState.customSubjects = ["개인과목"];
       assert.equal(c.renderStudySubjectManagement(c.student), null);
       assert.deepEqual(c.subjects(), defaults);
+    }
+  }
+});
+
+test("lecture tracks outside the weekly exams default to their curriculum subjects", () => {
+  for (const [track, expected] of Object.entries(curriculumTracks)) {
+    const c = harness(track);
+    assert.deepEqual(c.subjects(), expected);
+    c.studyCafePreviewState.customSubjects = ["개인과목"];
+    assert.deepEqual(c.subjects(), ["개인과목"]);
+    for (const category of ["offline", "online_managed"]) {
+      c.student.studentCategory = category;
+      assert.deepEqual(c.subjects(), ["해양경찰학개론", "해사법규", "형사법"]);
     }
   }
 });

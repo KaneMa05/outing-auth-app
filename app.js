@@ -10966,21 +10966,23 @@ function getStudyTimerSubjects(student) {
   const custom = canCustomizeStudySubjects(student);
   const hasCustomSubjects = custom && Array.isArray(studyCafePreviewState.customSubjects)
     && studyCafePreviewState.customSubjects.length > 0;
-  const hasNoDefaultSubjects = custom && [
-    "경찰직 - 구조(순경)",
-    "경찰직 - 특공 전술(순경)",
-    "일반직 - 해양오염방제 항해",
-    "일반직 - 해양오염방제 기관",
-    "기타",
-  ].includes(normalizeCoastGuardTrack(student?.track));
+  // 주간시험 설정과 과목이 다른 직렬은 인강 커리큘럼 과목을 기본값으로 쓴다.
+  const lectureDefaultSubjects = custom ? {
+    "경찰직 - 구조(순경)": ["잠수이론", "해양경찰학개론"],
+    "경찰직 - 특공 전술(순경)": [],
+    "일반직 - 해양오염방제 항해": ["항해학", "기관학", "방제과 해사법규", "방제과 물리"],
+    "일반직 - 해양오염방제 기관": ["기관학", "운용이론", "방제과 해사법규", "방제과 물리"],
+    "해수부 일반선박 7급": ["일반선박 7급"],
+    "기타": [],
+  }[normalizeCoastGuardTrack(student?.track)] : undefined;
   const studySubjects = hasCustomSubjects
     ? studyCafePreviewState.customSubjects
-    : hasNoDefaultSubjects ? []
+    : lectureDefaultSubjects ? lectureDefaultSubjects
     : getStudentCategory(student) === "lecture" && patrolTrack
     ? getConfiguredWeeklySubjectsForTrack(patrolTrack)
     : configured;
   const fallback = ["해양경찰학개론", "해사법규", "형사법"];
-  return [...(hasNoDefaultSubjects || studySubjects.length ? studySubjects : fallback)]
+  return [...(lectureDefaultSubjects || studySubjects.length ? studySubjects : fallback)]
     .map((subject) => String(subject || "").trim())
     .filter(
       (subject, index, subjects) =>

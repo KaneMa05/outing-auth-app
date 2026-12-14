@@ -1,5 +1,6 @@
-const CACHE_NAME = "outing-auth-app-v631-curriculum-track-fill";
+const CACHE_NAME = "outing-auth-app-v632-lecture-track-subjects";
 const APP_SHELL = [
+  "/app.js?v=20261214-lecture-subjects",
   "/app.js?v=20261214-curriculum-tracks",
   "/app.js?v=20261214-curriculum-pending",
   "/app.js?v=20261211-direct-device-replacement",
