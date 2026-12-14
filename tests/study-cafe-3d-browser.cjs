@@ -15,8 +15,9 @@ const server = http.createServer((req, res) => {
 (async () => {
   await new Promise(r => server.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${server.address().port}`, browser = await chromium.launch({ channel: 'chrome' }), errors = [], missing = [];
-  const open = async (width, height, { category = 'online_managed', flag = '&cafe3d=1', cohort = '19' } = {}) => {
+  const open = async (width, height, { category = 'online_managed', flag = '&cafe3d=1', cohort = '19', clock = false } = {}) => {
     const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, serviceWorkers: 'block' }), page = await context.newPage();
+    if (clock) await page.clock.install({ time: new Date('2026-12-14T08:00:00+09:00') });
     await page.route('**/*', r => r.request().url().startsWith(base) ? r.continue() : r.abort());
     page.on('dialog', d => d.accept()); page.on('pageerror', e => errors.push(e.stack.split('\n').slice(0, 3).join(' | '))); page.on('response', r => { if (r.status() === 404 && r.url().includes('study-cafe-3d')) missing.push(r.url()); });
     await page.goto(`${base}/?studentMode=online&onlineManagedTasks=1${flag}#home`);
@@ -39,7 +40,7 @@ const server = http.createServer((req, res) => {
     for (const options of [{ flag: '' }, { category: 'lecture' }]) { const p = await open(390, 844, options); assert.equal(await p.locator('.cafe3d-page').count(), 0); assert(await p.locator('.study-cafe-room').count()); assert.equal(await p.locator('.cafe3d-visual').count(), 0); assert(await p.evaluate(() => document.body.classList.contains('student-online-mode'))); await shot(p, 'unchanged-' + (options.category || 'managed')); await p.context().close(); }
     { const p = await open(390, 844, { cohort: '18' }); assert.deepEqual(await p.locator('.cafe3d-actions button').allInnerTexts(), ['꾸미기', '더보기']); await p.context().close(); } // 랭킹·통계 권한이 없는 기수
     for (const [w, h] of [[390, 844], [320, 640], [820, 1180]]) {
-      const p = await open(w, h); await shot(p, `entry-${w}`);
+      const p = await open(w, h); await shot(p, `entry-${w}`); assert(await p.locator('.cafe3d-saver').isHidden());
       assert.equal(await p.locator('.cafe3d-seat').count(), 48); assert.equal(await p.locator('.cafe3d-seat.occupied').count(), 6); assert.equal(await p.locator('.cafe3d-memo').count(), 3);
       assert.equal(await p.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
       await tapSeat(p, 1); assert.match(await p.locator('.info-modal').innerText(), /새벽수달/); await shot(p, `member-${w}`); await p.evaluate('closeInfoModal()');
@@ -49,6 +50,11 @@ const server = http.createServer((req, res) => {
       await p.locator('.info-modal button', { hasText: /^(확인|선택)/ }).last().click(); await p.waitForSelector('.study-cafe-countdown-overlay'); await shot(p, `countdown-${w}`);
       await p.waitForFunction(() => studyCafePreviewState.running, null, { timeout: 8000 }); await p.waitForTimeout(500);
       assert.equal(await p.locator('.cafe3d-seat.mine').getAttribute('data-study-cafe-physical-seat-number'), '20'); await shot(p, `studying-${w}`);
+      { // 절전 버튼: 공부 중 바로 보이고, 잘리거나 다른 버튼과 겹치지 않으며, 한 번에 켜진다
+        const r = await p.evaluate(() => { const box = q => document.querySelector(q).getBoundingClientRect(), a = box('.cafe3d-saver'), n = document.querySelector('.cafe3d-saver'), hit = q => { const b = box(q); return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top; }; return { w: a.width, h: a.height, left: a.left, clipped: n.scrollWidth > n.clientWidth, overlap: ['.cafe3d-zoom', '.cafe3d-dock', '.cafe3d-hud .cafe3d-actions'].some(hit) }; });
+        assert(r.w >= 44 && r.h >= 44 && r.left >= 0 && !r.clipped && !r.overlap, JSON.stringify(r));
+        await p.locator('.cafe3d-saver').tap(); assert.equal(await p.locator('.cafe3d-black').count(), 1); await p.locator('.cafe3d-black input').press('End'); assert.equal(await p.locator('.cafe3d-black').count(), 0);
+      }
       await p.locator('.cafe3d-run .main').click(); await p.waitForTimeout(400); assert(await p.evaluate(() => studyCafePreviewState.paused)); assert.equal(await p.locator('.mine .cafe3d-tag em').count(), 1);
       // 자리 이동: 기존 확인 창을 거치고 과목은 유지된다
       await tapSeat(p, 27); await p.locator('.info-modal button', { hasText: '좌석 이동' }).last().click(); await p.waitForTimeout(400); assert.equal(await p.locator('.cafe3d-seat.mine').getAttribute('data-study-cafe-physical-seat-number'), '27'); assert(await p.evaluate(() => Boolean(studyCafePreviewState.subject)));
@@ -68,6 +74,17 @@ const server = http.createServer((req, res) => {
       // 순위만 갱신될 때 바뀌지 않은 자리는 다시 만들지 않는다
       const changed = await p.evaluate(() => { const before = [...cafe3d.cells.values()].map(c => c.node.firstChild); STUDY_CAFE_PREVIEW_OCCUPANTS[13].todaySeconds = 11000; STUDY_CAFE_PREVIEW_SEATS[12].occupant.todaySeconds = 11000; refreshStudyCafeRankingRoomView(); return [...cafe3d.cells.values()].filter((c, i) => c.node.firstChild !== before[i]).length; }); assert(changed >= 1 && changed <= 3, 'changed ' + changed);
       console.log(`${w}px 통과`); await p.context().close();
+    }
+    if (process.argv.includes('--soak')) { // (약 7분) 하루 10시간 켜두기: 1초 시계 36,000번과 15초 순위 갱신 2,400번, 서버 갱신 600번을 빨리 돌려 쌓이는 것이 없는지 본다
+      const p = await open(390, 844, { clock: true }), cdp = await p.context().newCDPSession(p); await cdp.send('Performance.enable');
+      await p.evaluate(() => { Object.assign(studyCafePreviewState, { selectedSeatId: 'seat-20', subject: '형사법', running: true, startedAt: Date.now(), subjectStartedAt: Date.now(), subjectElapsedMs: {} }); renderStudyCafeStateUpdate(); });
+      const measure = async () => { await cdp.send('HeapProfiler.collectGarbage'); await cdp.send('HeapProfiler.collectGarbage'); const m = Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map(x => [x.name, x.value])); return { nodes: m.Nodes, listeners: m.JSEventListeners, heapMB: +(m.JSHeapUsedSize / 1048576).toFixed(1), dom: await p.evaluate(() => document.querySelectorAll('*').length) }; };
+      const hour = async () => { for (let i = 0; i < 60; i++) { await p.clock.runFor(60000); await p.evaluate(() => { renderStudyCafeStateUpdate(); }); } };
+      await hour(); const first = await measure(); assert(await p.evaluate(() => cafe3d.root.classList.contains('still')), '1분 무조작 정지'); assert.equal(await p.locator('.cafe3d-black').count(), 0); // 자동으로 검은 화면이 되지 않는다
+      for (let i = 1; i < 10; i++) await hour(); const last = await measure(); console.log('1시간 뒤', JSON.stringify(first)); console.log('10시간 뒤', JSON.stringify(last));
+      assert.match(await p.textContent('.cafe3d-run time'), /^10:0/); assert.equal(await p.evaluate(() => cafe3dFireStage(null, true)), 5);
+      assert(last.dom <= first.dom + 40); assert(last.nodes <= first.nodes * 1.15 + 200); assert(last.listeners <= first.listeners * 1.15 + 50); assert(last.heapMB <= first.heapMB * 1.2 + 3);
+      await p.context().close();
     }
     assert.deepEqual(errors, []); assert.deepEqual(missing, []); console.log('입체 스터디카페 앱 화면 검사 통과');
   } catch (e) { console.log('오류:', errors, missing); throw e; } finally { await browser.close(); server.close(); }

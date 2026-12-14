@@ -56,11 +56,14 @@ body:has(.cafe3d-page) #toast { top: calc(env(safe-area-inset-top, 0px) + 130px)
 .cafe3d-icon.stats { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='M5 20v-7M12 20V5M19 20v-10'/%3E%3C/svg%3E"); }
 .cafe3d-icon.dress { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linejoin='round'%3E%3Cpath d='M8 4 3 7l2 4 2-1v10h10V10l2 1 2-4-5-3c-1 3-7 3-8 0z'/%3E%3C/svg%3E"); }
 .cafe3d-icon.more { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23000'%3E%3Ccircle cx='5' cy='12' r='2'/%3E%3Ccircle cx='12' cy='12' r='2'/%3E%3Ccircle cx='19' cy='12' r='2'/%3E%3C/svg%3E"); }
+.cafe3d-icon.moon { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23000'%3E%3Cpath d='M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z'/%3E%3C/svg%3E"); }
 .cafe3d-page .study-cafe-room-tabs { margin: 0; padding: 0; border: 0; background: none; pointer-events: auto; }
 
 .cafe3d-zoom { position: absolute; right: 12px; bottom: calc(var(--cafe3d-bottom, 100px) + var(--cafe3d-dock, 110px) + 10px); z-index: 2; display: grid; border-radius: 14px; overflow: hidden; background: #fff; box-shadow: 0 3px 12px rgba(56, 36, 18, 0.2); }
 .cafe3d-page .cafe3d-zoom button { width: 44px; height: 44px; min-height: 0; padding: 0; display: grid; place-items: center; background: none; font-size: 24px; line-height: 1; }
 .cafe3d-page .cafe3d-zoom button + button { border-top: 1px solid #dfe6ec; } .cafe3d-page .cafe3d-zoom button:disabled { color: #a9b5bf; cursor: default; }
+.cafe3d-page .cafe3d-saver { position: absolute; left: 12px; bottom: calc(var(--cafe3d-bottom, 100px) + var(--cafe3d-dock, 110px) + 10px); z-index: 2; min-width: 78px; height: 44px; min-height: 44px; padding: 0 13px 0 11px; border-radius: 14px; display: flex; align-items: center; justify-content: center; gap: 6px; background: #1b2a3a; color: #fff; font-size: 14px; white-space: nowrap; box-shadow: 0 3px 12px rgba(56, 36, 18, 0.2); }
+.cafe3d-page .cafe3d-saver[hidden] { display: none; }
 .cafe3d-home i { width: 14px; height: 14px; border: 2.5px solid currentColor; border-radius: 50%; box-shadow: 0 -7px 0 -5.5px, 0 7px 0 -5.5px, -7px 0 0 -5.5px, 7px 0 0 -5.5px; background: radial-gradient(circle, currentColor 2px, transparent 2.6px); }
 
 .cafe3d-dock { position: absolute; left: 12px; right: 12px; bottom: var(--cafe3d-bottom, 100px); z-index: 2; max-width: 560px; margin: 0 auto; padding: 14px; border-radius: 22px; background: #fff; box-shadow: 0 6px 22px rgba(56, 36, 18, 0.24); touch-action: manipulation; }
