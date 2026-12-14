@@ -391,12 +391,15 @@ test("generating tasks only patches tasks whose plan changed and keeps passed de
   assert.deepEqual([again.created, again.updated, writes.length], [0, 0, 0], "바뀐 것이 없으면 아무것도 고치지 않는다");
   const config = memory.tables.online_managed_config[0].data;
   config.deadlines.wrong_note = { dow: 5, time: "23:59" };
+  const off = memory.tables.online_managed_tasks.filter((task) => task.kind === "wrong_note").pop();
+  off.is_active = false;
   const changed = await service.adminGenerateTasks(admin);
   const notes = memory.tables.online_managed_tasks.filter((task) => task.kind === "wrong_note");
   const future = notes.filter((task) => new Date(task.due_at) > new Date("2027-01-12T05:00:00Z"));
   assert.ok(changed.updated > 0);
   assert.equal(changed.updated, future.length, "마감 전 오답노트만 고친다");
   assert.ok(future.every((task) => Rules.formatKstDateTime(task.due_at).includes("(토) 23:59")));
+  assert.equal(off.is_active, false, "꺼 둔 과제는 다시 켜지지 않는다");
   assert.ok(notes.filter((task) => !future.includes(task)).every((task) => Rules.formatKstDateTime(task.due_at).includes("13:00")), "지난 마감은 그대로");
 });
 

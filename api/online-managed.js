@@ -854,9 +854,10 @@ function createService(deps = {}) {
       if (!current) {
         creates.push(item);
       } else if (new Date(current.due_at) > now) {
+        // 꺼 둔 과제(시험 뒤 과제 등)는 시각·목표만 맞추고 다시 켜지 않는다.
         // 바뀐 과제만 고친다(예전에는 마감 전 과제를 전부 하나씩 고쳐 오래 걸렸다).
         const unchanged = current.title === item.title && sameTime(current.opens_at, item.opens_at)
-          && sameTime(current.due_at, item.due_at) && sameTargets(current.targets, item.targets) && current.is_active !== false;
+          && sameTime(current.due_at, item.due_at) && sameTargets(current.targets, item.targets);
         if (!unchanged) patches.push({ id: current.id, item });
       }
     }
@@ -866,7 +867,7 @@ function createService(deps = {}) {
     // 여러 건을 동시에 보낸다(한 번에 8건씩).
     for (let index = 0; index < patches.length; index += 8) {
       await Promise.all(patches.slice(index, index + 8).map(({ id, item }) => store("PATCH", `online_managed_tasks?id=eq.${q(id)}`, {
-        title: item.title, opens_at: item.opens_at, due_at: item.due_at, targets: item.targets, is_active: true, updated_at: now.toISOString(),
+        title: item.title, opens_at: item.opens_at, due_at: item.due_at, targets: item.targets, updated_at: now.toISOString(),
       }, { Prefer: "return=minimal" })));
     }
     const created = creates.length;
