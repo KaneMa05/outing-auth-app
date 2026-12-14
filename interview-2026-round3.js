@@ -1,5 +1,6 @@
 import {writingCorrections} from './interview-writing-annotations.js?v=20261211-round3-feedback';
 import {interviewReportDates,interviewReportTypes,interviewReportTypeLabel,preQuestionnaireReportType,renderInterviewFollowups} from './client/interview-report-content.mjs?v=20261213-round3-pre-questionnaire';
+import {interviewRegionOptions,interviewReportRegions} from './client/interview-report-regions.mjs?v=20261214-round3-regions';
 
 const escapeHtml=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 const title='2026.3차 면접';
@@ -42,6 +43,9 @@ export function mountInterviewReports(host,{request,onBack}){
       <form data-report-form>
         <p class="ip-help"><span data-report-help></span><span data-report-feedback-help hidden><br>답변을 입력하면 피드백까지 해드립니다.</span></p>
         <fieldset data-report-inputs>
+          <label class="ip-report-region-picker">응시 지역청
+            <select name="interviewRegion" aria-label="응시 지역청" required><option value="">응시 지역청 선택</option>${interviewRegionOptions()}</select>
+          </label>
           <div class="ip-report-date-picker" role="group" aria-labelledby="ip-report-date-label">
             <span id="ip-report-date-label">면접 날짜 <small>선택</small></span>
             <div class="ip-report-date-buttons">${Object.entries(interviewReportDates).map(([date,label])=>
@@ -60,13 +64,13 @@ export function mountInterviewReports(host,{request,onBack}){
   const screen=host.querySelector('.ip-report-page');
   const form=screen.querySelector('[data-report-form]');
   const inputs=form.querySelector('fieldset');
+  const region=form.elements.interviewRegion;
   const questionGroups=Object.fromEntries(Array.from(form.querySelectorAll('[data-report-questions]'),node=>[node.dataset.reportQuestions,node]));
   const addButton=form.querySelector('[data-report-add]');
   const submitButton=form.querySelector('[data-report-submit]');
   const help=form.querySelector('[data-report-help]');
   const feedbackHelp=form.querySelector('[data-report-feedback-help]');
   const dateButtons=form.querySelectorAll('[data-report-date]');
-  const selectedDates=new Map();
   const submittedTypes=new Set();
   const viewButton=screen.querySelector('[data-report-view]');
   const records=screen.querySelector('[data-report-records]');
@@ -74,6 +78,7 @@ export function mountInterviewReports(host,{request,onBack}){
   const viewport=window.visualViewport;
   let destroyed=false,saving=false,page=0,loadVersion=0;
   let formType=preQuestionnaireReportType,recordType='';
+  let selectedDate=null,dateChanged=false,regionChanged=false;
   let answers=new Map();
   const say=(text,error=false)=>{message.textContent=text;message.dataset.error=String(error);};
   const fields=()=>Array.from(questionGroups[formType].children);
@@ -205,7 +210,18 @@ export function mountInterviewReports(host,{request,onBack}){
     syncDates();
   }
   function syncDates(){
-    for(const button of dateButtons)button.setAttribute('aria-pressed',String(button.dataset.reportDate===selectedDates.get(formType)));
+    for(const button of dateButtons)button.setAttribute('aria-pressed',String(button.dataset.reportDate===selectedDate));
+  }
+  async function loadDefaults(){
+    try{
+      const {interviewDate,interviewRegion}=await request('interview_report_defaults');
+      if(destroyed)return;
+      if(!dateChanged&&Object.hasOwn(interviewReportDates,interviewDate))selectedDate=interviewDate;
+      if(!regionChanged&&Object.hasOwn(interviewReportRegions,interviewRegion))region.value=interviewRegion;
+      syncDates();
+    }catch{
+      // The form can still accept dates and regions when saved defaults are unavailable.
+    }
   }
   function switchView(view){
     if(saving)return;
@@ -244,9 +260,9 @@ export function mountInterviewReports(host,{request,onBack}){
         return;
       }
       const submittedType=formType;
-      if(!await save(inputs,'interview_report_submit',{items,interviewType:submittedType,interviewDate:selectedDates.get(submittedType)??null}))return;
+      dateChanged=regionChanged=true;
+      if(!await save(inputs,'interview_report_submit',{items,interviewType:submittedType,interviewDate:selectedDate,interviewRegion:region.value}))return;
       resetQuestions(submittedType);
-      selectedDates.delete(submittedType);
       submittedTypes.add(submittedType);
       if(!editableAnswers().some(field=>field.value.trim())){recordType='';page=0;}
       const nextType=Object.keys(interviewReportTypes).find(type=>!submittedTypes.has(type));
@@ -278,6 +294,7 @@ export function mountInterviewReports(host,{request,onBack}){
   }
   screen.addEventListener('submit',submit);
   form.addEventListener('input',()=>{if(message.dataset.error==='true')say('');});
+  region.addEventListener('change',()=>{regionChanged=true;});
   screen.addEventListener('click',event=>{
     const button=event.target.closest('button');
     if(!button||button.disabled||saving)return;
@@ -285,8 +302,8 @@ export function mountInterviewReports(host,{request,onBack}){
     if(button===viewButton){say('');switchView(form.hidden?'write':'records');return;}
     if(button.dataset.reportDate){
       const date=button.dataset.reportDate;
-      if(selectedDates.get(formType)===date)selectedDates.delete(formType);
-      else selectedDates.set(formType,date);
+      dateChanged=true;
+      selectedDate=selectedDate===date?null:date;
       syncDates();
       return;
     }
@@ -333,6 +350,7 @@ export function mountInterviewReports(host,{request,onBack}){
   });
   for(const type of Object.keys(interviewReportTypes))resetQuestions(type);
   syncForm();
+  void loadDefaults();
   screen.querySelector('h1').focus({preventScroll:true});
   viewport?.addEventListener('resize',syncFooter);
   viewport?.addEventListener('scroll',syncFooter);

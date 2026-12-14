@@ -337,9 +337,9 @@ export async function mountAdmin(host,{request,canWrite=true,initialSection,onSe
     const version=++loadVersion;
     const box=host.querySelector('[data-content]');
     if(tab==='question_collection'){
-      const {mountQuestionCollection}=await import('./client/interview-question-collection.mjs?v=20261214-question-collection');
+      const {mountQuestionCollection}=await import('./client/interview-question-collection.mjs?v=20261214-round3-regions');
       if(destroyed||version!==loadVersion)return;
-      life=mountQuestionCollection(box,{request});
+      life=mountQuestionCollection(box,{request,canWrite});
       await life.ready;
       return;
     }

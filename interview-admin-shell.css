@@ -13,14 +13,19 @@ body.teacher-interview-mode .ip-root>.ip-tabs{display:none}
 .ip-collection-filters{display:grid;gap:12px;margin-top:16px}
 .ip-collection-filters .ip-toolbar{margin:0}
 .ip-collection-filters [aria-pressed=true]{background:#244e80;color:#fff;border-color:#244e80}
-[data-collection-export-message]:empty{display:none}
-.ip-collection-date h3{margin:0 0 6px}
-.ip-collection-type{padding-block:12px;border-top:1px solid #dce5ee}
-.ip-collection-type h4{margin:0}
-.ip-collection-type ul{display:grid;gap:10px;margin:8px 0 0;padding-left:24px}
-.ip-collection-type li p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
-.ip-collection-type li .ip-badge{margin-bottom:3px}
-.ip-collection-type .ip-report-followup-list{margin-top:4px;overflow-wrap:anywhere}
+[data-collection-export-message]:empty,[data-collection-region-message]:empty{display:none}
+.ip-root .ip-collection-region-filter{width:min(210px,100%);margin-bottom:0}
+.ip-root .ip-collection-table-wrap{padding:0}
+.ip-collection-table{min-width:1140px;table-layout:fixed;font-size:.85rem}
+.ip-root .ip-collection-table th,.ip-root .ip-collection-table td{padding:10px 8px;overflow-wrap:anywhere}
+.ip-collection-table th{background:#e9f1fa;color:#234e83;white-space:nowrap}
+.ip-collection-table th:nth-child(1),.ip-collection-table th:nth-child(4),.ip-collection-table th:nth-child(8){width:70px}
+.ip-collection-table th:nth-child(2),.ip-collection-table th:nth-child(5),.ip-collection-table th:nth-child(7){width:104px}
+.ip-collection-table th:nth-child(3),.ip-collection-table th:nth-child(6){width:86px}
+.ip-collection-table td{white-space:pre-wrap;word-break:keep-all}
+.ip-collection-table tbody tr:nth-child(even){background:#f7fafe}
+.ip-root [data-collection-region-edit]{display:grid;gap:4px}
+.ip-root [data-collection-region-edit] select,.ip-root [data-collection-region-edit] .ip-btn{min-height:32px;margin:0;padding:3px 5px;font-size:inherit}
 @media(max-width:760px){
   .teacher-mode-switch{padding:6px 12px}
   body.teacher-interview-mode [data-editor]{scroll-margin-top:175px}
