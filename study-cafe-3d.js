@@ -18,7 +18,7 @@ const CAFE3D_SLOGANS = [["l", 7.9, "오늘도 합격에 가까워지는 중"], [
 const CAFE3D_ASSET_VERSION = "20261215-classroom";
 const CAFE3D_STILL_MS = 60 * 1000;
 const CAFE3D_CALM_KEY = "ronpark-study-cafe-3d-calm";
-const cafe3d = { root: null, world: null, seats: null, cells: new Map(), x: 0, y: 0, zoom: 1, centered: "", touches: new Map(), moved: false, pinch: null, start: null, seen: null, stillTimer: null, sheet: "" };
+const cafe3d = { root: null, world: null, seats: null, cells: new Map(), x: 0, y: 0, zoom: 1, centered: "", touches: new Map(), moved: false, pinch: null, start: null, seen: null, stillTimer: null, sheet: "", shown: false, opening: null };
 
 try {
   const flag = new URLSearchParams(location.search).get("cafe3d");
@@ -231,11 +231,10 @@ function cafe3dSeatCell(physicalSeatNumber) {
 
 // 자리는 고정하고, 내용이 바뀐 자리만 새로 만든다. 누르기는 매번 새로 만든 기존 좌석 버튼에 넘겨 최신 정보로 동작한다.
 function updateStudyCafe3dSeats(student = getAuthedStudent(), browsing = Boolean(studyRoomState.room && studyRoomState.browsingPublicCafe)) {
-  if (!cafe3d.root || cafe3d.touches.size) return;
+  if (!cafe3d.root || (cafe3d.touches.size && !cafe3d.root.classList.contains("is-loading"))) return;
   const loading = !isStudyCafeLocalPreview() && !Array.isArray(studyCafeRemoteState.room);
-  cafe3d.root.classList.toggle("is-loading", loading);
-  cafe3d.root.querySelector(".study-cafe-seat-loading")?.remove();
-  if (loading) { cafe3d.root.appendChild(renderStudyCafeSeatLoading()); return; }
+  if (loading || (!cafe3d.shown && !cafe3d.root.querySelector(".study-cafe-seat-loading"))) showStudyCafe3dLoading();
+  if (loading) { cafe3d.opening = null; return; }
   const roomIndex = studyCafePreviewState.activeRoomIndex || 0;
   const room = STUDY_CAFE_ROOMS[roomIndex];
   const ranking = roomIndex === STUDY_CAFE_RANKING_ROOM_INDEX;
@@ -284,6 +283,40 @@ function updateStudyCafe3dSeats(student = getAuthedStudent(), browsing = Boolean
       renderStudyCafe3dVisual("", false, { empty: true }),
       showFreeMark ? el("span", { className: "cafe3d-tag free", ariaHidden: "true" }, "+") : null,
     ]).filter(Boolean));
+  });
+  hideStudyCafe3dLoading();
+}
+
+// 그림이 모두 도착하거나(실패 포함) 제한 시간이 지나면 끝난다.
+function waitStudyCafe3dImages(images, limit) {
+  const waits = images.filter((img) => !img.complete).map((img) => new Promise((done) => { img.onload = img.onerror = done; }));
+  return Promise.race([Promise.all(waits), new Promise((done) => setTimeout(done, limit))]);
+}
+
+// 불러오는 화면은 교실 전체를 덮는다. 다시 그릴 때 깜빡이지 않게 내용이 같으면 그대로 둔다.
+function showStudyCafe3dLoading() {
+  const old = cafe3d.root.querySelector(".study-cafe-seat-loading");
+  const next = renderStudyCafeSeatLoading();
+  cafe3d.root.classList.add("is-loading");
+  if (old && !old.classList.contains("leaving") && old.classList.contains("has-error") === next.classList.contains("has-error")) return;
+  old?.remove();
+  cafe3d.root.appendChild(next);
+  // 금방 끝나면 글을 띄우지 않고, 캐릭터는 조각나지 않게 한 번에 보인다.
+  Promise.all([waitStudyCafe3dImages([...next.querySelectorAll("img")], 1000), new Promise((done) => setTimeout(done, 200))]).then(() => next.classList.add("ready"));
+}
+
+// 교실 그림이 다 준비된 뒤에 걷어 빈 교실이나 머리 없는 사람이 보이지 않게 한다.
+function hideStudyCafe3dLoading() {
+  const loading = cafe3d.root.querySelector(".study-cafe-seat-loading");
+  if (!loading || cafe3d.opening === loading) return;
+  cafe3d.opening = loading;
+  const floor = el("img", { src: cafe3dSrc("floor") });
+  waitStudyCafe3dImages([floor, ...cafe3d.world.querySelectorAll("img")], 3000).then(() => {
+    if (cafe3d.opening !== loading) return;
+    cafe3d.shown = true;
+    cafe3d.root.classList.remove("is-loading");
+    loading.classList.add("leaving");
+    setTimeout(() => loading.remove(), 350);
   });
 }
 

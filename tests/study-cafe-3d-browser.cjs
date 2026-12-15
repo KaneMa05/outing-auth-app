@@ -110,6 +110,18 @@ const server = http.createServer((req, res) => {
       await p.evaluate(() => sessionStorage.removeItem(CAFE3D_STORAGE_KEY)); await card(); assert.equal(await menu.count(), 0); assert(await p.locator('.study-cafe-member-profile > .student-content-safety-actions').isVisible()); // 기존 화면은 그대로
       await p.context().close();
     }
+    { // 불러오는 화면: 교실 그림이 다 올 때까지 덮고, 다시 그려도 그대로 있다가 한 번에 걷힌다
+      const p = await open(390, 844), curtain = p.locator('.cafe3d-page > .study-cafe-seat-loading'); assert.equal(await curtain.count(), 0);
+      await p.evaluate(() => { window.realPreview = isStudyCafeLocalPreview; isStudyCafeLocalPreview = () => false; ensureStudyCafeRemoteLoaded = async () => {}; Object.assign(studyCafeRemoteState, { room: null, loading: true, error: '' }); renderStudyCafeStateUpdate(); window.firstCurtain = document.querySelector('.study-cafe-seat-loading'); renderStudyCafeStateUpdate(); });
+      assert(await p.evaluate(() => firstCurtain.isConnected && document.querySelectorAll('.study-cafe-seat-loading').length === 1)); assert(await p.locator('.cafe3d-dock').isHidden()); await p.waitForTimeout(600); await shot(p, 'loading-390');
+      await p.evaluate(() => { const img = new Image(); Object.defineProperty(img, 'complete', { value: false }); window.lateImage = img; cafe3d.world.append(img); isStudyCafeLocalPreview = realPreview; Object.assign(studyCafeRemoteState, { loading: false, error: 'x' }); renderStudyCafeStateUpdate(); renderStudyCafeStateUpdate(); });
+      await p.waitForTimeout(500); assert(await p.evaluate(() => firstCurtain.isConnected && !firstCurtain.matches('.leaving, .has-error')), '그림이 남아 있으면 계속 덮는다');
+      await p.evaluate(() => lateImage.onload()); await p.waitForTimeout(700); assert.equal(await curtain.count(), 0); assert(await p.locator('.cafe3d-dock').isVisible());
+      // 그림이 끝내 오지 않아도 3초 뒤에는 들어간다. 불러오지 못하면 다시 시도 버튼이 눌린다
+      await p.evaluate(() => { isStudyCafeLocalPreview = () => false; renderStudyCafeStateUpdate(); }); await curtain.getByRole('button', { name: '다시 불러오기' }).click();
+      await p.evaluate(() => { isStudyCafeLocalPreview = realPreview; renderStudyCafeStateUpdate(); }); await p.waitForTimeout(3700); assert.equal(await curtain.count(), 0);
+      await p.context().close();
+    }
     { // 목표 막대: 학생이 정한 목표를 쓰고, 안 정했으면 평일만 5시간, 못 읽었으면 숨긴다
       const p = await open(390, 844, { clock: true }), bar = () => p.evaluate(() => { updateStudyCafe3dClock(); const n = document.querySelector('[data-cafe3d-goal]'); return n.hidden ? '' : n.querySelector('span').textContent; });
       assert.equal(await bar(), '오늘 목표 5시간');

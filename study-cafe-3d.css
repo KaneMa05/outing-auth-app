@@ -6,8 +6,12 @@
 .cafe3d-world { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; --cafe3d-unit: 62px; cursor: grab; }
 .cafe3d-world img, .cafe3d-visual img { position: absolute; max-width: none; pointer-events: none; -webkit-user-drag: none; }
 .cafe3d-floor { position: absolute; top: 0; pointer-events: none; }
-.is-loading .cafe3d-seats { visibility: hidden; }
-.cafe3d-page > .study-cafe-seat-loading { position: absolute; left: 16px; right: 16px; top: 50%; transform: translateY(-50%); padding: 22px 16px; border-radius: 22px; background: #fff; box-shadow: 0 6px 22px rgba(56, 36, 18, 0.24); }
+/* 불러오는 동안 교실과 공부 패널을 덮고, 준비되면 함께 서서히 바뀐다. */
+.cafe3d-dock, .cafe3d-zoom, .cafe3d-page .cafe3d-saver { transition: opacity .3s; }
+.is-loading .cafe3d-dock, .is-loading .cafe3d-zoom, .cafe3d-page.is-loading .cafe3d-saver { opacity: 0; visibility: hidden; }
+.cafe3d-page > .study-cafe-seat-loading { --room-accent: #20577f; --room-ink: #1b2a3a; position: absolute; inset: 0; z-index: 1; padding: 22px 16px; border: 0; border-radius: 0; background: linear-gradient(#a9d5ee, #dff0f7); transition: opacity .3s; }
+.cafe3d-page > .study-cafe-seat-loading.leaving { opacity: 0; pointer-events: none; }
+.cafe3d-page > .study-cafe-seat-loading > * { opacity: 0; transition: opacity .2s; } .cafe3d-page > .study-cafe-seat-loading.ready > * { opacity: 1; }
 
 /* 좌석의 기준점(책상 가운데 바닥)은 버튼의 왼쪽 42px, 위 92px 지점이다. */
 .cafe3d-page .cafe3d-seat { position: absolute; width: 92px; height: 104px; min-height: 0; margin: -92px 0 0 -42px; padding: 0; background: none; }
