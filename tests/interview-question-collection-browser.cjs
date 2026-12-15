@@ -27,7 +27,7 @@ test('admin collection combines all question types per student and exports all f
   const preQuestion='사전질문지 가상 질문';
   const legacyQuestion='날짜와 지역청을 입력하지 않은 기존 질문';
   const personalityQuestion='같은 날 받은 인성 질문';
-  const specialQuestion='=1+1 & <원문>\n둘째 줄';
+  const specialQuestion='=1+1 & <원문>\n둘째 줄\n현장에 도착했을 때 여러 팀의 요청이 동시에 들어오고 사용할 수 있는 인력과 장비가 제한된 상황이라면, 어떤 정보를 먼저 확인하고 어떤 기준으로 업무의 우선순위를 정할지 구체적으로 설명해 주세요.';
   const followups=['꼬리질문 첫째','꼬리질문 둘째'];
   const submit=(student,meta,question,extras={})=>report('interview_report_submit',student,{
     ...meta,items:[{id:randomUUID(),question,answer:null,...extras}]
@@ -61,33 +61,44 @@ test('admin collection combines all question types per student and exports all f
   assert.equal((await call(page,{})).status(),401);
   await page.goto(preview.url+'/admin?collection=1&readonly=1');
   await page.getByRole('heading',{name:'취합 질문 관리'}).waitFor();
-  const table=page.getByRole('table');
+  const cards=page.getByRole('article');
   const dates=page.getByRole('group',{name:'면접 날짜'}),types=page.getByRole('group',{name:'질문 유형'});
   const regions=page.getByLabel('지역청',{exact:true});
   const excel=page.getByRole('button',{name:'엑셀 다운로드'});
   const date=name=>dates.getByRole('button',{name,exact:true});
   const type=name=>types.getByRole('button',{name,exact:true});
   await date('12.14 월').click();
-  const grouped=table.getByRole('row').filter({hasText:preQuestion});
-  await grouped.waitFor();
-  assert.deepEqual(await table.getByRole('columnheader').allTextContents(),
-    ['시험 회차','제출일시','면접일','이름','연락처','응시번호','지역','직렬','사전 질문지','직무 질문','인성 질문']);
-  const cells=grouped.getByRole('cell');
-  assert.deepEqual((await cells.allTextContents()).slice(2,9),[initialDate,'면접학생 A','010-0000-1234','QA-A','서해청','공채','1. '+preQuestion]);
-  assert.match(await cells.nth(9).innerText(),/꼬리질문 2\. 꼬리질문 둘째/);
-  assert.equal((await cells.nth(9).innerText()).match(/자기소개/g).length,1);
-  assert.match(await cells.nth(10).innerText(),/같은 날 받은 인성 질문/);
-  assert.equal(await grouped.getByRole('button',{name:'저장'}).count(),0);
+  const studentCard=page.getByRole('article',{name:'면접학생 A',exact:true});
+  await studentCard.waitFor();
+  assert.deepEqual(await studentCard.locator('dt').allTextContents(),['시험 회차','제출일시','면접일','연락처','응시번호','지역','직렬']);
+  assert.deepEqual((await studentCard.locator('dd').allTextContents()).slice(2),[initialDate,'010-0000-1234','QA-A','서해청','공채']);
+  assert.deepEqual(await studentCard.getByRole('heading',{level:4}).allTextContents(),['사전 질문지','직무 질문','인성 질문']);
+  assert.equal(await studentCard.getByText(preQuestion,{exact:true}).count(),1);
+  assert.equal(await studentCard.getByText(personalityQuestion,{exact:true}).count(),1);
+  assert.equal(await studentCard.getByText('자기소개',{exact:true}).count(),1);
+  assert.equal(await studentCard.getByText('꼬리질문 2. 꼬리질문 둘째',{exact:true}).count(),1);
+  const question=studentCard.locator('.ip-collection-question-text').filter({hasText:'<원문>'});
+  assert.equal(await question.innerText(),specialQuestion);
+  const desktopWidth=(await question.boundingBox()).width;
+  assert.ok(desktopWidth>=600);
+  assert.equal(await studentCard.getByRole('button',{name:'저장'}).count(),0);
   const out=process.env.INTERVIEW_COLLECTION_OUTPUT;
-  if(out){fs.mkdirSync(out,{recursive:true});await page.screenshot({path:path.join(out,'qa-admin-collection.png')});}
+  if(out){fs.mkdirSync(out,{recursive:true});await studentCard.screenshot({path:path.join(out,'qa-admin-collection.png')});}
+  await page.setViewportSize({width:390,height:844});
+  const mobileQuestion=await question.boundingBox();
+  assert.ok(mobileQuestion.width>=260&&mobileQuestion.x+mobileQuestion.width<=390);
+  assert.equal(await question.evaluate(element=>element.scrollWidth<=element.clientWidth),true);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  if(out)await studentCard.screenshot({path:path.join(out,'qa-admin-collection-mobile.png')});
+  await page.setViewportSize({width:1440,height:900});
 
   await date('12.17 목').click();
   await page.getByText('수강생 1명',{exact:true}).waitFor();
-  assert.equal(await table.getByText(personalityQuestion,{exact:false}).count(),0);
+  assert.equal(await cards.getByText(personalityQuestion,{exact:false}).count(),0);
   await date('날짜 미입력').click();
   await regions.selectOption('unassigned');
-  await table.getByText(legacyQuestion,{exact:false}).waitFor();
-  assert.equal(await table.getByRole('columnheader',{name:'미분류 질문'}).count(),1);
+  await cards.getByText(legacyQuestion,{exact:false}).waitFor();
+  assert.equal(await cards.getByRole('heading',{name:'미분류 질문'}).count(),1);
   await date('12.15 화').click();
   await page.getByText('선택한 조건에 해당하는 질문이 없습니다.').waitFor();
   assert.equal(await excel.isDisabled(),true);
@@ -97,8 +108,8 @@ test('admin collection combines all question types per student and exports all f
   await page.getByText('수강생 33명',{exact:true}).waitFor();
   await page.getByRole('button',{name:'다음',exact:true}).click();
   await page.getByText('2 / 2 페이지',{exact:true}).waitFor();
-  assert.equal(await table.locator('tbody tr').count(),3);
-  assert.equal(await table.getByText('가상 직무 질문 33',{exact:false}).count(),0);
+  assert.equal(await cards.count(),3);
+  assert.equal(await cards.getByText('가상 직무 질문 33',{exact:false}).count(),0);
 
   const exportRequests=[];
   page.on('request',req=>{
@@ -125,8 +136,8 @@ test('admin collection combines all question types per student and exports all f
   const missingContact=page.getByRole('checkbox',{name:'연락처 미입력만 보기'});
   await missingContact.check();
   await page.getByText('수강생 31명',{exact:true}).waitFor();
-  assert.equal(await table.getByText('010-0000-1234',{exact:true}).count(),0);
-  assert.equal(await table.getByText('010-0000-1235',{exact:true}).count(),0);
+  assert.equal(await cards.getByText('010-0000-1234',{exact:true}).count(),0);
+  assert.equal(await cards.getByText('010-0000-1235',{exact:true}).count(),0);
 
   const update={targetStudentId:'ip-b',expectedRegion:null,interviewRegion:'central'};
   assert.equal((await call(page,update,saveAction)).status(),403);
@@ -139,13 +150,13 @@ test('admin collection combines all question types per student and exports all f
 
   await page.goto(preview.url+'/admin?collection=1');
   await date('날짜 미입력').click();
-  const row=table.getByRole('row').filter({hasText:legacyQuestion});
-  await row.getByRole('combobox').selectOption('central');
-  await row.getByRole('button',{name:'저장'}).click();
+  const legacyCard=cards.filter({hasText:legacyQuestion});
+  await legacyCard.getByRole('combobox').selectOption('central');
+  await legacyCard.getByRole('button',{name:'저장'}).click();
   await page.getByText('지역청을 저장했습니다.').waitFor();
   await regions.selectOption('central');
-  await row.waitFor();
-  assert.equal(await row.getByRole('combobox').inputValue(),'central');
+  await legacyCard.waitFor();
+  assert.equal(await legacyCard.getByRole('combobox').inputValue(),'central');
   assert.equal((await call(page,{...update,interviewRegion:'east'},saveAction)).status(),409);
   const legacyApi=await (await call(page,{status:'question_only'},'admin_interview_question_collection')).json();
   assert.ok(legacyApi.questions.some(question=>question.question===legacyQuestion));

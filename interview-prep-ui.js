@@ -337,7 +337,7 @@ export async function mountAdmin(host,{request,canWrite=true,initialSection,onSe
     const version=++loadVersion;
     const box=host.querySelector('[data-content]');
     if(tab==='question_collection'){
-      const {mountQuestionCollection}=await import('./client/interview-question-collection.mjs?v=20261214-master-mode-return');
+      const {mountQuestionCollection}=await import('./client/interview-question-collection.mjs?v=20261215-question-collection-reading');
       if(destroyed||version!==loadVersion)return;
       life=mountQuestionCollection(box,{request,canWrite});
       await life.ready;

@@ -7,30 +7,44 @@ const action='admin_interview_collection_roster';
 const undated='undated';
 const unassigned='unassigned';
 const types={[preQuestionnaireReportType]:'사전질문지',job:'직무',personality:'인성',unclassified:'미분류'};
-const headers=['시험 회차','제출일시','면접일','이름','연락처','응시번호','지역','직렬','사전 질문지','직무 질문','인성 질문'];
-const questionTypes=[preQuestionnaireReportType,'job','personality'];
+const studentLabels={round:'시험 회차',submitted:'제출일시',date:'면접일',name:'이름',phone:'연락처',number:'응시번호',region:'지역',track:'직렬'};
+const studentFields=Object.keys(studentLabels);
+const questionLabels={[preQuestionnaireReportType]:'사전 질문지',job:'직무 질문',personality:'인성 질문',unclassified:'미분류 질문'};
+const questionTypes=hasUnclassified=>Object.keys(questionLabels).filter(type=>hasUnclassified||type!=='unclassified');
 const round='2026년 3차';
 const submittedDate=new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
 const escapeHtml=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 const regionLabel=value=>interviewReportRegions[value]||'지역청 미입력';
-const columns=hasUnclassified=>hasUnclassified?[...headers,'미분류 질문']:headers;
+const columns=hasUnclassified=>[...Object.values(studentLabels),...questionTypes(hasUnclassified).map(type=>questionLabels[type])];
+const questionsOfType=(questions,type)=>questions.filter(question=>question.interview_type===type);
 
 function filterButtons(kind,choices){
   return choices.map(([value,label])=>`<button type="button" class="ip-btn" data-collection-${kind}="${value}" aria-pressed="${value===''}">${label}</button>`).join('');
 }
 
 function questionsByType(questions,type){
-  return questions.filter(question=>question.interview_type===type).map((question,index)=>{
+  return questionsOfType(questions,type).map((question,index)=>{
     const followups=question.followups.map((followup,position)=>`   꼬리질문 ${position+1}. ${followup}`);
     return [`${index+1}. ${question.question}`,...followups].join('\n');
   }).join('\n');
 }
 
+function studentValues(student){
+  return {round,submitted:submittedDate.format(new Date(student.submitted_at)),date:student.interview_dates.join('\n')||'날짜 미입력',
+    name:student.name,phone:formatInterviewPhone(student.phone),number:student.exam_number,region:regionLabel(student.region),track:student.track};
+}
+
 function rowValues(student,hasUnclassified){
-  const typeOrder=hasUnclassified?[...questionTypes,'unclassified']:questionTypes;
-  return [round,submittedDate.format(new Date(student.submitted_at)),student.interview_dates.join('\n')||'날짜 미입력',
-    student.name,formatInterviewPhone(student.phone),student.exam_number,regionLabel(student.region),student.track,
-    ...typeOrder.map(type=>questionsByType(student.questions,type))];
+  const values=studentValues(student);
+  return [...studentFields.map(field=>values[field]),...questionTypes(hasUnclassified).map(type=>questionsByType(student.questions,type))];
+}
+
+function renderQuestionGroup(label,questions){
+  return `<div class="ip-collection-question-group"><h4>${label}</h4>
+    <ol class="ip-collection-question-list">${questions.map(({question,followups})=>`<li>
+      <p class="ip-collection-question-text">${escapeHtml(question)}</p>
+      ${followups.length?`<div class="ip-collection-followups">${followups.map((followup,index)=>`<p><strong>꼬리질문 ${index+1}.</strong> ${escapeHtml(followup)}</p>`).join('')}</div>`:''}
+    </li>`).join('')}</ol></div>`;
 }
 
 export function mountQuestionCollection(host,{request,canWrite=false}){
@@ -69,14 +83,23 @@ export function mountQuestionCollection(host,{request,canWrite=false}){
     ...(region?{interviewRegion:region===unassigned?null:region}:{}),...(missingContactFilter.checked?{missingContact:true}:{})});
   const syncExport=()=>{exportButton.disabled=loading||exporting||savingRegion||!total;};
 
-  function renderTable(data){
-    return `<div class="ip-panel ip-table-wrap ip-collection-table-wrap" tabindex="0" role="region" aria-label="취합 질문 목록">
-      <table class="ip-collection-table"><thead><tr>${columns(data.hasUnclassified).map(label=>`<th scope="col">${label}</th>`).join('')}</tr></thead>
-      <tbody>${data.students.map((student,index)=>`<tr>${rowValues(student,data.hasUnclassified).map((value,column)=>{
-        if(column===6&&canWrite)return `<td><form data-collection-region-edit="${index}"><select name="region" aria-label="${escapeHtml(student.name)} 지역청">
-          <option value="">지역청 미입력</option>${interviewRegionOptions(student.region)}</select><button type="submit" class="ip-btn" disabled>저장</button></form></td>`;
-        return `<td>${escapeHtml(value||'—')}</td>`;
-      }).join('')}</tr>`).join('')}</tbody></table></div>`;
+  function renderStudent(student,index,visibleTypes){
+    const values=studentValues(student);
+    const name=escapeHtml(values.name||'—');
+    const metadata=studentFields.filter(field=>field!=='name').map(field=>{
+      const value=field==='region'&&canWrite?`<form data-collection-region-edit="${index}"><select name="region" aria-label="${name} 지역청">
+        <option value="">지역청 미입력</option>${interviewRegionOptions(student.region)}</select><button type="submit" class="ip-btn" disabled>저장</button></form>`:
+        escapeHtml(values[field]||'—');
+      return `<div><dt>${studentLabels[field]}</dt><dd>${value}</dd></div>`;
+    }).join('');
+    const questions=visibleTypes.map(type=>{
+      const group=questionsOfType(student.questions,type);
+      return group.length?renderQuestionGroup(questionLabels[type],group):'';
+    }).join('');
+    return `<article class="ip-panel ip-collection-card" aria-labelledby="ip-collection-student-${index}">
+      <header class="ip-collection-card-header"><h3 id="ip-collection-student-${index}">${name}</h3><dl class="ip-collection-metadata">${metadata}</dl></header>
+      <div class="ip-collection-questions">${questions}</div>
+    </article>`;
   }
 
   async function readPage(filter,index){
@@ -97,7 +120,9 @@ export function mountQuestionCollection(host,{request,canWrite=false}){
       if(page>=count){page=count-1;return load();}
       visibleStudents=data.students;
       status.textContent=`수강생 ${total.toLocaleString('ko-KR')}명`;
-      results.innerHTML=data.students.length?renderTable(data):'<p class="ip-empty">선택한 조건에 해당하는 질문이 없습니다.</p>';
+      const visibleTypes=questionTypes(data.hasUnclassified);
+      results.innerHTML=data.students.length?data.students.map((student,index)=>renderStudent(student,index,visibleTypes)).join(''):
+        '<p class="ip-empty">선택한 조건에 해당하는 질문이 없습니다.</p>';
       if(count>1)pages.innerHTML=`<button type="button" class="ip-btn" data-collection-page="-1" ${page===0?'disabled':''}>이전</button>
         <span>${page+1} / ${count} 페이지</span><button type="button" class="ip-btn" data-collection-page="1" ${page+1===count?'disabled':''}>다음</button>`;
     }catch{
