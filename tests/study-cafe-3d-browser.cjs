@@ -98,6 +98,17 @@ const server = http.createServer((req, res) => {
       const changed = await p.evaluate(() => { const before = [...cafe3d.cells.values()].map(c => c.node.firstChild); STUDY_CAFE_PREVIEW_OCCUPANTS[13].todaySeconds = 11000; STUDY_CAFE_PREVIEW_SEATS[12].occupant.todaySeconds = 11000; refreshStudyCafeRankingRoomView(); return [...cafe3d.cells.values()].filter((c, i) => c.node.firstChild !== before[i]).length; }); assert(changed >= 1 && changed <= 3, 'changed ' + changed);
       console.log(`${w}px 통과`); await p.context().close();
     }
+    { // 목표 막대: 학생이 정한 목표를 쓰고, 안 정했으면 평일만 5시간, 못 읽었으면 숨긴다
+      const p = await open(390, 844, { clock: true }), bar = () => p.evaluate(() => { updateStudyCafe3dClock(); const n = document.querySelector('[data-cafe3d-goal]'); return n.hidden ? '' : n.querySelector('span').textContent; });
+      assert.equal(await bar(), '오늘 목표 5시간');
+      await p.evaluate(() => { omState.data.studyGoal = undefined; }); assert.equal(await bar(), '');
+      // 홈을 거치지 않고 들어와도 목표를 불러와 바로 보여 준다
+      await p.evaluate(() => { navigate('study-ranking'); omState.data = null; omState.loadedAt = 0; omState.mockStudyGoal = { dailyMinutes: 450, weeklyMinutes: 2400 }; navigate('study-cafe'); }); await p.clock.runFor(500);
+      assert.equal(await p.locator('[data-cafe3d-goal] span').first().innerText(), '오늘 목표 7시간 30분'); await shot(p, 'goal-390');
+      await p.clock.setSystemTime(new Date('2026-12-19T12:00:00+09:00')); assert.equal(await bar(), '오늘 목표 7시간 30분');
+      await p.evaluate(() => { omState.data.studyGoal = null; }); assert.equal(await bar(), '');
+      await p.context().close();
+    }
     { // 공부 중에는 화면이 저절로 꺼지지 않게 잡아 두고(검은 화면 포함), 일시정지하면 놓아준다
       const p = await open(390, 844, { clock: true }), locks = () => p.evaluate(() => window.__locks);
       await p.evaluate(() => { window.__locks = 0; Object.defineProperty(navigator, 'wakeLock', { configurable: true, value: { request: async () => { window.__locks++; return { released: false, async release() { this.released = true; window.__locks--; }, addEventListener() {} }; } } }); });

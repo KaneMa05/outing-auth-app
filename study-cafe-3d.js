@@ -167,6 +167,7 @@ function renderStudyCafe3dPage(student) {
   ensureStudyCafeRankingRoomRefresh();
   if (!cafe3d.root) buildStudyCafe3dRoot();
   const entering = !cafe3d.root.isConnected; // 서버 갱신으로 다시 그릴 때는 조작으로 치지 않는다
+  if (entering) ensureOnlineManagedOverview(); // 홈을 거치지 않고 들어와도 내 목표를 읽는다
   const browsing = Boolean(studyRoomState.room && studyRoomState.browsingPublicCafe);
   updateStudyCafe3dHud(student, browsing);
   updateStudyCafe3dSeats(student, browsing);
@@ -319,15 +320,22 @@ function renderStudyCafe3dGoal() {
   return el("div", { className: "cafe3d-goal", "data-cafe3d-goal": "true" }, [el("i", {}, el("b")), el("p", {}, [el("span"), el("span")])]);
 }
 
+// 홈의 순공 챌린지 카드와 같은 기준: 정한 목표는 매일, 아직 안 정했으면 평일만 공지 기준, 못 읽었으면(undefined) 0으로 숨긴다.
+function cafe3dGoalSeconds() {
+  const goal = isOnlineManagedTasksStudent() ? omState.data?.studyGoal : null;
+  if (goal) return goal.dailyMinutes * 60;
+  const weekday = OnlineManagedRules.kstWeekday(formatStudyBusinessDateKey(new Date())) < 5;
+  return goal === null && weekday ? OnlineManagedRules.STUDY_GOAL.defaultDaily * 60 : 0;
+}
+
 // 1초마다 기존 시계(ensureStudyCafePreviewClock)가 부른다.
 function updateStudyCafe3dClock() {
   if (!cafe3d.root) return;
   const seconds = getStudyCafeMemberSeconds(null, true);
-  const goalSeconds = OnlineManagedRules.STUDY_GOAL.defaultDaily * 60;
-  const weekday = OnlineManagedRules.kstWeekday(formatStudyBusinessDateKey(new Date())) < 5;
+  const goalSeconds = cafe3dGoalSeconds();
   const goal = cafe3d.dock.querySelector("[data-cafe3d-goal]");
-  if (goal) {
-    goal.hidden = !weekday;
+  if (goal) goal.hidden = !goalSeconds;
+  if (goal && goalSeconds) {
     goal.querySelector("b").style.width = `${Math.min(100, seconds / goalSeconds * 100)}%`;
     const [left, right] = goal.querySelectorAll("span");
     left.textContent = `오늘 목표 ${omStudyDuration(goalSeconds)}`;

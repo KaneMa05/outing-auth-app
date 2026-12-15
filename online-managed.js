@@ -165,6 +165,7 @@ function ensureOnlineManagedOverview(options = {}) {
     .finally(() => {
       omState.loading = false;
       if (["home", "online-tasks", "mypage", "notifications"].includes(currentRoute)) render();
+      else if (currentRoute === "study-cafe" && typeof updateStudyCafe3dClock === "function") updateStudyCafe3dClock();
     });
 }
 
