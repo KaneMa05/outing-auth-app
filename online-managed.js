@@ -221,15 +221,18 @@ function renderOnlineManagedHome(student) {
   ensureOnlineManagedOverview();
   const data = omState.data;
   const week = omCurrentWeek(data);
-  const weekTasks = omTasksForWeek(week, data);
-  const pending = weekTasks.filter((task) => ["open", "returned"].includes(omTaskStatus(task).key));
+  const weekTasks = omTasksForWeek(week, data).map((task) => ({ task, status: omTaskStatus(task, data).key }));
+  const pending = weekTasks.filter(({ status }) => ["open", "returned"].includes(status)).map(({ task }) => task);
   const todayKey = OnlineManagedRules.kstDateKey(omNow());
   const todayDue = pending
     .filter((task) => (task.task_date || OnlineManagedRules.kstDateKey(task.due_at)) === todayKey)
     .sort((a, b) => new Date(a.due_at) - new Date(b.due_at))[0];
   // 시안: 홈은 '오늘 마감' 하나와 오늘의 공부만. 알림은 상단 종, 나머지는 과제 탭.
-  const todayDone = weekTasks.filter((task) => (task.task_date || OnlineManagedRules.kstDateKey(task.due_at)) === todayKey
-    && ["done", "late"].includes(omTaskStatus(task).key));
+  const submitted = weekTasks.filter(({ status }) => ["done", "late"].includes(status));
+  const todayDone = submitted.map(({ task }) => task)
+    .filter((task) => (task.task_date || OnlineManagedRules.kstDateKey(task.due_at)) === todayKey);
+  const allSubmitted = submitted.length > 0 && weekTasks.every(({ status }) =>
+    ["done", "late", "excused", "unlinked-closed"].includes(status));
   const toast = omState.homeToast && Date.now() < omState.homeToast.until ? omState.homeToast.text : "";
   return el("div", { className: "grid student-view student-home om-home" }, [
     omSyncHeaderBell(),
@@ -241,7 +244,7 @@ function renderOnlineManagedHome(student) {
     data && !todayDue && todayDone.length ? renderOmTodayDoneCard(todayDone) : null,
     data ? renderOmStudyTime(data) : null,
     data ? renderOmStudyChecklist(student, data) : null,
-    data ? renderOmWeekRemaining(pending, todayDue) : null,
+    data ? renderOmWeekRemaining(pending, todayDue, allSubmitted) : null,
   ]);
 }
 
@@ -600,15 +603,15 @@ async function omFlushStudyCheck() {
   }
 }
 
-function renderOmWeekRemaining(pending, todayDue) {
-  const R = OnlineManagedRules;
-  const rest = pending.filter((task) => task !== todayDue).sort((a, b) => new Date(a.due_at) - new Date(b.due_at));
-  if (!rest.length && !todayDue) {
+function renderOmWeekRemaining(pending, todayDue, allSubmitted) {
+  if (allSubmitted) {
     return el("section", { className: "om-card om-week-left om-all-done" }, [
       el("div", {}, [el("strong", {}, "이번 주 과제를 모두 냈어요"), el("p", { className: "om-muted" }, "다음 과제가 열리면 여기에 보여드려요.")]),
       button("과제 탭 →", "om-link", "button", () => navigate("online-tasks")),
     ]);
   }
+  const R = OnlineManagedRules;
+  const rest = pending.filter((task) => task !== todayDue).sort((a, b) => new Date(a.due_at) - new Date(b.due_at));
   if (!rest.length) return null;
   if (todayDue) {
     return el("section", { className: "om-card om-week-left" }, [

@@ -472,17 +472,29 @@ const Curriculum = {...require('../online-managed-curriculum.js'),confirmed:true
       // 모두 낸 주: 다음 과제 안내와 완료 목록.
       const allDone={...base,tasks:[note,fit,t('e5','weekly_exam',5,'2027-01-24T15:00:00Z','2027-01-25T06:00:00Z','5주차 주간평가')],submissions:[...base.submissions,{id:'s2',task_id:'f4',submitted_at:'2027-01-18T02:30:00Z',is_late:false,review_status:'ok'}]};
       omState.data=allDone;const doneList=renderOmTaskList(allDone);
+      const completionFor=(data)=>{
+        omState.data=data;
+        return renderOnlineManagedHome(qaStudent).querySelector('.om-all-done strong')?.textContent ?? null;
+      };
       // 1주차 홈: 적응 주간 안내.
       const weekOne={...base,config:{...base.config,startDate:'2027-01-18'},tasks:[t('e2','weekly_exam',2,'2027-01-24T15:00:00Z','2027-01-25T06:00:00Z','2주차 주간평가')],submissions:[]};
       Object.assign(omState,{data:weekOne});
       const h1=renderOnlineManagedHome(qaStudent);
+      const completion={
+        beforeStart:completionFor({...weekOne,config:{...weekOne.config,startDate:'2027-01-19'}}),
+        noAssignments:h1.querySelector('.om-all-done')?.textContent ?? null,
+        upcoming:completionFor({...base,tasks:[note,{...fit,opens_at:'2027-01-20T15:00:00Z'}]}),
+        missed:completionFor({...base,tasks:[note,{...fit,due_at:'2027-01-18T02:00:00Z'}]}),
+        unlinked:completionFor({...base,tasks:[note,unlinked]}),
+        completed:completionFor(allDone),
+      };
       // 홈에서 연 과제의 뒤로 가기는 홈으로.
       omState.data=base;currentRoute='home';omOpenTask(fit);const openedView=omState.view;omLeaveTask();const backRoute=currentRoute;
       Object.assign(omState,{data:saved.data,loadedAt:saved.loadedAt,homeToast:null});currentRoute='online-tasks';render();
       return {nextButtonRatio,toast:h.querySelector('.om-toast')?.textContent, done:h.querySelector('.om-today-done')?.textContent, next:h.querySelector('.om-next-card')?.textContent,
         unlinked:unlinkedRow?.textContent, unlinkedButton:!!unlinkedRow?.querySelector('button'),
         allDone:doneList.querySelector('.om-all-done-card')?.textContent, doneChips:[...doneList.querySelectorAll('.om-done-full-row .om-chip')].map(n=>n.textContent),
-        weekOne:h1.querySelector('.om-week-one')?.textContent, openedView, backRoute};
+        weekOne:h1.querySelector('.om-week-one')?.textContent, completion, openedView, backRoute};
     });
     assert.equal(home.toast,'3주차 오답노트를 제출했어요.');
     assert.match(home.done,/오늘 마감 과제 완료3주차 오답노트 · 11:02 제출/);
@@ -493,6 +505,14 @@ const Curriculum = {...require('../online-managed-curriculum.js'),confirmed:true
     assert.match(home.allDone,/이번 주 과제를 모두 끝냈어요다음 과제는 5주차 주간평가예요\.1\/25\(월\) 15:00 마감/);
     assert.deepEqual(home.doneChips,['제출 완료','확인 완료']);
     assert.match(home.weekOne,/이번 주는 적응 주간이에요.*첫 주간평가: 1\/25\(월\) 15:00 마감/);
+    assert.deepEqual(home.completion,{
+      beforeStart:null,
+      noAssignments:null,
+      upcoming:null,
+      missed:null,
+      unlinked:null,
+      completed:'이번 주 과제를 모두 냈어요',
+    });
     assert.deepEqual([home.openedView,home.backRoute],['weekly_fitness','home']);
     // 오늘의 공부 3개를 빠르게 체크해도 하나도 풀리지 않고, 저장은 겹치지 않게 최신 상태로 나간다.
     // 1/19(화)는 월요일 현장 강의(해경학개론)를 보는 날이라 체크리스트 3개가 나온다.
