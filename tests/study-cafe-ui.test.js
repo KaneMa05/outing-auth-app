@@ -1019,7 +1019,7 @@ assert.doesNotMatch(styleSource, /\.study-cafe-subject-bubble/);
 assert.doesNotMatch(appSource, /occupant: \{ name: "[^"]+", subject:/);
 assert.match(appSource, /RONPARK ONLINE/);
 assert.doesNotMatch(appSource, /RONBAK/i);
-assert.match(indexSource, /"study-cafe": "온라인 스터디카페"/);
+assert.match(indexSource, /"study-cafe": "론박 스터디카페"/);
 assert.match(styleSource, /\.study-cafe-seat-grid/);
 assert.match(
   styleSource,

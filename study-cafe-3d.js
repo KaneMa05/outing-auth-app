@@ -185,7 +185,7 @@ function updateStudyCafe3dHud(student, browsing) {
   cafe3d.hud.replaceChildren(...[
     el("div", { className: "cafe3d-title" }, [
       el("div", {}, [
-        el("h2", {}, "스터디카페"),
+        el("h2", {}, "론박 스터디카페"),
         el("p", { role: "status" }, Number.isFinite(count) ? `${count}명이 함께 공부 중` : "실시간 인원 연결 중"),
       ]),
       el("div", { className: "cafe3d-title-actions" }, [

@@ -31,7 +31,7 @@ const routeTitles = {
   "other-settings": "기타 설정",
   "study-todo": "오늘 플래너",
   "feedback": "의견 나누기",
-  "study-cafe": "온라인 스터디카페",
+  "study-cafe": "론박 스터디카페",
   "study-timer": "과목 타이머",
   "study-ranking": "순공시간 랭킹",
   "study-character": "캐릭터",
@@ -999,7 +999,7 @@ function getRouteTitle(route) {
     if (route === "attendance") return "출석 체크";
     if (route === "grades") return "성적";
     if (route === "study-todo") return "오늘 플래너";
-    if (route === "study-cafe") return "온라인 스터디카페";
+    if (route === "study-cafe") return "론박 스터디카페";
     if (route === "question-board") return "게시판";
     if (route === "study-timer") return "과목 타이머";
     if (route === "study-ranking") return "순공시간 랭킹";
