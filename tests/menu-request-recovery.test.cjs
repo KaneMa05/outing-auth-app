@@ -53,7 +53,7 @@ test('home/planner summaries cannot satisfy the subsequent full cafe load',async
     ensureStudyCafeRemoteTimers(){},studyCafeSessionRevision:0,studyTodoMutationRevision:0,studySubjectMutationRevision:0,
     studyCafeTimerActionPending:false,studyCafeCountdownInterval:null,studyTodoDeletePendingKeys:new Set(),
     requestStudyCafeAction:async action=>{calls.push(action);return {ok:true,scope:action==='personal_load'?'personal':undefined};},
-    hydrateStudyCafeSnapshot:(data,options)=>hydrated.push({data,options}),updateStudyCafeHomeLiveCount(){},updateLectureHomeSummary(){},
+    hydrateStudyCafeSnapshot:(data,options)=>hydrated.push({data,options}),updateStudyCafeHomeLiveCount(){},updateLectureHomeSummary(){},loadStudyCafeExternalStatus(){},
     isStudyCafeRoute:()=>true,renderStudyCafeStateUpdate(){},
   };
   vm.createContext(c);vm.runInContext(extract('app.js','ensureStudyCafeRemoteLoaded'),c);
