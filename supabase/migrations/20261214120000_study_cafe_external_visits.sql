@@ -27,8 +27,9 @@ alter table public.study_cafe_external_visits enable row level security;
 revoke all on public.study_cafe_external_visits from public, anon, authenticated;
 grant all on public.study_cafe_external_visits to service_role;
 
+-- Definer: a timer started through any role must never fail on this table's grants.
 create function public.close_study_cafe_external_visit()
-returns trigger language plpgsql security invoker set search_path = '' as $$
+returns trigger language plpgsql security definer set search_path = '' as $$
 begin
   update public.study_cafe_external_visits
     set ended_at = greatest(started_at, new.active_started_at)
