@@ -1,4 +1,4 @@
-const CACHE_NAME = "outing-auth-app-v665-cafe3d-saver-edges";
+const CACHE_NAME = "outing-auth-app-v666-written-app-entry";
 const APP_SHELL = [
   "/app.js?v=20261215-cafe3d-saver-edges",
   "/study-cafe-3d.js?v=20261215-cafe3d-saver-edges",

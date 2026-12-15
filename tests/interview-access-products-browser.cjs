@@ -1,6 +1,7 @@
 'use strict';
 // Local fixtures only; no production sessions, database or purchase requests.
 const fs=require('node:fs'),path=require('node:path'),http=require('node:http'),assert=require('node:assert/strict');
+const {createHash}=require('node:crypto');
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'C:/Users/W11/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright');
 (async()=>{
  const root=path.resolve(__dirname,'..'),output=path.join(root,'output/interview-products');fs.mkdirSync(output,{recursive:true});
@@ -17,6 +18,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'C:/Users/W11/.cache/cod
    }
    if(body.action==='logout'){state={ok:true,enabled:true,authenticated:false};return res.end('{"ok":true}');}
    if(url.pathname==='/api/interview-aptitude')return res.end(JSON.stringify(body.action==='menu_status'?{ok:true,startsOn:'2000-01-01',endsOn:'2099-12-31'}:{ok:true,rounds:[],studentId:'unit-qa'}));
+   if(url.pathname==='/api/interview-prep'&&body.action==='status')return res.end(JSON.stringify({ok:true,enabled:true,appEnabled:true,accessProduct:state.member?.access_product}));
    if(body.action==='mock_status')return res.end(JSON.stringify({ok:true,allowed:false,betaAllowed:['interview_package','interview_only'].includes(state.member?.access_product)}));
    if(body.action==='home')return res.end(JSON.stringify({ok:true,member:state.member,notices:[{title:'인적성 수강 안내',body:'적성 모의고사 답안을 입력해주세요.'}]}));
    if(body.action==='practice_bootstrap')return res.end(JSON.stringify({ok:true,accountId:state.account.ownerId,mode:body.mode,track:'공채',fields:[],questions:require('../lib/interview-test-question-scope.json').questions.filter(q=>q.category===body.mode).map(q=>({...q,tracks:['공채'],fieldIds:[],regions:[]}))}));
@@ -35,6 +37,17 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'C:/Users/W11/.cache/cod
   browser=await chromium.launch({executablePath:process.env.CHROME_PATH||'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
   const context=await browser.newContext({serviceWorkers:'block',viewport:{width:390,height:844}}),page=await context.newPage(),base='http://127.0.0.1:'+server.address().port,errors=[];
   page.on('pageerror',e=>errors.push(e.message));
+  await context.route('**/*',route=>new URL(route.request().url()).origin===base?route.continue():route.abort());
+  const writtenAppButton=()=>page.getByRole('button',{name:'필기반 앱으로 이동',exact:true});
+  async function openWrittenApp(){
+   await page.route('**/index.html?entry=student*',route=>route.fulfill({contentType:'text/html',body:'ok'}),{times:1});
+   await writtenAppButton().click();
+   await page.waitForURL('**/index.html?entry=student#home');
+   assert.deepEqual(await page.evaluate(()=>[
+    localStorage.getItem('outing-interview-web-app'),sessionStorage.getItem('interview-app-return')
+   ]),[null,null]);
+   assert.equal(state.authenticated,true);
+  }
   await page.goto(base+'/interview?app=1');
   assert.deepEqual(await page.locator('[name=accessProduct] option').evaluateAll(options=>options.map(o=>[o.value,o.textContent])),[['interview_package','면접 패키지 (인적성+면접)'],['interview_only','면접 단과'],['aptitude_only','인적성 단과']]);
   await page.locator('#app-startup').waitFor({state:'hidden'});
@@ -80,6 +93,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'C:/Users/W11/.cache/cod
     await page.locator('.ip-app-footer [data-app-tab="'+tab+'"]').click();
     await page.getByRole('heading',{name:'면접 패키지 또는 면접 단과로 등록 후 이용할 수 있습니다',exact:true}).waitFor();
     assert.equal(await page.locator('.ip-app-footer [aria-current=page]').getAttribute('data-app-tab'),tab);
+    assert.equal(await writtenAppButton().isVisible(),tab==='my');
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
    }
    assert.equal(requests.filter(r=>r.url==='/api/interview-prep'&&!['mock_status','home','status'].includes(r.body.action)).length,0,'Home and blocked tabs must not load interview data');
@@ -87,7 +101,10 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'C:/Users/W11/.cache/cod
    await page.getByRole('button',{name:'적성 모의고사로 이동',exact:true}).click();await page.locator('[data-timer-clock]').waitFor();
    await page.locator('.ip-app-footer [data-app-tab=db]').click();await page.reload();
    await page.getByRole('heading',{name:'면접 패키지 또는 면접 단과로 등록 후 이용할 수 있습니다',exact:true}).waitFor();
+   await page.locator('.ip-app-footer [data-app-tab=my]').click();
+   await openWrittenApp();
   }
+  await page.goto(base+'/interview?app=1');
   await page.locator('.ip-app-header [data-app-logout]').click();await page.locator('[data-application-form]').waitFor({state:'detached'});
   assert(requests.some(r=>r.body.action==='logout'));
   // Administrator can see the requested product and change an existing member.
@@ -123,6 +140,8 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'C:/Users/W11/.cache/cod
    assert.equal(await page.locator('[data-app-exit]').count(),0);
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
    await page.screenshot({path:path.join(output,'interview-only-'+width+'.png'),fullPage:true});
+   await openWrittenApp();
+   await page.goto(base+'/interview?app=1');
    await page.locator('.ip-app-footer [data-app-tab=mock]').click();await page.locator('[data-app-mock=job]').click();
    await page.locator('[data-practice-screen=home]').waitFor();assert.equal(await page.getByRole('button',{name:'연습 시작',exact:true}).isEnabled(),true);
    await page.screenshot({path:path.join(output,'interview-only-mock-beta-'+width+'.png'),fullPage:true});
@@ -165,8 +184,33 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'C:/Users/W11/.cache/cod
    if(!app){
     await page.locator('[data-workspace-page=db]').click();
     await page.locator('[data-student-entry]').waitFor({state:'visible'});
+    await page.locator('[data-workspace-page=my]').click();
+    await openWrittenApp();
    }
   }
+  // Open the installed student's embedded interview shell with a fixture login.
+  const student={id:'19002',name:'가상 필기반 수강생',studentCategory:'offline'};
+  const previewHash=createHash('sha256').update('interview-preview-v1:'+student.id).digest('hex');
+  await page.route('**/config.js?*',route=>route.fulfill({
+   contentType:'text/javascript',
+   body:'window.OUTING_APP_CONFIG='+JSON.stringify({interviewPreviewStudentHashes:[previewHash]})+';'
+  }));
+  await page.evaluate(student=>{
+   localStorage.setItem('ronpark_outing_auth_v2',JSON.stringify({
+    students:[student],
+    settings:{studentAuthId:student.id,studentProfiles:{[student.id]:{passwordHash:'qa',deviceToken:'qa-device'}}}
+   }));
+  },student);
+  await page.setViewportSize({width:390,height:844});
+  await page.goto(base+'/index.html#interview-prep?tab=my');
+  await writtenAppButton().click();
+  await page.waitForURL('**/index.html#home');
+  assert.deepEqual(await page.evaluate(id=>[
+   localStorage.getItem('outing-student-mode:'+id),getAuthedStudent()?.id,getStudentProfile(id)?.deviceToken
+  ],student.id),['standard',student.id,'qa-device']);
+  await page.reload();
+  await page.locator('#app-startup').waitFor({state:'hidden'});
+  assert.equal(await page.locator('.ip-app-shell').count(),0);
   assert.deepEqual(errors,[]);
   console.log('PASS browser: all three signup courses, interview-only resubmit/persistence, mobile/desktop interview access without aptitude requests, administrator selection, existing aptitude/package access and layout; screenshots in output/interview-products.');
  }finally{await browser?.close();await new Promise(r=>server.close(r));}

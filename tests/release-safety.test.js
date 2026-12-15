@@ -7,7 +7,8 @@ test("both mobile interview entry points update the cached interview modules", (
   const index = fs.readFileSync("index.html", "utf8");
   const portal = fs.readFileSync("interview.html", "utf8");
   const myTabVersion = '20261210-mock-results-restore';
-  const entryVersion = '20261214-master-mode-return';
+  const entryVersion = '20261215-written-app-entry';
+  const reportVersion = '20261214-master-mode-return';
   assert.ok(index.includes('interview-prep.js?v='+entryVersion));
   const portalVersion=portal.match(/interview-portal\.js\?v=([^"']+)/)?.[1];
   assert.equal(portalVersion,entryVersion);
@@ -18,7 +19,7 @@ test("both mobile interview entry points update the cached interview modules", (
   }
   for(const file of ['interview-app-ui.js','interview-workspace.js']){
     assert.ok(fs.readFileSync(file,'utf8').includes('interview-my-resources.mjs?v='+myTabVersion));
-    assert.ok(fs.readFileSync(file,'utf8').includes('interview-2026-round3.js?v='+entryVersion));
+    assert.ok(fs.readFileSync(file,'utf8').includes('interview-2026-round3.js?v='+reportVersion));
   }
   assert.ok(fs.readFileSync('client/interview-my-resources.mjs','utf8').includes('interview-my-resources.css?v='+myTabVersion));
   for(const [module,version] of [['interview-native-practice.mjs','20261130-result-examples'],['interview-native-practice-launcher.mjs','20261204-android-direct']])assert.ok(fs.readFileSync('interview-app-ui.js','utf8').includes(module+'?v='+version));

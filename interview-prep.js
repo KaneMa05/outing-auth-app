@@ -259,12 +259,21 @@ function renderInterviewPrepModule(admin) {
     if(!admin&&accessProduct!=='aptitude_only'&&!document.querySelector('link[data-interview-report-style]'))
       document.head.appendChild(el('link',{rel:'stylesheet',href:'./interview-2026-round3.css?v=20261214-master-mode-return','data-interview-report-style':'true'}));
     const appShell=!admin&&(isStandaloneStudentApp()||accessProduct==='aptitude_only'||['interview','app'].includes(enrollmentAccess?.terminationScope));
-    const module=await (admin?import('./interview-prep-ui.js?v=20261215-question-collection-reading'):appShell?import('./interview-app-ui.js?v=20261214-master-mode-return'):import('./interview-workspace.js?v=20261214-master-mode-return'));
+    const module=await (admin?import('./interview-prep-ui.js?v=20261215-question-collection-reading'):appShell?import('./interview-app-ui.js?v=20261215-written-app-entry'):import('./interview-workspace.js?v=20261215-written-app-entry'));
     if(renderInterviewPrepModule.view!==view)return;
     if(appShell){try{localStorage.setItem('outing-student-mode:'+student.id,'interview');}catch{}prepareInterviewAppEntry.cache={key:student.id+':'+token,state:'ready',enabled:true};}
+    const openWrittenApp=()=>{
+      if(renderInterviewPrepModule.view!==view)return;
+      try{localStorage.setItem('outing-student-mode:'+student.id,'standard');}catch{}
+      view.controller?.destroy();
+      renderInterviewPrepModule.view=null;
+      history.replaceState(null,'','#home');
+      render();
+    };
     const controller=await (admin?module.mountAdmin:appShell?module.mountInterviewApp:module.mountWorkspace)(host,{
       account:admin?{}:{id:student.id,name:student.name,accessProduct,enrollmentAccess},
-      onExit:appShell?async()=>{try{localStorage.setItem('outing-student-mode:'+student.id,'standard');}catch{}view.controller?.destroy();renderInterviewPrepModule.view=null;history.replaceState(null,'','#home');render();}:undefined,
+      onExit:appShell?openWrittenApp:undefined,
+      onOpenWrittenApp:admin?undefined:openWrittenApp,
       onSwitchStudentMode:appShell&&typeof isMasterStudent==='function'&&isMasterStudent(student)?()=>openMasterStudentMode({interview:true}):undefined,
       onLogout:appShell?()=>logoutInterviewStudent(student,token):undefined,
       request:(action,payload)=>requestInterviewPrep(action,payload,admin?null:{id:student.id,token}),
