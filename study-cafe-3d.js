@@ -220,6 +220,8 @@ function updateStudyCafe3dSeats(student = getAuthedStudent(), browsing = Boolean
   const roomIndex = studyCafePreviewState.activeRoomIndex || 0;
   const room = STUDY_CAFE_ROOMS[roomIndex];
   const ranking = roomIndex === STUDY_CAFE_RANKING_ROOM_INDEX;
+  // 자리에 앉은 뒤에는 빈 좌석의 + 표시를 숨긴다. 눌러서 좌석 변경은 그대로 된다.
+  const showFreeMark = !browsing && !studyCafePreviewState.selectedSeatId;
   const entries = ranking
     ? getStudyCafeRankingRoomEntries(student)
     : STUDY_CAFE_PREVIEW_SEATS.slice(room.startSeat - 1, room.endSeat).map((seat, index) => ({ seat, physicalSeatNumber: room.startSeat + index, occupant: getStudyCafeSeatOccupant(seat, room.startSeat + index, student) }));
@@ -230,7 +232,7 @@ function updateStudyCafe3dSeats(student = getAuthedStudent(), browsing = Boolean
     const label = source.getAttribute("aria-label");
     const fire = occupant ? cafe3dFireStage(occupant, mine) : 0;
     const managed = occupant && (mine ? getStudentCategory(student) === "online_managed" : occupant.managed === true);
-    const key = JSON.stringify([physicalSeatNumber, occupant ? [occupant.name, occupant.tone, occupant.status, mine, managed, mine ? studyCafePreviewState.hairStyle : occupant.hairStyle, mine ? studyCafeShopState.equipment : occupant.equipment] : browsing, fire, occupant && rank <= 3 ? rank : 0]);
+    const key = JSON.stringify([physicalSeatNumber, occupant ? [occupant.name, occupant.tone, occupant.status, mine, managed, mine ? studyCafePreviewState.hairStyle : occupant.hairStyle, mine ? studyCafeShopState.equipment : occupant.equipment] : showFreeMark, fire, occupant && rank <= 3 ? rank : 0]);
     let cell = cafe3d.cells.get(slot);
     if (!cell) {
       const [x, z] = cafe3dSeatCell(physicalSeatNumber);
@@ -261,7 +263,7 @@ function updateStudyCafe3dSeats(student = getAuthedStudent(), browsing = Boolean
       ].filter(Boolean)),
     ] : [
       renderStudyCafe3dVisual("", false, { empty: true }),
-      browsing ? null : el("span", { className: "cafe3d-tag free", ariaHidden: "true" }, "+"),
+      showFreeMark ? el("span", { className: "cafe3d-tag free", ariaHidden: "true" }, "+") : null,
     ]).filter(Boolean));
   });
 }

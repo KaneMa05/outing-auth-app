@@ -97,8 +97,8 @@ const server = http.createServer((req, res) => {
     { // 공부 중에는 화면이 저절로 꺼지지 않게 잡아 두고(검은 화면 포함), 일시정지하면 놓아준다
       const p = await open(390, 844, { clock: true }), locks = () => p.evaluate(() => window.__locks);
       await p.evaluate(() => { window.__locks = 0; Object.defineProperty(navigator, 'wakeLock', { configurable: true, value: { request: async () => { window.__locks++; return { released: false, async release() { this.released = true; window.__locks--; }, addEventListener() {} }; } } }); });
-      await p.evaluate(() => renderStudyCafeStateUpdate()); await p.clock.runFor(500); assert.equal(await locks(), 0);
-      await p.evaluate(() => { Object.assign(studyCafePreviewState, { selectedSeatId: 'seat-20', subject: '형사법', running: true, startedAt: Date.now(), subjectStartedAt: Date.now(), subjectElapsedMs: {} }); renderStudyCafeStateUpdate(); }); await p.clock.runFor(500); assert.equal(await locks(), 1);
+      await p.evaluate(() => renderStudyCafeStateUpdate()); await p.clock.runFor(500); assert.equal(await locks(), 0); assert((await p.locator('.cafe3d-tag.free').count()) > 0, '앉기 전 빈 좌석 + 표시');
+      await p.evaluate(() => { Object.assign(studyCafePreviewState, { selectedSeatId: 'seat-20', subject: '형사법', running: true, startedAt: Date.now(), subjectStartedAt: Date.now(), subjectElapsedMs: {} }); renderStudyCafeStateUpdate(); }); await p.clock.runFor(500); assert.equal(await locks(), 1); assert.equal(await p.locator('.cafe3d-tag.free').count(), 0, '앉은 뒤 빈 좌석 + 숨김');
       await p.evaluate(() => setStudyCafe3dPowerSaving(true)); await p.clock.runFor(60000); assert.equal(await locks(), 1); await p.evaluate(() => setStudyCafe3dPowerSaving(false));
       await p.locator('.cafe3d-run .main').click(); await p.clock.runFor(500); assert(await p.evaluate(() => studyCafePreviewState.paused)); assert.equal(await locks(), 0);
       await p.context().close();

@@ -1,5 +1,6 @@
-const CACHE_NAME = "outing-auth-app-v648-ronpark-cafe-title";
+const CACHE_NAME = "outing-auth-app-v649-cafe3d-hide-plus";
 const APP_SHELL = [
+  "/study-cafe-3d.js?v=20261215-cafe3d-hide-plus",
   "/app.js?v=20261215-ronpark-cafe-title",
   "/study-cafe-3d.js?v=20261215-ronpark-cafe-title",
   "/app.js?v=20261215-cafe-blur-ios",
