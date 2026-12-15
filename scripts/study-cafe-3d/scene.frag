@@ -76,7 +76,8 @@ const vec3 SLOT0 = vec3(-.42, 0, -.20), SLOT1 = vec3(.44, 0, -.17), SLOT2 = vec3
 vec3 itemHome() { return uItem == 1 ? vec3(-.56, 0, -.20) : uItem == 2 ? vec3(-.58, 0, .20) : uItem == 3 ? vec3(.50, 0, -.17) : uItem == 4 ? vec3(-.36, 0, .33) : uItem == 5 ? vec3(.46, 0, .27) : uItem == 6 ? vec3(.02, 0, .375) : vec3(0); }
 void deskItem(inout vec2 r, vec3 p) {
   p -= gShift;
-  if (uItem == 7) { add(r, box(p - vec3(0, .768, .02), vec3(.19, .012, .13), .01), 98.); vec3 q = p - vec3(0, .89, -.115); q.yz = rot(.28) * q.yz; add(r, box(q, vec3(.19, .125, .008), .008), 98.); add(r, box(q - vec3(0, 0, .007), vec3(.17, .105, .003), .002), 99.); }
+  if (uItem == 7) { add(r, box(p - vec3(0, .768, -.02), vec3(.19, .012, .13), .01), 98.); add(r, box(p - vec3(0, .781, -.05), vec3(.15, .002, .07), .002), 105.);
+    vec3 q = p - vec3(0, .89, .14); q.yz = rot(-.28) * q.yz; add(r, box(q, vec3(.19, .125, .008), .008), 98.); add(r, box(q + vec3(0, 0, .007), vec3(.17, .105, .003), .002), 99.); add(r, cyl(vec3(q.x, -q.z, q.y) - vec3(0, .009, .01), .03, .002, .001), 106.); }
   if (uItem == 8) { vec3 q = p - vec3(0, .755, 0); add(r, smin(ell(q - vec3(0, .075, 0), vec3(.10, .08, .09)), ell(q - vec3(0, .19, .02), vec3(.09, .082, .08)), .04), 100.); vec3 e = vec3(abs(q.x), q.yz) - vec3(.05, .265, .02); add(r, max(max(abs(e.x) - .035 * (1. - clamp(e.y / .06 + .5, 0., 1.)), abs(e.z) - .015), abs(e.y) - .035), 100.); add(r, cap(q, vec3(-.07, .04, -.07), vec3(-.13, .14, -.10), .02), 100.); }
   if (uItem == 9) { vec3 q = p - vec3(0, .755, 0); add(r, cyl(q - vec3(0, .012, 0), .075, .012, .006), 14.); add(r, cyl(q - vec3(0, .238, 0), .075, .012, .006), 14.); for (int i = 0; i < 3; i++) { float a = float(i) * 2.094; add(r, cap(q, vec3(cos(a) * .06, .02, sin(a) * .06), vec3(cos(a) * .06, .23, sin(a) * .06), .008), 14.); }
     add(r, smin(ell(q - vec3(0, .075, 0), vec3(.05, .06, .05)), ell(q - vec3(0, .175, 0), vec3(.05, .06, .05)), .03), 101.); }
@@ -221,7 +222,8 @@ vec3 albedo(float m, vec3 p, out float em) {
     if (m < 96.5) return C(0xff6f8e); if (m < 97.5) return C(0xff4f74); if (m < 98.5) return C(0xd8dde4);
     if (m < 99.5) { em = .55; return mix(C(0x2a74c9), C(0xbfe2ff), step(.6, fract(p.y * 40.)) * .35); }
     if (m < 100.5) { vec3 q = p - vec3(0, .945, .10); float e = length(vec2(abs(q.x) - .033, q.y)); return e < .012 ? C(0x2b2228) : length(vec2(q.x, q.y + .025)) < .012 ? C(0xf38aa0) : C(0xf4e3cb); }
-    if (m < 101.5) return p.y < .83 ? C(0xf2c55c) : C(0xcfe8f2); if (m < 103.5) return C(0xfbfaf6);
+    if (m < 101.5) return p.y < .83 ? C(0xf2c55c) : C(0xcfe8f2); if (m < 102.5) return C(0xfbfaf6); if (m < 103.5) return C(0xfbfaf6);
+    if (m > 104.5 && m < 105.5) return C(0x4a525e); if (m > 105.5 && m < 106.5) return C(0xf59ab7);
     if (length(p.xz) < .022) return C(0xfffaf0); return mix(C(0xc98f5a), C(0xfff3df), smoothstep(.02, .03, abs(length(p.xz) - .035)));
   }
   if (m > 69.5) {
