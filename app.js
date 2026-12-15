@@ -3038,7 +3038,10 @@ async function reconcileStudyCafeAfterBackgroundAutoPause(options = {}) {
   if (!recovery) return false;
   const isCurrent = () => studyCafeAutoPauseRecovery === recovery &&
     String(getAuthedStudent()?.id || "") === recovery.studentId;
-  if (!isCurrent()) {
+  // A blur-only absence (e.g. iOS WebView missing its focus event) must not pause
+  // a student who is still looking at the screen.
+  if (!isCurrent() || (options.fromDeadline === true && !recovery.leftPage &&
+      document.visibilityState !== "hidden" && document.hasFocus())) {
     clearStudyCafeAutoPauseRecovery();
     closeStudyCafeAutoPauseModal();
     return false;
@@ -11376,9 +11379,10 @@ function scheduleStudyCafeAutoPause(delay = 0) {
   } else if (delay <= 0) {
     studyCafeAutoPauseDeadline = Math.min(studyCafeAutoPauseDeadline, Date.now());
   }
+  if (delay <= 0 || document.visibilityState === "hidden") studyCafeAutoPauseRecovery.leftPage = true;
   window.clearTimeout(studyCafeAutoPauseTimer);
   studyCafeAutoPauseTimer = window.setTimeout(
-    reconcileStudyCafeAfterBackgroundAutoPause,
+    () => reconcileStudyCafeAfterBackgroundAutoPause({ fromDeadline: true }),
     Math.max(0, studyCafeAutoPauseDeadline - Date.now())
   );
 }

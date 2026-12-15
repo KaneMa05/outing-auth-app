@@ -174,6 +174,18 @@ test("short absence does not pause, and duplicate blur preserves the first deadl
   assert.equal(h.modal(), null);
 });
 
+test("blur while the page stays visible and focused does not pause", async () => {
+  const h = harness(); h.events.blur(); h.jump(30000); await h.runDue();
+  assert.equal(h.requests.length, 0);
+  assert.equal(h.c.studyCafeAutoPauseRecovery, null);
+  assert.equal(h.modal(), null);
+});
+
+test("blur with lost focus still pauses after the deadline", async () => {
+  const h = harness(); h.c.document.focused = false; h.events.blur(); h.jump(30000); await h.runDue();
+  assert.equal(h.server.status, "paused");
+});
+
 for (const fullscreen of [false, true]) {
   for (const callbackFirst of [false, true]) {
     test(`long return pauses and can resume: fullscreen=${fullscreen}, callbackFirst=${callbackFirst}`, async () => {
