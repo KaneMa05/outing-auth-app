@@ -62,7 +62,8 @@ export async function mountWorkspace(host,{request,aiRequest,account={},initialP
     const info=await request('bootstrap',{includeMockInterviewResult:true});if(destroyed||ticket!==generation)return;
     const box=host.querySelector('[data-workspace-my]');
     box.className='ip-my-page';
-    box.innerHTML=`${interviewMyProfile(account,info.member||{})}${onOpenWrittenApp?'<div><button type="button" class="ip-btn" data-open-written-app>필기반 앱으로 이동</button></div>':''}<div data-my-resources></div>`;
+    box.innerHTML=`${interviewMyProfile(account,info.member||{})}<div data-my-resources></div>`;
+    if(onOpenWrittenApp)box.insertAdjacentHTML('afterend','<section class="ip-panel"><button type="button" class="ip-app-link" data-open-written-app>필기반 앱으로 이동<span aria-hidden="true">›</span></button></section>');
     next=mountMyResources(box.querySelector('[data-my-resources]'),{request,mockInterviewResult:info.mockInterviewResult});
    }else if(page==='core'){
     host.querySelector('.ip-workspace-hero').style.display='none';

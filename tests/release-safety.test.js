@@ -7,7 +7,7 @@ test("both mobile interview entry points update the cached interview modules", (
   const index = fs.readFileSync("index.html", "utf8");
   const portal = fs.readFileSync("interview.html", "utf8");
   const myTabVersion = '20261210-mock-results-restore';
-  const entryVersion = '20261215-written-app-entry';
+  const entryVersion = '20261215-written-app-style';
   const reportVersion = '20261214-master-mode-return';
   assert.ok(index.includes('interview-prep.js?v='+entryVersion));
   const portalVersion=portal.match(/interview-portal\.js\?v=([^"']+)/)?.[1];

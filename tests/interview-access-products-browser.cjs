@@ -40,6 +40,11 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'C:/Users/W11/.cache/cod
   await context.route('**/*',route=>new URL(route.request().url()).origin===base?route.continue():route.abort());
   const writtenAppButton=()=>page.getByRole('button',{name:'필기반 앱으로 이동',exact:true});
   async function openWrittenApp(){
+   assert.equal(await writtenAppButton().evaluate(button=>
+    button.matches('.ip-app-link')&&button.parentElement.matches('.ip-panel')&&
+    !button.nextElementSibling&&!button.parentElement.nextElementSibling&&
+    button.querySelector('span[aria-hidden="true"]')?.textContent==='›'
+   ),true);
    await page.route('**/index.html?entry=student*',route=>route.fulfill({contentType:'text/html',body:'ok'}),{times:1});
    await writtenAppButton().click();
    await page.waitForURL('**/index.html?entry=student#home');
@@ -137,6 +142,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'C:/Users/W11/.cache/cod
    assert.equal(requests.some(r=>r.url==='/api/interview-aptitude'),false);
    await page.locator('.ip-app-footer [data-app-tab=my]').click();await page.locator('[data-my-export-open]').waitFor();
    assert.equal(await page.getByRole('button',{name:/수강생 구분/}).count(),0);
+   assert.equal(await page.locator('[data-app-logout] + [data-open-written-app]').count(),1);
    assert.equal(await page.locator('[data-app-exit]').count(),0);
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
    await page.screenshot({path:path.join(output,'interview-only-'+width+'.png'),fullPage:true});
