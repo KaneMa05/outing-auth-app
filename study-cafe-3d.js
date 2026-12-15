@@ -9,7 +9,7 @@ const CAFE3D_RISE = Math.SQRT2 / Math.hypot(1, 0.92, 1);
 const CAFE3D_COLUMNS = [1.9, 4.15, 6.4, 9.7, 11.95, 14.2];
 const CAFE3D_ROWS = [3.15, 5.35, 7.55, 9.75, 12.9, 15.1, 17.3, 19.5];
 const CAFE3D_PLANTS = [[8.05, 4.3], [8.05, 8.7], [8.05, 14], [8.05, 18.4]];
-const CAFE3D_ASSET_VERSION = "20261214";
+const CAFE3D_ASSET_VERSION = "20261215";
 const CAFE3D_STILL_MS = 60 * 1000;
 const CAFE3D_CALM_KEY = "ronpark-study-cafe-3d-calm";
 const cafe3d = { root: null, world: null, seats: null, cells: new Map(), x: 0, y: 0, zoom: 1, centered: "", touches: new Map(), moved: false, pinch: null, start: null, seen: null, stillTimer: null, sheet: "" };
@@ -43,14 +43,15 @@ function renderStudyCafe3dVisual(tone, isMine = false, options = {}) {
   const hair = `hair_${isMine ? studyCafePreviewState.hairStyle || "default" : options.hairStyle || "default"}`;
   const baseHair = known(hair, "hair_default");
   const names = options.empty ? ["empty"] : options.portrait ? [
-    known(pick("outfit"), known(`body_${tone}`, "body_navy")),
-    known(`${baseHair}-${pick("head")}`, baseHair),
+    known(`bust_body_${tone}`, "bust_body_navy"),
+    known(`bust_${hair}`, "bust_hair_default"),
   ] : [
     "desk",
     known(pick("chair"), "chair_default"),
     known(pick("outfit"), known(`body_${tone}`, "body_navy")),
     known(`${baseHair}-${pick("head")}`, baseHair),
-    ...owned.filter((item) => item.slot === "desk").slice(0, 4).map((item) => known(item.id, "")).filter(Boolean),
+    // 책상 소품은 착용한 순서대로 네 자리에 놓는다(겹치지 않게 자리마다 그림이 따로 있다).
+    ...owned.filter((item) => item.slot === "desk").slice(0, 4).map((item, slot) => known(`${item.id}-s${options.deskSlot ?? slot}`, "")).filter(Boolean),
   ];
   const node = el("span", {
     className: `cafe3d-visual ${options.portrait ? "is-portrait" : ""} ${options.studying === false ? "is-idle" : ""} ${options.className || ""}`.trim(),
@@ -65,6 +66,17 @@ function renderStudyCafe3dVisual(tone, isMine = false, options = {}) {
       });
     })),
   ]);
+  if (options.portrait) {
+    // 상반신은 그림이 차지하는 범위에 딱 맞춰 칸을 채운다.
+    const boxes = names.map((name) => window.STUDY_CAFE_3D_PARTS[name]);
+    const left = Math.min(...boxes.map((b) => b[0])), top = Math.min(...boxes.map((b) => b[1]));
+    const width = Math.max(...boxes.map((b) => b[0] + b[2])) - left, height = Math.max(...boxes.map((b) => b[1] + b[3])) - top;
+    node.style.aspectRatio = `${width}/${height}`;
+    node.querySelectorAll("img").forEach((img, index) => {
+      const [x, y, w, h] = boxes[index];
+      img.style.cssText = `left:${(x - left) / width * 100}%;top:${(y - top) / height * 100}%;width:${w / width * 100}%;aspect-ratio:${w}/${h}`;
+    });
+  }
   if (options.fireSource || (isMine && options.showFire !== false)) {
     const stage = cafe3dFireStage(options.fireSource, isMine);
     if (stage) node.appendChild(renderStudyCafe3dFire(stage));
@@ -80,9 +92,13 @@ function renderStudyCafe3dFire(stage) {
   return el("img", { className: `cafe3d-fire stage-${stage}`, src: cafe3dSrc(`fire-${stage}`), alt: "", draggable: false });
 }
 
+// 새 그림체에서만 보이는 아이템. 기존 화면을 쓰는 학생의 상점에는 나오지 않는다.
+const CAFE3D_ONLY_ITEMS = new Set(["head_headset", "head_cat_band", "head_beanie", "head_ribbon", "outfit_hoodie", "outfit_rescue_vest", "desk_laptop", "desk_cat_plush", "desk_hourglass", "desk_latte"]);
+
 function renderStudyCafe3dShopPreview(item) {
   const equipment = item.slot === "hair" ? [] : [{ slot: item.slot, id: item.id }];
   return renderStudyCafe3dVisual(studyCafePreviewState.avatarTone || "navy", false, {
+    deskSlot: 2,
     equipment,
     hairStyle: item.slot === "hair" ? item.id.replace(/^hair_/, "") : studyCafePreviewState.hairStyle,
     studying: false,

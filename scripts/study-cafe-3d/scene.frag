@@ -7,7 +7,7 @@ uniform vec2 uOrigin; uniform float uScale; // uPart: 그릴 부위(1 책상, 2 
 int gMask = 31;
 uniform vec3 uShirt, uHairCol, uChair; uniform float uPose;
 out vec4 outColor;
-const vec3 CAM = normalize(vec3(1., .92, 1.)), RT = normalize(vec3(1., 0., -1.));
+const vec3 CAM = uBust == 1 ? normalize(vec3(1., .30, 1.)) : normalize(vec3(1., .92, 1.)), RT = normalize(vec3(1., 0., -1.)); // 랭킹 상반신은 눈높이에 가깝게 본다
 const vec3 SUN = normalize(vec3(.62, 1.25, .30));
 mat2 rot(float a) { float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
 float box(vec3 p, vec3 b, float r) { vec3 q = abs(p) - b + r; return length(max(q, 0.)) + min(max(q.x, max(q.y, q.z)), 0.) - r; }
@@ -18,7 +18,9 @@ float smin(float a, float b, float k) { float h = max(k - abs(a - b), 0.) / k; r
 float smax(float a, float b, float k) { return -smin(-a, -b, k); }
 float hash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
 void add(inout vec2 r, float d, float m) { if (d < r.x) r = vec2(d, m); }
-vec3 headSpace(vec3 p) { p -= vec3(.02, 1.36, -.50); p.yz = rot(-.20 - uPose * .05) * p.yz; p.xz = rot(-.50 + uPose * .12) * p.xz; return p; }
+vec3 bustSpace(vec3 p) { p.xz -= vec2(0, -.6); p.xz = rot(-.785) * p.xz; p.xz += vec2(0, -.6); return p; }
+vec3 gShift = vec3(0); // 책상 소품: 고른 자리(슬롯)로 옮기는 양
+vec3 headSpace(vec3 p) { if (uBust == 1) { p -= vec3(0, 1.36, -.50); p.yz = rot(-.06) * p.yz; return p; } p -= vec3(.02, 1.36, -.50); p.yz = rot(-.20 - uPose * .05) * p.yz; p.xz = rot(-.50 + uPose * .12) * p.xz; return p; }
 
 float hairSdf(vec3 h) {
   float shell = ell(h - vec3(0, .045, -.035), vec3(.375, .365, .365));
@@ -45,7 +47,7 @@ float hairSdf(vec3 h) {
     d = smax(shell, -ell(h - vec3(.04, -.125, .34), vec3(.29, .30, .31)), .03); d = smax(d, -(h.y + .12), .05);
     float y = uHat == 0 ? 0. : -.22; d = min(d, smin(ell(h - vec3(.27, .34 + y, -.22), vec3(.13, .12, .12)), cap(h, vec3(.36, .28 + y, -.24), vec3(.43, -.10 + y, -.20), .085), .10));
   }
-  return uHat == 0 ? d : smax(d, h.y - (uHat == 2 ? .13 : .17), .02);
+  return uHat == 0 || (uHat >= 4 && uHat != 6) ? d : smax(d, h.y - (uHat == 2 || uHat == 6 ? .13 : .17), .02);
 }
 // 모자: 1 네이비 캡, 2 버킷햇, 3 해경 정모
 vec2 hatSdf(vec3 h) {
@@ -53,10 +55,32 @@ vec2 hatSdf(vec3 h) {
   if (uHat == 1) { add(r, smax(ell(h - vec3(0, .08, -.03), vec3(.415, .365, .415)), -(h.y - .10), .02), 70.); vec3 q = h - vec3(0, .115, .40); q.y += .35 * q.z * q.z + .25 * q.x * q.x; add(r, smax(ell(q, vec3(.29, .034, .27)), -(h.z - .22), .02) * .8, 71.); add(r, ell(h - vec3(0, .447, -.03), vec3(.035, .02, .035)), 71.); }
   if (uHat == 2) { add(r, smax(smin(ell(h - vec3(0, .12, -.03), vec3(.405, .33, .405)), 1e3, .01), -(h.y - .10), .02), 72.); float rr = length(h.xz - vec2(0, -.03)), t = clamp((rr - .36) / .20, 0., 1.); add(r, max(abs(h.y - mix(.165, .075, t)) - .022, max(rr - .555, .33 - rr)) * .85, 72.); add(r, max(abs(h.y - .20) - .03, abs(rr - .395) - .018) * .8, 73.); }
   if (uHat == 3) { add(r, smax(ell(h - vec3(0, .335, -.03), vec3(.50, .115, .49)), -(h.y - .25), .05), 74.); add(r, cyl(h - vec3(0, .20, -.03), .392, .085, .02), 75.); vec3 q = h - vec3(0, .135, .36); q.y += .45 * q.z + .25 * q.x * q.x; add(r, smax(ell(q, vec3(.27, .030, .20)), -(h.z - .24), .02) * .8, 76.); add(r, ell(h - vec3(0, .255, .375), vec3(.055, .065, .03)), 77.); add(r, max(abs(h.y - .135) - .014, abs(length(h.xz - vec2(0, -.03)) - .40) - .012) * .8, 77.); }
+  if (uHat == 4) { // 헤드셋
+    vec3 q = h - vec3(0, .03, -.02); add(r, max(abs(length(q.xy) - .445) - .028, max(abs(q.z) - .045, -q.y - .02)) * .9, 91.);
+    vec3 e = vec3(abs(h.x), h.yz) - vec3(.415, -.06, -.02); add(r, smin(ell(e, vec3(.085, .135, .125)), ell(e - vec3(-.04, 0, 0), vec3(.05, .11, .1)), .02), 90.);
+    add(r, cap(h, vec3(.42, -.12, .06), vec3(.24, -.26, .28), .018), 90.); add(r, ell(h - vec3(.23, -.27, .29), vec3(.035, .03, .035)), 91.); }
+  if (uHat == 5) { // 고양이 귀 머리띠
+    vec3 q = h - vec3(0, .02, .04); add(r, max(abs(length(q.xy) - .415) - .022, max(abs(q.z) - .03, -q.y - .05)) * .9, 92.);
+    vec3 e = vec3(abs(h.x), h.yz) - vec3(.21, .36, .05); e.xy = rot(.38) * e.xy; float t = clamp((e.y + .02) / .2, 0., 1.); float ear = max(max(abs(e.x) - .12 * (1. - t), abs(e.z) - .035), max(-e.y - .02, e.y - .18)) * .8;
+    add(r, ear, 92.); vec3 f = e - vec3(0, .02, .03); add(r, max(max(abs(f.x) - .07 * (1. - clamp((f.y + .01) / .14, 0., 1.)), abs(f.z) - .01), max(-f.y, f.y - .12)) * .8, 93.); }
+  if (uHat == 6) { // 털모자
+    add(r, smax(ell(h - vec3(0, .08, -.03), vec3(.415, .37, .415)), -(h.y - .05), .02), 94.); add(r, cyl(h - vec3(0, .075, -.03), .425, .05, .04), 95.); add(r, length(h - vec3(0, .45, -.04)) - .095, 95.); }
+  if (uHat == 7) { // 리본 머리핀
+    vec3 q = h - vec3(.21, .27, .14); q.xy = rot(-.5) * q.xy; vec3 w = vec3(abs(q.x), q.yz); w.xy = rot(.35) * w.xy;
+    add(r, ell(w - vec3(.08, 0, 0), vec3(.085, .055, .028)), 96.); add(r, ell(q, vec3(.032, .036, .034)), 97.);
+    vec3 t = vec3(abs(q.x), q.yz) - vec3(.035, -.07, -.005); t.xy = rot(-.35) * t.xy; add(r, box(t, vec3(.022, .055, .012), .01), 96.); }
   return r;
 }
 // 책상 소품: 1 새싹 2 스탠드 3 책 더미 4 응원 오리 5 경비함 6 고속단정
+const vec3 SLOT0 = vec3(-.42, 0, -.20), SLOT1 = vec3(.44, 0, -.17), SLOT2 = vec3(.44, 0, .27), SLOT3 = vec3(-.40, 0, .32);
+vec3 itemHome() { return uItem == 1 ? vec3(-.56, 0, -.20) : uItem == 2 ? vec3(-.58, 0, .20) : uItem == 3 ? vec3(.50, 0, -.17) : uItem == 4 ? vec3(-.36, 0, .33) : uItem == 5 ? vec3(.46, 0, .27) : uItem == 6 ? vec3(.02, 0, .375) : vec3(0); }
 void deskItem(inout vec2 r, vec3 p) {
+  p -= gShift;
+  if (uItem == 7) { add(r, box(p - vec3(0, .768, .02), vec3(.19, .012, .13), .01), 98.); vec3 q = p - vec3(0, .89, -.115); q.yz = rot(.28) * q.yz; add(r, box(q, vec3(.19, .125, .008), .008), 98.); add(r, box(q - vec3(0, 0, .007), vec3(.17, .105, .003), .002), 99.); }
+  if (uItem == 8) { vec3 q = p - vec3(0, .755, 0); add(r, smin(ell(q - vec3(0, .075, 0), vec3(.10, .08, .09)), ell(q - vec3(0, .19, .02), vec3(.09, .082, .08)), .04), 100.); vec3 e = vec3(abs(q.x), q.yz) - vec3(.05, .265, .02); add(r, max(max(abs(e.x) - .035 * (1. - clamp(e.y / .06 + .5, 0., 1.)), abs(e.z) - .015), abs(e.y) - .035), 100.); add(r, cap(q, vec3(-.07, .04, -.07), vec3(-.13, .14, -.10), .02), 100.); }
+  if (uItem == 9) { vec3 q = p - vec3(0, .755, 0); add(r, cyl(q - vec3(0, .012, 0), .075, .012, .006), 14.); add(r, cyl(q - vec3(0, .238, 0), .075, .012, .006), 14.); for (int i = 0; i < 3; i++) { float a = float(i) * 2.094; add(r, cap(q, vec3(cos(a) * .06, .02, sin(a) * .06), vec3(cos(a) * .06, .23, sin(a) * .06), .008), 14.); }
+    add(r, smin(ell(q - vec3(0, .075, 0), vec3(.05, .06, .05)), ell(q - vec3(0, .175, 0), vec3(.05, .06, .05)), .03), 101.); }
+  if (uItem == 10) { vec3 q = p - vec3(0, .755, 0); add(r, smax(cyl(q - vec3(0, .07, 0), .072, .07, .015), -cyl(q - vec3(0, .14, 0), .06, .015, .0), .01), 103.); add(r, cyl(q - vec3(0, .125, 0), .062, .004, .002), 104.); vec3 h = q - vec3(.085, .075, 0); add(r, max(abs(length(h.xy) - .035) - .011, abs(h.z) - .011), 103.); }
   if (uItem == 1) { vec3 q = p - vec3(-.56, .755, -.20); add(r, cyl(q - vec3(0, .07, 0), .085, .07, .02), 80.); add(r, cyl(q - vec3(0, .138, 0), .07, .008, .004), 14.); add(r, cap(q, vec3(0, .13, 0), vec3(.01, .25, .01), .012), 39.); vec3 a = q - vec3(.075, .29, .02); a.xy = rot(-.55) * a.xy; add(r, ell(a, vec3(.085, .028, .05)) * .8, 39.); a = q - vec3(-.065, .275, .02); a.xy = rot(.6) * a.xy; add(r, ell(a, vec3(.075, .026, .045)) * .8, 39.); }
   if (uItem == 2) { add(r, cyl(p - vec3(-.58, .77, .20), .095, .018, .012), 4.); add(r, cap(p, vec3(-.60, .77, .20), vec3(-.60, 1.14, .20), .016), 4.); add(r, cap(p, vec3(-.60, 1.14, .20), vec3(-.46, 1.21, .16), .016), 4.); add(r, ell(p - vec3(-.42, 1.18, .15), vec3(.14, .065, .115)), 5.); }
   if (uItem == 3) { add(r, box(p - vec3(.50, .79, -.17), vec3(.16, .035, .20), .012), 11.); add(r, box(p - vec3(.51, .86, -.16), vec3(.15, .033, .18), .012), 12.); vec3 q = p - vec3(.50, .925, -.17); q.xz = rot(.25) * q.xz; add(r, box(q, vec3(.13, .03, .165), .012), 81.); }
@@ -81,18 +105,21 @@ vec2 station(vec3 p) {
     add(r, cap(c, vec3(0, .10, -.70), vec3(0, .44, -.70), .035), 7.); add(r, box(c - vec3(0, .08, -.70), vec3(.26, .028, .035), .02), 7.); add(r, box(c - vec3(0, .08, -.70), vec3(.035, .028, .26), .02), 7.);
   }
   if ((gMask & 16) != 0) deskItem(r, p);
+  if (uBust == 1) p = bustSpace(p);
   if ((gMask & 12) == 0) return r;
   float bound = length(p - vec3(0, 1.05, -.5)) - 1.3;
   if (bound > 0.) { if (primary) r.x = min(r.x, bound + .05); return r; }
   if ((gMask & 4) != 0) {
     float body = smin(ell(p - vec3(0, .72, -.66), vec3(.245, .30, .20)), ell(p - vec3(0, .93, -.61), vec3(.215, .16, .165)), .10);
-    float arm = min(smin(cap(p, vec3(.205, .95, -.59), vec3(.30, .79, -.36), .078), cap(p, vec3(.30, .79, -.36), vec3(.15, .815, -.08), .068), .05), smin(cap(p, vec3(-.205, .95, -.59), vec3(-.30, .79, -.36), .078), cap(p, vec3(-.30, .79, -.36), vec3(-.14, .815, -.06), .068), .05));
+    float arm = uBust == 1 ? min(cap(p, vec3(.215, .95, -.60), vec3(.265, .71, -.55), .075), cap(p, vec3(-.215, .95, -.60), vec3(-.265, .71, -.55), .075)) : min(smin(cap(p, vec3(.205, .95, -.59), vec3(.30, .79, -.36), .078), cap(p, vec3(.30, .79, -.36), vec3(.15, .815, -.08), .068), .05), smin(cap(p, vec3(-.205, .95, -.59), vec3(-.30, .79, -.36), .078), cap(p, vec3(-.30, .79, -.36), vec3(-.14, .815, -.06), .068), .05));
     add(r, smin(body, arm, .05), 15.);
+    if (uOutfit == 2) { add(r, ell(p - vec3(0, 1.02, -.80), vec3(.25, .13, .15)), 15.); add(r, min(cap(p, vec3(.06, 1.0, -.47), vec3(.07, .86, -.45), .012), cap(p, vec3(-.06, 1.0, -.47), vec3(-.07, .86, -.45), .012)), 20.); }
+    if (uBust == 1) { add(r, ell(vec3(abs(p.x), p.yz) - vec3(.27, .655, -.54), vec3(.058, .05, .062)), 16.); } else {
     add(r, ell(p - vec3(.145, .82, -.02), vec3(.06, .048, .07)), 16.); add(r, ell(p - vec3(-.13, .82, 0.), vec3(.06, .048, .07)), 16.); add(r, cap(p, vec3(0, 1.02, -.58), vec3(0, 1.14, -.55), .075), 16.);
     if (uOutfit == 1) add(r, box(vec3(abs(p.x), p.yz) - vec3(.19, 1.055, -.60), vec3(.075, .016, .05), .014), 79.);
-    add(r, min(cap(p, vec3(.12, .55, -.60), vec3(.13, .52, -.22), .095), cap(p, vec3(-.12, .55, -.60), vec3(-.13, .52, -.22), .095)), 18.);
-    add(r, min(cap(p, vec3(.13, .52, -.22), vec3(.13, .12, -.20), .08), cap(p, vec3(-.13, .52, -.22), vec3(-.13, .12, -.20), .08)), 18.);
-    add(r, cap(p, vec3(.15, .80, .04), vec3(.20, .98, -.04), .011), 21.);
+    if (uBust == 0) add(r, min(cap(p, vec3(.12, .55, -.60), vec3(.13, .52, -.22), .095), cap(p, vec3(-.12, .55, -.60), vec3(-.13, .52, -.22), .095)), 18.);
+    if (uBust == 0) add(r, min(cap(p, vec3(.13, .52, -.22), vec3(.13, .12, -.20), .08), cap(p, vec3(-.13, .52, -.22), vec3(-.13, .12, -.20), .08)), 18.);
+    add(r, cap(p, vec3(.15, .80, .04), vec3(.20, .98, -.04), .011), 21.); }
   }
   if ((gMask & 8) != 0) {
     vec3 h = headSpace(p);
@@ -161,7 +188,7 @@ vec3 sea(float u, float y) {
   return c;
 }
 vec3 albedo(float m, vec3 p, out float em) {
-  em = 0.;
+  em = 0.; if (uBust == 1 && m > 14.5 && m < 97.5) p = bustSpace(p); if (m > 79.5) p -= gShift;
   if (m < 1.5) return mix(C(0xe2b98a), C(0xd6a876), .5 + .5 * sin(p.x * 3. + sin(p.z * 22.) * .8));
   if (m < 2.5) return C(0xf1ece4); if (m < 3.5) return C(0x2f6f9f) ; if (m < 4.5) return C(0x3a4250);
   if (m < 5.5) { em = .9; return C(0xffe3a3); } if (m < 6.5) return uChair; if (m < 7.5) return C(0x59616e);
@@ -170,6 +197,7 @@ vec3 albedo(float m, vec3 p, out float em) {
   if (m < 10.5) return mix(C(0xffffff), C(0xb9c9de), step(.5, fract(p.z * 20.)) * step(abs(p.x), .12));
   if (m < 11.5) return C(0xe06a4c); if (m < 12.5) return C(0x3f8f7c); if (m < 13.5) return C(0xfdfcfa); if (m < 14.5) return C(0x6a4027);
   if (m < 15.5) {
+    if (uOutfit == 3) { bool sleeve = abs(p.x) > .2 || p.z > -.45; if (sleeve || p.y > 1.02) return C(0x24375a); float s = min(abs(p.y - .80), abs(p.y - .70)); return s < .014 ? C(0xf2f4f0) : C(0xf4731c); }
     if (uOutfit != 1) return uShirt; // 해경 정복: 깃 사이 흰 셔츠와 넥타이, 금색 단추, 소매 금줄
     vec3 c = C(0x1b2644); float v = .115 - (1.06 - p.y) * .62; if (p.z > -.52 && p.y > .86 && abs(p.x) < v) c = abs(p.x) < .026 ? C(0x10131c) : C(0xf7f8fa);
     if (p.z > -.56) { float b = min(length(vec2(abs(p.x) - .075, p.y - .845)), length(vec2(abs(p.x) - .075, p.y - .775))); c = mix(C(0xf0bf3f), c, smoothstep(.015, .020, b)); }
@@ -187,6 +215,15 @@ vec3 albedo(float m, vec3 p, out float em) {
   if (m < 32.5) { em = 1.; return sea(p.z, p.y) * 1.3; } if (m < 33.5) { em = 1.; return sea(p.x + 3.2, p.y) * 1.3; }
   if (m < 34.5) return C(0xffffff); if (m < 35.5) return mix(C(0x2f6690), C(0x28597e), step(.94, fract(p.x / .52)));
   if (m < 36.5) return C(0xe9ebee); if (m < 37.5) return C(0x343b47); if (m < 38.5) return C(0xf4efe6); if (m < 39.5) return C(0x4f9a63);
+  if (m > 89.5) {
+    if (m < 90.5) return C(0xfbfbfb); if (m < 91.5) return C(0xf59ab7); if (m < 92.5) return C(0x3b3234); if (m < 93.5) return C(0xf6a8b8);
+    if (m < 94.5) { vec3 h = headSpace(p); return C(0xf2b632) * (.9 + .1 * step(.5, fract(atan(h.x, h.z) * 9.))); } if (m < 95.5) return C(0xfff3d6);
+    if (m < 96.5) return C(0xff6f8e); if (m < 97.5) return C(0xff4f74); if (m < 98.5) return C(0xd8dde4);
+    if (m < 99.5) { em = .55; return mix(C(0x2a74c9), C(0xbfe2ff), step(.6, fract(p.y * 40.)) * .35); }
+    if (m < 100.5) { vec3 q = p - vec3(0, .945, .10); float e = length(vec2(abs(q.x) - .033, q.y)); return e < .012 ? C(0x2b2228) : length(vec2(q.x, q.y + .025)) < .012 ? C(0xf38aa0) : C(0xf4e3cb); }
+    if (m < 101.5) return p.y < .83 ? C(0xf2c55c) : C(0xcfe8f2); if (m < 103.5) return C(0xfbfaf6);
+    if (length(p.xz) < .022) return C(0xfffaf0); return mix(C(0xc98f5a), C(0xfff3df), smoothstep(.02, .03, abs(length(p.xz) - .035)));
+  }
   if (m > 69.5) {
     if (m < 70.5) { vec3 h = headSpace(p); return abs(h.x) < .006 && h.z > 0. ? C(0x16294a) : C(0x21406f); } if (m < 71.5) return C(0x1a3159);
     if (m < 72.5) return C(0xd9c39a); if (m < 73.5) return C(0x6f8f7a);
@@ -200,13 +237,13 @@ vec3 albedo(float m, vec3 p, out float em) {
 }
 vec4 shade(vec2 px) {
   vec3 up = cross(CAM, RT); if (up.y < 0.) up = -up;
-  vec2 uv = uOrigin + vec2(px.x, px.y) / uScale; vec3 ro = RT * uv.x + up * uv.y + CAM * 22., rd = -CAM; float t = 0.; vec2 h; bool hit = false; primary = true; if (uMode == 1) gMask = uPart | 1;
+  vec2 uv = uOrigin + vec2(px.x, px.y) / uScale; vec3 ro = RT * uv.x + up * uv.y + CAM * 22., rd = -CAM; float t = 0.; vec2 h; bool hit = false; primary = true; if (uMode == 1) gMask = uBust == 1 ? uPart : uPart | 1;
   for (int i = 0; i < 190; i++) { h = map(ro + rd * t); if (h.x < .0007) { hit = true; break; } t += h.x * .9; if (t > 48.) break; }
   primary = false;
   bool layer = uMode == 1; int shadeMask = uPart | 1 | ((uPart & 12) != 0 ? 14 : 0) | ((uPart & 2) != 0 ? 2 : 0);
   if (!hit) {
     if (uMode == 4) return vec4(0.);
-    if (uMode == 1 && uPart == 8) return vec4(0.); // 머리는 바닥 그림자를 남기지 않는다
+    if (uMode == 1 && (uPart == 8 || uBust == 1)) return vec4(0.); // 머리와 랭킹 상반신은 바닥 그림자를 남기지 않는다
     if (layer) gMask = uPart;
     float tf = ro.y / CAM.y; vec3 p = ro + rd * tf + vec3(0, .001, 0); if (uMode == 0 && (p.x < max(uClip.x, 0.) || p.x > uClip.y || p.z < max(uClip.z, 0.) || p.z > uClip.w)) return vec4(0.); float s = shadow(p, SUN), o = ao(p, vec3(0, 1, 0)); float k = 1. - mix(.62, 1., s) * mix(.60, 1., o); return vec4(vec3(.20, .11, .06) * k, k);
   }
@@ -214,8 +251,9 @@ vec4 shade(vec2 px) {
   if (layer && (uPart & 1) == 0) { // 책상에 가려진 곳: 이 부위가 책상에 드리우는 그림자만 남긴다
     gMask = 1; float own = map(p).x; if (own < .003) { if (uPart == 8) return vec4(0.); vec3 m = nrm(p); gMask = uPart; float s = dot(m, SUN) > 0. ? shadow(p + m * .004, SUN) : 1., o = ao(p, m); float k = 1. - mix(.62, 1., s) * mix(.60, 1., o); return vec4(vec3(.20, .11, .06) * k, k); }
   }
-  if (layer) gMask = uPart | 1;
-  vec3 n = nrm(p); if (layer) gMask = shadeMask; float em;
+  if (uBust == 1 && p.y < .62) return vec4(0.); // 랭킹 상반신은 가슴께에서 자른다
+  if (layer) gMask = uBust == 1 ? uPart : uPart | 1;
+  vec3 n = nrm(p); if (layer) gMask = uBust == 1 ? 12 : shadeMask; float em;
   if (uMode == 4) {
     vec3 q = plane(p), nq = plane(n), f = vec3(q.xy, 0.), outer = uFire == 1 ? C(0xff9d2e) : uFire == 2 ? C(0xff8420) : uFire == 3 ? C(0xfb6a22) : uFire == 4 ? C(0xee4a30) : C(0xf59a00);
     float m = drop(f - vec3(.0, .05, 0), .60, .205, .05), w = drop(f - vec3(.0, .07, 0), .33, .12, .02);
@@ -226,13 +264,14 @@ vec4 shade(vec2 px) {
   vec3 c = albedo(h.y, p, em); if (em > .95) return vec4(c, 1.);
   float dif = clamp(dot(n, SUN), 0., 1.) * shadow(p + n * .004, SUN), o = ao(p, n); float sky = .5 + .5 * n.y, frontal = clamp(dot(n, normalize(vec3(.35, .25, 1.))), 0., 1.);
   vec3 l = dif * vec3(1.62, 1.46, 1.22) + o * (sky * vec3(.50, .56, .66) + frontal * vec3(.40, .36, .33) + vec3(.16, .14, .13));
-  if (uMode == 1 && uItem == 2) { vec3 d = vec3(-.40, 1.10, .15) - p; l += vec3(1., .72, .34) * .16 * max(dot(n, normalize(d)), 0.) / (.12 + dot(d, d)) * o; }
+  if (uMode == 1 && uItem == 2) { vec3 d = vec3(-.40, 1.10, .15) + gShift - p; l += vec3(1., .72, .34) * .16 * max(dot(n, normalize(d)), 0.) / (.12 + dot(d, d)) * o; }
   vec3 col = c * l; if (h.y > 18.5 && h.y < 19.5) col += .10 * pow(max(dot(n, normalize(SUN + CAM)), 0.), 22.);
   col += c * em + c * .16 * pow(1. - max(dot(n, CAM), 0.), 3.); return vec4(col, 1.);
 }
 vec3 tone(vec3 c) { c *= .84; return pow(clamp(c * (1. + c * .12) / (1. + c * .30), 0., 1.), vec3(1. / 2.2)); }
 uniform vec2 uTile;
 void main() {
+  { vec3 slot = uSlot == 0 ? SLOT0 : uSlot == 1 ? SLOT1 : uSlot == 2 ? SLOT2 : SLOT3; gShift = uItem > 0 ? slot - itemHome() : vec3(0); }
   vec4 s = vec4(0.);
   for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) { vec4 c = shade(gl_FragCoord.xy + uTile + (vec2(i, j) + .5) / 3. - .5); s += vec4(c.a > .999 ? tone(c.rgb) : c.rgb, c.a); }
   outColor = s / 9.;

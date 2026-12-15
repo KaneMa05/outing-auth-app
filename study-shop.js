@@ -23,6 +23,16 @@ const STUDY_CAFE_SHOP_FALLBACK_ITEMS = [
   ["chair_premium", "프리미엄 의자", "등받이 포인트가 있는 고급 집중 의자입니다.", "chair", "🪑", 3500],
   ["desk_coast_patrol_ship", "미니 경비함", "흰색 선체와 파란 경광등을 갖춘 경비함 모형입니다.", "desk", "🚢", 2400],
   ["desk_coast_speed_boat", "고속단정", "해상 구조 현장으로 빠르게 출동하는 고속단정입니다.", "desk", "🚤", 1800],
+  ["head_headset", "핑크 헤드셋", "마이크가 달린 폭신한 헤드셋입니다.", "head", "🎧", 1500],
+  ["head_cat_band", "고양이 귀 머리띠", "쫑긋한 고양이 귀 머리띠입니다.", "head", "🐱", 1200],
+  ["head_beanie", "방울 털모자", "방울이 달린 노란 털모자입니다.", "head", "🧶", 900],
+  ["head_ribbon", "리본 머리핀", "머리 한쪽에 다는 분홍 리본입니다.", "head", "🎀", 800],
+  ["outfit_hoodie", "회색 후드티", "편하게 입는 회색 후드티입니다.", "outfit", "👕", 2000],
+  ["outfit_rescue_vest", "해경 구조 조끼", "반사띠가 달린 주황색 구조 조끼입니다.", "outfit", "🦺", 3000],
+  ["desk_laptop", "노트북", "인강을 띄워 둔 작은 노트북입니다.", "desk", "💻", 1500],
+  ["desk_cat_plush", "고양이 인형", "책상을 지켜 주는 고양이 인형입니다.", "desk", "🐈", 900],
+  ["desk_hourglass", "모래시계", "집중 시간을 재는 모래시계입니다.", "desk", "⏳", 700],
+  ["desk_latte", "라테 한 잔", "하트가 그려진 따뜻한 라테입니다.", "desk", "☕", 500],
 ].map(([id, name, description, slot, icon, price]) => ({ id, name, description, slot, icon, price }));
 
 const studyCafeShopState = {
@@ -429,8 +439,10 @@ function renderStudentStudyShop() {
 
   const categories = [["all", "전체"], ["hair", "머리 스타일"], ["outfit", "의상"], ["desk", "책상 소품"], ["chair", "의자"], ["head", "모자"], ["owned", "보유"]];
   const ownedIds = new Set(studyCafeShopState.inventory.map((entry) => entry.itemId));
+  const new3d = typeof isStudyCafe3dEnabled === "function" && isStudyCafe3dEnabled();
   const items = [{ id: "hair_default", name: "기본 머리", description: "언제든 무료로 돌아올 수 있는 기본 머리입니다.", slot: "hair", price: 0 },
-    ...(studyCafeShopState.items.length ? studyCafeShopState.items : STUDY_CAFE_SHOP_FALLBACK_ITEMS)]
+    ...(studyCafeShopState.items.length ? studyCafeShopState.items : STUDY_CAFE_SHOP_FALLBACK_ITEMS)
+      .filter((item) => new3d || typeof CAFE3D_ONLY_ITEMS === "undefined" || !CAFE3D_ONLY_ITEMS.has(item.id))]
     .filter((item) => studyCafeShopState.category === "all" || (
       studyCafeShopState.category === "owned"
         ? item.id === "hair_default" || ownedIds.has(item.id)

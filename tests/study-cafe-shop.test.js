@@ -40,7 +40,7 @@ assert.equal(shopRuntime.result[0], "chair-premium");
 assert.equal(shopRuntime.result[1], "shop-chair-premium");
 assert.deepEqual(Array.from(shopRuntime.result[2]), [0, 0, 5, 5, 10]);
 assert.deepEqual(JSON.parse(JSON.stringify(shopRuntime.result[3])), {
-  outfit: [4000, 4000],
+  outfit: [2000, 4000], // 입체 스터디카페 후드티 2,000P
   desk: [500, 2400],
   head: [800, 2500],
   chair: [1800, 3500],

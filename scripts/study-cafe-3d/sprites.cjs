@@ -6,9 +6,10 @@ const frag = fs.readFileSync(path.join(__dirname, 'scene.frag'), 'utf8'), only =
 const hex = h => [16, 8, 0].map(s => (((h >> s) & 255) / 255) ** 2.2);
 const D = 0x2c2527;
 const TONES = { navy:0x2b6fc2, blue:0x6db4e6, mint:0x5fbf9f, purple:0x8e78cf, orange:0xf08a4b, rose:0xe77f93 };
-const HAIR = ['default', 'sport', 'spiky', 'mushroom', 'wave', 'ponytail'], HATS = ['', 'head_navy_cap', 'head_bucket_hat', 'head_coast_guard_dress_cap'];
+const HAIR = ['default', 'sport', 'spiky', 'mushroom', 'wave', 'ponytail'], HATS = ['', 'head_navy_cap', 'head_bucket_hat', 'head_coast_guard_dress_cap', 'head_headset', 'head_cat_band', 'head_beanie', 'head_ribbon'];
 const CHAIRS = { default:0x66758a, chair_navy:0x274a80, chair_mint:0x74cbb3, chair_rose:0xe78fa2, chair_premium:0x3a2d2a };
-const ITEMS = ['', 'desk_sprout', 'desk_lamp', 'desk_tumbler', 'desk_clock', 'desk_coast_patrol_ship', 'desk_coast_speed_boat'];
+const ITEMS = ['', 'desk_sprout', 'desk_lamp', 'desk_tumbler', 'desk_clock', 'desk_coast_patrol_ship', 'desk_coast_speed_boat', 'desk_laptop', 'desk_cat_plush', 'desk_hourglass', 'desk_latte'];
+const OUTFITS = { outfit_coast_guard_uniform:[1, 0x1b2644], outfit_hoodie:[2, 0xbfc8d3], outfit_rescue_vest:[3, 0x24375a] };
 (async () => {
   const browser = await chromium.launch({ channel: 'chrome', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-gpu-watchdog'] /* 그래픽 카드는 면접 AI 작업이 쓰므로 CPU로 그린다 */ });
   try {
@@ -18,7 +19,7 @@ const ITEMS = ['', 'desk_sprout', 'desk_lamp', 'desk_tumbler', 'desk_clock', 'de
       const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(o)); return o; };
       // 정수 설정은 그림마다 상수로 넣어 필요한 부분만 컴파일한다(한꺼번에 넣으면 컴파일이 몇 분씩 걸리거나 멈춘다).
       const vs = sh(gl.VERTEX_SHADER, '#version 300 es\nvoid main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.-1.,0,1);}'); gl.bindVertexArray(gl.createVertexArray());
-      const ints = { uMode:0, uPart:0, uHair:0, uHat:0, uOutfit:0, uChairType:0, uItem:0, uFire:0, uPerson:0, uProp:0, uPhones:0 };
+      const ints = { uMode:0, uPart:0, uHair:0, uHat:0, uOutfit:0, uChairType:0, uItem:0, uSlot:0, uBust:0, uFire:0, uPerson:0, uProp:0, uPhones:0 };
       let pr; const u = n => gl.getUniformLocation(pr, n);
       const use = i => { pr = gl.createProgram(); gl.attachShader(pr, vs); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, src.replace('/*INTS*/', Object.entries({ ...ints, ...i }).map(([k, v]) => `const int ${k} = ${v};`).join('\n')))); gl.linkProgram(pr); if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(pr)); gl.useProgram(pr); };
       window.draw = async o => {
@@ -38,9 +39,13 @@ const ITEMS = ['', 'desk_sprout', 'desk_lamp', 'desk_tumbler', 'desk_clock', 'de
       await part('empty', 3, { i: { uPerson:0, uProp:0 } }); await part('desk', 1);
       for (const [i, [name, color]] of Object.entries(CHAIRS).entries()) await part(i ? name : 'chair_default', 2, { i: { uChairType:i }, c: { uChair:hex(color) } });
       for (const [tone, color] of Object.entries(TONES)) await part('body_' + tone, 4, { c: { uShirt:hex(color) } });
-      await part('outfit_coast_guard_uniform', 4, { i: { uOutfit:1 }, c: { uShirt:hex(0x1b2644) } });
+      for (const [name, [o, color]] of Object.entries(OUTFITS)) await part(name, 4, { i: { uOutfit:o }, c: { uShirt:hex(color) } });
       for (const [h, hair] of HAIR.entries()) for (const [k, hat] of HATS.entries()) await part('hair_' + hair + (hat && '-' + hat), 8, { i: { uHair:h, uHat:k } });
-      for (const [i, item] of ITEMS.entries()) if (item) await part(item, 16, { i: { uItem:i } });
+      // 책상 소품은 착용한 순서대로 네 자리(s0~s3)에 놓는다.
+      for (const [i, item] of ITEMS.entries()) if (item) for (let slot = 0; slot < 4; slot++) await part(`${item}-s${slot}`, 16, { i: { uItem:i, uSlot:slot } });
+      // 순공 랭킹용 상반신: 카메라를 보고 팔을 내린 모습
+      for (const [tone, color] of Object.entries(TONES)) await part('bust_body_' + tone, 4, { i: { uBust:1 }, c: { uShirt:hex(color) } });
+      for (const [h, hair] of HAIR.entries()) await part('bust_hair_' + hair, 8, { i: { uBust:1, uHair:h } });
     }
     if (only === 'all' || only === 'fire') for (let f = 1; f <= 5; f++) await save('fire-' + f, { w: 112, h: 128, s: 112, x: -.5, y: -.06, i: { uMode:4, uFire:f, uPerson:0, uHair:0, uProp:0, uPhones:0 } });
     if (only === 'all' || only === 'room') {

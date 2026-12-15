@@ -106,5 +106,5 @@ body:has(.cafe3d-page) #toast { top: calc(env(safe-area-inset-top, 0px) + 130px)
 .study-shop-item-preview.is-3d { overflow: hidden; background: #e4eef5; display: grid; place-items: center; } .study-shop-item-preview.is-3d .cafe3d-visual { --cafe3d-unit: 44px; }
 .study-cafe-fire-guide-character .cafe3d-visual { --cafe3d-unit: 36px; } .study-cafe-loading-scene .cafe3d-visual { --cafe3d-unit: 54px; }
 /* 순공 랭킹 시상대: 책상 없이 상반신만 */
-.cafe3d-visual.is-portrait:not(.cafe3d-seat > *) { --cafe3d-unit: 50px; width: calc(var(--cafe3d-unit) * 1.3); height: calc(var(--cafe3d-unit) * 1.36); margin: 12px auto 0; overflow: hidden; }
-.cafe3d-visual.is-portrait:not(.cafe3d-seat > *) > .cafe3d-figure { left: calc(var(--cafe3d-unit) * -1.4); top: calc(var(--cafe3d-unit) * -0.28); }
+.cafe3d-visual.is-portrait:not(.cafe3d-seat > *) { width: 58px; height: auto; margin: 10px auto 2px; }
+.cafe3d-visual.is-portrait > .cafe3d-figure { inset: 0; }
