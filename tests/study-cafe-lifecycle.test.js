@@ -45,6 +45,7 @@ function harness({ fullscreen = false, privateSeat = false } = {}) {
     APP_MODE: "student", currentRoute: "study-timer", console, AbortController,
     Date: class extends Date { static now() { return now; } },
     STUDY_CAFE_REQUEST_TIMEOUT_MS: 12000, STUDY_CAFE_AUTO_PAUSE_DELAY_MS: 30000, isIosDevice: () => false,
+    STUDY_CAFE_AUTO_PAUSE_TRACE_STUDENT_ID: "99001", studyCafeAutoPauseTrace: [],
     STUDY_CAFE_IDLE_RELEASE_MS: 900000, STUDY_CAFE_IDLE_RELEASE_RETRY_MS: 10000,
     studyCafePendingRequests: new Set(), studyCafeTimerActionPending: false,
     studyCafeAutoPauseRecovery: null, studyCafeAutoPauseRecoveryPromise: null,
@@ -127,7 +128,7 @@ function harness({ fullscreen = false, privateSeat = false } = {}) {
     "clearStudyCafeAutoPauseRecovery", "requireStudyCafeTimerReconciliation", "isStudyCafeTimerRecoveryRequired",
     "showStudyCafeAutoPauseRecoveryModal", "showStudyCafeAutoPauseModal", "closeStudyCafeAutoPauseModal",
     "pauseStudyCafeTimer", "beginStudyCafeTimer", "checkStudyCafeIdleSeat", "showStudyCafeIdleAutoReleaseModal",
-    "isStudyCafeIdleReleaseDue",
+    "isStudyCafeIdleReleaseDue", "traceStudyCafeAutoPause",
   ];
   vm.runInContext(functions.map(extract).join("\n"), c);
   c.bindStudyCafeLifecycleRefresh();
@@ -180,6 +181,17 @@ test("blur while the page stays visible and focused does not pause", async () =>
   assert.equal(h.c.studyCafeAutoPauseRecovery, null);
   assert.equal(h.modal(), null);
 });
+
+for (const [studentId, shown] of [["99001", true], ["20001", false]]) {
+  test(`auto-pause trace is shown only to the diagnostic account: ${studentId}`, async () => {
+    const h = harness(); h.controls.studentId = studentId;
+    h.hide(); h.jump(30000); await h.runDue(); h.visible(); h.events.focus(); await h.runDue();
+    assert.equal(h.server.status, "paused");
+    const trace = h.modal().children[1].children.find(node => node.className === "study-cafe-auto-pause-trace");
+    assert.equal(Boolean(trace), shown);
+    if (shown) assert.match(trace.children.join(""), /화면가려짐 .* → 정지\(숨김중\)/);
+  });
+}
 
 test("iOS blur while visible does not pause even when hasFocus() is false", async () => {
   const h = harness(); h.c.isIosDevice = () => true; h.c.document.focused = false;
