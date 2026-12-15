@@ -4706,6 +4706,18 @@ function renderStudentMypageWithModeSwitcher() {
       ]),
       el("span", { className: "student-settings-chevron", ariaHidden: "true" }, "›"),
     ]));
+    const logoutButton = button("로그아웃", "btn secondary", "button", async () => {
+      if (!confirm("로그아웃할까요?")) return;
+      logoutButton.disabled = true;
+      try {
+        await logoutInterviewStudent(student, getStudentProfile(student.id)?.deviceToken);
+      } catch (error) {
+        console.error(error);
+        logoutButton.disabled = false;
+        notify("로그아웃을 완료하지 못했습니다. 연결을 확인하고 다시 시도해주세요.");
+      }
+    });
+    view.append(logoutButton);
   }
   return view;
 }
