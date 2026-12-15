@@ -11559,18 +11559,18 @@ async function pauseStudyCafeTimer(options = {}) {
   return true;
 }
 
-// shortcut: 입체 스터디카페 시험 창(테스트플라이트)에서만 켠다. 모든 학생에게 열 때 이 조건을 지운다.
-function isStudyCafeExternalTrial() {
+// 인강·MBT 기록은 입체 스터디카페를 쓰는 온라인 관리반에게만 연다.
+function isStudyCafeExternalEnabled() {
   return typeof isStudyCafe3dEnabled === "function" && isStudyCafe3dEnabled();
 }
 
 function canStartStudyCafeExternalVisit() {
-  return Boolean(STUDY_CAFE_LECTURE_SITE_URL && isStudyCafeExternalTrial() && studyCafeExternalAvailable && studyCafePreviewState.running);
+  return Boolean(STUDY_CAFE_LECTURE_SITE_URL && isStudyCafeExternalEnabled() && studyCafeExternalAvailable && studyCafePreviewState.running);
 }
 
 async function loadStudyCafeExternalStatus() {
   const studentId = String(getAuthedStudent()?.id || "");
-  if (!STUDY_CAFE_LECTURE_SITE_URL || !isStudyCafeExternalTrial() || !studentId || studyCafeExternalStudentId === studentId) return;
+  if (!STUDY_CAFE_LECTURE_SITE_URL || !isStudyCafeExternalEnabled() || !studentId || studyCafeExternalStudentId === studentId) return;
   studyCafeExternalStudentId = studentId;
   const result = await requestStudyCafeAction("external_status").catch(() => ({ ok: false }));
   if (studyCafeExternalStudentId !== studentId) return;

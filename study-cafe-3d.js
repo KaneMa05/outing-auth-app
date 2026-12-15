@@ -1,7 +1,5 @@
 // 입체 스터디카페: 좌석 배정·타이머·구매 같은 동작은 app.js·study-shop.js의 기존 함수를 그대로 쓰고 화면만 새로 그린다.
-// 온라인 관리반 테스트용. 주소에 ?cafe3d=1을 붙여 열면 그 창에서만 켜지고, 창(앱)을 닫거나 ?cafe3d=0으로 열면 꺼진다.
-// 테스트플라이트 빌드만 이 주소로 시작하므로 스토어 앱과 다른 학생 화면은 그대로다.
-const CAFE3D_STORAGE_KEY = "ronpark-study-cafe-3d";
+// 온라인 관리반은 모두 이 화면을 쓰고, 인터넷 수강생은 기존 화면을 쓴다.
 const CAFE3D_UNIT = 62; // 확대 1배일 때 1칸의 화면 크기(px). 원본 그림은 1칸이 128px이다.
 const CAFE3D_SCALE = CAFE3D_UNIT / 128;
 const CAFE3D_TILT = 0.92 / Math.hypot(1, 0.92, 1);
@@ -18,17 +16,11 @@ const CAFE3D_SLOGANS = [["l", 7.9, "오늘도 합격에 가까워지는 중"], [
 const CAFE3D_ASSET_VERSION = "20261215-classroom";
 const CAFE3D_STILL_MS = 60 * 1000;
 const CAFE3D_CALM_KEY = "ronpark-study-cafe-3d-calm";
+const CAFE3D_WELCOME_KEY = "ronpark-study-cafe-3d-welcome";
 const cafe3d = { root: null, world: null, seats: null, cells: new Map(), x: 0, y: 0, zoom: 1, centered: "", touches: new Map(), moved: false, pinch: null, start: null, seen: null, stillTimer: null, sheet: "", shown: false, opening: null };
 
-try {
-  const flag = new URLSearchParams(location.search).get("cafe3d");
-  if (flag === "1") sessionStorage.setItem(CAFE3D_STORAGE_KEY, "1");
-  if (flag === "0") sessionStorage.removeItem(CAFE3D_STORAGE_KEY);
-} catch { /* 저장 공간을 쓸 수 없으면 기존 화면을 쓴다. */ }
-
 function isStudyCafe3dEnabled(student = typeof getAuthedStudent === "function" ? getAuthedStudent() : null) {
-  if (APP_MODE !== "student" || !student || getStudentCategory(student) !== "online_managed") return false;
-  try { return sessionStorage.getItem(CAFE3D_STORAGE_KEY) === "1"; } catch { return false; }
+  return APP_MODE === "student" && Boolean(student) && getStudentCategory(student) === "online_managed";
 }
 
 function cafe3dPoint(x, z, y = 0) {
@@ -178,9 +170,29 @@ function renderStudyCafe3dPage(student) {
     const key = `${student.id}:${studyCafePreviewState.activeRoomIndex}:${studyCafePreviewState.selectedSeatId}`;
     layoutStudyCafe3d();
     if (cafe3d.centered !== key) { cafe3d.centered = key; centerStudyCafe3d(); }
-    if (entering) wakeStudyCafe3d();
+    if (entering) { wakeStudyCafe3d(); welcomeStudyCafe3d(student); }
   });
   return cafe3d.root;
+}
+
+// 기존 화면을 쓰던 학생에게 바뀐 점을 한 번만 알린다. 다른 창이 떠 있으면 다음 입장 때 알린다.
+function welcomeStudyCafe3d(student) {
+  const usedBefore = hasUsedStudyCafe(student);
+  if (usedBefore && document.querySelector(".info-modal")) return;
+  const key = getStudyCafeUsageStorageKey(CAFE3D_WELCOME_KEY, student);
+  try {
+    if (localStorage.getItem(key) === "true") return;
+    localStorage.setItem(key, "true");
+  } catch { return; } // 기억할 수 없으면 들어올 때마다 뜨지 않게 띄우지 않는다.
+  if (!usedBefore) return;
+  openInfoModal({
+    title: "스터디카페가 새로워졌어요",
+    content: el("div", {}, [
+      el("p", {}, "공부 기록, 포인트와 꾸미기 아이템은 모두 그대로예요."),
+      el("p", {}, "화면을 밀어 교실을 둘러보고, 빈자리를 눌러 앉으세요."),
+      el("p", {}, "랭킹룸에서는 순위가 바뀌어도 고른 자리가 그대로예요."),
+    ]),
+  });
 }
 
 // 간단히 보기: 메뉴·확대 버튼·목표 막대를 접고 시간과 공부 버튼만 남긴다. 기기에 기억한다.

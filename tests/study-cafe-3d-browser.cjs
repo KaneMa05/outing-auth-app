@@ -15,12 +15,12 @@ const server = http.createServer((req, res) => {
 (async () => {
   await new Promise(r => server.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${server.address().port}`, browser = await chromium.launch({ channel: 'chrome' }), errors = [], missing = [];
-  const open = async (width, height, { category = 'online_managed', flag = '&cafe3d=1', cohort = '19', clock = false } = {}) => {
+  const open = async (width, height, { category = 'online_managed', cohort = '19', clock = false } = {}) => {
     const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, serviceWorkers: 'block' }), page = await context.newPage();
     if (clock) await page.clock.install({ time: new Date('2026-12-14T08:00:00+09:00') });
     await page.route('**/*', r => r.request().url().startsWith(base) ? r.continue() : r.abort());
     page.on('dialog', d => d.accept()); page.on('pageerror', e => errors.push(e.stack.split('\n').slice(0, 3).join(' | '))); page.on('response', r => { if (r.status() === 404 && r.url().includes('study-cafe-3d')) missing.push(r.url()); });
-    await page.goto(`${base}/?studentMode=online&onlineManagedTasks=1${flag}#home`);
+    await page.goto(`${base}/?studentMode=online&onlineManagedTasks=1#home`);
     await page.waitForFunction('typeof render==="function" && typeof state!=="undefined" && typeof isOnlineManagedTasksStudent==="function"'); await page.waitForTimeout(700);
     await page.evaluate(({ category, cohort }) => {
       state.students = [{ id:'20000', name:'테스트 수강생', studentCategory:category, cohort, className:'테스트반', track:'경찰직 - 공채(순경)', isActive:true }];
@@ -36,8 +36,8 @@ const server = http.createServer((req, res) => {
   const shot = (p, n) => p.screenshot({ path: path.join(out, n + '.png') });
   const tapSeat = async (p, n) => { await p.evaluate(n => { const [x, z] = cafe3dSeatCell(n), [l, t] = cafe3dPoint(x, z); cafe3d.x = cafe3d.root.clientWidth / 2 - l * cafe3d.zoom; cafe3d.y = cafe3d.root.clientHeight * .45 - t * cafe3d.zoom; placeStudyCafe3d(); }, n); const b = await p.locator(`.cafe3d-seat[data-study-cafe-physical-seat-number="${n}"]`).boundingBox(); await p.touchscreen.tap(b.x + b.width * .5, b.y + b.height * .55); await p.waitForTimeout(250); };
   try {
-    // 켜지 않은 기기와 다른 수강생 유형은 기존 화면 그대로다.
-    for (const options of [{ flag: '' }, { category: 'lecture' }]) { const p = await open(390, 844, options); await p.evaluate(() => navigate('study-shop')); await p.waitForTimeout(300); assert.equal(await p.getByText('핑크 헤드셋').count(), 0, '기존 화면 상점에는 새 아이템이 없다'); await p.evaluate(() => navigate('study-cafe')); await p.waitForTimeout(200); assert.equal(await p.locator('.cafe3d-page').count(), 0); assert(await p.locator('.study-cafe-room').count()); assert.equal(await p.locator('.cafe3d-visual').count(), 0); assert(await p.evaluate(() => document.body.classList.contains('student-online-mode'))); await shot(p, 'unchanged-' + (options.category || 'managed')); await p.context().close(); }
+    // 다른 수강생 유형은 기존 화면 그대로다.
+    for (const options of [{ category: 'lecture' }]) { const p = await open(390, 844, options); await p.evaluate(() => navigate('study-shop')); await p.waitForTimeout(300); assert.equal(await p.getByText('핑크 헤드셋').count(), 0, '기존 화면 상점에는 새 아이템이 없다'); await p.evaluate(() => navigate('study-cafe')); await p.waitForTimeout(200); assert.equal(await p.locator('.cafe3d-page').count(), 0); assert(await p.locator('.study-cafe-room').count()); assert.equal(await p.locator('.cafe3d-visual').count(), 0); assert(await p.evaluate(() => document.body.classList.contains('student-online-mode'))); await shot(p, 'unchanged-' + (options.category || 'managed')); await p.context().close(); }
     { const p = await open(390, 844, { cohort: '18' }); assert.deepEqual(await p.locator('.cafe3d-actions button').allInnerTexts(), ['꾸미기', '더보기']); await p.context().close(); } // 랭킹·통계 권한이 없는 기수
     for (const [w, h] of [[390, 844], [320, 640], [820, 1180]]) {
       const p = await open(w, h); await shot(p, `entry-${w}`); assert(await p.locator('.cafe3d-saver').isHidden());
@@ -98,6 +98,14 @@ const server = http.createServer((req, res) => {
       const changed = await p.evaluate(() => { const before = [...cafe3d.cells.values()].map(c => c.node.firstChild); STUDY_CAFE_PREVIEW_OCCUPANTS[13].todaySeconds = 11000; STUDY_CAFE_PREVIEW_SEATS[12].occupant.todaySeconds = 11000; refreshStudyCafeRankingRoomView(); return [...cafe3d.cells.values()].filter((c, i) => c.node.firstChild !== before[i]).length; }); assert(changed >= 1 && changed <= 3, 'changed ' + changed);
       console.log(`${w}px 통과`); await p.context().close();
     }
+    { // 온라인 관리반은 주소나 설정 없이 켜진다. 바뀐 화면 안내는 쓰던 학생에게 한 번만 뜬다
+      const p = await open(390, 844), welcome = () => p.locator('.info-modal', { hasText: '스터디카페가 새로워졌어요' }).count();
+      const reenter = async () => { await p.evaluate(() => { closeInfoModal(); navigate('home'); markStudyCafeAsUsed(); navigate('study-cafe'); }); await p.waitForTimeout(400); };
+      assert.equal(await p.locator('.cafe3d-page').count(), 1); await reenter(); assert.equal(await welcome(), 0, '처음 쓰는 학생에게는 안내하지 않는다');
+      await p.evaluate(() => localStorage.removeItem(getStudyCafeUsageStorageKey(CAFE3D_WELCOME_KEY, getAuthedStudent())));
+      await reenter(); assert.equal(await welcome(), 1); await shot(p, 'welcome-390'); await reenter(); assert.equal(await welcome(), 0);
+      await p.context().close();
+    }
     for (const width of [390, 320]) { // 자리 정보 창: 신고·차단은 우측 상단 메뉴를 눌러야 보인다
       const p = await open(width, 700), menu = p.locator('.cafe3d-safety-menu'), report = menu.getByRole('button', { name: '신고', exact: true });
       const card = () => p.evaluate(() => { window.OUTING_APP_CONFIG.studentContentSafetyEnabled = true; openStudyCafeMemberModal({ name: '아주긴닉네임을쓰는수강생', tone: 'navy', status: 'studying', statusMessage: '오늘도 화이팅', safetyRef: 'ref', todaySeconds: 60 }, 3); });
@@ -107,7 +115,7 @@ const server = http.createServer((req, res) => {
       await p.locator('.study-cafe-member-info-list').tap(); await report.waitFor({ state: 'hidden' });
       for (const [name, title] of [['신고', '부적절한 콘텐츠 신고'], ['작성자 차단', '작성자 차단']]) { if (!await menu.count()) await card(); await menu.locator('summary').tap(); await menu.getByRole('button', { name, exact: true }).tap(); assert.equal(await p.locator('.student-content-safety-modal > strong').innerText(), title); }
       await p.evaluate(() => openMyStudyCafeSeatDetail()); assert.equal(await menu.count(), 0); // 내 자리에는 없다
-      await p.evaluate(() => sessionStorage.removeItem(CAFE3D_STORAGE_KEY)); await card(); assert.equal(await menu.count(), 0); assert(await p.locator('.study-cafe-member-profile > .student-content-safety-actions').isVisible()); // 기존 화면은 그대로
+      await p.evaluate(() => { state.students[0].studentCategory = 'lecture'; }); await card(); assert.equal(await menu.count(), 0); assert(await p.locator('.study-cafe-member-profile > .student-content-safety-actions').isVisible()); // 기존 화면은 그대로
       await p.context().close();
     }
     { // 불러오는 화면: 교실 그림이 다 올 때까지 덮고, 다시 그려도 그대로 있다가 한 번에 걷힌다
