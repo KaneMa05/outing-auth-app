@@ -498,9 +498,6 @@ let studyCafeAutoPauseTimer = null;
 let studyCafeAutoPauseDeadline = 0;
 let studyCafeAutoPauseRecovery = null;
 let studyCafeAutoPauseRecoveryPromise = null;
-// 테스트 계정 진단용: 자동 일시정지를 일으킨 생명주기 신호를 기록한다.
-const STUDY_CAFE_AUTO_PAUSE_TRACE_STUDENT_ID = "99001";
-let studyCafeAutoPauseTrace = [];
 let studyCafeExternalStudentId = "";
 let studyCafeExternalAvailable = false;
 let studyCafeExternalVisit = null;
@@ -3015,17 +3012,17 @@ function bindStudyCafeLifecycleRefresh() {
   };
   const pauseWhenHidden = () => {
     if (document.visibilityState === "hidden") {
-      scheduleStudyCafeAutoPause(STUDY_CAFE_AUTO_PAUSE_DELAY_MS, "화면가려짐");
+      scheduleStudyCafeAutoPause(STUDY_CAFE_AUTO_PAUSE_DELAY_MS);
       return;
     }
     refreshWhenActive();
   };
   document.addEventListener("visibilitychange", pauseWhenHidden);
-  window.addEventListener("blur", () => scheduleStudyCafeAutoPause(STUDY_CAFE_AUTO_PAUSE_DELAY_MS, "포커스잃음"));
+  window.addEventListener("blur", () => scheduleStudyCafeAutoPause(STUDY_CAFE_AUTO_PAUSE_DELAY_MS));
   window.addEventListener("focus", refreshWhenActive);
   window.addEventListener("pageshow", refreshWhenActive);
   window.addEventListener("online", refreshWhenActive);
-  window.addEventListener("pagehide", () => scheduleStudyCafeAutoPause(0, "페이지닫힘"));
+  window.addEventListener("pagehide", () => scheduleStudyCafeAutoPause(0));
 }
 
 async function reconcileStudyCafeAfterBackgroundAutoPause(options = {}) {
@@ -3072,7 +3069,6 @@ async function reconcileStudyCafeAfterBackgroundAutoPause(options = {}) {
         // Keep the deadline even after success: confirm the seat and session
         // again on return, since the server can expire them during a long stay.
         if (studyCafePreviewState.running) {
-          traceStudyCafeAutoPause("정지(숨김중)");
           await pauseStudyCafeTimer({ automatic: true, deferAutoPauseModal: true });
         }
         return false;
@@ -3112,7 +3108,6 @@ async function reconcileStudyCafeAfterBackgroundAutoPause(options = {}) {
           return true;
         }
         if (attempt === 0) {
-          traceStudyCafeAutoPause(options.fromDeadline === true ? "정지(30초경과)" : "정지(복귀확인)");
           await pauseStudyCafeTimer({ automatic: true, deferAutoPauseModal: true });
           if (!isCurrent()) return false;
         }
@@ -11376,13 +11371,7 @@ function ensureStudyCafePreviewClock() {
   }, 1000);
 }
 
-function traceStudyCafeAutoPause(label) {
-  const time = new Date().toLocaleTimeString("ko-KR", { hour12: false });
-  const state = `${document.visibilityState === "hidden" ? "숨김" : "보임"}/${document.hasFocus() ? "포커스" : "포커스없음"}`;
-  studyCafeAutoPauseTrace = [...studyCafeAutoPauseTrace, `${label} ${time} ${state}`].slice(-8);
-}
-
-function scheduleStudyCafeAutoPause(delay = 0, trigger = "") {
+function scheduleStudyCafeAutoPause(delay = 0) {
   if (!studyCafePreviewState.selectedSeatId ||
       (!studyCafePreviewState.running && !studyCafeTimerActionPending && !studyCafeAutoPauseRecovery)) return;
   if (!studyCafeAutoPauseRecovery) {
@@ -11391,12 +11380,10 @@ function scheduleStudyCafeAutoPause(delay = 0, trigger = "") {
       seatId: studyCafePreviewState.selectedSeatId,
     };
     studyCafeAutoPauseDeadline = Date.now() + Math.max(0, Number(delay) || 0);
-    studyCafeAutoPauseTrace = [];
   } else if (delay <= 0) {
     studyCafeAutoPauseDeadline = Math.min(studyCafeAutoPauseDeadline, Date.now());
   }
   if (delay <= 0 || document.visibilityState === "hidden") studyCafeAutoPauseRecovery.leftPage = true;
-  traceStudyCafeAutoPause(trigger || "기타");
   window.clearTimeout(studyCafeAutoPauseTimer);
   studyCafeAutoPauseTimer = window.setTimeout(
     () => reconcileStudyCafeAfterBackgroundAutoPause({ fromDeadline: true }),
@@ -11509,10 +11496,6 @@ function showStudyCafeAutoPauseModal() {
       el("strong", {}, "타이머가 일시정지되었습니다"),
       el("p", {}, "다른 앱이나 창으로 이동하여 순공시간 측정을 자동으로 멈췄습니다."),
       el("p", {}, "계속 공부할지, 현재까지 기록하고 종료할지 선택해주세요."),
-      ...(String(getAuthedStudent()?.id || "") === STUDY_CAFE_AUTO_PAUSE_TRACE_STUDENT_ID && studyCafeAutoPauseTrace.length
-        ? [el("p", { className: "study-cafe-auto-pause-trace", style: "font-size:11px;color:#8a8f98;word-break:keep-all" },
-          `정지 원인: ${studyCafeAutoPauseTrace.join(" → ")}`)]
-        : []),
       resumeButton,
       stopButton,
       keepPausedButton,

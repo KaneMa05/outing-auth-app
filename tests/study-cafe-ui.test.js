@@ -323,15 +323,15 @@ assert.match(appSource, /if \(options\.retryWhenLoading !== false\)/);
 assert.match(appSource, /result\.ok && action !== "heartbeat"/);
 assert.match(appSource, /result\.error === "seat_taken"/);
 assert.match(appSource, /document\.addEventListener\("visibilitychange", pauseWhenHidden\)/);
-assert.match(appSource, /scheduleStudyCafeAutoPause\(STUDY_CAFE_AUTO_PAUSE_DELAY_MS, "[^"]+"\)/);
+assert.match(appSource, /scheduleStudyCafeAutoPause\(STUDY_CAFE_AUTO_PAUSE_DELAY_MS\)/);
 assert.match(appSource, /window\.addEventListener\("focus", refreshWhenActive\)/);
 assert.match(appSource, /window\.addEventListener\("pageshow", refreshWhenActive\)/);
-assert.match(appSource, /window\.addEventListener\("pagehide", \(\) => scheduleStudyCafeAutoPause\(0, "페이지닫힘"\)\)/);
+assert.match(appSource, /window\.addEventListener\("pagehide", \(\) => scheduleStudyCafeAutoPause\(0\)\)/);
 assert.match(appSource, /const STUDY_CAFE_AUTO_PAUSE_DELAY_MS = 30 \* 1000/);
 assert.match(appSource, /let studyCafeAutoPauseDeadline = 0/);
 assert.match(
   appSource,
-  /if \(document\.visibilityState === "hidden"\) \{\s*scheduleStudyCafeAutoPause\(STUDY_CAFE_AUTO_PAUSE_DELAY_MS, "화면가려짐"\)/
+  /if \(document\.visibilityState === "hidden"\) \{\s*scheduleStudyCafeAutoPause\(STUDY_CAFE_AUTO_PAUSE_DELAY_MS\)/
 );
 assert.match(
   appSource,
@@ -527,7 +527,7 @@ assert.match(
 );
 assert.match(
   appSource,
-  /function scheduleStudyCafeAutoPause\(delay = 0, trigger = ""\)[\s\S]*?studyCafeAutoPauseDeadline = Date\.now\(\) \+ Math\.max[\s\S]*?reconcileStudyCafeAfterBackgroundAutoPause/
+  /function scheduleStudyCafeAutoPause\(delay = 0\)[\s\S]*?studyCafeAutoPauseDeadline = Date\.now\(\) \+ Math\.max[\s\S]*?reconcileStudyCafeAfterBackgroundAutoPause/
 );
 assert.match(
   appSource,
