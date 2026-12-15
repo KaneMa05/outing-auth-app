@@ -188,9 +188,7 @@ function welcomeStudyCafe3d(student) {
   openInfoModal({
     title: "스터디카페가 새로워졌어요",
     content: el("div", {}, [
-      el("p", {}, "공부 기록, 포인트와 꾸미기 아이템은 모두 그대로예요."),
       el("p", {}, "화면을 밀어 교실을 둘러보고, 빈자리를 눌러 앉으세요."),
-      el("p", {}, "랭킹룸에서는 순위가 바뀌어도 고른 자리가 그대로예요."),
     ]),
   });
 }
