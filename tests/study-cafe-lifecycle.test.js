@@ -44,7 +44,7 @@ function harness({ fullscreen = false, privateSeat = false } = {}) {
   const c = {
     APP_MODE: "student", currentRoute: "study-timer", console, AbortController,
     Date: class extends Date { static now() { return now; } },
-    STUDY_CAFE_REQUEST_TIMEOUT_MS: 12000, STUDY_CAFE_AUTO_PAUSE_DELAY_MS: 30000,
+    STUDY_CAFE_REQUEST_TIMEOUT_MS: 12000, STUDY_CAFE_AUTO_PAUSE_DELAY_MS: 30000, isIosDevice: () => false,
     STUDY_CAFE_IDLE_RELEASE_MS: 900000, STUDY_CAFE_IDLE_RELEASE_RETRY_MS: 10000,
     studyCafePendingRequests: new Set(), studyCafeTimerActionPending: false,
     studyCafeAutoPauseRecovery: null, studyCafeAutoPauseRecoveryPromise: null,
@@ -179,6 +179,18 @@ test("blur while the page stays visible and focused does not pause", async () =>
   assert.equal(h.requests.length, 0);
   assert.equal(h.c.studyCafeAutoPauseRecovery, null);
   assert.equal(h.modal(), null);
+});
+
+test("iOS blur while visible does not pause even when hasFocus() is false", async () => {
+  const h = harness(); h.c.isIosDevice = () => true; h.c.document.focused = false;
+  h.events.blur(); h.jump(30000); await h.runDue();
+  assert.equal(h.requests.length, 0);
+  assert.equal(h.c.studyCafeAutoPauseRecovery, null);
+});
+
+test("iOS background still pauses after the deadline", async () => {
+  const h = harness(); h.c.isIosDevice = () => true; h.hide(); h.jump(30000); await h.runDue();
+  assert.equal(h.server.status, "paused");
 });
 
 test("blur with lost focus still pauses after the deadline", async () => {

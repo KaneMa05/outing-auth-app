@@ -1,5 +1,6 @@
-const CACHE_NAME = "outing-auth-app-v646-cafe-blur-pause";
+const CACHE_NAME = "outing-auth-app-v647-cafe-blur-ios";
 const APP_SHELL = [
+  "/app.js?v=20261215-cafe-blur-ios",
   "/app.js?v=20261215-cafe-blur-pause",
   "/app.js?v=20261215-cafe-lecture-site",
   "/study-cafe-3d.js?v=20261215-cafe-lecture-site",

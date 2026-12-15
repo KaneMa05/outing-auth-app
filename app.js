@@ -3039,9 +3039,10 @@ async function reconcileStudyCafeAfterBackgroundAutoPause(options = {}) {
   const isCurrent = () => studyCafeAutoPauseRecovery === recovery &&
     String(getAuthedStudent()?.id || "") === recovery.studentId;
   // A blur-only absence (e.g. iOS WebView missing its focus event) must not pause
-  // a student who is still looking at the screen.
+  // a student who is still looking at the screen. iOS WKWebView can report
+  // hasFocus() false while visible, so a visible page counts as present there.
   if (!isCurrent() || (options.fromDeadline === true && !recovery.leftPage &&
-      document.visibilityState !== "hidden" && document.hasFocus())) {
+      document.visibilityState !== "hidden" && (document.hasFocus() || isIosDevice()))) {
     clearStudyCafeAutoPauseRecovery();
     closeStudyCafeAutoPauseModal();
     return false;
