@@ -3153,7 +3153,7 @@ function ensureStudyCafeRemoteTimers() {
     studyCafeRemoteState.heartbeatTimer = window.setInterval(() => {
       if (
         document.visibilityState !== "hidden" &&
-        document.hasFocus() &&
+        (document.hasFocus() || isIosDevice()) && // iOS WKWebView can report false while visible
         !isStudyCafeTimerRecoveryRequired() &&
         !studyCafeTimerActionPending &&
         !studyCafeExternalVisit &&

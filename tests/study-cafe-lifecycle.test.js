@@ -200,6 +200,22 @@ test("iOS blur while visible does not pause even when hasFocus() is false", asyn
   assert.equal(h.c.studyCafeAutoPauseRecovery, null);
 });
 
+test("heartbeat continues on a visible iOS page without focus, but not elsewhere or when hidden", async () => {
+  for (const [ios, focused, hidden, sent] of [[true, false, false, 1], [true, false, true, 0], [false, false, false, 0], [false, true, false, 1]]) {
+    const h = harness(); let beat;
+    Object.assign(h.c, {
+      isIosDevice: () => ios, studyCafeExternalVisit: null, STUDY_CAFE_SAFETY_REFRESH_INTERVAL_MS: 120000,
+      ensureStudyCafeRealtimeSubscription() {}, ensureStudyCafePreviewClock() {}, ensureStudyCafeRankingRoomRefresh() {},
+    });
+    h.c.window.setInterval = (callback, delay) => { if (delay === 30000) beat = callback; return 1; };
+    vm.runInContext(extract("ensureStudyCafeRemoteTimers"), h.c);
+    h.c.ensureStudyCafeRemoteTimers();
+    h.c.document.focused = focused; if (hidden) h.c.document.visibilityState = "hidden";
+    beat(); await flush();
+    assert.equal(h.requests.filter((action) => action === "heartbeat").length, sent, JSON.stringify({ ios, focused, hidden }));
+  }
+});
+
 test("iOS background still pauses after the deadline", async () => {
   const h = harness(); h.c.isIosDevice = () => true; h.hide(); h.jump(30000); await h.runDue();
   assert.equal(h.server.status, "paused");
