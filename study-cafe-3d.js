@@ -323,14 +323,15 @@ function renderStudyCafe3dGoal() {
 function updateStudyCafe3dClock() {
   if (!cafe3d.root) return;
   const seconds = getStudyCafeMemberSeconds(null, true);
+  const goalSeconds = OnlineManagedRules.STUDY_GOAL.defaultDaily * 60;
   const weekday = OnlineManagedRules.kstWeekday(formatStudyBusinessDateKey(new Date())) < 5;
   const goal = cafe3d.dock.querySelector("[data-cafe3d-goal]");
   if (goal) {
     goal.hidden = !weekday;
-    goal.querySelector("b").style.width = `${Math.min(100, seconds / OM_STUDY_DAILY_GOAL_SECONDS * 100)}%`;
+    goal.querySelector("b").style.width = `${Math.min(100, seconds / goalSeconds * 100)}%`;
     const [left, right] = goal.querySelectorAll("span");
-    left.textContent = `오늘 목표 ${omStudyDuration(OM_STUDY_DAILY_GOAL_SECONDS)}`;
-    right.textContent = seconds < OM_STUDY_DAILY_GOAL_SECONDS ? `${omStudyDuration(Math.max(60, OM_STUDY_DAILY_GOAL_SECONDS - seconds))} 남음` : "목표를 채웠어요";
+    left.textContent = `오늘 목표 ${omStudyDuration(goalSeconds)}`;
+    right.textContent = seconds < goalSeconds ? `${omStudyDuration(Math.max(60, goalSeconds - seconds))} 남음` : "목표를 채웠어요";
   }
   updateStudyCafe3dBlack();
 }
