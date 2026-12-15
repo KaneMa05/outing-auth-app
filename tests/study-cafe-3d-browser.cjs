@@ -50,6 +50,13 @@ const server = http.createServer((req, res) => {
       await p.locator('.info-modal button', { hasText: /^(확인|선택)/ }).last().click(); await p.waitForSelector('.study-cafe-countdown-overlay'); await shot(p, `countdown-${w}`);
       await p.waitForFunction(() => studyCafePreviewState.running, null, { timeout: 8000 }); await p.waitForTimeout(500);
       assert.equal(await p.locator('.cafe3d-seat.mine').getAttribute('data-study-cafe-physical-seat-number'), '20'); await shot(p, `studying-${w}`);
+      { // 간단히 보기: 메뉴를 접고 시간·공부 버튼만 남기며, 다시 열 수 있고 다음에 들어와도 유지된다
+        const box = () => p.evaluate(() => { const r = q => document.querySelector(q)?.getBoundingClientRect(), seen = q => { const n = document.querySelector(q); return Boolean(n && n.offsetParent); }, c = r('.cafe3d-calm'), t = document.querySelector('.cafe3d-title'); return { calm: c.width >= 44 && c.height >= 44 && c.right <= innerWidth, fits: t.scrollWidth <= t.clientWidth + 1, actions: seen('.cafe3d-actions'), zoom: seen('.cafe3d-zoom'), saver: seen('.cafe3d-saver'), time: seen('.cafe3d-run time'), main: seen('.cafe3d-run .main') }; });
+        assert.deepEqual(await box(), { calm: true, fits: true, actions: true, zoom: true, saver: true, time: true, main: true });
+        await p.locator('.cafe3d-calm').click(); await p.waitForTimeout(150); assert.deepEqual(await box(), { calm: true, fits: true, actions: false, zoom: false, saver: true, time: true, main: true }); await shot(p, `calm-${w}`);
+        await p.evaluate(() => navigate('mypage')); await p.evaluate(() => navigate('study-cafe')); await p.waitForTimeout(200); assert.equal(await p.locator('.cafe3d-calm').getAttribute('aria-pressed'), 'true');
+        await p.locator('.cafe3d-calm').click(); await p.waitForTimeout(150); assert.equal((await box()).actions, true);
+      }
       { // 절전 버튼: 공부 중 바로 보이고, 잘리거나 다른 버튼과 겹치지 않으며, 한 번에 켜진다
         const r = await p.evaluate(() => { const box = q => document.querySelector(q).getBoundingClientRect(), a = box('.cafe3d-saver'), n = document.querySelector('.cafe3d-saver'), hit = q => { const b = box(q); return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top; }; return { w: a.width, h: a.height, left: a.left, clipped: n.scrollWidth > n.clientWidth, overlap: ['.cafe3d-zoom', '.cafe3d-dock', '.cafe3d-hud .cafe3d-actions'].some(hit) }; });
         assert(r.w >= 44 && r.h >= 44 && r.left >= 0 && !r.clipped && !r.overlap, JSON.stringify(r));

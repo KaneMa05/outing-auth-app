@@ -1,5 +1,7 @@
-const CACHE_NAME = "outing-auth-app-v642-cafe3d-awake";
+const CACHE_NAME = "outing-auth-app-v643-cafe3d-calm";
 const APP_SHELL = [
+  "/study-cafe-3d.js?v=20261215-cafe3d-calm",
+  "/study-cafe-3d.css?v=20261215-cafe3d-calm",
   "/app.js?v=20261214-cafe3d-awake",
   "/app.js?v=20261214-cafe3d",
   "/study-shop.js?v=20261214-cafe3d",

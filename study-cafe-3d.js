@@ -11,6 +11,7 @@ const CAFE3D_ROWS = [3.15, 5.35, 7.55, 9.75, 12.9, 15.1, 17.3, 19.5];
 const CAFE3D_PLANTS = [[8.05, 4.3], [8.05, 8.7], [8.05, 14], [8.05, 18.4]];
 const CAFE3D_ASSET_VERSION = "20261214";
 const CAFE3D_STILL_MS = 60 * 1000;
+const CAFE3D_CALM_KEY = "ronpark-study-cafe-3d-calm";
 const cafe3d = { root: null, world: null, seats: null, cells: new Map(), x: 0, y: 0, zoom: 1, centered: "", touches: new Map(), moved: false, pinch: null, start: null, seen: null, stillTimer: null, sheet: "" };
 
 try {
@@ -147,7 +148,21 @@ function renderStudyCafe3dPage(student) {
   return cafe3d.root;
 }
 
+// 간단히 보기: 메뉴·확대 버튼·목표 막대를 접고 시간과 공부 버튼만 남긴다. 기기에 기억한다.
+function isStudyCafe3dCalm() {
+  try { return localStorage.getItem(CAFE3D_CALM_KEY) === "true"; } catch { return false; }
+}
+
+function toggleStudyCafe3dCalm() {
+  const calm = !isStudyCafe3dCalm();
+  try { localStorage.setItem(CAFE3D_CALM_KEY, String(calm)); } catch { /* 이번 방문에만 적용한다. */ }
+  renderStudyCafeStateUpdate();
+  window.requestAnimationFrame(() => cafe3d.root.querySelector(".cafe3d-calm")?.focus({ preventScroll: true }));
+}
+
 function updateStudyCafe3dHud(student, browsing) {
+  const calm = isStudyCafe3dCalm();
+  cafe3d.root.classList.toggle("calm", calm);
   const count = getStudyCafeFocusedCount();
   const allowed = getAllowedStudentRoutes(getStudentCategory(student));
   const action = (label, icon, onclick) => el("button", { type: "button", onclick }, [el("i", { className: `cafe3d-icon ${icon}`, ariaHidden: "true" }), label]);
@@ -157,7 +172,12 @@ function updateStudyCafe3dHud(student, browsing) {
         el("h2", {}, "스터디카페"),
         el("p", { role: "status" }, Number.isFinite(count) ? `${count}명이 함께 공부 중` : "실시간 인원 연결 중"),
       ]),
-      browsing ? button("내 스터디룸", "cafe3d-return", "button", returnToOwnStudyRoom) : renderStudyCafeShopChip(student),
+      el("div", { className: "cafe3d-title-actions" }, [
+        browsing ? button("내 스터디룸", "cafe3d-return", "button", returnToOwnStudyRoom) : renderStudyCafeShopChip(student),
+        el("button", { type: "button", className: "cafe3d-calm", ariaPressed: String(calm), ariaLabel: calm ? "메뉴 다시 보기" : "메뉴 숨기기", onclick: toggleStudyCafe3dCalm }, [
+          el("i", { className: `cafe3d-icon ${calm ? "eye" : "eye-off"}`, ariaHidden: "true" }), calm ? "메뉴" : "숨기기",
+        ]),
+      ]),
     ]),
     el("div", { className: "cafe3d-actions" }, [
       allowed.has("study-ranking") ? action("랭킹", "rank", () => navigate("study-ranking")) : null,
@@ -375,7 +395,7 @@ function bindStudyCafe3dGestures() {
   const { root, world, touches } = cafe3d;
   const point = (event) => { const box = root.getBoundingClientRect(); return [event.clientX - box.left, event.clientY - box.top]; };
   const middle = () => { const [a, b] = [...touches.values()]; return { distance: Math.max(1, Math.hypot(a[0] - b[0], a[1] - b[1])), x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 }; };
-  const overUi = (target) => Boolean(target.closest(".cafe3d-hud, .cafe3d-dock, .cafe3d-zoom, .cafe3d-saver, .study-cafe-seat-loading"));
+  const overUi = (target) => Boolean(target.closest(".cafe3d-hud .cafe3d-title-actions, .cafe3d-hud .cafe3d-actions, .cafe3d-hud .study-cafe-room-tabs, .cafe3d-dock, .cafe3d-zoom, .cafe3d-saver, .study-cafe-seat-loading"));
   for (const type of ["pointerdown", "keydown", "wheel"]) root.addEventListener(type, wakeStudyCafe3d, { capture: true, passive: true });
   root.addEventListener("pointerdown", (event) => {
     if (overUi(event.target) || touches.size > 1) return;
