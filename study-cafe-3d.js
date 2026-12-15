@@ -220,7 +220,7 @@ function updateStudyCafe3dHud(student, browsing) {
       el("div", { className: "cafe3d-title-actions" }, [
         browsing ? button("내 스터디룸", "cafe3d-return", "button", returnToOwnStudyRoom) : renderStudyCafeShopChip(student),
         el("button", { type: "button", className: "cafe3d-calm", ariaPressed: String(calm), ariaLabel: calm ? "메뉴 다시 보기" : "메뉴 숨기기", onclick: toggleStudyCafe3dCalm }, [
-          el("i", { className: `cafe3d-icon ${calm ? "eye" : "eye-off"}`, ariaHidden: "true" }), calm ? "메뉴" : "숨기기",
+          el("i", { className: `cafe3d-icon ${calm ? "eye" : "eye-off"}`, ariaHidden: "true" }), el("span", {}, calm ? "메뉴" : "숨기기"),
         ]),
       ]),
     ]),
@@ -563,7 +563,7 @@ function syncStudyCafe3dBlack() {
   const show = isStudyCafe3dEnabled() && currentRoute === "study-cafe" && isStudyCafePowerSavingEnabled();
   const current = document.querySelector(".cafe3d-black");
   if (show === Boolean(current)) return;
-  if (!show) { current.remove(); return; }
+  if (!show) { current.remove(); syncStudentThemeColor(); return; }
   let slid = 0;
   const unlock = () => setStudyCafe3dPowerSaving(false);
   const slider = el("input", { type: "range", min: "0", max: "100", value: "0", ariaLabel: "밀어서 잠금 해제" });
@@ -575,6 +575,7 @@ function syncStudyCafe3dBlack() {
     el("div", { className: "cafe3d-black-copy" }, [el("p", {}, "론박스터디"), el("time", { "data-study-member-time": "mine" }), el("p", { "data-cafe3d-black-subject": "true" })]),
     el("label", {}, [el("span", {}, "밀어서 잠금 해제"), slider]),
   ]));
+  syncStudentThemeColor();
   updateStudyCafe3dBlack();
   slider.focus({ preventScroll: true });
 }

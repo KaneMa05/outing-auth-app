@@ -387,7 +387,7 @@ assert.match(appSource, /const allowedRoutes = getAllowedStudentRoutes\(category
 assert.match(appSource, /function defaultRoute\(\) \{\s*return "home";/);
 assert.match(appSource, /document\.body\.classList\.toggle\("student-online-mode", onlineMode\)/);
 assert.match(appSource, /document\.documentElement\.classList\.toggle\("student-online-mode", onlineMode\)/);
-assert.match(appSource, /themeColor\.setAttribute\("content", onlineMode \? "#0b2746" : "#f3f7fb"\)/);
+assert.match(appSource, /themeColor\.setAttribute\("content", document\.querySelector\("\.cafe3d-black"\) \? "#050f1c" : onlineMode \? "#0b2746" : "#f3f7fb"\)/);
 assert.match(styleSource, /html\.student-online-mode\s*\{[^}]*background: #0b2746/);
 assert.match(appSource, /function openStudentDdayModal\(\)/);
 assert.match(appSource, /function openAdminStudentDdayModal\(\)/);

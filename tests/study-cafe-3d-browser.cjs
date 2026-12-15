@@ -44,6 +44,10 @@ const server = http.createServer((req, res) => {
       assert.equal(await p.locator('.cafe3d-seat').count(), 48); assert.equal(await p.locator('.cafe3d-seat.occupied').count(), 6); assert.equal(await p.locator('.cafe3d-memo').count(), 3);
       assert.equal(await p.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
       await tapSeat(p, 1); assert.match(await p.locator('.info-modal').innerText(), /새벽수달/); await shot(p, `member-${w}`); await p.evaluate('closeInfoModal()');
+      { // 상태메시지가 있어도 자리 카드의 캐릭터 크기는 같고, 메시지와 겹치지 않는다
+        const card = async statusMessage => { await p.evaluate(statusMessage => openStudyCafeMemberModal({ ...STUDY_CAFE_PREVIEW_SEATS.find(x => x.occupant).occupant, statusMessage }, 1), statusMessage); const r = await p.evaluate(() => { const box = q => document.querySelector(q)?.getBoundingClientRect(), s = box('.study-cafe-member-seat-scene'); return { width: s.width, gap: s.top - (box('.study-cafe-member-status-message')?.bottom ?? s.top) }; }); await p.evaluate('closeInfoModal()'); return r; };
+        const plain = await card(''), message = await card('합격할 때까지 매일 열 시간씩 끝까지 버텨보자'); assert.equal(message.width, plain.width); assert(message.gap >= 0);
+      }
       // 빈자리 → 과목 → 3초 → 타이머
       await tapSeat(p, 20); assert.match(await p.locator('.info-modal').innerText(), /과목/); await shot(p, `subject-${w}`);
       await p.evaluate(() => { const m = document.querySelector('.info-modal'); (m.querySelector('input[type=radio], [role=radio], .study-cafe-subject-option, .study-cafe-subject-button') || m.querySelectorAll('button')[1]).click(); });
@@ -51,7 +55,7 @@ const server = http.createServer((req, res) => {
       await p.waitForFunction(() => studyCafePreviewState.running, null, { timeout: 8000 }); await p.waitForTimeout(500);
       assert.equal(await p.locator('.cafe3d-seat.mine').getAttribute('data-study-cafe-physical-seat-number'), '20'); await shot(p, `studying-${w}`);
       { // 간단히 보기: 메뉴를 접고 시간·공부 버튼만 남기며, 다시 열 수 있고 다음에 들어와도 유지된다
-        const box = () => p.evaluate(() => { const r = q => document.querySelector(q)?.getBoundingClientRect(), seen = q => { const n = document.querySelector(q); return Boolean(n && n.offsetParent); }, c = r('.cafe3d-calm'), t = document.querySelector('.cafe3d-title'); return { calm: c.width >= 44 && c.height >= 44 && c.right <= innerWidth, fits: t.scrollWidth <= t.clientWidth + 1, actions: seen('.cafe3d-actions'), zoom: seen('.cafe3d-zoom'), saver: seen('.cafe3d-saver'), time: seen('.cafe3d-run time'), main: seen('.cafe3d-run .main') }; });
+        const box = () => p.evaluate(() => { const r = q => document.querySelector(q)?.getBoundingClientRect(), seen = q => { const n = document.querySelector(q); return Boolean(n && n.offsetParent); }, c = r('.cafe3d-calm'), t = document.querySelector('.cafe3d-title'); return { calm: c.width >= 44 && c.height >= 44 && c.right <= innerWidth, fits: t.scrollWidth <= t.clientWidth + 1 && (h => h.scrollWidth <= h.clientWidth && h.clientHeight < parseFloat(getComputedStyle(h).fontSize) * 2)(t.querySelector('h2')), actions: seen('.cafe3d-actions'), zoom: seen('.cafe3d-zoom'), saver: seen('.cafe3d-saver'), time: seen('.cafe3d-run time'), main: seen('.cafe3d-run .main') }; });
         assert.deepEqual(await box(), { calm: true, fits: true, actions: true, zoom: true, saver: true, time: true, main: true });
         await p.locator('.cafe3d-calm').click(); await p.waitForTimeout(150); assert.deepEqual(await box(), { calm: true, fits: true, actions: false, zoom: false, saver: true, time: true, main: true }); await shot(p, `calm-${w}`);
         await p.evaluate(() => navigate('mypage')); await p.evaluate(() => navigate('study-cafe')); await p.waitForTimeout(200); assert.equal(await p.locator('.cafe3d-calm').getAttribute('aria-pressed'), 'true');
@@ -86,8 +90,9 @@ const server = http.createServer((req, res) => {
       await p.evaluate(() => navigate('study-cafe')); await p.waitForTimeout(400); assert.equal(await p.locator('.cafe3d-seat').count(), 48);
       await p.locator('.cafe3d-actions button', { hasText: '더보기' }).click(); await shot(p, `more-${w}`); await p.locator('.cafe3d-sheet-row', { hasText: '불꽃' }).click(); await p.waitForTimeout(300); assert.equal(await p.locator('.study-cafe-fire-guide-card').count(), 6); await shot(p, `fire-${w}`); await p.evaluate('closeInfoModal()');
       await p.locator('.cafe3d-actions button', { hasText: '더보기' }).click(); await p.locator('.cafe3d-sheet-row', { hasText: '절전' }).click(); await p.waitForSelector('.cafe3d-black'); await shot(p, `black-${w}`);
+      const theme = () => p.locator('meta[name="theme-color"]').getAttribute('content'); assert.equal(await theme(), '#050f1c'); await p.evaluate(() => render()); assert.equal(await theme(), '#050f1c', '절전 중 다시 그려도 상단·하단은 어둡다');
       const b = await p.locator('.cafe3d-black input').boundingBox(), y = b.y + b.height / 2; await p.mouse.click(b.x + b.width - 20, y); assert.equal(await p.locator('.cafe3d-black').count(), 1);
-      await p.mouse.move(b.x + 30, y); await p.mouse.down(); await p.mouse.move(b.x + b.width - 4, y, { steps: 16 }); await p.mouse.up(); assert.equal(await p.locator('.cafe3d-black').count(), 0); assert.equal(await p.evaluate(() => localStorage.getItem('study-cafe-power-saving')), 'false');
+      await p.mouse.move(b.x + 30, y); await p.mouse.down(); await p.mouse.move(b.x + b.width - 4, y, { steps: 16 }); await p.mouse.up(); assert.equal(await p.locator('.cafe3d-black').count(), 0); assert.equal(await p.evaluate(() => localStorage.getItem('study-cafe-power-saving')), 'false'); assert.equal(await theme(), '#f3f7fb');
       // 끝까지 줄이면 48석과 선생님이 메뉴와 공부 패널 사이에 모두 들어온다.
       for (let i = 0; i < 8; i++) await p.evaluate(() => stepStudyCafe3dZoom(1 / 1.5));
       assert.deepEqual(await p.evaluate(() => { const top = cafe3d.hud.offsetHeight, bottom = cafe3d.dock.offsetTop; return [...cafe3d.world.querySelectorAll('.cafe3d-seat, img[src*="teacher_"]')].filter(n => { const b = n.getBoundingClientRect(); return b.left < 0 || b.right > innerWidth || b.top < top - 1 || b.bottom > bottom + 1; }).length; }), 0); await shot(p, `all-${w}`);

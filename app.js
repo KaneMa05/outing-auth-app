@@ -5812,8 +5812,7 @@ function updateStudentNavigationVisibility() {
   document.body.classList.toggle("student-online-managed-mode", onlineManagedMode);
   document.body.classList.toggle("student-lecture-mode", lectureMode);
   document.body.classList.toggle("student-study-mode", studyMode);
-  const themeColor = document.querySelector('meta[name="theme-color"]');
-  if (themeColor) themeColor.setAttribute("content", onlineMode ? "#0b2746" : "#f3f7fb");
+  syncStudentThemeColor();
   updateStudentDdayHeader();
   if ((onlineMode || onlineManagedWhite) && student) ensureStudentNotificationInboxLoaded(student);
   else document.querySelectorAll("[data-student-notification-badge]").forEach((badge) => { badge.hidden = true; });
@@ -5831,6 +5830,13 @@ function updateStudentNavigationVisibility() {
   const studyFooter = document.querySelector(".study-cafe-footer-menu");
   if (normalFooter) normalFooter.setAttribute("aria-hidden", studyMode ? "true" : "false");
   if (studyFooter) studyFooter.setAttribute("aria-hidden", studyMode ? "false" : "true");
+}
+
+// 기기 상단·하단 색. 설치된 iOS 앱은 등록된 색(#0b2746, #050f1c, #f2f5f7)만 받으므로 검은 절전 화면에는 #050f1c를 쓴다.
+function syncStudentThemeColor() {
+  const themeColor = document.querySelector('meta[name="theme-color"]');
+  const onlineMode = document.documentElement.classList.contains("student-online-mode");
+  if (themeColor) themeColor.setAttribute("content", document.querySelector(".cafe3d-black") ? "#050f1c" : onlineMode ? "#0b2746" : "#f3f7fb");
 }
 
 function renderStudyCafeHomeCard(student) {
@@ -10429,7 +10435,8 @@ function openStudyCafeFireGuide() {
       fire.removeAttribute("data-study-fire-mode");
     }
     return el("div", { className: "study-cafe-fire-guide-card" }, [
-      el("strong", {}, hour ? `${hour}시간` : "기본"),
+      // 입체 화면의 불꽃은 실제 이름표처럼 글자 옆에 두어 캐릭터를 가리지 않는다.
+      el("strong", {}, [scene.querySelector(".cafe3d-fire"), hour ? `${hour}시간` : "기본"]),
       el("div", { className: "study-cafe-fire-guide-character", "aria-hidden": "true" }, scene),
       el("span", {}, StudyCharacterStyles.fire.names[index]),
     ]);
