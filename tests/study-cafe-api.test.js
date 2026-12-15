@@ -474,6 +474,10 @@ const originalKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
     if (url.endsWith("/rpc/validate_student_device")) {
       return jsonResponse({ valid: true, device_id: "device-1", active_count: 1 });
     }
+    if (url.endsWith("/rpc/study_cafe_bot_appearance")) {
+      return jsonResponse([{ student_id: "20003", seat_number: 3, avatar_tone: "blue", equipment: [] }]);
+    }
+    if (url.includes("students?student_category=eq.online_managed")) return jsonResponse([{ id: "20001" }, { id: "20003" }]);
     if (url.includes("/students?")) {
       return jsonResponse([{ id: "20001", name: "tester", track: "public", student_category: "online_managed", is_active: true }]);
     }
@@ -490,7 +494,7 @@ const originalKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
         ownPresence: [],
         activeSessions: [],
         sessions: [],
-        presence: [{ student_id: "20001", seat_number: 1, status: "studying" }, { student_id: "20002", seat_number: 2, status: "studying" }],
+        presence: [{ student_id: "20001", seat_number: 1, status: "studying" }, { student_id: "20002", seat_number: 2, status: "studying" }, { student_id: "20003", seat_number: 3, status: "studying" }],
         onlineStudents: [{ id: "20001", name: "tester", track: "public" }, { id: "20002", name: "lecture", track: "public" }],
       });
     }
@@ -505,8 +509,8 @@ const originalKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   assert.equal(loaded.payload.ok, true);
   assert.deepEqual(loaded.payload.subjects, ["law"]);
   assert.equal(loaded.payload.profile.nickname, "tester");
-  // 관리반 학생만 표시가 붙고, 그 목록은 다시 읽지 않는다.
-  assert.deepEqual(loaded.payload.room.map((member) => member.managed === true), [true, false]);
+  // 봇을 뺀 관리반 학생만 표시가 붙고, 그 목록은 다시 읽지 않는다.
+  assert.deepEqual(loaded.payload.room.map((member) => member.managed === true), [true, false, false]);
   const managedReads = () => loadRequests.filter((request) => request.url.includes("students?student_category=eq.online_managed")).length;
   assert.equal(managedReads(), 1);
   await invoke({ action: "load", studentId: "20001", deviceToken: "device-secret" });

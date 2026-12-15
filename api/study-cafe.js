@@ -857,7 +857,7 @@ async function buildStudyCafeSnapshot(student, now) {
         hairStyle: characterHair.normalize(profileMap.get(row.student_id)?.hair_style),
         statusMessage: normalizeStoredStatusMessage(profileMap.get(row.student_id)?.status_message),
         todaySeconds: totalsByStudent.get(row.student_id) || 0,
-        ...(managedIds.has(row.student_id) ? { managed: true } : {}),
+        ...(managedIds.has(row.student_id) && !botAppearance ? { managed: true } : {}),
         isMine: row.student_id === studentId,
       };
     }),
