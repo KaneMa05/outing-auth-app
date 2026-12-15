@@ -446,7 +446,7 @@ function createService(deps = {}) {
       stage2.dailySubmissions(extra.dailyTasks, [student]),
       reports.studentList(student),
       // 순공시간을 못 읽어도 홈은 연다. 0시간으로 오해하지 않게 null로 알린다.
-      stage3.studyProgress(student, config).catch((error) => {
+      stage3.studyProgress(student).catch((error) => {
         console.error("online_managed_study_progress_failed", error?.status || "", String(error?.message || "").slice(0, 120));
         return null;
       }),

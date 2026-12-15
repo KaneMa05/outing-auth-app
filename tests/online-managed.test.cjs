@@ -1136,6 +1136,10 @@ test("student overview adds today's and this week's study-cafe time by the 4am s
   assert.equal((await f.service.studentOverview(f.student)).studyTime.date, "2027-01-18");
   f.state.now = new Date("2027-01-19T03:00:00.000Z");
   assert.deepEqual((await f.service.studentOverview(f.student)).studyTime, { date: "2027-01-19", todaySeconds: 0, weekSeconds: 4200 });
+  // 개강(2026-12-28) 전에도 순공시간을 보낸다.
+  f.state.now = new Date("2026-12-15T03:00:00.000Z");
+  f.tables.study_cafe_sessions = [row(5, "2026-12-15T01:00:00.000Z", 1800)];
+  assert.deepEqual((await f.service.studentOverview(f.student)).studyTime, { date: "2026-12-15", todaySeconds: 1800, weekSeconds: 1800 });
 });
 
 test("students set their own study challenge goal and admins can read it", async () => {
