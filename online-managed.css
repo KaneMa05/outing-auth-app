@@ -41,6 +41,7 @@
 .om-study-time progress::-webkit-progress-value { background: #075da4; border-radius: 8px; }
 .om-study-time progress::-moz-progress-bar { background: #075da4; border-radius: 8px; }
 .om-study-time .om-link { min-height: 44px; margin: -12px 0; }
+.om-study-time .om-study-goal-edit { justify-self: end; }
 .om-week-left { grid-template-columns: 1fr auto; align-items: center; }
 .om-error { border-color: #f3c7bf; }
 .om-skeleton { min-height: 120px; }

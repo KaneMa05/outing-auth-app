@@ -1138,6 +1138,27 @@ test("student overview adds today's and this week's study-cafe time by the 4am s
   assert.deepEqual((await f.service.studentOverview(f.student)).studyTime, { date: "2027-01-19", todaySeconds: 0, weekSeconds: 4200 });
 });
 
+test("students set their own study challenge goal and admins can read it", async () => {
+  const f = stage2Fixture(true);
+  assert.equal((await f.service.studentOverview(f.student)).studyGoal, null);
+  const goal = { dailyMinutes: 390, weeklyMinutes: 2400 };
+  assert.deepEqual(await f.service.saveStudyGoal(f.student, goal), { ok: true, studyGoal: goal });
+  await f.service.saveStudyGoal(f.student, { ...goal, weeklyMinutes: 2100, studentId: "other" });
+  assert.deepEqual(f.tables.online_managed_study_goals.map((row) => [row.student_id, row.daily_minutes, row.weekly_minutes]), [[f.student.id, 390, 2100]]);
+  const saved = { dailyMinutes: 390, weeklyMinutes: 2100 };
+  assert.deepEqual((await f.service.studentOverview(f.student)).studyGoal, saved);
+  assert.deepEqual((await f.service.studentDetail(adminActor, { studentId: f.student.id, month: "2027-01" })).studyGoal, saved);
+  for (const [dailyMinutes, weeklyMinutes] of [[30, 1800], [990, 1800], [310, 1800], [300, 240], [300, 6060], [300, 1830], ["300", 1800], [undefined, 1800]]) {
+    await assert.rejects(f.service.saveStudyGoal(f.student, { dailyMinutes, weeklyMinutes }), /invalid_study_goal/);
+  }
+  // 목표 표를 못 읽어도 홈은 열리고, 목표는 '안 정함'(null)과 구분된다.
+  const broken = createRawService({ now: () => f.state.now, access: { globalEnabled: () => false },
+    requestStore: (method, path, ...rest) => path.startsWith("online_managed_study_goals") ? Promise.reject(new Error("store_error")) : f.store(method, path, ...rest) });
+  const overview = await broken.studentOverview(f.student);
+  assert.equal(overview.ok, true);
+  assert.equal(overview.studyGoal, undefined);
+});
+
 test("stage3 in-app notices reflect upcoming deadlines, exemptions, returned work and penalty standing", () => {
   const now = new Date("2027-01-18T03:00:00Z");
   const task = (id, due, kind = "wrong_note") => ({
@@ -1684,6 +1705,22 @@ test('push log migration is additive and service-role only', async (t) => {
   await db.exec("insert into online_managed_push_log(key, student_id, kind) values ('deadline_x_99001','99001','deadline') on conflict (key) do nothing; insert into online_managed_push_log(key, student_id, kind) values ('deadline_x_99001','99001','deadline') on conflict (key) do nothing;");
   assert.equal((await db.query('select count(*)::int n from online_managed_push_log')).rows[0].n, 1);
   await assert.rejects(db.exec("insert into online_managed_push_log(key, student_id, kind) values ('k','99001','spam')"));
+});
+
+test('study goal migration is service-role only and limits goals like the app does', async (t) => {
+  const fs = require('node:fs');
+  const { PGlite } = require(process.env.PGLITE_MODULE || 'C:/Users/Public/Documents/ESTsoft/CreatorTemp/ox-db-tools/node_modules/@electric-sql/pglite');
+  const db = new PGlite();
+  t.after(() => db.close());
+  await db.exec("create role anon; create role authenticated; create role service_role bypassrls; create table students(id text primary key); insert into students values ('99001');");
+  await db.exec(fs.readFileSync('supabase/migrations/20261215100000_online_managed_study_goals.sql', 'utf8'));
+  const g = (await db.query("select relrowsecurity rls, has_table_privilege('anon','public.online_managed_study_goals','SELECT') anon_read, has_table_privilege('authenticated','public.online_managed_study_goals','INSERT') auth_write from pg_class where oid='public.online_managed_study_goals'::regclass")).rows[0];
+  assert.deepEqual(g, { rls: true, anon_read: false, auth_write: false });
+  await db.exec('grant usage on schema public to service_role; set role service_role');
+  const save = (daily, weekly) => db.query('insert into online_managed_study_goals(student_id,daily_minutes,weekly_minutes) values ($1,$2,$3) on conflict (student_id) do update set daily_minutes=excluded.daily_minutes, weekly_minutes=excluded.weekly_minutes', ['99001', daily, weekly]);
+  for (const [daily, weekly] of [[300, 1800], [60, 60], [960, 6000], [390, 2100]]) await save(daily, weekly);
+  for (const [daily, weekly] of [[30, 1800], [990, 1800], [310, 1800], [300, 240], [300, 6060], [300, 1830]]) await assert.rejects(save(daily, weekly), /check/);
+  assert.deepEqual((await db.query('select daily_minutes, weekly_minutes from online_managed_study_goals')).rows, [{ daily_minutes: 390, weekly_minutes: 2100 }]);
 });
 
 test('monthly report migration is additive, service-role only, and published rows need an issue time', async (t) => {

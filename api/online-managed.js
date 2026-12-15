@@ -14,7 +14,7 @@ const {
 const BUCKET = "online-managed-submissions";
 const MAX_BODY_BYTES = 3 * 1024 * 1024;
 const MAX_PHOTO_BYTES = 2 * 1024 * 1024;
-const STUDENT_ACTIONS = new Set(["overview", "upload-photo", "submit", "study-check", "exemption-request", "daily-submit", "study-week", "monthly-report", "report-list", "report-get"]);
+const STUDENT_ACTIONS = new Set(["overview", "upload-photo", "submit", "study-check", "study-goal", "exemption-request", "daily-submit", "study-week", "monthly-report", "report-list", "report-get"]);
 const ADMIN_ACTIONS = new Set([
   "admin-board",
   "admin-review",
@@ -438,7 +438,7 @@ function createService(deps = {}) {
     const today = Rules.kstDateKey(clock());
     // 서로 기다릴 필요 없는 조회는 한꺼번에 보낸다. 벌점 합계만 자동 판정(벌점 기록)이 끝난 뒤 읽는다.
     const examIds = [...new Set(tasks.filter((task) => task.kind === "weekly_exam" && task.exam_id).map((task) => task.exam_id))];
-    const [penalties, submissions, checks, examRows, dailySubmissions, reportList, studyTime] = await Promise.all([
+    const [penalties, submissions, checks, examRows, dailySubmissions, reportList, studyTime, studyGoal] = await Promise.all([
       (inCohort(student, config) ? judgeTasks(tasks, [student], config) : Promise.resolve()).then(() => penaltyTotal(student.id)),
       store("GET", `online_managed_submissions?student_id=eq.${q(student.id)}&select=id,task_id,submitted_at,is_late,payload,review_status,review_note,reviewed_at&limit=500`),
       store("GET", `online_managed_study_checks?student_id=eq.${q(student.id)}&study_date=eq.${today}&select=items&limit=1`),
@@ -450,6 +450,7 @@ function createService(deps = {}) {
         console.error("online_managed_study_progress_failed", error?.status || "", String(error?.message || "").slice(0, 120));
         return null;
       }),
+      stage3.studyGoal(student),
     ]);
     const examStatus = {};
     examIds.forEach((examId, index) => {
@@ -487,6 +488,7 @@ function createService(deps = {}) {
       },
       studyCheck: checks?.[0]?.items || {},
       studyTime,
+      studyGoal,
       // 발행된 월간 리포트 목록(새 리포트 알림·보관함). 내용은 report-get으로 연다.
       reports: reportList,
       today,
@@ -971,6 +973,7 @@ function createService(deps = {}) {
     submitDaily: stage2.submitDaily,
     reviewDaily: reviewDailyWithPush,
     remindAll,
+    saveStudyGoal: stage3.saveStudyGoal,
     studyWeek: stage3.studyWeek,
     monthlyReport: stage3.monthlyReport,
     studentDetail: stage3.studentDetail,
@@ -1022,6 +1025,7 @@ function createHandler(service = createService()) {
         if (action === "upload-photo") return res.status(200).json(await service.uploadPhoto(student, body));
         if (action === "submit") return res.status(200).json(await service.submit(student, body));
         if (action === "study-check") return res.status(200).json(await service.saveStudyCheck(student, body));
+        if (action === "study-goal") return res.status(200).json(await service.saveStudyGoal(student, body));
         if (action === "exemption-request") return res.status(200).json(await service.requestExemption(student, body));
         if (action === "daily-submit") return res.status(200).json(await service.submitDaily(student, body));
         if (action === "study-week") return res.status(200).json(await service.studyWeek(student, body));

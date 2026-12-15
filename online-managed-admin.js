@@ -367,7 +367,7 @@ function renderOmAdminBoard(data) {
 }
 
 
-function omAdminStudyTime(study, month) {
+function omAdminStudyTime(study, month, goal) {
   const title = el("h3", {}, "스터디카페 순공시간");
   if (!study) return el("section", {}, [title, el("p", { className: "om-muted" }, "순공시간을 불러오지 못했어요.")]);
   const time = formatStudyCafeCompactDuration;
@@ -378,8 +378,11 @@ function omAdminStudyTime(study, month) {
     el("span", { className: "om-report-rank-bar", ariaHidden: "true" }, el("i", { style: "width:" + (max ? (seconds / max) * 100 : 0) + "%" })),
   ]);
   const weekMax = Math.max(...study.week.map((day) => day.seconds));
+  // 학생이 정한 순공 챌린지 목표. 조회만 하고, 못 읽었으면(undefined) 줄을 숨긴다.
+  const goalText = goal ? "하루 " + time(goal.dailyMinutes * 60) + " · 주간 " + time(goal.weeklyMinutes * 60) : "아직 정하지 않았어요";
   return el("section", {}, [
     title,
+    goal === undefined ? null : el("p", { className: "om-muted" }, "본인 목표: " + goalText),
     el("div", { className: "om-report-totals" }, [
       el("span", {}, Number(month.slice(5)) + "월 합계 " + time(study.monthSeconds)),
       el("span", {}, "공부한 날 " + study.studiedDays + "일"),
@@ -471,7 +474,7 @@ function omOpenAdminStudent(student) {
           ]),
         ]),
         el("section", { className: "om-report" }, [
-          el("h3", {}, "월간 리포트"), omReportMonthInput(report, load), omAdminStudyTime(detail.study, report.month), renderOmMonthlyReport(report),
+          el("h3", {}, "월간 리포트"), omReportMonthInput(report, load), omAdminStudyTime(detail.study, report.month, detail.studyGoal), renderOmMonthlyReport(report),
         ]),
       );
     } catch {

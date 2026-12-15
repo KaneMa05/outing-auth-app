@@ -585,7 +585,19 @@
     return `${Math.max(1, mins)}분 남음`;
   }
 
+  // 순공 챌린지 목표(분). 하루 1~16시간은 30분 단위, 주간은 하루 목표 이상 100시간까지 1시간 단위. 벗어나면 null.
+  const STUDY_GOAL = { defaultDaily: 300, defaultWeekly: 1800, minDaily: 60, maxDaily: 960, maxWeekly: 6000 };
+  function parseStudyGoal(input) {
+    const { dailyMinutes, weeklyMinutes } = input || {};
+    if (!Number.isInteger(dailyMinutes) || !Number.isInteger(weeklyMinutes)
+      || dailyMinutes < STUDY_GOAL.minDaily || dailyMinutes > STUDY_GOAL.maxDaily || dailyMinutes % 30
+      || weeklyMinutes < dailyMinutes || weeklyMinutes > STUDY_GOAL.maxWeekly || weeklyMinutes % 60) return null;
+    return { dailyMinutes, weeklyMinutes };
+  }
+
   return {
+    STUDY_GOAL,
+    parseStudyGoal,
     DEFAULT_CONFIG,
     TASK_KINDS,
     TASK_LABELS,

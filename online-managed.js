@@ -2,9 +2,6 @@
 // config.js의 onlineManagedTasksEnabled가 켜진 배포(테스트 주소)에서만 동작한다.
 // 다른 수강생 유형과 교사 화면은 이 파일의 영향을 받지 않는다.
 const OM_OVERVIEW_MAX_AGE_MS = 60 * 1000;
-// 모집 공지의 순공시간 기준: 평일 하루 5시간, 주간 30시간.
-const OM_STUDY_DAILY_GOAL_SECONDS = 5 * 60 * 60;
-const OM_STUDY_WEEKLY_GOAL_SECONDS = 30 * 60 * 60;
 const omState = {
   loading: false,
   data: null,
@@ -99,6 +96,7 @@ function omBuildMockOverview(student) {
     penalties: { total: 1, recent: [{ id: "p1", points: 1, reason: "1주차 주간 체력 과제 미제출 (자동)", created_at: now.toISOString(), source: "auto" }] },
     studyCheck: omState.mockStudyCheck || {},
     studyTime: { date: omStudyDateKey(), todaySeconds: 12000, weekSeconds: 67200 },
+    studyGoal: omState.mockStudyGoal || null,
     exemptions: omState.mockExemptions || [],
     today: OnlineManagedRules.kstDateKey(now),
   };
@@ -145,6 +143,7 @@ function ensureOnlineManagedOverview(options = {}) {
   if (omState.loading || (fresh && !options.force)) return;
   omState.loading = true;
   const studyVersion = omStudySave.version;
+  const goalBefore = omState.data?.studyGoal;
   const request = omIsLocalMock() ? Promise.resolve(omBuildMockOverview(student)) : omRequest("overview");
   request
     .then((data) => {
@@ -152,6 +151,8 @@ function ensureOnlineManagedOverview(options = {}) {
       // 요청을 보낸 뒤 체크를 바꿨거나 저장 중이면, 응답에 담긴 예전 체크 상태로 화면을 되돌리지 않는다.
       if (omState.data && (omStudyCheckDirty() || omStudySave.version !== studyVersion)) data.studyCheck = omState.data.studyCheck;
       else omStudySave.confirmed = { ...(data.studyCheck || {}) };
+      // 요청을 보낸 뒤 저장한 목표를 응답의 예전 목표로 되돌리지 않는다.
+      if (omState.data && omState.data.studyGoal !== goalBefore) data.studyGoal = omState.data.studyGoal;
       omState.data = data;
       omState.error = "";
       omState.loadedAt = Date.now();
@@ -439,22 +440,81 @@ function omStudyTimeBar(label, seconds, goal) {
   ]);
 }
 
-// 순공시간 카드: 스터디카페 기록으로만 채워진다. 하루 기준은 평일에만 있어 주말의 오늘 순공은 시간만 보여 준다.
+// 순공 챌린지 카드: 스터디카페 기록으로만 채워진다. 목표를 정하기 전에는 공지 기준(평일 5시간, 주간 30시간)을 보여 준다.
 function renderOmStudyTime(data) {
   // 관리자가 온관반 스터디카페를 닫아 두면 채울 수 없는 목표라 숨긴다.
   if (!isOnlineManagedStudyCafeEnabled()) return null;
   const time = data.studyTime;
   // 어제 받은 기록을 오늘 것으로 보이지 않게 한다.
   if (!time || time.date !== omStudyDateKey()) return null;
+  const { studyGoal } = data;
+  const base = OnlineManagedRules.STUDY_GOAL;
   const weekday = OnlineManagedRules.kstWeekday(time.date) < 5;
+  // undefined는 목표를 못 읽은 것: 기준값을 본인 목표로 오해하지 않게 시간만 보여 준다.
+  const known = studyGoal !== undefined;
+  const daily = studyGoal ? studyGoal.dailyMinutes : known && weekday ? base.defaultDaily : 0;
+  const weekly = studyGoal ? studyGoal.weeklyMinutes : known ? base.defaultWeekly : 0;
   return el("section", { className: "om-card om-study-time" }, [
     el("div", { className: "om-row" }, [
-      el("span", { className: "om-eyebrow" }, "순공시간"),
+      el("span", { className: "om-eyebrow" }, "순공 챌린지"),
       button("스터디카페 →", "om-link", "button", () => navigate("study-cafe")),
     ]),
-    omStudyTimeBar("오늘 순공", time.todaySeconds, weekday ? OM_STUDY_DAILY_GOAL_SECONDS : 0),
-    omStudyTimeBar("주간 순공", time.weekSeconds, OM_STUDY_WEEKLY_GOAL_SECONDS),
+    omStudyTimeBar("오늘 순공", time.todaySeconds, daily * 60),
+    omStudyTimeBar("주간 순공", time.weekSeconds, weekly * 60),
+    known ? button(studyGoal ? "목표 수정" : "내 목표 정하기", "om-link om-study-goal-edit", "button", omOpenStudyGoal) : null,
   ]);
+}
+
+function omOpenStudyGoal() {
+  const R = OnlineManagedRules;
+  const base = R.STUDY_GOAL;
+  const studentId = getAuthedStudent()?.id;
+  const current = omState.data?.studyGoal || { dailyMinutes: base.defaultDaily, weeklyMinutes: base.defaultWeekly };
+  const select = (label, from, to, step, value) => {
+    const input = el("select", { ariaLabel: label });
+    for (let minutes = from; minutes <= to; minutes += step) input.append(el("option", { value: String(minutes) }, omStudyDuration(minutes * 60)));
+    input.value = String(value);
+    return input;
+  };
+  const daily = select("하루 목표", base.minDaily, base.maxDaily, 30, current.dailyMinutes);
+  const weekly = select("주간 목표", 60, base.maxWeekly, 60, current.weeklyMinutes);
+  const error = el("p", { className: "om-form-error", role: "alert" });
+  const save = button("저장", "btn om-primary om-block", "submit");
+  const form = el("form", { className: "om-exemption-form" }, [
+    el("label", {}, ["하루 목표", daily]),
+    el("label", {}, ["주간 목표 (월~일)", weekly]),
+    el("p", { className: "om-muted" }, "권장: 평일 5시간 · 주간 30시간. 포인트와 관계없는 개인 목표이고, 언제든 바꿀 수 있어요."),
+    error,
+    save,
+  ]);
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (save.disabled) return;
+    const goal = R.parseStudyGoal({ dailyMinutes: Number(daily.value), weeklyMinutes: Number(weekly.value) });
+    if (!goal) {
+      error.textContent = "주간 목표는 하루 목표보다 작을 수 없어요.";
+      return;
+    }
+    error.textContent = "";
+    save.disabled = true;
+    try {
+      if (omIsLocalMock()) omState.mockStudyGoal = goal;
+      else await omRequest("study-goal", goal);
+    } catch {
+      error.textContent = "목표를 저장하지 못했어요. 다시 시도해주세요.";
+      save.disabled = false;
+      return;
+    }
+    if (getAuthedStudent()?.id === studentId && omState.data) {
+      omState.data.studyGoal = goal;
+      if (!omIsLocalMock()) omWriteOverviewCache(studentId, omState.data);
+    }
+    // 저장하는 동안 창을 닫고 다른 창을 열었으면 그 창은 닫지 않는다.
+    if (form.isConnected) closeInfoModal();
+    notify("순공 목표를 저장했어요.");
+    render();
+  });
+  openInfoModal({ title: "순공 챌린지 목표", className: "om-modal", content: form, showConfirm: false });
 }
 
 function renderOmStudyChecklist(student, data) {

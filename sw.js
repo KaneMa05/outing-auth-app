@@ -1,5 +1,9 @@
-const CACHE_NAME = "outing-auth-app-v652-cafe3d-slogan";
+const CACHE_NAME = "outing-auth-app-v653-study-challenge";
 const APP_SHELL = [
+  "/online-managed-rules.js?v=20261215-study-challenge",
+  "/online-managed.js?v=20261215-study-challenge",
+  "/online-managed-admin.js?v=20261215-study-challenge",
+  "/online-managed.css?v=20261215-study-challenge",
   "/study-cafe-3d.js?v=20261215-cafe3d-slogan",
   "/study-cafe-3d.js?v=20261215-cafe3d-classroom",
   "/study-cafe-3d.css?v=20261215-cafe3d-classroom",

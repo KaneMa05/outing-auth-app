@@ -101,7 +101,7 @@ const Curriculum = {...require('../online-managed-curriculum.js'),confirmed:true
       if(body.action==='admin-report-save'){adminReportRow.comment=body.comment;result={ok:true,report:{...adminReportRow,reviewed_at:'2027-01-25T02:00:00Z'}};}
       if(body.action==='admin-report-publish'){reportBoard.counts.published=1;reportBoard.students[0].report={id:reportId,status:'published',edition:1,reviewed:true,publishedAt:'2027-01-25T02:00:00Z',viewedAt:null};adminReportRow.status='published';adminReportRow.edition=1;adminReportRow.published_at='2027-01-25T02:00:00Z';result={ok:true,published:1,push:{sent:1,failed:0,students:1}};}
       if(body.action==='admin-report-draft')result={ok:true,created:0,updated:1,skipped:0};
-      if(body.action==='admin-student-detail')result={ok:true,student,report:monthReport,study:studyTime,consultations,today:'2027-01-18'};
+      if(body.action==='admin-student-detail')result={ok:true,student,report:monthReport,study:studyTime,studyGoal:{dailyMinutes:390,weeklyMinutes:2100},consultations,today:'2027-01-18'};
       if(body.action==='admin-consultation-add') {
         const row={id:body.requestId,consulted_on:body.date,consulted_at:`${body.date}T${body.time}:00+09:00`,method:body.method,summary:body.summary,follow_up:body.followUp,created_by:'admin',created_at:studentData.now};
         consultations.unshift(row);result={ok:true,consultation:row};
@@ -506,19 +506,44 @@ const Curriculum = {...require('../online-managed-curriculum.js'),confirmed:true
     assert.deepEqual(studyCalls[studyCalls.length-1].items,{lecture:true,analysis:true,mbt:true});
     for(let i=1;i<studyCalls.length;i++) assert.ok(studyCalls[i].start>=studyCalls[i-1].end,'저장 요청이 겹치지 않는다');
     // 순공시간 카드: 스터디카페 기록으로만 채워지는 오늘·주간 막대. 주말에는 하루 기준이 없어 오늘 막대가 없다.
-    const studyGoal=(now,studyTime,open=true)=>page.evaluate(([now,studyTime,open])=>{window.isOnlineManagedStudyCafeEnabled=()=>open;omNow=()=>new Date(now);omState.data.studyTime=studyTime;
+    const studyGoal=(now,studyTime,open=true,goal=null)=>page.evaluate(([now,studyTime,open,goal])=>{if(goal==='unknown')delete omState.data.studyGoal;else omState.data.studyGoal=goal;window.isOnlineManagedStudyCafeEnabled=()=>open;omNow=()=>new Date(now);omState.data.studyTime=studyTime;
       document.querySelector('#fixture').replaceChildren(...[renderOmStudyTime(omState.data)].filter(Boolean));
-      const card=document.querySelector('.om-study-time');return card&&{text:card.textContent,bars:[...card.querySelectorAll('progress')].map(bar=>bar.value/bar.max)};},[now,studyTime,open]);
+      const card=document.querySelector('.om-study-time');return card&&{text:card.textContent,bars:[...card.querySelectorAll('progress')].map(bar=>bar.value/bar.max)};},[now,studyTime,open,goal]);
     const tuesday='2027-01-19T03:00:00Z',sunday='2027-01-24T03:00:00Z';
     const short=await studyGoal(tuesday,{date:'2027-01-19',todaySeconds:17999,weekSeconds:54000});
-    assert.equal(short.text,'순공시간스터디카페 →오늘 순공4시간 59분 / 5시간주간 순공15시간 / 30시간');
+    assert.equal(short.text,'순공 챌린지스터디카페 →오늘 순공4시간 59분 / 5시간주간 순공15시간 / 30시간내 목표 정하기');
     assert.deepEqual(short.bars,[17999/18000,0.5]);
     const full=await studyGoal(tuesday,{date:'2027-01-19',todaySeconds:20000,weekSeconds:108000});
-    assert.equal(full.text,'순공시간스터디카페 →오늘 순공✓ 5시간 33분 / 5시간주간 순공✓ 30시간 / 30시간');
+    assert.equal(full.text,'순공 챌린지스터디카페 →오늘 순공✓ 5시간 33분 / 5시간주간 순공✓ 30시간 / 30시간내 목표 정하기');
     assert.deepEqual(full.bars,[1,1]);
     const weekend=await studyGoal(sunday,{date:'2027-01-24',todaySeconds:0,weekSeconds:54000});
-    assert.equal(weekend.text,'순공시간스터디카페 →오늘 순공0분주간 순공15시간 / 30시간');
+    assert.equal(weekend.text,'순공 챌린지스터디카페 →오늘 순공0분주간 순공15시간 / 30시간내 목표 정하기');
     assert.deepEqual(weekend.bars,[0.5]);
+    const own=await studyGoal(sunday,{date:'2027-01-24',todaySeconds:10800,weekSeconds:63000},true,{dailyMinutes:360,weeklyMinutes:2100});
+    assert.equal(own.text,'순공 챌린지스터디카페 →오늘 순공3시간 / 6시간주간 순공17시간 30분 / 35시간목표 수정','직접 정한 하루 목표는 주말에도 적용한다');
+    assert.deepEqual(own.bars,[0.5,0.5]);
+    const unknown=await studyGoal(tuesday,{date:'2027-01-19',todaySeconds:3600,weekSeconds:3600},true,'unknown');
+    assert.equal(unknown.text,'순공 챌린지스터디카페 →오늘 순공1시간주간 순공1시간','목표를 못 읽으면 시간만 보인다');
+    // 목표 설정 창: 주간이 하루보다 작으면 막고, 저장하면 카드에 바로 반영한다.
+    await studyGoal(tuesday,{date:'2027-01-19',todaySeconds:3600,weekSeconds:3600});
+    await page.evaluate(()=>{render=()=>document.querySelector('#fixture').replaceChildren(renderOmStudyTime(omState.data));});
+    await page.getByRole('button',{name:'내 목표 정하기'}).click();
+    assert.equal(await page.getByLabel('하루 목표').inputValue(),'300');
+    assert.equal(await page.getByLabel('주간 목표').inputValue(),'1800');
+    await page.screenshot({path:path.join(output,'study-challenge-goal.png')});
+    await page.getByLabel('하루 목표').selectOption('390');
+    await page.getByLabel('주간 목표').selectOption('360');
+    await page.getByRole('button',{name:'저장',exact:true}).click();
+    await page.getByText('주간 목표는 하루 목표보다 작을 수 없어요.').waitFor();
+    assert.equal(requests.filter(r=>r.action==='study-goal').length,0);
+    await page.getByLabel('주간 목표').selectOption('2100');
+    await page.getByRole('button',{name:'저장',exact:true}).click();
+    await page.getByRole('button',{name:'목표 수정'}).waitFor();
+    const sent=requests.filter(r=>r.action==='study-goal');
+    assert.deepEqual(sent.map(r=>[r.dailyMinutes,r.weeklyMinutes]),[[390,2100]]);
+    assert.equal(await page.locator('.info-modal').count(),0);
+    assert.match(await page.locator('.om-study-time').textContent(),/1시간 \/ 6시간 30분.*1시간 \/ 35시간/);
+    await page.screenshot({path:path.join(output,'study-challenge-card.png')});
     assert.equal(await studyGoal(tuesday,{date:'2027-01-18',todaySeconds:18000,weekSeconds:18000}),null,'어제 기록은 오늘 것으로 보이지 않는다');
     assert.equal(await studyGoal(tuesday,null),null,'기록을 못 읽으면 0시간으로 보이지 않는다');
     assert.equal(await studyGoal(tuesday,{date:'2027-01-19',todaySeconds:0,weekSeconds:0},false),null,'스터디카페가 닫혀 있으면 숨긴다');
