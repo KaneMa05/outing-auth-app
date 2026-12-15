@@ -45,6 +45,7 @@ const Curriculum = {...require('../online-managed-curriculum.js'),confirmed:true
     shared.slice(shared.indexOf('function openInfoModal('),shared.indexOf('\nfunction openLoadingModal(')),
     shared.slice(shared.indexOf('function closeInfoModal('),shared.indexOf('\nfunction closePhotoModal(')),
     app.slice(app.indexOf('function formatStudyCafeCompactDuration('),app.indexOf('\nfunction formatStudyTimerChartDuration(')),
+    app.slice(app.indexOf('function renderStudyCafeHomeCard('),app.indexOf('\nfunction getFinalScopePlanData(')),
   ].join('\n');
   const html=`<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/online-managed.css"><body class="student-online-managed-tasks-mode"><aside class="sidebar"><div class="brand"><div class="brand-mark">R</div><div class="brand-copy"><strong>론박스터디</strong><span>관리반 학생 전용</span></div></div></aside><main id="fixture"></main><footer class="student-footer-menu normal-student-footer"><a href="#home" data-route="home"><span>홈</span></a><a href="#online-tasks" data-route="online-tasks" onclick="event.preventDefault()"><span>과제</span></a><a href="#study-cafe" data-route="study-cafe"><span>스터디카페</span></a><a href="#attendance" data-route="attendance" hidden><span>출석</span></a></footer><script>
     window.OUTING_APP_CONFIG={onlineManagedTasksEnabled:false,supabaseUrl:'local-fixture'};
@@ -56,6 +57,8 @@ const Curriculum = {...require('../online-managed-curriculum.js'),confirmed:true
     function panel(title,children){return el('section',{},[el('h2',{},title),...children]);}
     function getAdminStudentDday(){return {label:'필기시험',date:'2027-03-13'};} function formatDday(){return 'D-54';} function formatExamDate(date){return date;}
     function renderStudentHome(){return el('p',{},'기존 학생 화면');}
+    const studyCafeRemoteState={summary:{focusedCount:4}};
+    function ensureStudyCafeRemoteLoaded(){}
     function navigate(route){currentRoute=route;render();} function render(){document.querySelector('#fixture').replaceChildren(currentRoute==='online-managed-admin'?renderOnlineManagedAdmin():currentRoute==='notifications'?renderOnlineManagedNotificationsPage():currentRoute==='mypage'?renderOnlineManagedMypage(qaStudent):renderOnlineManagedTasks());}
   </script><script>${helpers}</script><script src="/online-managed-rules.js"></script><script src="/online-managed-curriculum.js"></script><script>window.ONLINE_MANAGED_CURRICULUM={...window.ONLINE_MANAGED_CURRICULUM,confirmed:true};</script><script src="/online-managed-report.js"></script><script src="/online-managed.js"></script><script src="/online-managed-admin.js"></script><script>
     window.isOnlineManagedStudyCafeEnabled=()=>true;
@@ -514,6 +517,41 @@ const Curriculum = {...require('../online-managed-curriculum.js'),confirmed:true
       completed:'이번 주 과제를 모두 냈어요',
     });
     assert.deepEqual([home.openedView,home.backRoute],['weekly_fitness','home']);
+    // 개강 전과 과제를 불러오는 중에도 열린 스터디카페로 들어갈 수 있다.
+    const cafeHomeState = await page.evaluate(()=>{
+      const savedData=omState.data;
+      const fixture=document.querySelector('#fixture');
+      currentRoute='home';
+      omState.data=null;
+      omState.loading=true;
+      const cafeWhileLoading=!!renderOnlineManagedHome(qaStudent).querySelector('.student-study-cafe-card');
+      omState.loading=false;
+      omState.data={...savedData,config:{...savedData.config,startDate:'2027-01-19'}};
+      window.isOnlineManagedStudyCafeEnabled=()=>false;
+      const cafeWhenClosed=!!renderOnlineManagedHome(qaStudent).querySelector('.student-study-cafe-card');
+      window.isOnlineManagedStudyCafeEnabled=()=>true;
+      fixture.replaceChildren(renderOnlineManagedHome(qaStudent));
+      omState.data=savedData;
+      return {cafeWhileLoading,cafeWhenClosed};
+    });
+    assert.deepEqual(cafeHomeState,{cafeWhileLoading:true,cafeWhenClosed:false});
+    const cafeCard=page.locator('.om-home .student-study-cafe-card');
+    assert.ok(await cafeCard.isVisible());
+    assert.match(await cafeCard.textContent(),/현재 4명 함께 공부 중/);
+    await page.setViewportSize({width:320,height:740});
+    const cafeFits=await cafeCard.evaluate(card=>{
+      const copy=card.querySelector('.student-study-cafe-card-copy');
+      const action=card.querySelector('button').getBoundingClientRect();
+      const bounds=card.getBoundingClientRect();
+      return copy.scrollWidth<=copy.clientWidth && action.top>=copy.getBoundingClientRect().bottom
+        && action.left>=bounds.left && action.right<=bounds.right && action.height>=44;
+    });
+    assert.ok(cafeFits,'좁은 화면에서도 스터디카페 카드가 넘치지 않는다');
+    await page.setViewportSize({width:390,height:844});
+    await cafeCard.screenshot({path:path.join(output,'home-study-cafe.png')});
+    await cafeCard.getByRole('button',{name:'스터디카페 입장'}).click();
+    assert.equal(await page.evaluate(()=>currentRoute),'study-cafe');
+    await page.evaluate(()=>{currentRoute='online-tasks';render();});
     // 오늘의 공부 3개를 빠르게 체크해도 하나도 풀리지 않고, 저장은 겹치지 않게 최신 상태로 나간다.
     // 1/19(화)는 월요일 현장 강의(해경학개론)를 보는 날이라 체크리스트 3개가 나온다.
     await page.evaluate(()=>{omNow=()=>new Date('2027-01-19T03:00:00Z');render=()=>document.querySelector('#fixture').replaceChildren(renderOmStudyChecklist(qaStudent,omState.data));omState.data.studyCheck={};render();});

@@ -242,6 +242,7 @@ function renderOnlineManagedHome(student) {
     !data && !omState.error ? el("section", { className: "om-card om-skeleton", ariaLabel: "과제 정보를 불러오는 중" }, [el("span"), el("span"), el("span")]) : null,
     data && todayDue ? renderOmTodayDueCard(todayDue) : null,
     data && !todayDue && todayDone.length ? renderOmTodayDoneCard(todayDone) : null,
+    isOnlineManagedStudyCafeEnabled() ? renderStudyCafeHomeCard(student) : null,
     data ? renderOmStudyTime(data) : null,
     data ? renderOmStudyChecklist(student, data) : null,
     data ? renderOmWeekRemaining(pending, todayDue, allSubmitted) : null,
