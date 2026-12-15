@@ -110,6 +110,16 @@ body:has(.cafe3d-page) #toast { top: calc(env(safe-area-inset-top, 0px) + 130px)
 .cafe3d-visual:not(.cafe3d-seat > *) > .cafe3d-figure { left: calc(var(--cafe3d-unit) * -0.45); top: calc(var(--cafe3d-unit) * -0.25); right: auto; bottom: auto; }
 .cafe3d-visual > .cafe3d-fire { right: 0; top: 0; width: 34px; }
 .cafe3d-visual.study-cafe-member-seat-scene { --cafe3d-unit: 82px; }
+/* 입체 그림에는 기존 화면용 바닥선과 타원 그림자가 맞지 않는다. */
+.study-cafe-member-avatar-stage:has(> .cafe3d-visual) { background: linear-gradient(145deg, #eaf6ff, #d9edff); }
+.cafe3d-visual.study-cafe-member-seat-scene::before { content: none; }
+.study-cafe-member-modal:has(.cafe3d-safety-menu) > strong { padding-right: 36px; overflow-wrap: anywhere; }
+.cafe3d-safety-menu { position: absolute; z-index: 10; top: 10px; right: 10px; }
+.cafe3d-safety-menu > summary { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; color: #5b6b79; font-size: 22px; line-height: 1; list-style: none; cursor: pointer; }
+.cafe3d-safety-menu > summary::-webkit-details-marker { display: none; }
+.cafe3d-safety-menu[open] > summary { background: #edf1f5; }
+.cafe3d-safety-menu > .student-content-safety-actions { position: absolute; top: 48px; right: 0; display: grid; gap: 0; width: 132px; padding: 6px; border-radius: 14px; background: #fff; box-shadow: 0 8px 28px rgba(20, 40, 60, .22); }
+.cafe3d-safety-menu .mini-btn { min-height: 44px; margin: 0; padding: 0 12px; border-radius: 10px; background: none; color: #1b2a3a; font-size: 14px; text-align: left; }
 .study-shop-item-preview.is-3d { overflow: hidden; background: #e4eef5; display: grid; place-items: center; } .study-shop-item-preview.is-3d .cafe3d-visual { --cafe3d-unit: 44px; }
 .study-cafe-fire-guide-character .cafe3d-visual { --cafe3d-unit: 36px; } .study-cafe-loading-scene .cafe3d-visual { --cafe3d-unit: 54px; }
 /* 순공 랭킹 시상대: 책상 없이 상반신만 */

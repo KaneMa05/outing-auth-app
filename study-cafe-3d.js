@@ -360,6 +360,19 @@ function openStudyCafe3dSheet(title, rows) {
   });
 }
 
+// 자리 정보 창의 신고·차단은 우측 상단 메뉴에 접어 둔다.
+function renderStudyCafe3dSafetyMenu(actions) {
+  if (!actions) return null;
+  const menu = el("details", { className: "cafe3d-safety-menu" }, [
+    el("summary", { ariaLabel: "신고·차단 메뉴" }, el("span", { ariaHidden: "true" }, "⋮")),
+    actions,
+  ]);
+  menu.addEventListener("toggle", () => {
+    if (menu.open) document.addEventListener("click", (event) => { if (!menu.contains(event.target)) menu.open = false; }, { once: true });
+  });
+  return menu;
+}
+
 function openStudyCafe3dStudyMenu(student) {
   const { selectedSeatId, subject } = studyCafePreviewState;
   openStudyCafe3dSheet("공부 메뉴", [

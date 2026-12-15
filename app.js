@@ -10202,6 +10202,9 @@ function openStudyCafeMemberModal(occupant, seatNumber, options = {}) {
     : occupant.remote
     ? occupant.status === "studying" ? "remote" : "static"
     : "mock";
+  const safetyActions = !isMine && occupant.safetyRef && typeof renderStudentSafetyActions === "function"
+    ? renderStudentSafetyActions({surface:occupant.safetyRoomId ? "member" : "profile",targetId:occupant.safetyRoomId ? `${occupant.safetyRoomId}:${occupant.safetyRef}` : String(seatNumber),authorRef:occupant.safetyRef,onChange:async()=>{await ensureStudyRoomLoaded({force:true});await ensureStudyCafeRemoteLoaded({force:true});renderStudyCafeStateUpdate();}})
+    : null;
 
   openInfoModal({
     title: `${occupant.name}님의 자리`,
@@ -10225,7 +10228,7 @@ function openStudyCafeMemberModal(occupant, seatNumber, options = {}) {
       el("div", { className: "study-cafe-member-profile" }, [
         el("strong", {}, occupant.name),
         el("span", {}, occupant.fullTrack || occupant.track || "직렬 미등록"),
-        !isMine && occupant.safetyRef && typeof renderStudentSafetyActions === "function" ? renderStudentSafetyActions({surface:occupant.safetyRoomId ? "member" : "profile",targetId:occupant.safetyRoomId ? `${occupant.safetyRoomId}:${occupant.safetyRef}` : String(seatNumber),authorRef:occupant.safetyRef,onChange:async()=>{await ensureStudyRoomLoaded({force:true});await ensureStudyCafeRemoteLoaded({force:true});renderStudyCafeStateUpdate();}}) : null,
+        typeof isStudyCafe3dEnabled === "function" && isStudyCafe3dEnabled() ? renderStudyCafe3dSafetyMenu(safetyActions) : safetyActions,
       ]),
       el("div", { className: "study-cafe-member-chips" }, [
         occupant.status === "unseated"

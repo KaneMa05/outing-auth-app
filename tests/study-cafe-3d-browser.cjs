@@ -98,6 +98,18 @@ const server = http.createServer((req, res) => {
       const changed = await p.evaluate(() => { const before = [...cafe3d.cells.values()].map(c => c.node.firstChild); STUDY_CAFE_PREVIEW_OCCUPANTS[13].todaySeconds = 11000; STUDY_CAFE_PREVIEW_SEATS[12].occupant.todaySeconds = 11000; refreshStudyCafeRankingRoomView(); return [...cafe3d.cells.values()].filter((c, i) => c.node.firstChild !== before[i]).length; }); assert(changed >= 1 && changed <= 3, 'changed ' + changed);
       console.log(`${w}px 통과`); await p.context().close();
     }
+    for (const width of [390, 320]) { // 자리 정보 창: 신고·차단은 우측 상단 메뉴를 눌러야 보인다
+      const p = await open(width, 700), menu = p.locator('.cafe3d-safety-menu'), report = menu.getByRole('button', { name: '신고', exact: true });
+      const card = () => p.evaluate(() => { window.OUTING_APP_CONFIG.studentContentSafetyEnabled = true; openStudyCafeMemberModal({ name: '아주긴닉네임을쓰는수강생', tone: 'navy', status: 'studying', statusMessage: '오늘도 화이팅', safetyRef: 'ref', todaySeconds: 60 }, 3); });
+      await card(); await p.waitForTimeout(300); assert(await report.isHidden()); await shot(p, `seat-menu-closed-${width}`);
+      await menu.locator('summary').tap(); await report.waitFor(); await p.waitForTimeout(100); await shot(p, `seat-menu-open-${width}`);
+      assert(await p.evaluate(() => { const a = document.querySelector('.study-cafe-member-modal').getBoundingClientRect(), b = document.querySelector('.cafe3d-safety-menu > span').getBoundingClientRect(); return b.left >= a.left && b.right <= a.right && a.right - b.right < 20; }));
+      await p.locator('.study-cafe-member-info-list').tap(); await report.waitFor({ state: 'hidden' });
+      for (const [name, title] of [['신고', '부적절한 콘텐츠 신고'], ['작성자 차단', '작성자 차단']]) { if (!await menu.count()) await card(); await menu.locator('summary').tap(); await menu.getByRole('button', { name, exact: true }).tap(); assert.equal(await p.locator('.student-content-safety-modal > strong').innerText(), title); }
+      await p.evaluate(() => openMyStudyCafeSeatDetail()); assert.equal(await menu.count(), 0); // 내 자리에는 없다
+      await p.evaluate(() => sessionStorage.removeItem(CAFE3D_STORAGE_KEY)); await card(); assert.equal(await menu.count(), 0); assert(await p.locator('.study-cafe-member-profile > .student-content-safety-actions').isVisible()); // 기존 화면은 그대로
+      await p.context().close();
+    }
     { // 목표 막대: 학생이 정한 목표를 쓰고, 안 정했으면 평일만 5시간, 못 읽었으면 숨긴다
       const p = await open(390, 844, { clock: true }), bar = () => p.evaluate(() => { updateStudyCafe3dClock(); const n = document.querySelector('[data-cafe3d-goal]'); return n.hidden ? '' : n.querySelector('span').textContent; });
       assert.equal(await bar(), '오늘 목표 5시간');
