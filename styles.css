@@ -8863,6 +8863,8 @@ body:not([data-app-mode="teacher"]) .student-view.student-login {
 .student-login .student-auth-card h2 { margin: 0 0 8px; }
 .student-login .student-auth-card p { margin: 0; }
 .student-login .student-auth-result:empty { display: none; }
+.student-enrollment-ended-actions { display: grid; gap: 8px; margin-top: 12px; }
+.student-enrollment-ended-actions .btn { width: 100%; min-height: 48px; margin-top: 0; }
 .student-login .student-auth-card .btn[hidden] { display: none; }
 .student-login .student-auth-card > .btn { margin-top: 0; }
 .student-login .student-auth-lookup { grid-template-columns: minmax(0, 1fr); }

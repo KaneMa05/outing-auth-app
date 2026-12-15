@@ -1053,7 +1053,7 @@ function teacherStudentForm() {
       const profile = getStudentProfileForTeacher(student.id);
       return el("tr", {}, [
         el("td", {}, student.id),
-        el("td", {}, student.name),
+        el("td", {}, student.isActive === false ? [student.name, " ", el("span", { className: "badge rejected" }, "비활성화")] : student.name),
         el("td", {}, el("span", { className: `badge student-category-${getStudentCategory(student)}` }, getStudentCategoryLabel(student))),
         el("td", {}, student.className),
         el("td", {}, profile ? el("span", { className: "badge approved" }, "완료") : el("span", { className: "badge" }, "미등록")),
@@ -1075,8 +1075,8 @@ function teacherStudentForm() {
     panel("학생 등록", [form]),
     studentCountStatGroup(),
     studentAdminSearchControls(selected, visibleStudents, filteredStudents.length),
-    isTeacherAdmin() && visibleStudents.some(student => getStudentCategory(student) === 'offline')
-      ? button('사진 미등록 학생', 'btn secondary', 'button', () => openAdminStudentIdentityPhotoStatus(visibleStudents))
+    isTeacherAdmin() && visibleStudents.some(student => student.isActive !== false && getStudentCategory(student) === 'offline')
+      ? button('사진 미등록 학생', 'btn secondary', 'button', () => openAdminStudentIdentityPhotoStatus(visibleStudents.filter(student => student.isActive !== false)))
       : null,
     studentTable,
   ]);
@@ -1084,6 +1084,16 @@ function teacherStudentForm() {
 
 function renderStudentAdminActionMenu(student, profile) {
   const hasAppRegistration = Boolean(student.appRegisteredAt || profile?.passwordHash || profile?.authedAt);
+  // Saving an inactive student through the edit actions would reactivate the account.
+  if (student.isActive === false) {
+    return el("details", { className: "student-action-menu" }, [
+      el("summary", { className: "mini-btn student-action-menu-trigger" }, "관리"),
+      el("div", { className: "student-action-menu-list" }, [
+        button("미리보기", "student-action-menu-item", "button", () => openStudentPreview(student.id)),
+        button("기기 이력", "student-action-menu-item", "button", () => openStudentRegistrationHistory(student.id)),
+      ]),
+    ]);
+  }
   return el("details", { className: "student-action-menu" }, [
     el("summary", { className: "mini-btn student-action-menu-trigger" }, "관리"),
     el("div", { className: "student-action-menu-list" }, [
@@ -1101,7 +1111,7 @@ function renderStudentAdminActionMenu(student, profile) {
         : null,
       button(isAttendanceExcludedStudent(student) ? "출석 포함" : "출석 제외", "student-action-menu-item", "button", () => toggleStudentAttendanceExcluded(student.id)),
       button(isFitnessExcludedStudent(student) ? "체력평가 포함" : "체력평가 제외", "student-action-menu-item", "button", () => toggleStudentFitnessExcluded(student.id)),
-      button("삭제", "student-action-menu-item danger", "button", () => deleteStudent(student.id)),
+      button("비활성화", "student-action-menu-item danger", "button", () => deleteStudent(student.id)),
     ]),
   ]);
 }
@@ -1567,12 +1577,13 @@ function downloadStudentCohortWorkbook(selectedCohort, students) {
   const sortedStudents = [...students]
     .sort((a, b) => String(a.id).localeCompare(String(b.id), "ko-KR", { numeric: true }));
   const rows = [
-    ["등록번호", "이름", "카테고리", "반", "앱 등록", "등록 시간", "직렬", "성별", "출석"],
+    ["등록번호", "이름", "상태", "카테고리", "반", "앱 등록", "등록 시간", "직렬", "성별", "출석"],
     ...sortedStudents.map((student) => {
       const profile = getStudentProfileForTeacher(student.id);
       return [
         student.id,
         student.name,
+        student.isActive === false ? "비활성화" : "활성",
         getStudentCategoryLabel(student),
         student.className || "-",
         profile ? "완료" : "미등록",
@@ -2506,11 +2517,10 @@ async function updateStudentFitnessExcludedRemote(id, excluded) {
 async function deleteStudent(id) {
   const student = findStudent(id);
   if (!student) return;
-  if (!confirm(student.name + " (" + student.id + ") 학생을 삭제할까요? 기존 외출 기록은 유지됩니다.")) return;
-  const beforeStudents = [...state.students];
+  if (!confirm(student.name + " (" + student.id + ") 학생을 비활성화할까요? 학생은 앱에 로그인할 수 없고, 명단과 기존 기록은 유지됩니다.")) return;
   const beforeProfiles = state.settings.studentProfiles ? { ...state.settings.studentProfiles } : null;
   const beforeAuthId = state.settings.studentAuthId;
-  state.students = state.students.filter((item) => item.id !== student.id);
+  student.isActive = false;
   if (state.settings.studentProfiles) delete state.settings.studentProfiles[student.id];
   if (state.settings.studentAuthId === student.id) state.settings.studentAuthId = "";
   try {
@@ -2522,14 +2532,14 @@ async function deleteStudent(id) {
     }
     saveState({ skipRemote: true });
     render();
-    notify("학생을 삭제했습니다.");
+    notify("학생을 비활성화했습니다.");
   } catch (error) {
     console.error(error);
-    state.students = beforeStudents;
+    student.isActive = true;
     if (beforeProfiles) state.settings.studentProfiles = beforeProfiles;
     state.settings.studentAuthId = beforeAuthId;
     render();
-    notify("학생 삭제를 서버에 저장하지 못했습니다. Supabase 스키마를 먼저 반영해주세요.");
+    notify("학생 비활성화를 서버에 저장하지 못했습니다. 잠시 후 다시 시도해주세요.");
   }
 }
 

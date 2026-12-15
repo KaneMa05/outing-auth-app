@@ -115,6 +115,24 @@ const originalKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   assert.equal(request.url, "https://example.supabase.co/rest/v1/rpc/validate_student_device");
   assert.equal(JSON.parse(request.options.body).p_device_token_hash, rpcBody.p_device_token_hash);
 
+  for (const [inactiveRows, expected] of [
+    [[{ id: "18001" }], { ok: false, error: "device_not_active", enrollmentEnded: true }],
+    [[], { ok: false, error: "device_not_active" }],
+    [null, { ok: false, error: "device_not_active" }],
+  ]) {
+    global.fetch = async (url) => {
+      if (url.includes("/rpc/")) return { ok: true, status: 200, json: async () => ({ error: "device_not_active" }) };
+      assert.match(url, /students\?id=eq\.18001&is_active=eq\.false&account_type=eq\.student&select=id/);
+      return { ok: Boolean(inactiveRows), status: inactiveRows ? 200 : 500, json: async () => inactiveRows };
+    };
+    const ended = await invoke({ action: "validate", studentId: "18001", deviceToken });
+    assert.equal(ended.statusCode, 403);
+    assert.deepEqual(ended.payload, expected, "installed clients rely on the unchanged error code");
+    if (!inactiveRows) continue;
+    const status = await invoke({ action: "enrollment_status", studentId: "18001" });
+    assert.deepEqual(status.payload, { ok: true, enrollmentEnded: inactiveRows.length > 0 });
+  }
+
   const listRequests = [];
   global.fetch = async (url, options) => {
     listRequests.push({ url, options });

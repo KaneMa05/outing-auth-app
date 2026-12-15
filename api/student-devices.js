@@ -12,7 +12,7 @@ const MASTER_STUDENT_ID = "99001";
 const MASTER_STUDENT_CATEGORIES = new Set(["offline", "online_managed", "lecture"]);
 const { createPhotoRegistration } = require('../lib/student-identity-photo-registration.cjs');
 
-function createHandler({manage=args=>requestSupabase('POST','rpc/student_device_manage',args),register=registerRemoteDevice,validateDevice=validateRemoteDevice,revokeDevice=revokeRemoteDevice,listDevices=loadActiveDevices,photoRegistration=createPhotoRegistration()}={}) {
+function createHandler({manage=args=>requestSupabase('POST','rpc/student_device_manage',args),register=registerRemoteDevice,validateDevice=validateRemoteDevice,isEnrollmentEnded=loadEnrollmentEnded,revokeDevice=revokeRemoteDevice,listDevices=loadActiveDevices,photoRegistration=createPhotoRegistration()}={}) {
 return async function handler(req, res) {
   if (req.method !== "POST") {
     res.setHeader("Allow", "POST");
@@ -42,7 +42,7 @@ return async function handler(req, res) {
       if (!category) return res.status(403).json({ ok: false, error: "forbidden" });
       return res.status(200).json({ ok: true, category });
     }
-    if (!["register", "validate", "list", "revoke", "admin_list", "admin_revoke", "device_state", "device_replace", "device_request", "device_request_cancel", "admin_device_list", "admin_device_requests", "admin_device_decide"].includes(action)) {
+    if (!["register", "validate", "list", "revoke", "admin_list", "admin_revoke", "device_state", "device_replace", "device_request", "device_request_cancel", "admin_device_list", "admin_device_requests", "admin_device_decide", "enrollment_status"].includes(action)) {
       res.status(400).json({ ok: false, error: "unsupported_action" });
       return;
     }
@@ -50,6 +50,12 @@ return async function handler(req, res) {
     const studentId = normalizeText(body.studentId, 64);
     if (!studentId && !["admin_device_requests", "admin_device_decide"].includes(action)) {
       res.status(400).json({ ok: false, error: "missing_required_fields" });
+      return;
+    }
+
+    if (action === "enrollment_status") {
+      res.setHeader("Cache-Control", "no-store");
+      res.status(200).json({ ok: true, enrollmentEnded: await isEnrollmentEnded(studentId) });
       return;
     }
 
@@ -134,7 +140,9 @@ return async function handler(req, res) {
         userAgent: normalizeText(client.userAgent, MAX_TEXT_LENGTH),
       });
       if (validation.error) {
-        res.status(403).json({ ok: false, error: "device_not_active" });
+        // The error code stays the same so already-installed clients still sign out.
+        const enrollmentEnded = action === "validate" && await isEnrollmentEnded(studentId).catch(() => false);
+        res.status(403).json({ ok: false, error: "device_not_active", ...(enrollmentEnded ? { enrollmentEnded: true } : {}) });
         return;
       }
       if (action === "validate") {
@@ -268,6 +276,14 @@ async function loadActiveDevices(studentId, currentTokenHash = "") {
     lastUsedAt: device.last_used_at || "",
     isCurrent: Boolean(currentTokenHash && device.device_token_hash === currentTokenHash),
   }));
+}
+
+async function loadEnrollmentEnded(studentId) {
+  const rows = await requestSupabase(
+    "GET",
+    `students?id=eq.${encodeURIComponent(studentId)}&is_active=eq.false&account_type=eq.student&select=id&limit=1`
+  );
+  return Array.isArray(rows) && rows.length > 0;
 }
 
 async function revokeRemoteDevice({ studentId, requesterTokenHash, targetDeviceId, actor, reason }) {

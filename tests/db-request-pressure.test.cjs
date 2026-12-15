@@ -25,6 +25,7 @@ test('independent reads start together after roster classification and preserve 
       state: { settings: { studentAuthId: 'fixture' } },
       collectStudentPendingOutingPhotoDrafts: () => [],
       loadTeacherOutingPhotosFromRemote: () => read('outing_photos'),
+      loadInactiveStudentsFromTeacherApi: async () => [],
       loadExamAnswersFromRemote: () => read('exam_answers'),
       loadAttendanceHolidaysFromRemote: () => read('attendance_holidays'),
       remoteStore: { from(table) {

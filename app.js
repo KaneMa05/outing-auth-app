@@ -1154,10 +1154,29 @@ function isTeacherAppAccount(student) {
     || (Number.isInteger(registrationNumber) && registrationNumber >= 1 && registrationNumber <= 10);
 }
 
+function renderEnrollmentEndedNotice() {
+  return [
+    el("p", {}, STUDENT_ENROLLMENT_ENDED_MESSAGE),
+    el("div", { className: "student-enrollment-ended-actions" }, [
+      button("면접반 앱으로 가기", "btn", "button", () => location.assign("/interview?app=1")),
+      button("면접반 등록", "btn secondary", "button", () => {
+        openLectureApplicationModal();
+        const courseType = document.querySelector('.info-modal select[name="courseType"]');
+        courseType.value = "interview";
+        courseType.dispatchEvent(new Event("change"));
+      }),
+    ]),
+  ];
+}
+
 function renderStudentAuth() {
   const compactLogin = document.body.dataset.interviewPortal !== "true";
   const idInput = input("studentId", "text", "예: 18004", state.settings.studentAuthId || "");
   const lookupResult = el("div", { className: "student-auth-result", ariaLive: "polite" });
+  if (studentDeviceLogoutMessage === STUDENT_ENROLLMENT_ENDED_MESSAGE) {
+    lookupResult.classList.add("error");
+    lookupResult.append(...renderEnrollmentEndedNotice());
+  }
   const resetRequestArea = el("div", { className: "student-auth-reset-request", hidden: true });
   const profileArea = el("div", { className: "student-auth-profile", hidden: true });
   const identityPhotoField = createStudentIdentityPhotoSignupField();
@@ -1198,6 +1217,10 @@ function renderStudentAuth() {
     if (!selectedStudent) {
       lookupResult.className = "student-auth-result error";
       lookupResult.textContent = "등록된 번호를 찾을 수 없습니다.";
+      const lookupId = idInput.value.trim();
+      if (lookupId && await isStudentEnrollmentEnded(lookupId) && idInput.value.trim() === lookupId && !selectedStudent) {
+        lookupResult.replaceChildren(...renderEnrollmentEndedNotice());
+      }
       return;
     }
 
@@ -2261,6 +2284,21 @@ function getPendingStudentDeviceToken(studentId) {
     if(existing && /^[a-zA-Z0-9_-]{20,256}$/.test(existing))return existing;
     const token=createDeviceToken();localStorage.setItem(key,token);return token;
   } catch { return createDeviceToken(); }
+}
+
+async function isStudentEnrollmentEnded(studentId) {
+  try {
+    const response = await fetch("/api/student-devices", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "enrollment_status", studentId }),
+    });
+    const data = await response.json();
+    return response.ok && data.enrollmentEnded === true;
+  } catch {
+    return false;
+  }
 }
 
 async function registerStudentDeviceWithServer({ studentId, passwordHash, deviceToken, track, gender, identityPhoto, deferIdentityPhoto }) {

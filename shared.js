@@ -64,6 +64,9 @@ const TEACHER_OUTING_RENDER_DEBOUNCE_MS = 450;
 const TEACHER_OUTING_RESUME_DELAY_MS = 250;
 const STUDENT_EXAM_DATA_REFRESH_INTERVAL_MS = 30000;
 const STUDENT_DEVICE_VALIDATION_INTERVAL_MS = 5 * 60 * 1000;
+const STUDENT_DEVICE_REVOKED_MESSAGE = "이 기기의 등록이 해제되었습니다. 다시 등록해주세요.";
+const STUDENT_ENROLLMENT_ENDED_MESSAGE = "수강 기간이 종료되었습니다.";
+let studentDeviceLogoutMessage = STUDENT_DEVICE_REVOKED_MESSAGE;
 const STUDENT_SCOPED_REFRESH_ENABLED = new URLSearchParams(location.search).get("scopedRefresh") !== "0";
 const STUDENT_INTERACTION_PAUSE_MS = 15000;
 const STUDENT_FILE_PICKER_PAUSE_MS = 120000;
@@ -937,7 +940,7 @@ async function initRemoteStore() {
       : await reconcileCurrentStudentDeviceWithServer({ force: true });
     saveStateToLocalStorage();
     if (registrationChanged || deviceValidationChanged || !shouldPreserveStudentAuthForm()) render();
-    if (deviceValidationChanged) notify("이 기기의 등록이 해제되었습니다. 다시 등록해주세요.");
+    if (deviceValidationChanged) notify(studentDeviceLogoutMessage);
     startRemoteRefresh();
   } catch (error) {
     console.error(error);
@@ -1092,7 +1095,7 @@ function scheduleStudentDeviceRealtimeValidation() {
     saveStateToLocalStorage();
     ensureStudentRealtimeSubscription();
     render();
-    notify("이 기기의 등록이 해제되었습니다. 다시 등록해주세요.");
+    notify(studentDeviceLogoutMessage);
   }, 180);
 }
 
@@ -1391,7 +1394,7 @@ async function refreshStateFromRemote(options = {}) {
   if (deviceValidationChanged) {
     saveStateToLocalStorage();
     render();
-    notify("이 기기의 등록이 해제되었습니다. 다시 등록해주세요.");
+    notify(studentDeviceLogoutMessage);
     return true;
   }
   if (shouldPauseStudentRemoteRefresh()) {
@@ -1845,6 +1848,7 @@ async function reconcileCurrentStudentDeviceWithServer(options = {}) {
     return false;
   }
   studentDeviceValidationAttemptedAt = now;
+  studentDeviceLogoutMessage = data.enrollmentEnded === true ? STUDENT_ENROLLMENT_ENDED_MESSAGE : STUDENT_DEVICE_REVOKED_MESSAGE;
 
   delete state.settings.studentProfiles[studentId];
   state.settings.studentAuthId = "";
@@ -2449,6 +2453,8 @@ async function loadStateFromRemote(options = {}) {
         ? options.metadataRevision : await loadRemoteReadRevisions(STUDENT_GRADE_METADATA_TABLES);
     } catch (error) { revisionReadError = error; }
   }
+  // Browser reads only return active students, so the admin site gets the rest from the teacher API.
+  const inactiveStudentRequest = APP_MODE === "teacher" ? loadInactiveStudentsFromTeacherApi() : null;
   // Determine the account type from the current roster before scheduling grade reads.
   let studentResult = await remoteStore.from("students").select(studentColumns).order("created_at", { ascending: true });
   if (isMissingColumnError(studentResult.error, "account_type") || isMissingColumnError(studentResult.error, "position")) {
@@ -2464,6 +2470,11 @@ async function loadStateFromRemote(options = {}) {
     studentResult = await remoteStore.from("students").select(studentColumns).order("created_at", { ascending: true });
   }
   if (studentResult.error) throw studentResult.error;
+  if (inactiveStudentRequest) {
+    const activeIds = new Set((studentResult.data || []).map((student) => String(student.id)));
+    const inactiveStudents = (await inactiveStudentRequest).filter((student) => !activeIds.has(String(student.id)));
+    studentResult = { ...studentResult, data: [...(studentResult.data || []), ...inactiveStudents] };
+  }
   const skipStudentGrades = APP_MODE === "student" && (!scopedStudentId || (studentResult.data || []).some(student => String(student.id) === scopedStudentId && student.student_category === "lecture"));
   if (skipStudentGrades) shouldLoadExamData = false;
   else if (revisionReadError) throw revisionReadError;
@@ -2763,6 +2774,7 @@ async function loadStateFromRemote(options = {}) {
       appRegisteredAt: student.app_registered_at || "",
       attendanceExcluded: student.attendance_excluded === true,
       fitnessExcluded: student.fitness_excluded === true,
+      isActive: student.is_active !== false,
       createdAt: student.created_at,
     };
     mappedStudent.studentCategory = getStudentCategory(mappedStudent);
@@ -2842,7 +2854,7 @@ async function loadStateFromRemote(options = {}) {
 
 async function saveStateToRemote() {
   const rosterRows = state.students
-    .filter((student) => student.id && student.name && student.accountType !== "teacher")
+    .filter((student) => student.id && student.name && student.accountType !== "teacher" && student.isActive !== false)
     .map((student) => ({
       id: student.id,
       name: student.name,
@@ -4596,6 +4608,32 @@ function mapManagerFromRemote(manager) {
     isActive: manager.is_active !== false,
     createdAt: manager.created_at,
   };
+}
+
+async function loadInactiveStudentsFromTeacherApi() {
+  try {
+    const response = await fetch("/api/students", { credentials: "same-origin" });
+    const data = await response.json().catch(() => ({ ok: false }));
+    if (response.ok && data.ok) return data.students || [];
+  } catch (error) {
+    console.error(error);
+  }
+  // Keep the rows already on screen instead of dropping them on a temporary failure.
+  return (state.students || []).filter((student) => student.isActive === false).map((student) => ({
+    id: student.id,
+    name: student.name,
+    class_name: student.className,
+    student_category: student.studentCategory,
+    account_type: student.accountType,
+    cohort: student.cohort,
+    track: student.track,
+    gender: student.gender,
+    app_registered_at: student.appRegisteredAt,
+    attendance_excluded: student.attendanceExcluded,
+    fitness_excluded: student.fitnessExcluded,
+    is_active: false,
+    created_at: student.createdAt,
+  }));
 }
 
 async function loadManagersFromTeacherApi() {

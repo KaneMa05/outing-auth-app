@@ -64,7 +64,7 @@ function jsonResponse(status, data) {
     assert.match(questionApiSource, /teacherAccount \? "teacher" : "student"/);
     assert.match(questionApiSource, /formatTeacherName\(student\.name\)/);
     assert.match(questionUiSource, /post\.authorType === "teacher"/);
-    assert.match(sharedSource, /\.filter\(\(student\) => student\.id && student\.name && student\.accountType !== "teacher"\)/);
+    assert.match(sharedSource, /\.filter\(\(student\) => student\.id && student\.name && student\.accountType !== "teacher" && student\.isActive !== false\)/);
     assert.match(indexSource, /shared\.js\?v=[^"\s]+/);
     assert.match(teacherHtmlSource, /shared\.js\?v=[^"\s]+/);
 

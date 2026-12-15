@@ -7,6 +7,7 @@ const {
 } = require("./teacher-auth-utils");
 
 const TABLE = "students";
+const INACTIVE_SELECT = "id,name,class_name,student_category,account_type,position,cohort,track,gender,app_registered_at,attendance_excluded,fitness_excluded,is_active,created_at";
 
 module.exports = async function handler(req, res) {
   const session = readSession(req);
@@ -16,6 +17,21 @@ module.exports = async function handler(req, res) {
   }
 
   try {
+    if (req.method === "GET") {
+      if (!hasPermission(session, "students.read")) {
+        res.status(403).json({ ok: false, error: "forbidden" });
+        return;
+      }
+      // shortcut: PostgREST returns at most 1000 rows, page this when inactive students approach that.
+      const students = await requestSupabase(
+        "GET",
+        `${TABLE}?is_active=eq.false&account_type=eq.student&select=${INACTIVE_SELECT}&order=created_at.desc,id.asc&limit=1000`
+      );
+      res.setHeader("Cache-Control", "no-store");
+      res.status(200).json({ ok: true, students: students || [] });
+      return;
+    }
+
     if (req.method === "POST") {
       if (session.role !== "admin" || !hasPermission(session, "students.read")) {
         res.status(403).json({ ok: false, error: "forbidden" });
@@ -57,7 +73,7 @@ module.exports = async function handler(req, res) {
       return;
     }
 
-    res.setHeader("Allow", "POST, DELETE");
+    res.setHeader("Allow", "GET, POST, DELETE");
     res.status(405).json({ ok: false });
   } catch (error) {
     console.error(error);

@@ -244,7 +244,7 @@ test('a revision timeout preserves state without starting bulk reads',async()=>{
 
 test('the teacher initial load retains final scores beyond the first 1000 records',async()=>{
   const h=harness();h.c.APP_MODE='teacher';
-  Object.assign(h.c,{loadTeacherOutingPhotosFromRemote:async()=>({data:[],error:null}),loadManagersFromTeacherApi:async()=>null,
+  Object.assign(h.c,{loadTeacherOutingPhotosFromRemote:async()=>({data:[],error:null}),loadManagersFromTeacherApi:async()=>null,loadInactiveStudentsFromTeacherApi:async()=>[],
     teacherOutingRowsSignature:()=>'',persistReconciledExamSubmissionGrades:async()=>{},persistNormalizedWeeklySectionScores:async()=>{}});
   h.tables.final_exam_scores=Array.from({length:1023},(_,i)=>({id:String(i),student_id:'18001',round:1}));
   await h.c.loadStateFromRemote();
@@ -252,9 +252,21 @@ test('the teacher initial load retains final scores beyond the first 1000 record
   assert.equal(h.calls.filter(x=>x.table==='final_exam_scores').length,2);
 });
 
+test('the teacher roster keeps inactive students and marks them, without duplicating an active row',async()=>{
+  const h=harness();h.c.APP_MODE='teacher';const activeId=h.tables.students[0].id,before=h.tables.students.length;
+  Object.assign(h.c,{loadTeacherOutingPhotosFromRemote:async()=>({data:[],error:null}),loadManagersFromTeacherApi:async()=>null,
+    loadInactiveStudentsFromTeacherApi:async()=>[{id:'17999',name:'ended',cohort:17,is_active:false},{id:activeId,name:'stale',is_active:false}],
+    teacherOutingRowsSignature:()=>'',persistReconciledExamSubmissionGrades:async()=>{},persistNormalizedWeeklySectionScores:async()=>{}});
+  await h.c.loadStateFromRemote();
+  const rows=h.c.state.students;
+  assert.equal(rows.length,before+1);
+  assert.equal(rows.find(x=>x.id==='17999').isActive,false);
+  assert.equal(rows.find(x=>x.id===activeId).isActive,true);
+});
+
 test('teacher startup defers exam/final/device reads and preserves outing photos and return time',async()=>{
   const h=harness();h.c.APP_MODE='teacher';
-  Object.assign(h.c,{loadTeacherOutingPhotosFromRemote:async()=>{throw Error('unexpected photo reload');},loadManagersFromTeacherApi:async()=>null,
+  Object.assign(h.c,{loadTeacherOutingPhotosFromRemote:async()=>{throw Error('unexpected photo reload');},loadManagersFromTeacherApi:async()=>null,loadInactiveStudentsFromTeacherApi:async()=>[],
     teacherOutingRowsSignature:()=>'',persistReconciledExamSubmissionGrades:async()=>{},persistNormalizedWeeklySectionScores:async()=>{},
     getReturnPhotoUploadedAt:()=> '2026-10-14T01:00:00Z'});
   h.tables.outings=[{id:'o',status:'returned'}];h.c.state.outings=[{id:'o',photos:[{id:'photo'}]}];

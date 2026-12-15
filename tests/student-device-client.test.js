@@ -79,7 +79,10 @@ function createValidator(state, fetchImpl) {
     `const APP_MODE = "student";
      const STUDENT_DEVICE_VALIDATION_INTERVAL_MS = 300000;
      let studentDeviceValidationAttemptedAt = 0;
+     const STUDENT_DEVICE_REVOKED_MESSAGE = "revoked", STUDENT_ENROLLMENT_ENDED_MESSAGE = "ended";
+     let studentDeviceLogoutMessage = "";
      ${validationFunctionSource};
+     reconcileCurrentStudentDeviceWithServer.message = () => studentDeviceLogoutMessage;
      return reconcileCurrentStudentDeviceWithServer;`
   )(
     state,
@@ -146,6 +149,17 @@ function createAuthState() {
   assert.equal(await revokedValidator({ force: true }), true);
   assert.equal(revokedState.settings.studentAuthId, "");
   assert.equal(revokedState.settings.studentProfiles["18001"], undefined);
+  assert.equal(revokedValidator.message(), "revoked");
+
+  const endedState = createAuthState();
+  const endedValidator = createValidator(endedState, async () => ({
+    ok: false,
+    status: 403,
+    json: async () => ({ ok: false, error: "device_not_active", enrollmentEnded: true }),
+  }));
+  assert.equal(await endedValidator({ force: true }), true);
+  assert.equal(endedState.settings.studentAuthId, "");
+  assert.equal(endedValidator.message(), "ended");
 
   console.log("student device client tests passed");
 })().catch((error) => {

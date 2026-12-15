@@ -1413,6 +1413,7 @@ function renderAttendanceManagement() {
   const reasonStudentIds = new Set(reasonChecks.map((check) => String(check.studentId || "").trim()));
   const checkedStudentIds = new Set([...completeStudentIds, ...reasonStudentIds]);
   const absentStudents = attendanceStudents.filter((student) => !checkedStudentIds.has(String(student.id || "").trim()));
+  const penaltyTargets = absentStudents.filter((student) => student.isActive !== false);
   const dateLabel = formatAttendanceDateLabel(selectedDateKey);
 
   return el("div", { className: "grid" }, [
@@ -1434,13 +1435,13 @@ function renderAttendanceManagement() {
     panel("미인증 학생", [
       holiday
         ? el("div", { className: "empty success-message" }, "휴일로 설정되어 미인증 학생을 처리하지 않습니다.")
-        : absentStudents.length && isTodayView && hasTeacherPermission("penalties.write")
+        : penaltyTargets.length && isTodayView && hasTeacherPermission("penalties.write")
         ? el("div", { className: "attendance-bulk-actions" }, [
             button(
               "벌점 일괄 부여",
               "btn danger",
               "button",
-              () => giveLatePenaltyToAbsentStudents(absentStudents)
+              () => giveLatePenaltyToAbsentStudents(penaltyTargets)
             ),
           ])
         : null,
@@ -2957,6 +2958,7 @@ function upsertStudents(students, className, track = "", studentCategory = "offl
       appRegisteredAt: existing?.appRegisteredAt || "",
       attendanceExcluded: existing?.attendanceExcluded === true || nextCategory !== "offline",
       fitnessExcluded: existing?.fitnessExcluded === true,
+      isActive: true,
       createdAt: existing?.createdAt || new Date().toISOString(),
     };
     if (existing) {
