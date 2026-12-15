@@ -11,11 +11,11 @@ function extract(text, name) {
   assert.ok(start >= 0, `missing function ${name}`);
   return text.slice(start, text.indexOf('\n}', start) + 2);
 }
-const functions = ['canStartStudyCafeExternalVisit', 'loadStudyCafeExternalStatus', 'startStudyCafeExternalVisit',
+const functions = ['isStudyCafeExternalTrial', 'canStartStudyCafeExternalVisit', 'loadStudyCafeExternalStatus', 'startStudyCafeExternalVisit',
   'closeStudyCafeExternalModal', 'showStudyCafeExternalModal'].map(name => extract(source, name)).join('\n');
 
 const setup = `
-  const STUDY_CAFE_LECTURE_SITE_URL = 'https://lecture.test/';
+  const STUDY_CAFE_LECTURE_SITE_URL = 'https://lecture.test/'; let trial = true; const isStudyCafe3dEnabled = () => trial;
   let studyCafeExternalStudentId = '', studyCafeExternalAvailable = false, studyCafeExternalVisit = null, studyCafeTimerActionPending = false;
   const studyCafePreviewState = { running: true, paused: false, selectedSeatId: 'seat-1', subject: '헌법', idleSince: 0 };
   const calls = [], notices = []; let reply = {}, resumed = 0, hidden = false;
@@ -77,6 +77,11 @@ const setup = `
     assert.match(await page.textContent('.study-cafe-external-modal p'), /90분을/);
     await page.click('text=네, 공부했어요'); await page.waitForFunction(() => notices.length);
     assert.equal(await page.locator('.study-cafe-external-modal button:enabled').count(), 2);
+
+    // 시험 창이 아니면 서버에 묻지도 않고 버튼도 없다.
+    page = await open({ external_status: { ok: true, visit: null } });
+    await page.evaluate(() => { trial = false; studyCafeExternalStudentId = ''; calls.length = 0; return loadStudyCafeExternalStatus(); });
+    assert.deepEqual(await page.evaluate(() => [canStartStudyCafeExternalVisit(), calls.length]), [false, 0]);
 
     // 서버 기능이 없으면 버튼도 반복 요청도 없다.
     page = await open({ external_status: { ok: false, httpStatus: 503 } });
