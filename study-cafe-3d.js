@@ -14,7 +14,7 @@ const CAFE3D_BOUNDS = { left: -11.2, right: 17.7, top: -3, bottom: 15.8 }; // �
 const CAFE3D_PLANTS = [[23.5, 0.9]];
 const CAFE3D_TEACHERS = [["teacher_ron", "론쌤", 10.2, 12.8], ["teacher_na", "나쌤", 15.2, 12.8]];
 // 창문 서너 칸을 벽으로 바꾸고 쓰는 큰 문구: [벽(l 왼쪽, r 오른쪽), 문구 가운데 위치, 글]
-const CAFE3D_SLOGANS = [["l", 7.9, "오늘도 합격에 가까워지는 중"], ["r", 15.75, "회독은 배신하지 않는다"]];
+const CAFE3D_SLOGANS = [["l", 7.9, "오늘도 합격에 가까워지는 중"], ["r", 12.85, "회독은 배신하지 않는다"]];
 const CAFE3D_ASSET_VERSION = "20261215-classroom";
 const CAFE3D_STILL_MS = 60 * 1000;
 const CAFE3D_CALM_KEY = "ronpark-study-cafe-3d-calm";
@@ -115,7 +115,7 @@ function buildStudyCafe3dRoot() {
   const along = (index, direction) => [direction * index * 2.9 * Math.SQRT1_2, index * 2.9 * Math.SQRT1_2 * CAFE3D_TILT];
   const walls = [
     ...[-1, 0, 1, 2].map((index) => [index < 2 ? "wall-l-plain" : "wall-l", -6.75 + along(index, -1)[0], -0.75 + along(index, -1)[1]]),
-    ...[-1, 0, 1, 2, 3, 4].map((index) => [index >= 0 && index < 4 ? "wall-r-plain" : "wall-r", 5.5 + along(index, 1)[0], 0.6 + along(index, 1)[1]]),
+    ...[-1, 0, 1, 2, 3, 4].map((index) => [index < 3 ? "wall-r-plain" : "wall-r", 5.5 + along(index, 1)[0], 0.6 + along(index, 1)[1]]),
     ["corner", -2.75, -2.9],
   ];
   const place = (name, x, y, style = "") => {
