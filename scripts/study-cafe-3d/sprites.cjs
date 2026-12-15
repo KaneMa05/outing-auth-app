@@ -1,5 +1,5 @@
 'use strict';
-// scene.frag를 크롬 WebGL로 그려 투명 PNG로 저장한다. 외부 라이브러리·네트워크를 쓰지 않는다. 사용: node sprites.cjs [room|seats|fire|all]. 이어서 python pack.py
+// scene.frag를 크롬 WebGL로 그려 투명 PNG로 저장한다. 외부 라이브러리·네트워크를 쓰지 않는다. 사용: node sprites.cjs [room|seats|fire|teacher|all]. 이어서 python pack.py
 const fs = require('node:fs'), path = require('node:path');
 const { chromium } = require('C:/Users/W11/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright');
 const frag = fs.readFileSync(path.join(__dirname, 'scene.frag'), 'utf8'), only = process.argv[2] || 'all', S = 128;
@@ -47,6 +47,7 @@ const OUTFITS = { outfit_coast_guard_uniform:[1, 0x1b2644], outfit_hoodie:[2, 0x
       for (const [tone, color] of Object.entries(TONES)) await part('bust_body_' + tone, 4, { i: { uBust:1 }, c: { uShirt:hex(color) } });
       for (const [h, hair] of HAIR.entries()) await part('bust_hair_' + hair, 8, { i: { uBust:1, uHair:h } });
     }
+    if (only === 'all' || only === 'teacher') for (const [name, hair, suit] of [['teacher_ron', 6, 0x80786c], ['teacher_na', 7, 0x1f2f52]]) await save(name, { w: 3 * S, h: 3.5 * S, s: S, x: -1.5, y: -.9, i: { uMode:5, uPerson:1, uPart:12, uHair:hair, uOutfit:4 }, c: { uShirt:hex(suit), uHairCol:hex(0x1d191b), uChair:hex(0) } });
     if (only === 'all' || only === 'fire') for (let f = 1; f <= 5; f++) await save('fire-' + f, { w: 112, h: 128, s: 112, x: -.5, y: -.06, i: { uMode:4, uFire:f, uPerson:0, uHair:0, uProp:0, uPhones:0 } });
     if (only === 'all' || only === 'room') {
       const base = { uPerson:0, uHair:0, uProp:0, uPhones:0 };
@@ -55,7 +56,9 @@ const OUTFITS = { outfit_coast_guard_uniform:[1, 0x1b2644], outfit_hoodie:[2, 0x
       // 아래 x·y·크기는 app.html의 PARTS와 같은 값이다(단위: 칸).
       await save('corner', { w: 8 * S, h: 6 * S, s: S, x: -2.75, y: -3.1, i: { uMode:0, ...base }, clip: [-9, 7.05, -9, 3.55] });
       await save('wall-l', { w: 3.75 * S, h: 5 * S, s: S, x: -6.75, y: -4.25, i: { uMode:0, ...base }, clip: [-9, 2, 6.45, 9.35] });
+      await save('wall-l-plain', { w: 3.75 * S, h: 5 * S, s: S, x: -6.75, y: -4.25, i: { uMode:0, ...base, uProp:9 }, clip: [-9, 2, 6.45, 9.35] });
       await save('wall-r', { w: 3.75 * S, h: 5 * S, s: S, x: 5.5, y: -5.6, i: { uMode:0, ...base }, clip: [9.95, 12.85, -9, 2] });
+      await save('wall-r-plain', { w: 3.75 * S, h: 5 * S, s: S, x: 5.5, y: -5.6, i: { uMode:0, ...base, uProp:9 }, clip: [9.95, 12.85, -9, 2] });
     }
   } finally { await browser.close(); }
 })().catch(e => { console.error(e); process.exitCode = 1; });

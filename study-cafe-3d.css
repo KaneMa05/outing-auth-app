@@ -27,7 +27,14 @@
 .cafe3d-world .cafe3d-fire { position: absolute; bottom: 2px; left: 4px; width: 20px; transform-origin: 50% 95%; }
 .cafe3d-world .cafe3d-fire.stage-1 { left: 5px; width: 18px; } .cafe3d-world .cafe3d-fire.stage-3 { left: 2px; width: 23px; } .cafe3d-world .cafe3d-fire.stage-4 { left: 0; width: 26px; } .cafe3d-world .cafe3d-fire.stage-5 { left: -4px; width: 30px; }
 .far .cafe3d-seat:not(.mine) > .cafe3d-tag, .far .cafe3d-memo { display: none; }
-.far .mine > .cafe3d-tag { font-size: 20px; padding: 8px 14px 8px 30px; }
+/* 멀리서 볼 때도 내 자리와 선생님 이름은 읽을 수 있는 크기를 지킨다. */
+.far .mine > .cafe3d-tag, .far > .cafe3d-tag.teacher { transform: translate(-50%, -100%) scale(calc(0.9 / var(--cafe3d-zoom))); transform-origin: 50% 100%; }
+.cafe3d-tag.teacher { background: #1d4c70; color: #fff; pointer-events: none; }
+/* 벽 기울기에 맞춘 벽 문구 */
+.cafe3d-slogan { position: absolute; margin: 0; color: #1d4c70; font-size: 42px; font-weight: 800; line-height: 1; white-space: nowrap; pointer-events: none; }
+.cafe3d-slogan.on-r { font-size: 64px; }
+.cafe3d-slogan.on-l { transform: translate(-50%, -50%) matrix(0.707, -0.386, 0, 0.839, 0, 0); }
+.cafe3d-slogan.on-r { transform: translate(-50%, -50%) matrix(0.707, 0.386, 0, 0.839, 0, 0); }
 /* 칸막이에 꽂은 관리반 메모지: 칸막이 면과 같은 기울기 */
 .cafe3d-memo { position: absolute; left: 42px; top: 92px; z-index: calc(var(--depth) + 1); width: 38px; height: 34px; margin: -34px 0 0 -19px; padding-top: 5px; border-radius: 3px 3px 5px 5px; background: #fff6d6; color: #1d4c70; display: grid; justify-items: center; align-content: center; font-size: 11px; font-weight: 800; line-height: 13px; white-space: nowrap; pointer-events: none; box-shadow: 0 1px 0 #d9c99a, 1px 2px 3px rgba(30, 40, 50, 0.28); transform: translate(-26.3px, -79.1px) matrix(0.7071, -0.3856, 0, 0.8382, 0, 0); }
 .cafe3d-memo::before { content: ""; position: absolute; left: 50%; bottom: -7px; width: 14px; height: 11px; margin-left: -7px; border-radius: 3px; background: #f2b632; box-shadow: inset 0 -3px 0 #d3971c; }

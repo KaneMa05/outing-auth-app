@@ -6,10 +6,16 @@ const CAFE3D_UNIT = 62; // 확대 1배일 때 1칸의 화면 크기(px). 원본 
 const CAFE3D_SCALE = CAFE3D_UNIT / 128;
 const CAFE3D_TILT = 0.92 / Math.hypot(1, 0.92, 1);
 const CAFE3D_RISE = Math.SQRT2 / Math.hypot(1, 0.92, 1);
-const CAFE3D_COLUMNS = [1.9, 4.15, 6.4, 9.7, 11.95, 14.2];
-const CAFE3D_ROWS = [3.15, 5.35, 7.55, 9.75, 12.9, 15.1, 17.3, 19.5];
-const CAFE3D_PLANTS = [[8.05, 4.3], [8.05, 8.7], [8.05, 14], [8.05, 18.4]];
-const CAFE3D_ASSET_VERSION = "20261215";
+// 대강의실 배치도 1~4열: 왼쪽 아래가 교실 앞이고, 1번은 앞을 볼 때 맨 앞줄 왼쪽 끝이다. 4석씩 세 묶음, 복도 두 개.
+const CAFE3D_COLUMNS = [23.05, 21.3, 19.55, 17.8, 15.1, 13.35, 11.6, 9.85, 7.15, 5.4, 3.65, 1.9];
+const CAFE3D_ROWS = [9.75, 7.55, 5.35, 3.15];
+const CAFE3D_ROOM = [24.45, 15.15]; // 벽 그림이 끝나는 곳에 맞춘 교실 크기
+const CAFE3D_BOUNDS = { left: -11.2, right: 17.7, top: -3, bottom: 15.8 }; // 교실 전체가 들어가는 화면 범위(칸)
+const CAFE3D_PLANTS = [[23.5, 0.9]];
+const CAFE3D_TEACHERS = [["teacher_ron", "론쌤", 10.2, 12.8], ["teacher_na", "나쌤", 15.2, 12.8]];
+// 창문 서너 칸을 벽으로 바꾸고 쓰는 큰 문구: [벽(l 왼쪽, r 오른쪽), 문구 가운데 위치, 글]
+const CAFE3D_SLOGANS = [["l", 7.9, "오늘도 합격에 가까워지는 중"], ["r", 15.75, "회독은 배신하지 않는다"]];
+const CAFE3D_ASSET_VERSION = "20261215-classroom";
 const CAFE3D_STILL_MS = 60 * 1000;
 const CAFE3D_CALM_KEY = "ronpark-study-cafe-3d-calm";
 const cafe3d = { root: null, world: null, seats: null, cells: new Map(), x: 0, y: 0, zoom: 1, centered: "", touches: new Map(), moved: false, pinch: null, start: null, seen: null, stillTimer: null, sheet: "" };
@@ -108,8 +114,8 @@ function renderStudyCafe3dShopPreview(item) {
 function buildStudyCafe3dRoot() {
   const along = (index, direction) => [direction * index * 2.9 * Math.SQRT1_2, index * 2.9 * Math.SQRT1_2 * CAFE3D_TILT];
   const walls = [
-    ...[-1, 0, 1, 2, 3, 4].map((index) => ["wall-l", -6.75 + along(index, -1)[0], -0.75 + along(index, -1)[1]]),
-    ...[-1, 0, 1].map((index) => ["wall-r", 5.5 + along(index, 1)[0], 0.6 + along(index, 1)[1]]),
+    ...[-1, 0, 1, 2].map((index) => [index < 2 ? "wall-l-plain" : "wall-l", -6.75 + along(index, -1)[0], -0.75 + along(index, -1)[1]]),
+    ...[-1, 0, 1, 2, 3, 4].map((index) => [index >= 0 && index < 4 ? "wall-r-plain" : "wall-r", 5.5 + along(index, 1)[0], 0.6 + along(index, 1)[1]]),
     ["corner", -2.75, -2.9],
   ];
   const place = (name, x, y, style = "") => {
@@ -118,17 +124,29 @@ function buildStudyCafe3dRoot() {
   };
   const [, , floorWidth, floorHeight] = window.STUDY_CAFE_3D_PARTS.floor;
   const unit = CAFE3D_UNIT;
+  const [roomX, roomZ] = CAFE3D_ROOM;
+  const floorLeft = cafe3dPoint(0, roomZ)[0], floorWide = cafe3dPoint(roomX, 0)[0] - floorLeft, floorTall = cafe3dPoint(roomX, roomZ)[1];
+  const floorShape = [[0, 0], [roomX, 0], [roomX, roomZ], [0, roomZ]].map(([x, z]) => { const [left, top] = cafe3dPoint(x, z); return `${left - floorLeft}px ${top}px`; }).join(",");
   cafe3d.seats = el("div", { className: "cafe3d-seats", "data-cafe3d-seats": "true" });
   cafe3d.world = el("div", { className: "cafe3d-world" }, [
-    el("div", { className: "cafe3d-floor", style: `left:${-17 * unit}px;width:${32 * unit}px;height:${24 * unit}px;background:url(${cafe3dSrc("floor")}) 0 0/${floorWidth * CAFE3D_SCALE}px ${floorHeight * CAFE3D_SCALE}px;clip-path:polygon(${17 * unit}px 0,${32 * unit}px ${15 * CAFE3D_TILT * unit}px,${32 * unit}px 100%,0 100%,0 ${17 * CAFE3D_TILT * unit}px)` }),
+    el("div", { className: "cafe3d-floor", style: `left:${floorLeft}px;width:${floorWide}px;height:${floorTall}px;background:url(${cafe3dSrc("floor")}) 0 0/${floorWidth * CAFE3D_SCALE}px ${floorHeight * CAFE3D_SCALE}px;clip-path:polygon(${floorShape})` }),
     ...walls.map(([name, x, y]) => place(name, x, y)),
+    ...CAFE3D_SLOGANS.map(([wall, at, text]) => {
+      const [left, top] = wall === "r" ? cafe3dPoint(at, 0, 1.95) : cafe3dPoint(0, at, 1.95);
+      return el("p", { className: `cafe3d-slogan on-${wall}`, ariaHidden: "true", style: `left:${left}px;top:${top}px` }, text);
+    }),
+    // 선생님은 교실 장식이라 좌석·공부 인원에 들어가지 않는다.
+    ...CAFE3D_TEACHERS.flatMap(([name, label, x, z]) => {
+      const [left, top] = cafe3dPoint(x, z);
+      return [place(name, left / unit - 1.5, top / unit - 2.6, `z-index:${Math.round(top)}`), el("span", { className: "cafe3d-tag teacher", style: `left:${left - 0.42 * unit}px;top:${top - 1.95 * unit}px` }, label)];
+    }),
     ...CAFE3D_PLANTS.map(([x, z]) => { const [left, top] = cafe3dPoint(x, z); return place("plant", left / unit - 1.6, top / unit - 1.75, `z-index:${Math.round(top)}`); }),
     cafe3d.seats,
   ]);
   cafe3d.hud = el("div", { className: "cafe3d-hud" });
   cafe3d.dock = el("div", { className: "cafe3d-dock" });
-  cafe3d.zoomIn = el("button", { type: "button", ariaLabel: "확대", onclick: () => stepStudyCafe3dZoom(1.25) }, "+");
-  cafe3d.zoomOut = el("button", { type: "button", ariaLabel: "축소", onclick: () => stepStudyCafe3dZoom(0.8) }, "−");
+  cafe3d.zoomIn = el("button", { type: "button", ariaLabel: "확대", onclick: () => stepStudyCafe3dZoom(1.5) }, "+");
+  cafe3d.zoomOut = el("button", { type: "button", ariaLabel: "축소", onclick: () => stepStudyCafe3dZoom(1 / 1.5) }, "−");
   // 오래 켜두는 화면이라 공부 중에는 절전모드를 한 번에 켤 수 있게 바로 보여 준다. 자동으로 켜지지는 않는다.
   cafe3d.saver = el("button", { type: "button", className: "cafe3d-saver", ariaLabel: "절전모드 켜기, 검은 화면", hidden: true, onclick: () => setStudyCafe3dPowerSaving(true) }, [el("i", { className: "cafe3d-icon moon", ariaHidden: "true" }), "절전"]);
   cafe3d.root = el("div", { className: "student-study-cafe-page cafe3d-page" }, [
@@ -357,8 +375,10 @@ function openStudyCafe3dMenu() {
 
 // ---- 화면 이동·확대 ----
 function cafe3dMinZoom(zoom) {
-  // 넓은 화면에서도 방 바깥이 보이지 않게 한다.
-  return Math.max(0.5, (cafe3d.root?.clientWidth || 390) / (25.5 * CAFE3D_UNIT), zoom);
+  // 가장 작게 줄이면 좌석·선생님까지 교실 전체가 메뉴와 공부 패널 사이에 들어온다.
+  const { left, right, top, bottom } = CAFE3D_BOUNDS;
+  const width = cafe3d.root?.clientWidth || 390, height = cafe3d.dock?.offsetTop - cafe3d.hud?.offsetHeight || 400;
+  return Math.max(Math.min(1, width / ((right - left) * CAFE3D_UNIT), Math.max(120, height) / ((bottom - top) * CAFE3D_UNIT)), zoom);
 }
 
 function layoutStudyCafe3d() {
@@ -374,8 +394,11 @@ function placeStudyCafe3d() {
   const unit = CAFE3D_UNIT * cafe3d.zoom;
   const width = cafe3d.root.clientWidth;
   const top = cafe3d.hud.offsetHeight;
-  cafe3d.x = Math.max(width - 10.9 * unit, Math.min(14.6 * unit, cafe3d.x));
-  cafe3d.y = Math.max(cafe3d.dock.offsetTop - 14.1 * unit, Math.min(2.9 * unit + top * 0.45, cafe3d.y));
+  // 교실이 화면보다 작으면 가운데에 두고, 크면 교실 끝까지만 움직인다.
+  const keep = (value, low, high, middle = 0.5) => (low > high ? low + (high - low) * middle : Math.max(low, Math.min(high, value)));
+  cafe3d.x = keep(cafe3d.x, width - CAFE3D_BOUNDS.right * unit, -CAFE3D_BOUNDS.left * unit);
+  cafe3d.y = keep(cafe3d.y, cafe3d.dock.offsetTop - CAFE3D_BOUNDS.bottom * unit, top - CAFE3D_BOUNDS.top * unit, 0.8); // 확대 버튼이 좌석을 가리지 않게 조금 위로 둔다
+  cafe3d.world.style.setProperty("--cafe3d-zoom", String(cafe3d.zoom));
   cafe3d.world.style.transform = `translate(${cafe3d.x}px,${cafe3d.y}px) scale(${cafe3d.zoom})`;
   cafe3d.world.classList.toggle("far", cafe3d.zoom < 0.8);
   cafe3d.zoomIn.disabled = cafe3d.zoom >= 1.5;
@@ -385,7 +408,7 @@ function placeStudyCafe3d() {
 function centerStudyCafe3d() {
   const seatNumber = getMyStudyCafeSeatNumber();
   const here = seatNumber && Math.floor((seatNumber - 1) / STUDY_CAFE_ROOM_SIZE) === (studyCafePreviewState.activeRoomIndex || 0);
-  const [x, z] = here ? cafe3dSeatCell(seatNumber) : [5.6, 5.7];
+  const [x, z] = here ? cafe3dSeatCell(seatNumber) : [12.8, 12.8];
   const [left, top] = cafe3dPoint(x, z);
   cafe3d.x = cafe3d.root.clientWidth / 2 - left * cafe3d.zoom;
   cafe3d.y = (cafe3d.hud.offsetHeight + cafe3d.dock.offsetTop) / 2 + 20 - top * cafe3d.zoom;

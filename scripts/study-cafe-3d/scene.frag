@@ -1,6 +1,6 @@
 #version 300 es
 precision highp float;
-// 입체 스터디카페: 벽 조각(uMode 0), 좌석(1), 이어 붙는 바닥(2), 화분(3), 공부시간 불꽃(4)을 같은 조명·각도로 그린다.
+// 입체 스터디카페: 벽 조각(uMode 0), 좌석(1), 이어 붙는 바닥(2), 화분(3), 공부시간 불꽃(4), 교탁에 선 선생님(5)을 같은 조명·각도로 그린다.
 uniform vec4 uClip; // 벽 조각이 차지하는 범위: x최소, x최대, z최소, z최대
 uniform vec2 uOrigin; uniform float uScale; // uPart: 그릴 부위(1 책상, 2 의자, 4 몸, 8 머리·모자, 16 책상 소품). 앞을 가리는 책상은 투명하게 비워 겹쳐 쓸 수 있게 한다.
 /*INTS*/
@@ -20,7 +20,9 @@ float hash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
 void add(inout vec2 r, float d, float m) { if (d < r.x) r = vec2(d, m); }
 vec3 bustSpace(vec3 p) { p.xz -= vec2(0, -.6); p.xz = rot(-.785) * p.xz; p.xz += vec2(0, -.6); return p; }
 vec3 gShift = vec3(0); // 책상 소품: 고른 자리(슬롯)로 옮기는 양
-vec3 headSpace(vec3 p) { if (uBust == 1) { p -= vec3(0, 1.36, -.50); p.yz = rot(-.06) * p.yz; return p; } p -= vec3(.02, 1.36, -.50); p.yz = rot(-.20 - uPose * .05) * p.yz; p.xz = rot(-.50 + uPose * .12) * p.xz; return p; }
+vec3 headSpace(vec3 p) { if (uBust == 1) { p -= vec3(0, 1.36, -.50); p.yz = rot(-.06) * p.yz; return p; } p -= vec3(.02, 1.36, -.50); p.yz = rot(uMode == 5 ? .0 : -.20 - uPose * .05) * p.yz; p.xz = rot(uMode == 5 ? .60 : -.50 + uPose * .12) * p.xz; return p; }
+// 선생님: 몸과 교탁은 학생(-z)을 마주 보고, 고개만 조금 돌려 옆얼굴이 보이게 한다.
+vec3 teacherSpace(vec3 p) { return vec3(-p.x, p.y - .50, -p.z); }
 
 float hairSdf(vec3 h) {
   float shell = ell(h - vec3(0, .045, -.035), vec3(.375, .365, .365));
@@ -43,6 +45,14 @@ float hairSdf(vec3 h) {
   } else if (uHair == 4) { // 내추럴 웨이브
     float w = .028 * (sin(h.x * 24.) * sin(h.y * 24. + 1.) * sin(h.z * 24.));
     d = smax(ell(h - vec3(0, .075, -.03), vec3(.41, .385, .385)) + w, -ell(h - vec3(0, -.15, .36), vec3(.29, .29, .31)), .04); d = smax(d, -(h.y + .13), .06);
+  } else if (uHair == 6) { // 론쌤: 가르마를 타서 양쪽으로 넘긴 머리
+    d = smax(shell, -ell(h - vec3(.02, -.11, .34), vec3(.285, .31, .30)), .03); d = smax(d, -(h.y + .10 + .2 * max(h.z, 0.)), .05);
+    d = smin(d, cap(h, vec3(.04, .31, .17), vec3(-.17, .235, .22), .085), .05); d = smin(d, cap(h, vec3(-.17, .235, .22), vec3(-.285, .06, .17), .062), .05);
+    d = smin(d, cap(h, vec3(.10, .30, .17), vec3(.21, .22, .20), .075), .03); d = smin(d, cap(h, vec3(.21, .22, .20), vec3(.295, .06, .15), .058), .05);
+  } else if (uHair == 7) { // 나쌤: 옆을 짧게 자르고 앞머리를 내린 머리
+    shell = ell(h - vec3(0, .05, -.03), vec3(.360, .350, .355));
+    d = smax(shell, -ell(h - vec3(0, -.21, .34), vec3(.30, .30, .30)), .02); d = smax(d, -(h.y + .03 + .25 * max(h.z, 0.)), .03);
+    for (int i = 0; i < 6; i++) { float x = -.215 + .083 * float(i); vec3 a = vec3(x, .25, .20), b = vec3(x + .03, .075 + .018 * float(i % 2), .315); float u = clamp(dot(h - a, b - a) / dot(b - a, b - a), 0., 1.); d = smin(d, (length(h - mix(a, b, u)) - .070 * (1. - u * .55)) * .8, .025); }
   } else { // 하이 포니테일
     d = smax(shell, -ell(h - vec3(.04, -.125, .34), vec3(.29, .30, .31)), .03); d = smax(d, -(h.y + .12), .05);
     float y = uHat == 0 ? 0. : -.22; d = min(d, smin(ell(h - vec3(.27, .34 + y, -.22), vec3(.13, .12, .12)), cap(h, vec3(.36, .28 + y, -.24), vec3(.43, -.10 + y, -.20), .085), .10));
@@ -118,14 +128,18 @@ vec2 station(vec3 p) {
     if (uBust == 1) { add(r, ell(vec3(abs(p.x), p.yz) - vec3(.27, .655, -.54), vec3(.058, .05, .062)), 16.); } else {
     add(r, ell(p - vec3(.145, .82, -.02), vec3(.06, .048, .07)), 16.); add(r, ell(p - vec3(-.13, .82, 0.), vec3(.06, .048, .07)), 16.); add(r, cap(p, vec3(0, 1.02, -.58), vec3(0, 1.14, -.55), .075), 16.);
     if (uOutfit == 1) add(r, box(vec3(abs(p.x), p.yz) - vec3(.19, 1.055, -.60), vec3(.075, .016, .05), .014), 79.);
-    if (uBust == 0) add(r, min(cap(p, vec3(.12, .55, -.60), vec3(.13, .52, -.22), .095), cap(p, vec3(-.12, .55, -.60), vec3(-.13, .52, -.22), .095)), 18.);
-    if (uBust == 0) add(r, min(cap(p, vec3(.13, .52, -.22), vec3(.13, .12, -.20), .08), cap(p, vec3(-.13, .52, -.22), vec3(-.13, .12, -.20), .08)), 18.);
-    add(r, cap(p, vec3(.15, .80, .04), vec3(.20, .98, -.04), .011), 21.); }
+    if (uMode == 1 && uBust == 0) add(r, min(cap(p, vec3(.12, .55, -.60), vec3(.13, .52, -.22), .095), cap(p, vec3(-.12, .55, -.60), vec3(-.13, .52, -.22), .095)), 18.);
+    if (uMode == 1 && uBust == 0) add(r, min(cap(p, vec3(.13, .52, -.22), vec3(.13, .12, -.20), .08), cap(p, vec3(-.13, .52, -.22), vec3(-.13, .12, -.20), .08)), 18.);
+    if (uMode == 1) add(r, cap(p, vec3(.15, .80, .04), vec3(.20, .98, -.04), .011), 21.); }
   }
   if ((gMask & 8) != 0) {
     vec3 h = headSpace(p);
     float head = smin(ell(h, vec3(.335, .315, .315)), ell(h - vec3(0, -.11, .05), vec3(.265, .215, .235)), .08);
     head = min(head, ell(vec3(abs(h.x), h.yz) - vec3(.335, -.055, -.005), vec3(.05, .07, .045)));
+    if (uHair == 6) { // 얇은 금색 둥근 안경
+      vec3 g = vec3(abs(h.x), h.yz); float z = g.z - .345 + .33 * g.x;
+      add(r, length(vec2(length(g.xy - vec2(.130, -.055)) - .090, z)) - .0085, 104.); add(r, cap(g, vec3(0, -.045, .345), vec3(.034, -.045, .334), .0095), 104.); add(r, cap(g, vec3(.226, -.05, .270), vec3(.345, -.035, .0), .0095), 104.);
+    }
     add(r, head, 17.); add(r, hairSdf(h) * .85, 19.); vec2 hat = hatSdf(h); add(r, hat.x * .85, hat.y);
   }
   return r;
@@ -139,6 +153,8 @@ vec2 room(vec3 p) {
   float wx = box(p - vec3(-.12, 1.6, 15.), vec3(.12, 1.6, 15.24), .02), wz = box(p - vec3(15., 1.6, -.12), vec3(15.24, 1.6, .12), .02);
   vec3 a = p; a.z = p.z - clamp(round((p.z - 2.1) / 2.9), 0., 8.) * 2.9 - 2.1; wx = max(wx, -box(a - vec3(0, 1.80, 0), vec3(.5, .92, 1.18), .05));
   vec3 b = p; b.x = p.x - 1.0 * 0. - clamp(round((p.x - 5.6) / 2.9), 0., 7.) * 2.9 - 5.6; wz = max(wz, -box(b - vec3(0, 1.80, 0), vec3(1.18, .92, .5), .05));
+  if (uProp == 9) { // 큰 문구를 쓰는 창문 없는 벽
+    a.y = b.y = 100.; wx = box(p - vec3(-.12, 1.6, 15.), vec3(.12, 1.6, 15.24), .02); wz = box(p - vec3(15., 1.6, -.12), vec3(15.24, 1.6, .12), .02); }
   add(r, wx, 31.); add(r, wz, 31.);
   add(r, box(a - vec3(-.20, 1.80, 0), vec3(.02, .95, 1.2), .0), 32.); add(r, box(b - vec3(0, 1.80, -.20), vec3(1.2, .95, .02), .0), 33.);
   add(r, min(box(a - vec3(-.10, 1.8, 0), vec3(.03, .92, .03), .01), box(a - vec3(-.02, .87, 0), vec3(.15, .035, 1.26), .02)), 34.);
@@ -170,7 +186,18 @@ float flameQ(vec3 q) {
   if (uFire > 2) d = smin(d, drop(q - vec3(-.20, .03, 0), .68, .19, -.13), .07);
   return d;
 }
+vec2 teacher(vec3 w) {
+  gMask = 12; vec3 p = teacherSpace(w); vec2 r = station(p);
+  add(r, min(cap(p, vec3(.12, .55, -.62), vec3(.12, -.42, -.62), .10), cap(p, vec3(-.12, .55, -.62), vec3(-.12, -.42, -.62), .10)), 106.);
+  add(r, box(vec3(abs(p.x), p.yz) - vec3(.12, -.45, -.56), vec3(.09, .05, .16), .04), 4.);
+  vec3 q = p - vec3(0, .11, .10);
+  add(r, box(q, vec3(.52, .60, .27), .035), 101.); add(r, box(q - vec3(0, .62, 0), vec3(.60, .035, .35), .025), 102.); add(r, box(q - vec3(0, -.57, 0), vec3(.56, .04, .31), .02), 102.); add(r, box(q - vec3(0, .06, .275), vec3(.36, .36, .015), .012), 103.);
+  q = p - vec3(0, .785, .05); q.y -= .05 * abs(q.x); add(r, box(q, vec3(.25, .02, .16), .012) * .9, 13.);
+  add(r, cap(p, vec3(.42, .76, .20), vec3(.36, 1., .08), .012), 4.); add(r, ell(p - vec3(.35, 1.03, .06), vec3(.035, .045, .035)), 4.);
+  return r;
+}
 vec2 map(vec3 p) {
+  if (uMode == 5) return teacher(p);
   if (uMode == 4) return vec2(flameQ(plane(p)), 60.);
   if (uMode == 0) return room(p); if (uMode == 1) return station(p); if (uMode == 2) return vec2(p.y, 30.);
   vec2 r = vec2(cyl(p - vec3(0, .26, 0), .25, .26, .05), 38.); add(r, plant(p - vec3(0, .28, 0), 1.0), 39.); return r;
@@ -189,7 +216,9 @@ vec3 sea(float u, float y) {
   return c;
 }
 vec3 albedo(float m, vec3 p, out float em) {
-  em = 0.; if (uBust == 1 && m > 14.5 && m < 97.5) p = bustSpace(p); if (m > 79.5) p -= gShift;
+  em = 0.;
+  if (uMode == 5) { p = teacherSpace(p); if (m > 100.5) return m < 101.5 ? C(0xd9a56c) : m < 102.5 ? C(0xe8bd85) : m < 103.5 ? C(0x2f6f9f) : m < 105.5 ? C(0xc9a45c) : uShirt; }
+  if (uBust == 1 && m > 14.5 && m < 97.5) p = bustSpace(p); if (m > 79.5) p -= gShift;
   if (m < 1.5) return mix(C(0xe2b98a), C(0xd6a876), .5 + .5 * sin(p.x * 3. + sin(p.z * 22.) * .8));
   if (m < 2.5) return C(0xf1ece4); if (m < 3.5) return C(0x2f6f9f) ; if (m < 4.5) return C(0x3a4250);
   if (m < 5.5) { em = .9; return C(0xffe3a3); } if (m < 6.5) return uChair; if (m < 7.5) return C(0x59616e);
@@ -199,6 +228,10 @@ vec3 albedo(float m, vec3 p, out float em) {
   if (m < 11.5) return C(0xe06a4c); if (m < 12.5) return C(0x3f8f7c); if (m < 13.5) return C(0xfdfcfa); if (m < 14.5) return C(0x6a4027);
   if (m < 15.5) {
     if (uOutfit == 3) { bool sleeve = abs(p.x) > .2 || p.z > -.45; if (sleeve || p.y > 1.02) return C(0x24375a); float s = min(abs(p.y - .80), abs(p.y - .70)); return s < .014 ? C(0xf2f4f0) : C(0xf4731c); }
+    if (uOutfit == 4) { // 선생님 정장: 흰 셔츠, 넥타이, 깃, 소매 끝
+      if (p.z > -.12) return C(0xf7f8fa); float v = .125 - (1.06 - p.y) * .48; if (p.z < -.56 || p.y < .78) return uShirt;
+      if (abs(p.x) < v) return abs(p.x) > .032 ? C(0xf7f8fa) : uHair == 6 ? C(0x6e1f2c) : fract((p.x + p.y) * 14.) < .18 ? C(0xe9e4e4) : C(0x24345f);
+      return abs(p.x) < v + .012 ? uShirt * .45 : uShirt; }
     if (uOutfit != 1) return uShirt; // 해경 정복: 깃 사이 흰 셔츠와 넥타이, 금색 단추, 소매 금줄
     vec3 c = C(0x1b2644); float v = .115 - (1.06 - p.y) * .62; if (p.z > -.52 && p.y > .86 && abs(p.x) < v) c = abs(p.x) < .026 ? C(0x10131c) : C(0xf7f8fa);
     if (p.z > -.56) { float b = min(length(vec2(abs(p.x) - .075, p.y - .845)), length(vec2(abs(p.x) - .075, p.y - .775))); c = mix(C(0xf0bf3f), c, smoothstep(.015, .020, b)); }

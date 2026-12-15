@@ -88,6 +88,10 @@ const server = http.createServer((req, res) => {
       await p.locator('.cafe3d-actions button', { hasText: '더보기' }).click(); await p.locator('.cafe3d-sheet-row', { hasText: '절전' }).click(); await p.waitForSelector('.cafe3d-black'); await shot(p, `black-${w}`);
       const b = await p.locator('.cafe3d-black input').boundingBox(), y = b.y + b.height / 2; await p.mouse.click(b.x + b.width - 20, y); assert.equal(await p.locator('.cafe3d-black').count(), 1);
       await p.mouse.move(b.x + 30, y); await p.mouse.down(); await p.mouse.move(b.x + b.width - 4, y, { steps: 16 }); await p.mouse.up(); assert.equal(await p.locator('.cafe3d-black').count(), 0); assert.equal(await p.evaluate(() => localStorage.getItem('study-cafe-power-saving')), 'false');
+      // 끝까지 줄이면 48석과 선생님이 메뉴와 공부 패널 사이에 모두 들어온다.
+      for (let i = 0; i < 8; i++) await p.evaluate(() => stepStudyCafe3dZoom(1 / 1.5));
+      assert.deepEqual(await p.evaluate(() => { const top = cafe3d.hud.offsetHeight, bottom = cafe3d.dock.offsetTop; return [...cafe3d.world.querySelectorAll('.cafe3d-seat, img[src*="teacher_"]')].filter(n => { const b = n.getBoundingClientRect(); return b.left < 0 || b.right > innerWidth || b.top < top - 1 || b.bottom > bottom + 1; }).length; }), 0); await shot(p, `all-${w}`);
+      assert.equal(await p.locator('.cafe3d-tag.teacher').count(), 2); assert(await p.locator('.cafe3d-zoom button[aria-label="축소"]').isDisabled()); await p.locator('.cafe3d-home').click();
       // 확대·축소, 내 자리로
       await p.locator('.cafe3d-zoom button[aria-label="축소"]').click(); await p.locator('.cafe3d-home').click(); const me = await p.locator('.cafe3d-seat.mine').boundingBox(); assert(me.x > 0 && me.x + me.width < w && me.y > 0 && me.y + me.height < h);
       // 순위만 갱신될 때 바뀌지 않은 자리는 다시 만들지 않는다

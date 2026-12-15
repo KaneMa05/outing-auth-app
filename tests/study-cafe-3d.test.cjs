@@ -8,7 +8,7 @@ test('판매 중인 모든 꾸미기 아이템과 머리·모자 조합에 새 �
   assert.equal(ids.length, 29);
   const hairs = ['hair_default', ...ids.filter((id) => id.startsWith('hair_'))], hats = ids.filter((id) => id.startsWith('head_'));
   const needed = [...ids.filter((id) => !/^(head|desk)_/.test(id)), ...ids.filter((id) => id.startsWith('desk_')).flatMap((id) => [0, 1, 2, 3].map((slot) => `${id}-s${slot}`)), ...hairs.map((hair) => `bust_${hair}`), ...['navy', 'blue', 'mint', 'purple', 'orange', 'rose'].map((tone) => `bust_body_${tone}`), ...hairs, ...hairs.flatMap((hair) => hats.map((hat) => `${hair}-${hat}`)),
-    ...['navy', 'blue', 'mint', 'purple', 'orange', 'rose'].map((tone) => `body_${tone}`), 'desk', 'empty', 'chair_default', 'floor', 'corner', 'wall-l', 'wall-r', 'plant', ...[1, 2, 3, 4, 5].map((stage) => `fire-${stage}`)];
+    ...['navy', 'blue', 'mint', 'purple', 'orange', 'rose'].map((tone) => `body_${tone}`), 'desk', 'empty', 'chair_default', 'floor', 'corner', 'wall-l', 'wall-r', 'wall-l-plain', 'wall-r-plain', 'plant', 'teacher_ron', 'teacher_na', ...[1, 2, 3, 4, 5].map((stage) => `fire-${stage}`)];
   for (const name of needed) { assert(parts[name], name); assert(fs.statSync(path.join(root, 'study-cafe-3d', `${name}.webp`)).size > 200, name); }
 });
 
