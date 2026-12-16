@@ -4745,6 +4745,15 @@ function renderStudentMypage() {
   if (category === "offline") return renderOfflineStudentMypage(student, profile, profileCard);
   return el("div", { className: "grid student-view student-mypage" }, [
     profileCard,
+    canApplyForOnlineManaged(student)
+      ? button("", "student-history-button-card student-settings-link", "button", openOnlineManagedApplication, [
+          el("div", { className: "student-history-head" }, [
+            el("h2", {}, "온라인 관리반 신청"),
+            el("span", {}, "신청 후 담당자가 확인합니다."),
+          ]),
+          el("span", { className: "student-settings-chevron", ariaHidden: "true" }, "›"),
+        ])
+      : null,
     isOnlineStudentExperience(student)
       ? button("", "student-history-button-card student-settings-link student-character-card", "button", () => navigate("study-character"), [
           el("div", { className: "student-history-head" }, [
@@ -4784,6 +4793,75 @@ function renderStudentMypage() {
       el("a", { href: "./account-deletion.html", onclick: (event) => { event.preventDefault(); openStudentAccountDeletion(); } }, "계정 및 데이터 삭제"),
     ]),
   ]);
+}
+
+function canApplyForOnlineManaged(student) {
+  return Boolean(student && getStudentCategory(student) === "lecture" && !isTeacherAppAccount(student));
+}
+
+function openOnlineManagedApplication() {
+  const student = getAuthedStudent();
+  if (!canApplyForOnlineManaged(student)) return;
+
+  let canSubmit = false;
+  const message = el("p", { role: "status" }, "신청 상태를 확인 중입니다.");
+  const { modal, confirmButton } = openInfoModal({
+    title: "온라인 관리반 신청",
+    content: message,
+    confirmLabel: "신청하기",
+    confirmDisabled: true,
+    onConfirm: async () => {
+      if (!canSubmit || getAuthedStudent()?.id !== student.id) return closeInfoModal();
+      confirmButton.disabled = true;
+      confirmButton.textContent = "접수 중";
+      try {
+        showApplication(await requestOnlineManagedTransfer("online-managed-transfer-apply", student.id));
+      } catch {
+        if (!modal.isConnected) return;
+        message.textContent = "신청을 접수하지 못했습니다. 다시 시도해주세요.";
+        confirmButton.textContent = "다시 신청하기";
+        confirmButton.disabled = false;
+      }
+    },
+  });
+
+  function showApplication(application) {
+    if (!modal.isConnected || getAuthedStudent()?.id !== student.id) return;
+    canSubmit = !application || application.status === "rejected";
+    message.textContent = application?.status === "pending"
+      ? "신청을 접수했습니다. 담당자가 검토 중입니다."
+      : application?.status === "rejected"
+        ? `지난 신청이 반려되었습니다. ${application.rejectionReason || ""}`.trim()
+        : application?.status === "approved"
+          ? "온라인 관리반 신청이 승인되었습니다. 앱을 다시 열어 수강 정보를 확인해주세요."
+          : "현재 계정으로 온라인 관리반 수강을 신청합니다.";
+    confirmButton.textContent = !canSubmit ? "확인" : application ? "다시 신청하기" : "신청하기";
+    confirmButton.disabled = false;
+  }
+
+  requestOnlineManagedTransfer("online-managed-transfer-status", student.id).then(showApplication).catch(() => {
+    if (!modal.isConnected) return;
+    message.textContent = "신청 상태를 불러오지 못했습니다. 잠시 후 다시 열어주세요.";
+    confirmButton.textContent = "확인";
+    confirmButton.disabled = false;
+  });
+}
+
+async function requestOnlineManagedTransfer(action, studentId) {
+  const response = await fetch("/api/lecture-applications", {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      action,
+      studentId,
+      deviceToken: getStudentProfile(studentId)?.deviceToken || "",
+      client: { displayMode: isStandaloneStudentApp() ? "standalone" : "browser", userAgent: navigator.userAgent || "" },
+    }),
+  });
+  const result = await response.json();
+  if (!response.ok || !result.ok) throw new Error(result.error || "online_managed_transfer_failed");
+  return result.application;
 }
 
 function renderStudentMypageProfile(student, profile, infoEditMessage) {

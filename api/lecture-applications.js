@@ -13,6 +13,14 @@ const {
 const TABLE = "lecture_applications";
 const PUSH_TABLE = "lecture_application_push_subscriptions";
 const PHONE_VERIFICATION_TABLE = "phone_verification_challenges";
+const TRANSFER_TABLE = "online_managed_transfer_applications";
+const TRANSFER_COLUMNS = "id,student_id,status,cohort,rejection_reason,reviewed_at,reviewed_by,created_at";
+const TRANSFER_ADMIN_COLUMNS = `${TRANSFER_COLUMNS},student:students(name,phone,track,gender)`;
+const TRANSFER_REVIEW_ERRORS = new Set([
+  "application_already_reviewed", "registration_number_in_use", "registration_number_cohort_mismatch", "invalid_cohort",
+  "student_not_found", "student_not_convertible", "study_session_running", "interview_records_exist",
+  "managed_task_records_exist", "records_left_behind",
+]);
 const SETTINGS_NOTICE_ID = "__app_settings__";
 const APPLICATION_COLUMNS = [
   "id",
@@ -60,6 +68,14 @@ module.exports = async function handler(req, res) {
     if (req.method === "POST") {
       const body = await readJson(req);
       const requestIp = getRequestIp(req);
+      if (body.action === "online-managed-transfer-status" || body.action === "online-managed-transfer-apply") {
+        if (!allowPublicRequest(`online-managed-transfer:${requestIp}:${cleanText(body.studentId, 64)}`, 20)) {
+          res.status(429).json({ ok: false, error: "too_many_requests" });
+          return;
+        }
+        await handleOnlineManagedTransferApplication(body, res);
+        return;
+      }
       if (body.action === "request-phone-verification") {
         if (!allowPublicRequest(`phone-request:${requestIp}`, PHONE_VERIFICATION_REQUEST_LIMIT)) {
           res.status(429).json({ ok: false, error: "too_many_requests" });
@@ -151,11 +167,14 @@ module.exports = async function handler(req, res) {
     if (req.method === "GET") {
       const status = normalizeStatus(req.query?.status || "all");
       const statusFilter = status === "all" ? "" : `&status=eq.${encodeURIComponent(status)}`;
-      const rows = await requestSupabase(
-        "GET",
-        `${TABLE}?select=${APPLICATION_COLUMNS}${statusFilter}&order=created_at.desc`
-      );
-      res.status(200).json({ ok: true, applications: rows || [] });
+      const [rows, transfers] = await Promise.all([
+        requestSupabase("GET", `${TABLE}?select=${APPLICATION_COLUMNS}${statusFilter}&order=created_at.desc`),
+        requestSupabase("GET", `${TRANSFER_TABLE}?select=${TRANSFER_ADMIN_COLUMNS}${statusFilter}&order=created_at.desc`)
+          .catch(() => null),
+      ]);
+      const applications = [...(rows || []), ...(transfers || []).map(serializeTransferForAdmin)]
+        .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+      res.status(200).json({ ok: true, applications, transfersUnavailable: !transfers });
       return;
     }
 
@@ -172,6 +191,15 @@ module.exports = async function handler(req, res) {
       }
       if (status === "rejected" && !rejectionReason) {
         res.status(400).json({ ok: false, error: "rejection_reason_required" });
+        return;
+      }
+
+      if (body.applicationType === "online_managed_transfer") {
+        if (session.role !== "admin") {
+          res.status(403).json({ ok: false, error: "forbidden" });
+          return;
+        }
+        await reviewOnlineManagedTransferApplication({ id, status, rejectionReason, registrationNumber, cohort, session }, res);
         return;
       }
 
@@ -248,6 +276,93 @@ module.exports = async function handler(req, res) {
     res.status(error.status || 500).json({ ok: false, error: error.publicCode || "lecture_application_store_error" });
   }
 };
+
+async function handleOnlineManagedTransferApplication(body, res) {
+  const studentId = cleanText(body.studentId, 64);
+  const deviceToken = cleanText(body.deviceToken, 256);
+  if (!studentId || !deviceToken) {
+    res.status(403).json({ ok: false, error: "lecture_student_only" });
+    return;
+  }
+  const escapedId = encodeURIComponent(studentId);
+  const [device, students] = await Promise.all([
+    requestSupabase("POST", "rpc/validate_student_device", {
+      p_student_id: studentId,
+      p_device_token_hash: crypto.createHash("sha256").update(deviceToken).digest("hex"),
+      p_client_display_mode: cleanText(body.client?.displayMode, 40) || null,
+      p_client_user_agent: cleanText(body.client?.userAgent, 500) || null,
+    }),
+    requestSupabase("GET", `students?id=eq.${escapedId}&student_category=eq.lecture&account_type=eq.student&is_active=eq.true&select=id,class_name&limit=1`),
+  ]);
+  if (device?.valid !== true || !students?.[0] || students[0].class_name === "스터디카페 운영계정") {
+    res.status(403).json({ ok: false, error: "lecture_student_only" });
+    return;
+  }
+  const historyPath = `${TRANSFER_TABLE}?student_id=eq.${escapedId}&select=${TRANSFER_COLUMNS}&order=created_at.desc,id.desc&limit=1`;
+  let application = (await requestSupabase("GET", historyPath))?.[0] || null;
+  if (body.action === "online-managed-transfer-apply" && application?.status !== "pending") {
+    try {
+      [application] = await requestSupabase("POST", TRANSFER_TABLE, { student_id: studentId }, { Prefer: "return=representation" });
+    } catch (error) {
+      if (!error.details?.includes("online_managed_transfer_applications_one_pending")) throw error;
+      application = (await requestSupabase("GET", historyPath))?.[0] || null;
+      if (!application) throw error;
+    }
+  }
+  res.setHeader("Cache-Control", "no-store");
+  res.status(200).json({ ok: true, application: application ? {
+    status: application.status,
+    cohort: application.cohort,
+    rejectionReason: application.rejection_reason,
+    createdAt: application.created_at,
+  } : null });
+}
+
+function serializeTransferForAdmin(row) {
+  const { student, student_id: studentId, ...application } = row;
+  return {
+    ...application,
+    name: student?.name || "",
+    phone: student?.phone || "",
+    track: student?.track || "",
+    gender: student?.gender || "",
+    course_type: "online_managed",
+    application_type: "online_managed_transfer",
+    existing_student_id: studentId,
+    approved_student_id: row.status === "approved" ? studentId : null,
+  };
+}
+
+async function reviewOnlineManagedTransferApplication({ id, status, rejectionReason, registrationNumber, cohort, session }, res) {
+  if (status === "approved" && (!isValidCohort(cohort) || !isRegistrationNumberForCohort(registrationNumber, cohort))) {
+    res.status(400).json({ ok: false, error: !isValidCohort(cohort) ? "invalid_cohort" : "registration_number_cohort_mismatch" });
+    return;
+  }
+  const [application] = await requestSupabase("GET", `${TRANSFER_TABLE}?id=eq.${encodeURIComponent(id)}&status=eq.pending&select=${TRANSFER_ADMIN_COLUMNS}&limit=1`);
+  if (!application) {
+    res.status(409).json({ ok: false, error: "application_already_reviewed" });
+    return;
+  }
+  try {
+    const result = await requestSupabase("POST", "rpc/review_online_managed_transfer_application", {
+      p_id: id,
+      p_status: status,
+      p_registration_number: registrationNumber || null,
+      p_cohort: status === "approved" ? Number(cohort) : null,
+      p_reason: rejectionReason || null,
+      p_actor: session.username || "admin",
+    });
+    const reviewed = Array.isArray(result) ? result[0] : result;
+    res.status(200).json({ ok: true, application: serializeTransferForAdmin({ ...reviewed, student: application.student }) });
+  } catch (error) {
+    const code = error.details?.match(/"message"\s*:\s*"([^"]+)"/)?.[1];
+    if (TRANSFER_REVIEW_ERRORS.has(code) || isRegistrationNumberInUseError(error)) {
+      res.status(409).json({ ok: false, error: TRANSFER_REVIEW_ERRORS.has(code) ? code : "registration_number_in_use" });
+      return;
+    }
+    throw error;
+  }
+}
 
 function handlePushConfig(res) {
   const publicKey = String(process.env.VAPID_PUBLIC_KEY || "").trim();

@@ -488,6 +488,7 @@ const originalEnv = {
     permissions: ["*"],
   });
   global.fetch = async (url) => {
+    if (String(url).includes("/online_managed_transfer_applications?")) return jsonResponse([]);
     assert.match(String(url), /lecture_applications\?select=/);
     return jsonResponse([{ id: "application-1", status: "pending" }]);
   };
@@ -585,6 +586,52 @@ const originalEnv = {
   const missingReason = await invoke("PATCH", { id: "application-1", status: "rejected" }, adminToken, "10.0.0.7");
   assert.equal(missingReason.statusCode, 400);
   assert.equal(missingReason.payload.error, "rejection_reason_required");
+
+  const transfer = { id: "transfer-id", student_id: "900081", status: "pending", created_at: "2026-12-16T05:00:00Z" };
+  let pending = null;
+  let validTransferDevice = false;
+  let inserts = 0;
+  global.fetch = async (url, options) => {
+    const resource = new URL(url).pathname;
+    if (resource.endsWith("/validate_student_device")) return jsonResponse({ valid: validTransferDevice });
+    if (resource.endsWith("/students")) return jsonResponse([{ id: transfer.student_id, class_name: "수강생" }]);
+    if (resource.endsWith("/lecture_applications")) return jsonResponse([{ id: "signup", created_at: "2026-12-15T05:00:00Z" }]);
+    if (resource.endsWith("/online_managed_transfer_applications")) {
+      if (options.method === "POST") {
+        assert.deepEqual(JSON.parse(options.body), { student_id: transfer.student_id });
+        inserts++;
+        pending = { ...transfer, student: { name: "테스트 수강생" } };
+      }
+      return jsonResponse(pending ? [pending] : []);
+    }
+    if (resource.endsWith("/review_online_managed_transfer_application")) {
+      assert.deepEqual(JSON.parse(options.body), {
+        p_id: transfer.id, p_status: "approved", p_registration_number: "19020", p_cohort: 19,
+        p_reason: null, p_actor: "admin",
+      });
+      return jsonResponse({ ...transfer, student_id: "19020", status: "approved", cohort: 19 });
+    }
+    assert.fail(`Unexpected transfer resource ${resource}`);
+  };
+  const student = { studentId: transfer.student_id, deviceToken: "test-device" };
+  assert.equal((await invoke("POST", { ...student, action: "online-managed-transfer-apply" })).statusCode, 403);
+  validTransferDevice = true;
+  assert.equal((await invoke("POST", { ...student, action: "online-managed-transfer-status" })).payload.application, null);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const applied = await invoke("POST", { ...student, action: "online-managed-transfer-apply" });
+    assert.equal(applied.statusCode, 200);
+    assert.equal(applied.payload.application.status, "pending");
+    assert.equal(applied.payload.application.student_id, undefined);
+  }
+  assert.equal(inserts, 1);
+  const combined = await invoke("GET", {}, adminToken);
+  assert.deepEqual(combined.payload.applications.map(row => row.id), [transfer.id, "signup"]);
+  assert.equal(combined.payload.applications[0].existing_student_id, transfer.student_id);
+  const transferApproval = await invoke("PATCH", {
+    id: transfer.id, status: "approved", registrationNumber: "19020", cohort: "19", applicationType: "online_managed_transfer",
+  }, adminToken);
+  assert.equal(transferApproval.statusCode, 200);
+  assert.equal(transferApproval.payload.application.approved_student_id, "19020");
 
   console.log("lecture application tests passed");
 })().finally(() => {

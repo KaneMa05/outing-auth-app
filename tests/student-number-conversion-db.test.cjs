@@ -119,5 +119,31 @@ async function buildDatabase() {
   await assert.rejects(convert(NEW, '19206'), /student_not_convertible/, '이미 기수 번호인 학생은 다시 바꾸지 않는다');
   // 카테고리만 먼저 바꾼 학생(번호는 9로 시작)도 전환할 수 있다
   await db.query(`update students set student_category='online_managed', cohort=19 where id='900082'`); assert.equal((await convert('900082', '19205')).newId, '19205');
+
+  await db.exec(fs.readFileSync('supabase/migrations/20261216121000_online_managed_transfer_applications.sql', 'utf8'));
+  const applicant = '900093';
+  await addStudent(applicant);
+  await db.exec('set role service_role');
+  const apply = async () => (await rows('insert into online_managed_transfer_applications(student_id) values($1) returning id', [applicant]))[0].id;
+  const review = async (id, status, newId = null, reason = null) => (await rows(
+    'select * from public.review_online_managed_transfer_application($1,$2,$3,$4,$5,$6)',
+    [id, status, newId, status === 'approved' ? 19 : null, reason, 'qa-admin']
+  ))[0];
+  const firstApplication = await apply();
+  await assert.rejects(apply(), /online_managed_transfer_applications_one_pending/);
+  assert.equal((await review(firstApplication, 'rejected', null, '신청 확인 필요')).status, 'rejected');
+  const application = await apply();
+  await assert.rejects(review(application, 'approved', '19201'), /registration_number_in_use/);
+  assert.equal((await rows('select status from online_managed_transfer_applications where id=$1', [application]))[0].status, 'pending');
+  const approved = await review(application, 'approved', '19207');
+  assert.deepEqual([approved.status, approved.student_id, approved.cohort], ['approved', '19207', 19]);
+  await assert.rejects(review(application, 'approved', '19208'), /application_already_reviewed/);
+  await db.exec('reset role');
+  assert.equal(await student(applicant), undefined);
+  assert.equal((await student('19207')).password_hash, 'kept-hash');
+  assert.equal((await rows('select student_id from online_managed_transfer_applications where id=$1', [firstApplication]))[0].student_id, '19207');
+  assert.deepEqual(await rows(`select has_table_privilege('anon','online_managed_transfer_applications','select') as readable,
+    has_function_privilege('authenticated','review_online_managed_transfer_application(uuid,text,text,integer,text,text)','execute') as reviewable`),
+  [{ readable: false, reviewable: false }]);
   console.log(`student number conversion: ${tables.length}개 표, 참조 ${refs.length}개 통과`); process.exit(0);
 })().catch(e => { console.error(e.message?.slice(0, 1500), e.detail || '', e.where?.slice(0, 400) || '', e.stack?.split('\n').filter(l => l.includes('tests')).slice(0, 3).join('\n')); process.exit(1); });

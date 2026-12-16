@@ -21,6 +21,7 @@ const lectureApplicationAdminState = {
   loading: false,
   loaded: false,
   error: "",
+  transfersUnavailable: false,
   status: "pending",
 };
 
@@ -487,8 +488,8 @@ function renderLectureApplicationsAdminPanel() {
     el("td", {}, application.approvedStudentId || application.rejectionReason || "-"),
     el("td", {}, el("div", { className: "lecture-application-row-actions" }, [
       button("상세", "mini-btn", "button", () => openLectureApplicationDetail(application)),
-      application.status === "pending" ? button("승인", "mini-btn", "button", () => approveLectureApplication(application)) : null,
-      application.status === "pending" ? button("반려", "mini-btn danger", "button", () => openRejectLectureApplicationModal(application)) : null,
+      canReviewLectureApplication(application) ? button("승인", "mini-btn", "button", () => approveLectureApplication(application)) : null,
+      canReviewLectureApplication(application) ? button("반려", "mini-btn danger", "button", () => openRejectLectureApplicationModal(application)) : null,
     ].filter(Boolean))),
   ]));
 
@@ -500,6 +501,9 @@ function renderLectureApplicationsAdminPanel() {
 
   return panel("수강생 신청 관리", [
     head,
+    lectureApplicationAdminState.transfersUnavailable
+      ? el("p", { className: "subtle", role: "status" }, "인강생 전환 신청을 불러오지 못했습니다. 새로고침해주세요.")
+      : null,
     applicationTable,
   ]);
 }
@@ -520,6 +524,7 @@ async function loadLectureApplications({ force = false } = {}) {
     const data = await response.json().catch(() => ({}));
     if (!response.ok || !data.ok) throw new Error(data.error || "lecture_application_load_failed");
     lectureApplicationAdminState.applications = (data.applications || []).map(mapLectureApplication);
+    lectureApplicationAdminState.transfersUnavailable = data.transfersUnavailable === true;
     lectureApplicationAdminState.loaded = true;
   } catch (error) {
     console.error(error);
@@ -540,6 +545,8 @@ function mapLectureApplication(row) {
     track: row.track || "",
     courseType: row.course_type || "lecture",
     cohort: row.cohort ? String(row.cohort) : "",
+    applicationType: row.application_type || "",
+    existingStudentId: row.existing_student_id || "",
     referralSource: row.referral_source || "",
     referralSourceDetail: row.referral_source_detail || "",
     lectureId: row.lecture_id || "",
@@ -552,6 +559,10 @@ function mapLectureApplication(row) {
   };
 }
 
+function canReviewLectureApplication(application) {
+  return application.status === "pending" && (!application.existingStudentId || isTeacherAdmin());
+}
+
 function maskLectureApplicationPhone(phone) {
   const digits = String(phone || "").replace(/\D/g, "");
   if (digits.length < 10) return "-";
@@ -559,6 +570,7 @@ function maskLectureApplicationPhone(phone) {
 }
 
 function formatLectureReferralSource(application) {
+  if (application.existingStudentId) return `인강생 전환 · ${application.existingStudentId}`;
   const label = LECTURE_REFERRAL_SOURCE_LABELS[application.referralSource] || application.referralSource || "-";
   return application.referralSourceDetail ? `${label} (${application.referralSourceDetail})` : label;
 }
@@ -631,6 +643,9 @@ function openManualLectureApplicationApprovalModal(application) {
   const submitButton = button("승인하기", "btn");
   const form = el("form", { className: "form-grid" }, [
     field("신청자", el("strong", {}, `${application.name} · ${formatLectureApplicationCourseType(application.courseType)}`), "full"),
+    application.existingStudentId
+      ? el("p", { className: "field full" }, `${application.existingStudentId} 계정의 학습 기록을 새 등록번호로 옮기고 온라인 관리반 이용을 시작합니다.`)
+      : null,
     field("기수", cohortSelect, "full"),
     customCohortField,
     field("등록번호", registrationNumberInput, "full", "다음 등록번호가 자동 입력됩니다. 필요하면 수정해주세요."),
@@ -723,13 +738,17 @@ async function reviewLectureApplication(application, status, rejectionReason, re
       method: "PATCH",
       credentials: "same-origin",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id: application.id, status, rejectionReason, registrationNumber, cohort }),
+      body: JSON.stringify({ id: application.id, status, rejectionReason, registrationNumber, cohort, applicationType: application.applicationType || undefined }),
     });
     const data = await response.json().catch(() => ({}));
     if (!response.ok || !data.ok) throw new Error(data.error || "lecture_application_review_failed");
     const reviewed = mapLectureApplication(data.application || {});
     const index = lectureApplicationAdminState.applications.findIndex((item) => item.id === application.id);
     if (index >= 0) lectureApplicationAdminState.applications[index] = reviewed;
+    if (status === "approved" && application.existingStudentId) {
+      location.reload();
+      return true;
+    }
     if (status === "approved" && reviewed.approvedStudentId && !findStudent(reviewed.approvedStudentId)) {
       state.students.push({
         id: reviewed.approvedStudentId,
@@ -771,6 +790,8 @@ async function reviewLectureApplication(application, status, rejectionReason, re
             ? "등록번호가 선택한 기수와 일치하지 않습니다."
         : error.message === "registration_number_required"
           ? "등록번호를 입력해주세요."
+          : ONLINE_MANAGED_CONVERSION_ERRORS[error.message]
+            ? ONLINE_MANAGED_CONVERSION_ERRORS[error.message]
           : "신청 처리에 실패했습니다. 잠시 후 다시 시도해주세요.");
     return false;
   }
