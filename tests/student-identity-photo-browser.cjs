@@ -146,8 +146,35 @@ fs.mkdirSync(output, { recursive: true });
     for(const category of ['online_managed','lecture']) {
       await page.evaluate(category=>{findStudent('18001').studentCategory=category;render();},category);
       assert.equal(await page.locator('.identity-photo-card').count(),0,'No photo UI for '+category);
-      assert.equal(await page.locator('.offline-student-mypage').count(),0,'No layout changes for '+category);
+      assert.equal(await page.locator('.offline-student-mypage').count(),0,'Offline My layout stays scoped to offline students');
+      assert.equal(await page.locator('.lecture-student-mypage').count(),category==='lecture'?1:0);
     }
+    const lectureMypage=page.locator('.lecture-student-mypage');
+    assert.deepEqual(await lectureMypage.locator('.om-my-group').evaluateAll(groups=>groups.map(group=>group.getAttribute('aria-label'))),['학습','설정','기타']);
+    assert.equal(await page.locator('meta[name="theme-color"]').getAttribute('content'),'#0b2746');
+    assert.equal(await lectureMypage.locator('.om-my-profile').evaluate(node=>getComputedStyle(node).backgroundColor),'rgb(233, 240, 242)');
+    await page.setViewportSize({width:320,height:640});
+    assert.ok(await lectureMypage.evaluate(node=>node.scrollWidth<=node.clientWidth && node.getBoundingClientRect().right<=window.innerWidth));
+    await page.screenshot({path:path.join(output,'mypage-lecture.png'),fullPage:true});
+    await page.setViewportSize({width:390,height:844});
+    await page.route('**/api/lecture-applications', async route=>{
+      if (route.request().postDataJSON()?.action !== 'online-managed-transfer-status') return route.continue();
+      await route.fulfill({json:{ok:true,application:null}});
+    });
+    await lectureMypage.getByRole('button',{name:/온라인 관리반 신청/}).click();
+    await page.getByRole('dialog').getByRole('button',{name:'신청하기',exact:true}).waitFor();
+    await page.getByRole('button',{name:'안내 닫기',exact:true}).click({position:{x:5,y:5}});
+    await page.unroute('**/api/lecture-applications');
+    await lectureMypage.getByRole('button',{name:/기기 등록·관리/}).click();
+    assert.equal(await page.locator('.om-device-modal > strong').textContent(),'기기 등록·관리');
+    await page.getByRole('dialog').getByRole('button',{name:'확인',exact:true}).click();
+    await lectureMypage.getByRole('button',{name:/자주 묻는 질문/}).click();
+    await page.waitForURL('**/#faq');
+    await page.getByRole('button',{name:'← 마이',exact:true}).click();
+    await lectureMypage.getByRole('button',{name:/앱 알림 설정/}).click();
+    await page.waitForURL('**/#push-settings');
+    await page.getByRole('button',{name:'‹ 마이페이지',exact:true}).click();
+    await lectureMypage.waitFor();
     await page.reload(); await page.getByRole('button',{name:'사진 등록',exact:true}).waitFor();
     const admin=await context.newPage(); admin.on('pageerror',error=>errors.push(error.message));
     await admin.setViewportSize({width:1280,height:900});

@@ -4732,41 +4732,20 @@ function renderStudentMypageWithModeSwitcher() {
 
 function renderStudentMypage() {
   const student = getAuthedStudent();
-  // 과제 기능이 켜진 온관반 학생만 묶음 정리된 마이 탭을 쓴다(online-managed.js). 다른 학생은 아래 기존 화면 그대로.
+  const category = getStudentCategory(student);
+  if (category === "lecture") return renderGroupedStudentMypage(student, { lecture: true });
   if (typeof isOnlineManagedTasksStudent === "function" && isOnlineManagedTasksStudent(student) && typeof renderOnlineManagedMypage === "function") {
     return renderOnlineManagedMypage(student);
   }
   const profile = getStudentProfile(student.id) || {};
-  const category = getStudentCategory(student);
-  const infoEditMessage = category === "lecture"
-    ? "정보 수정은 ‘문의하기’를 이용해주세요."
-    : "정보 수정은 사무실에 문의해주세요.";
-  const profileCard = renderStudentMypageProfile(student, profile, infoEditMessage);
+  const profileCard = renderStudentMypageProfile(student, profile);
   if (category === "offline") return renderOfflineStudentMypage(student, profile, profileCard);
   return el("div", { className: "grid student-view student-mypage" }, [
     profileCard,
-    canApplyForOnlineManaged(student)
-      ? button("", "student-history-button-card student-settings-link", "button", openOnlineManagedApplication, [
-          el("div", { className: "student-history-head" }, [
-            el("h2", {}, "온라인 관리반 신청"),
-            el("span", {}, "신청 후 담당자가 확인합니다."),
-          ]),
-          el("span", { className: "student-settings-chevron", ariaHidden: "true" }, "›"),
-        ])
-      : null,
     isOnlineStudentExperience(student)
       ? button("", "student-history-button-card student-settings-link student-character-card", "button", () => navigate("study-character"), [
           el("div", { className: "student-history-head" }, [
             el("h2", {}, "캐릭터"),
-          ]),
-          el("span", { className: "student-settings-chevron", ariaHidden: "true" }, "›"),
-        ])
-      : null,
-    category === "lecture"
-      ? button("", "student-history-button-card student-settings-link student-faq-link", "button", () => navigate("faq"), [
-          el("div", { className: "student-history-head" }, [
-            el("h2", {}, "자주 묻는 질문"),
-            el("span", {}, "기능 이용 방법과 문제 해결"),
           ]),
           el("span", { className: "student-settings-chevron", ariaHidden: "true" }, "›"),
         ])
@@ -4779,7 +4758,7 @@ function renderStudentMypage() {
       el("span", { className: "student-settings-chevron", ariaHidden: "true" }, "›"),
     ]),
     !isOnlineStudentExperience(student) ? renderStudentOutingHistoryButton(student.id) : null,
-    category !== "lecture" ? renderStudentPenaltyHistoryButton(student.id) : null,
+    renderStudentPenaltyHistoryButton(student.id),
     renderStudentPushNotificationCard(student, profile),
     renderStudentOtherSettingsCard(),
     typeof renderStudentRewardAccountLink === "function" ? renderStudentRewardAccountLink() : null,
@@ -4864,7 +4843,7 @@ async function requestOnlineManagedTransfer(action, studentId) {
   return result.application;
 }
 
-function renderStudentMypageProfile(student, profile, infoEditMessage) {
+function renderStudentMypageProfile(student, profile) {
   const offline = getStudentCategory(student) === "offline";
   return el("section", { className: "student-profile-card" }, [
     el("div", { className: "student-profile-head" }, [
@@ -4873,7 +4852,7 @@ function renderStudentMypageProfile(student, profile, infoEditMessage) {
         el("span", {}, offline ? "내 정보" : "로그인 정보"),
         el("div", { className: "student-profile-name-row" }, [
           el("h2", {}, student.name),
-          offline ? null : button("정보 수정", "mini-btn", "button", () => notify(infoEditMessage)),
+          offline ? null : button("정보 수정", "mini-btn", "button", () => notify("정보 수정은 사무실에 문의해주세요.")),
         ]),
       ]),
     ]),

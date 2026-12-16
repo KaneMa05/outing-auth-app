@@ -6,6 +6,7 @@ const root = path.resolve(__dirname, "..");
 const read = (relativePath) => fs.readFileSync(path.join(root, relativePath), "utf8");
 
 const appSource = read("app.js");
+const onlineManagedSource = read("online-managed.js");
 const sharedSource = read("shared.js");
 const indexSource = read("index.html");
 const teacherStudentsSource = read("teacher-students.js");
@@ -50,8 +51,9 @@ assert.match(appSource, /classList\.toggle\("student-online-managed-tasks-mode",
 assert.match(appSource, /const onlineManagedMode = category === "online_managed" && isOnlineManagedStudyCafeEnabled\(\)\s*&& \["study-cafe"/);
 assert.match(appSource, /classList\.toggle\("student-online-managed-mode", onlineManagedMode\)/);
 assert.match(appSource, /!isOnlineStudentExperience\(student\) \? renderStudentOutingHistoryButton\(student\.id\) : null/);
-assert.match(appSource, /const infoEditMessage = category === "lecture"\s*\? "정보 수정은 ‘문의하기’를 이용해주세요\."\s*:\s*"정보 수정은 사무실에 문의해주세요\."/);
-assert.match(appSource, /button\("정보 수정", "mini-btn", "button", \(\) => notify\(infoEditMessage\)\)/);
+assert.match(appSource, /if \(category === "lecture"\) return renderGroupedStudentMypage\(student, \{ lecture: true \}\)/);
+assert.match(onlineManagedSource, /lecture \? "정보 수정은 ‘문의하기’를 이용해주세요\." : "정보 수정은 사무실에 문의해주세요\."/);
+assert.match(appSource, /button\("정보 수정", "mini-btn", "button", \(\) => notify\("정보 수정은 사무실에 문의해주세요\."\)\)/);
 const registrationTrackOptions = appSource.match(/const COAST_GUARD_TRACK_OPTIONS = \[[\s\S]*?\n\];/)?.[0] || "";
 for (const removedTrack of [
   "경찰직 - 구급(순경)",

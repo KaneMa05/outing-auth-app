@@ -1,6 +1,6 @@
 // 온라인 관리반 학생 화면: 홈(오늘 마감·오늘의 공부)과 과제 탭(주간평가·오답노트·주간 체력).
 // config.js의 onlineManagedTasksEnabled가 켜진 배포(테스트 주소)에서만 동작한다.
-// 다른 수강생 유형과 교사 화면은 이 파일의 영향을 받지 않는다.
+// 인터넷 수강생은 이 파일의 마이 탭 목록 구성만 함께 쓴다.
 const OM_OVERVIEW_MAX_AGE_MS = 60 * 1000;
 const omState = {
   loading: false,
@@ -1667,56 +1667,63 @@ function renderOmMonthlyFitness(task, data) {
   ]);
 }
 
-// ===== 마이 탭 (과제 기능이 켜진 온관반 학생만). 흩어진 카드를 학습·설정·기타 묶음으로 정리한다. =====
-// 다른 수강생 유형과 일반 온관반의 마이 탭(app.js renderStudentMypage)은 그대로다.
 function renderOnlineManagedMypage(student) {
   ensureOnlineManagedOverview();
-  const data = omState.data;
+  return renderGroupedStudentMypage(student);
+}
+
+function renderGroupedStudentMypage(student, { lecture = false } = {}) {
+  const data = lecture ? null : omState.data;
   const profile = (typeof getStudentProfile === "function" ? getStudentProfile(student.id) : null) || {};
   const track = typeof normalizeCoastGuardTrack === "function" ? normalizeCoastGuardTrack(profile.track || student.track) : (profile.track || student.track);
   const threshold = data?.config?.consultThreshold || 10;
-  const row = (title, sub, onClick, extra = null) => {
-    const node = button("", "om-my-row", "button", onClick, [
-      el("span", { className: "om-my-row-copy" }, [el("strong", {}, title), sub ? el("small", {}, sub) : null]),
-      extra,
-      el("span", { className: "om-link-chevron", ariaHidden: "true" }, "›"),
-    ]);
-    return node;
-  };
+  const row = (title, sub, onClick) => button("", "om-my-row", "button", onClick, [
+    el("span", { className: "om-my-row-copy" }, [el("strong", {}, title), sub ? el("small", {}, sub) : null]),
+    el("span", { className: "om-link-chevron", ariaHidden: "true" }, "›"),
+  ]);
   const group = (title, rows) => {
     const items = rows.filter(Boolean);
     return items.length ? el("section", { className: "om-card om-my-group", ariaLabel: title }, [el("span", { className: "om-eyebrow" }, title), ...items]) : null;
   };
   const onlineExperience = typeof isOnlineStudentExperience === "function" && isOnlineStudentExperience(student);
-  const rewardEligible = typeof studentRewardsState !== "undefined" && studentRewardsState.studentId === student.id && studentRewardsState.eligible;
+  const rewardEligible = typeof studentRewardsState !== "undefined" && studentRewardsState.eligible
+    && studentRewardsState.studentId === (lecture ? getRewardStudent()?.id : student.id);
   if (typeof ensureStudentPushNotificationLoaded === "function") ensureStudentPushNotificationLoaded(student, profile);
   const pushOff = typeof studentPushNotificationState !== "undefined" && !studentPushNotificationState.subscribed;
   const blockList = onlineExperience && typeof isStudentContentSafetyEnabled === "function" && isStudentContentSafetyEnabled() && typeof openStudentContentBlockList === "function";
-  const standalone = typeof isRunningStandalone === "function" ? isRunningStandalone() : true;
-  return el("div", { className: "grid student-view om-tasks om-mypage student-mypage" }, [
-    omSyncHeaderBell(),
+  const showInstall = !lecture && typeof installToHomeScreen === "function" && typeof isRunningStandalone === "function" && !isRunningStandalone();
+  const profileDetails = lecture ? [
+    student.className && `반\u00a0${student.className}`,
+    profile.gender && `성별\u00a0${profile.gender}`,
+  ].filter(Boolean).join(" · ") : "";
+  const profileLines = [lecture ? getStudentCategoryLabel(student) : "온라인 관리반", track, student.id, profileDetails];
+  const editMessage = lecture ? "정보 수정은 ‘문의하기’를 이용해주세요." : "정보 수정은 사무실에 문의해주세요.";
+  const pushDescription = pushOff ? "꺼짐" : (lecture ? "" : "마감 2시간 전·검수·벌점·면제 결과·리포트");
+  return el("div", { className: `grid student-view om-tasks om-mypage student-mypage${lecture ? " lecture-student-mypage" : ""}` }, [
+    lecture ? null : omSyncHeaderBell(),
     el("section", { className: "om-card om-my-profile" }, [
       el("span", { className: "om-my-avatar", ariaHidden: "true" }, String(student.name || "?").slice(0, 1)),
       el("div", {}, [
         el("strong", {}, student.name),
-        // 반 · 직렬 · 등록번호를 한 줄에 하나씩 보여 준다(좁은 화면에서 두 줄로 섞여 꺾이지 않게).
-        ...["온라인 관리반", track, student.id].filter(Boolean).map((line) => el("small", { className: "om-my-profile-line" }, line)),
+        ...profileLines.filter(Boolean).map((line) => el("small", { className: "om-my-profile-line" }, line)),
       ]),
-      button("정보 수정", "om-my-edit", "button", () => notify("정보 수정은 사무실에 문의해주세요.")),
+      button("정보 수정", "om-my-edit", "button", () => notify(editMessage)),
     ]),
     group("학습", [
-      row("과제 기록·벌점", data ? `누적 ${data.penalties.total} / ${threshold}점 · 월간 리포트` : "주차별 기록 · 벌점 내역 · 월간 리포트", () => omGo("records", "mypage")),
+      lecture ? null : row("과제 기록·벌점", data ? `누적 ${data.penalties.total} / ${threshold}점 · 월간 리포트` : "주차별 기록 · 벌점 내역 · 월간 리포트", () => omGo("records", "mypage")),
       onlineExperience ? row("캐릭터", "스터디카페 캐릭터 꾸미기", () => navigate("study-character")) : null,
       rewardEligible && typeof openStudentRewardHistory === "function" ? row("포인트", "적립 내역 · 포인트 받는 방법", openStudentRewardHistory) : null,
     ]),
     group("설정", [
-      row("앱 알림 설정", pushOff ? "꺼짐" : "마감 2시간 전·검수·벌점·면제 결과·리포트", () => navigate("push-settings")),
+      row("앱 알림 설정", pushDescription, () => navigate("push-settings")),
       row("기타 설정", "화면 및 앱 사용 설정", () => navigate("other-settings")),
       typeof mountStudentDeviceManagement === "function" ? row("기기 등록·관리", "휴대폰·태블릿 등록 및 교체", omOpenDeviceManagement) : null,
       blockList ? row("차단한 사용자", "", openStudentContentBlockList) : null,
-      !standalone && typeof installToHomeScreen === "function" ? row("앱처럼 사용하기", "홈 화면에 추가", installToHomeScreen) : null,
+      showInstall ? row("앱처럼 사용하기", "홈 화면에 추가", installToHomeScreen) : null,
     ]),
     group("기타", [
+      lecture && canApplyForOnlineManaged(student) ? row("온라인 관리반 신청", "신청 후 담당자가 확인합니다.", openOnlineManagedApplication) : null,
+      lecture ? row("자주 묻는 질문", "기능 이용 방법과 문제 해결", () => navigate("faq")) : null,
       typeof openInterviewApp === "function" ? row("면접반 이동", "면접반 앱으로 이동합니다", openInterviewApp) : null,
     ]),
     el("nav", { className: "student-policy-links", ariaLabel: "개인정보 및 계정 안내" }, [

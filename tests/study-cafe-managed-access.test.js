@@ -4,10 +4,10 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const { test } = require('node:test');
 const app = fs.readFileSync('app.js', 'utf8').replace(/\r\n/g, '\n');
-const extract = name => {
-  const start = app.indexOf(`function ${name}(`);
+const extract = (name, source = app) => {
+  const start = source.indexOf(`function ${name}(`);
   assert.ok(start >= 0, name);
-  return app.slice(start).match(/^function [\s\S]*?\n}/)[0];
+  return source.slice(start).match(/^function [\s\S]*?\n}/)[0];
 };
 
 test('both online types can enter character/shop via My; offline and disabled managed cafe retain their existing menus', () => {
@@ -21,27 +21,33 @@ test('both online types can enter character/shop via My; offline and disabled ma
     isCurriculumQuestEnabled: () => false, el, profileItem: () => null,
     button: (label, className, type, onclick, children) => el('button', { className, onclick }, children),
     navigate: route => { target = route; },
-    openInterviewApp() {},
+    openInterviewApp() {}, openOnlineManagedApplication() {}, isTeacherAppAccount: () => false,
   });
   for (const name of ['renderStudentOutingHistoryButton','renderStudentPenaltyHistoryButton','renderStudentPushNotificationCard',
     'renderStudentOtherSettingsCard','renderStudentDeviceRegistrationCard','renderStudentMypageProfile']) c[name] = () => null;
   c.renderOfflineStudentMypage = () => el('div', {}, []);
-  vm.runInContext(app.match(/const STUDENT_CATEGORY_ROUTES = \{[\s\S]*?\n};/)[0] + '\n' +
-    ['getAllowedStudentRoutes','isOnlineManagedStudyCafeEnabled','isOnlineStudentExperience','renderStudentMypage'].map(extract).join('\n'), c);
+  vm.runInContext([
+    app.match(/const STUDENT_CATEGORY_ROUTES = \{[\s\S]*?\n};/)[0],
+    ...['getAllowedStudentRoutes','isOnlineManagedStudyCafeEnabled','isOnlineStudentExperience','renderStudentMypage','canApplyForOnlineManaged'].map(name => extract(name)),
+    extract('renderGroupedStudentMypage', fs.readFileSync('online-managed.js', 'utf8')),
+  ].join('\n'), c);
+  const characterButton = () => c.renderStudentMypage().children.flatMap(node =>
+    node?.tag === 'section' ? node.children : [node],
+  ).find(node => node?.tag === 'button' && node.children[0]?.children?.[0]?.children === '캐릭터');
   for (const type of ['online_managed', 'lecture', 'offline']) {
     category = type;
     const enabled = type !== 'offline';
     const routes = c.getAllowedStudentRoutes(type);
     assert.equal(routes.has('study-character'), enabled);
     assert.equal(routes.has('study-shop'), enabled);
-    const link = c.renderStudentMypage().children.find(node => node?.className?.includes('student-character-card'));
+    const link = characterButton();
     assert.equal(Boolean(link), enabled);
     if (link) { link.onclick(); assert.equal(target, 'study-character'); }
   }
   category = 'online_managed'; c.state.settings.onlineManagedStudyCafeEnabled = false;
   assert.equal(c.getAllowedStudentRoutes(category).has('study-character'), false);
   assert.equal(c.getAllowedStudentRoutes(category).has('study-shop'), false);
-  assert.equal(c.renderStudentMypage().children.some(node => node?.className?.includes('student-character-card')), false);
+  assert.equal(characterButton(), undefined);
 });
 
 test('both online categories load the real shop client; offline causes no request', async () => {
