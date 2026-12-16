@@ -1722,7 +1722,7 @@ function renderGroupedStudentMypage(student, { lecture = false } = {}) {
       showInstall ? row("앱처럼 사용하기", "홈 화면에 추가", installToHomeScreen) : null,
     ]),
     group("기타", [
-      lecture && canApplyForOnlineManaged(student) ? row("온라인 관리반 신청", "신청 후 담당자가 확인합니다.", openOnlineManagedApplication) : null,
+      lecture && canApplyForOnlineManaged(student) ? row("온라인 관리반 신청", ONLINE_MANAGED_APPLICATION_PAYMENT_NOTICE, openOnlineManagedApplication) : null,
       lecture ? row("자주 묻는 질문", "기능 이용 방법과 문제 해결", () => navigate("faq")) : null,
       typeof openInterviewApp === "function" ? row("면접반 이동", "면접반 앱으로 이동합니다", openInterviewApp) : null,
     ]),

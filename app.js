@@ -202,6 +202,7 @@ let curriculumQuestCatalogError = "";
 let curriculumQuestCatalogLoadedAt = 0;
 const CURRICULUM_QUEST_CATALOG_MAX_AGE_MS = 5 * 60 * 1000;
 const LECTURE_APPLICATION_RECEIPT_STORAGE_KEY = "ronpark_lecture_application_receipt_v1";
+const ONLINE_MANAGED_APPLICATION_PAYMENT_NOTICE = "인강 사이트에서 온라인 관리반을 먼저 결제한 뒤 신청해 주세요.";
 const STUDENT_PUSH_PROMPT_STORAGE_KEY = "ronpark_student_push_prompt_v1";
 const STUDENT_DDAY_STORAGE_KEY = "ronpark_student_dday_v1";
 const STUDENT_NOTIFICATION_READ_STORAGE_KEY = "ronpark_student_notification_read_v1";
@@ -4784,9 +4785,10 @@ function openOnlineManagedApplication() {
 
   let canSubmit = false;
   const message = el("p", { role: "status" }, "신청 상태를 확인 중입니다.");
+  const paymentNotice = el("p", { hidden: true }, ONLINE_MANAGED_APPLICATION_PAYMENT_NOTICE);
   const { modal, confirmButton } = openInfoModal({
     title: "온라인 관리반 신청",
-    content: message,
+    content: el("div", { className: "grid" }, [paymentNotice, message]),
     confirmLabel: "신청하기",
     confirmDisabled: true,
     onConfirm: async () => {
@@ -4807,6 +4809,7 @@ function openOnlineManagedApplication() {
   function showApplication(application) {
     if (!modal.isConnected || getAuthedStudent()?.id !== student.id) return;
     canSubmit = !application || application.status === "rejected";
+    paymentNotice.hidden = !canSubmit;
     message.textContent = application?.status === "pending"
       ? "신청을 접수했습니다. 담당자가 검토 중입니다."
       : application?.status === "rejected"

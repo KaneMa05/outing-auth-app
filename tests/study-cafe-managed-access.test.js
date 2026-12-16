@@ -28,26 +28,30 @@ test('both online types can enter character/shop via My; offline and disabled ma
   c.renderOfflineStudentMypage = () => el('div', {}, []);
   vm.runInContext([
     app.match(/const STUDENT_CATEGORY_ROUTES = \{[\s\S]*?\n};/)[0],
+    app.match(/^const ONLINE_MANAGED_APPLICATION_PAYMENT_NOTICE = .*;$/m)[0],
     ...['getAllowedStudentRoutes','isOnlineManagedStudyCafeEnabled','isOnlineStudentExperience','renderStudentMypage','canApplyForOnlineManaged'].map(name => extract(name)),
     extract('renderGroupedStudentMypage', fs.readFileSync('online-managed.js', 'utf8')),
   ].join('\n'), c);
-  const characterButton = () => c.renderStudentMypage().children.flatMap(node =>
+  const mypageButton = label => c.renderStudentMypage().children.flatMap(node =>
     node?.tag === 'section' ? node.children : [node],
-  ).find(node => node?.tag === 'button' && node.children[0]?.children?.[0]?.children === '캐릭터');
+  ).find(node => node?.tag === 'button' && node.children[0]?.children?.[0]?.children === label);
   for (const type of ['online_managed', 'lecture', 'offline']) {
     category = type;
     const enabled = type !== 'offline';
     const routes = c.getAllowedStudentRoutes(type);
     assert.equal(routes.has('study-character'), enabled);
     assert.equal(routes.has('study-shop'), enabled);
-    const link = characterButton();
+    const link = mypageButton('캐릭터');
     assert.equal(Boolean(link), enabled);
     if (link) { link.onclick(); assert.equal(target, 'study-character'); }
+    const application = mypageButton('온라인 관리반 신청');
+    assert.equal(Boolean(application), type === 'lecture');
+    if (application) assert.equal(application.children[0].children[1].children, '인강 사이트에서 온라인 관리반을 먼저 결제한 뒤 신청해 주세요.');
   }
   category = 'online_managed'; c.state.settings.onlineManagedStudyCafeEnabled = false;
   assert.equal(c.getAllowedStudentRoutes(category).has('study-character'), false);
   assert.equal(c.getAllowedStudentRoutes(category).has('study-shop'), false);
-  assert.equal(characterButton(), undefined);
+  assert.equal(mypageButton('캐릭터'), undefined);
 });
 
 test('both online categories load the real shop client; offline causes no request', async () => {
