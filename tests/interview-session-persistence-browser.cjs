@@ -61,11 +61,13 @@ const webAuth=require('../lib/interview-web-auth');
   unavailable=true;await page.reload();await page.locator('[data-refresh]').waitFor();
   assert.equal((await cookie()).value,original.value);
   unavailable=false;await page.locator('[data-refresh]').click();await page.locator('[data-logout]').waitFor();
-  await page.locator('[data-logout]').click();await page.locator('[data-kakao="login"]').waitFor();
+  await page.locator('[data-logout]').click();await page.waitForURL(url=>url.pathname==='/index.html');
+  assert.deepEqual(await page.evaluate(()=>[localStorage.getItem('outing-interview-web-app'),sessionStorage.getItem('interview-app-return')]),[null,null]);
   assert.equal(await cookie(),undefined);
   const replay=await fetch(origin+'/api/interview-auth?action=session',{headers:{Cookie:webAuth.COOKIE+'='+original.value}});
   assert.equal((await replay.json()).authenticated,false);assert.equal(replay.headers.get('set-cookie'),null);
   await context.close();context=null;page=await open();
+  await page.goto(origin+'/index.html#home');assert.equal(new URL(page.url()).pathname,'/index.html');
   await page.goto(origin+'/interview?app=1');await page.locator('[data-kakao="login"]').waitFor();assert.equal(await cookie(),undefined);
   console.log('PASS persistent Chrome app login: old-cookie upgrade, 400-day renewal, HttpOnly storage, full browser restart, temporary outage recovery, logout and revoked-cookie replay. All requests stayed local.');
  }finally{

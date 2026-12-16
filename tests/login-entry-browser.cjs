@@ -4,7 +4,7 @@ const fs = require('node:fs'), path = require('node:path'), http = require('node
 const {chromium} = require('C:/Users/W11/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright');
 (async () => {
   const root = process.cwd(), output = path.join(root, '.tmp/app-review-login-qa'); fs.mkdirSync(output, {recursive: true});
-  let current = {ok: true, enabled: true, kakaoEnabled: true, appleEnabled: true, authenticated: false}, requests = [], sessionUnavailable = false;
+  let current = {ok: true, enabled: true, kakaoEnabled: true, appleEnabled: true, authenticated: false}, requests = [], sessionUnavailable = false, logoutUnavailable = false;
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://local');
     if (url.pathname.startsWith('/api/')) {
@@ -19,7 +19,11 @@ const {chromium} = require('C:/Users/W11/.cache/codex-runtimes/codex-primary-run
         current = {...current, account: {ownerId: 'local-student', name: body.name, appleLinked: true}, application: {id: 'local-application', status: 'pending', name: body.name, track: body.track, exam_number: body.examNumber, access_product: body.accessProduct, revision: body.revision + 1}};
         return res.end('{"ok":true}');
       }
-      if (body.action === 'logout') { current = {...current, authenticated: false, available: false, account: null}; return res.end('{"ok":true}'); }
+      if (body.action === 'logout') {
+        if (logoutUnavailable) { res.statusCode = 503; return res.end('{"ok":false,"error":"interview_unavailable"}'); }
+        current = {...current, authenticated: false, available: false, account: null};
+        return res.end('{"ok":true}');
+      }
       return res.end(JSON.stringify({ok: true, url: '/__qa/authorization?provider=' + (url.pathname.endsWith('apple') ? 'apple' : 'kakao')}));
     }
     if (url.pathname === '/index.html') {
@@ -47,6 +51,8 @@ const {chromium} = require('C:/Users/W11/.cache/codex-runtimes/codex-primary-run
       const image = page.locator('.ip-coast-apple img'); assert(await image.evaluate(n => n.complete && n.naturalWidth > 0));
       const apple = await page.locator('[data-apple="login"]').boundingBox();
       assert(apple.y + apple.height <= height, 'Both social buttons must be visible at ' + width + 'x' + height);
+      const studentEntry = await page.getByRole('button', {name: '필기앱으로 가기'}).boundingBox();
+      assert(studentEntry && studentEntry.y >= 0 && studentEntry.y + studentEntry.height <= height && studentEntry.x + studentEntry.width <= width);
       await page.screenshot({path: path.join(output, 'login-' + width + '.png'), fullPage: true});
     }
     await page.locator('[data-apple="login"]').click(); await page.waitForURL('**/__qa/authorization?provider=apple');
@@ -160,11 +166,27 @@ const {chromium} = require('C:/Users/W11/.cache/codex-runtimes/codex-primary-run
       await launch.waitForURL('**/interview?app=1');
       await launch.locator('.ip-app-shell').waitFor();
       assert.equal(await launch.evaluate(() => localStorage.getItem('qa-student-shown')), null, 'Cold launch must redirect before rendering the written-course shell');
-      // Logout clears authentication, but the user's selected app stays the interview app.
       await launch.goto(base + '/interview?app=1#interview-prep?tab=my');
+      logoutUnavailable = true;
       await launch.locator('[data-app-logout]').click();
-      await launch.locator('[data-kakao="login"]').waitFor();
+      await launch.getByText('처리하지 못했습니다. 연결을 확인하고 다시 시도해주세요.').waitFor();
       assert.equal(await launch.evaluate(() => localStorage.getItem('outing-interview-web-app')), '1');
+      assert.equal(await launch.evaluate(() => sessionStorage.getItem('interview-app-return')), '1');
+      logoutUnavailable = false;
+      await launch.locator('[data-app-logout]').click();
+      await launch.waitForURL('**/index.html?entry=student#home');
+      await launch.locator('[data-student-shell]').waitFor({state: 'visible'});
+      assert.deepEqual(await launch.evaluate(() => [localStorage.getItem('outing-interview-web-app'), sessionStorage.getItem('interview-app-return')]), [null, null]);
+      assert.equal(current.authenticated, false);
+      await launch.close(); launch = await installed.newPage();
+      await launch.goto(base + '/index.html#home');
+      await launch.locator('[data-student-shell]').waitFor({state: 'visible'});
+      assert.equal(new URL(launch.url()).pathname, '/index.html');
+      // The old saved preference can still be present after an earlier logout or expired session.
+      await launch.evaluate(() => {
+        localStorage.setItem('outing-interview-web-app', '1');
+        localStorage.removeItem('qa-student-shown');
+      });
       await launch.close(); launch = await installed.newPage();
       await launch.goto(base + '/index.html#home');
       await launch.waitForURL('**/interview?app=1');
@@ -183,14 +205,14 @@ const {chromium} = require('C:/Users/W11/.cache/codex-runtimes/codex-primary-run
       sessionUnavailable = false;
       await launch.locator('.ip-coast-retry').click();
       await launch.locator('[data-kakao="login"]:enabled').waitFor();
-      await launch.locator('[data-student-entry]').click();
+      await launch.getByRole('button', {name: '필기앱으로 가기'}).click();
       await launch.locator('[data-student-shell]').waitFor({state: 'visible'});
       assert.equal(await launch.evaluate(() => localStorage.getItem('outing-interview-web-app')), null);
       await launch.close(); launch = await installed.newPage();
       await launch.goto(base + '/index.html#home');
       await launch.locator('[data-student-shell]').waitFor({state: 'visible'});
       assert(launch.url().includes('/index.html'), 'Explicit written-course choice must persist on the next launch');
-    } finally { sessionUnavailable = false; await installed.close(); }
+    } finally { sessionUnavailable = false; logoutUnavailable = false; await installed.close(); }
     assert.deepEqual(errors, []);
     console.log('PASS local browser login routes: remembered cold launches, logout/expiry/network retry, explicit student switch, matching page themes, Android Apple hiding, iOS/desktop Apple, enrollment and account linking. Screenshots: .tmp/app-review-login-qa');
   } finally { await browser?.close(); await new Promise(resolve => server.close(resolve)); }

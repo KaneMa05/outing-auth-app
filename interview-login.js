@@ -8,6 +8,7 @@ export function mountInterviewLogin(host, {enabled = false, kakaoEnabled = false
     <div class="ip-coast-scene" aria-hidden="true"><div class="ip-coast-image"></div><div class="ip-coast-shade"></div></div>
     <header class="ip-coast-header">
       <a class="ip-coast-brand" href="/interview" aria-label="론박스터디 면접반"><span class="ip-coast-mark" aria-hidden="true">R<i></i></span><span>론박스터디<small>RONPARK STUDY</small></span></a>
+      <button class="ip-coast-student-entry" type="button" data-student-entry>필기앱으로 가기</button>
     </header>
     <div class="ip-coast-main">
       <section class="ip-coast-hero" aria-labelledby="ip-coast-title">
@@ -26,7 +27,6 @@ export function mountInterviewLogin(host, {enabled = false, kakaoEnabled = false
         </button>
         ${appleEnabled ? `<button class="ip-coast-apple" type="button" data-apple="login" ${enabled && !retry ? '' : 'disabled'}><img src="/assets/interview-login/apple-logo-black.svg" alt="" aria-hidden="true" width="31" height="44"><span>Apple로 로그인</span></button>` : ''}
         <p class="ip-coast-entry-help">${recentLogin ? `이 기기에서 최근에 사용한 로그인은 <strong>${recentLogin}</strong>입니다.` : '로그인 후 면접반 수강 정보를 확인합니다.'}</p>
-        <button class="ip-coast-student-entry" type="button" data-student-entry>등록번호로 수강생 로그인</button>
         <p id="ip-coast-message" class="ip-auth-message" data-auth-message role="status" ${retry ? 'data-error="true"' : ''}>${message}</p>
         ${retry ? '<button class="ip-coast-retry" type="button" data-refresh>다시 시도</button>' : ''}
       </section>

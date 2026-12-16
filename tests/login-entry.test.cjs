@@ -73,7 +73,7 @@ test('Android hides Apple login and account linking while iOS and desktop retain
     const session = {ok: true, authenticated, available: authenticated, appleEnabled, kakaoEnabled: true,
       account: {ownerId: 'local-student', name: '테스트', appleLinked: false, kakaoLinked: false}};
     let login, account, finished = false;
-    const box = {innerHTML: ''}, host = {innerHTML: '', querySelector: () => box, addEventListener() {}}, actions = {innerHTML: ''};
+    const box = {innerHTML: ''}, host = {innerHTML: '', querySelector: () => box, addEventListener() {}}, actions = {innerHTML: '', querySelector: () => ({hidden: false})};
     const context = {URL, URLSearchParams, AbortSignal, navigator: device, location: {search: '?app=1', href: 'https://app.test/interview?app=1'},
       sessionStorage: {getItem() {}, setItem() {}}, localStorage: {setItem() {}},
       window: {__appStartup: {finish() { finished = true; }}},

@@ -11,7 +11,9 @@ test("both mobile interview entry points update the cached interview modules", (
   const reportVersion = '20261216-round3-all-types';
   assert.ok(index.includes('interview-prep.js?v='+entryVersion));
   const portalVersion=portal.match(/interview-portal\.js\?v=([^"']+)/)?.[1];
-  assert.equal(portalVersion,entryVersion);
+  assert.equal(portalVersion,'20261216-student-return');
+  assert.ok(portal.includes('interview-login.css?v='+portalVersion));
+  assert.ok(fs.readFileSync('interview-portal.js','utf8').includes('interview-login.js?v='+portalVersion));
   for (const file of ["interview-prep.js", "interview-portal.js"]) {
     const source = fs.readFileSync(file, 'utf8');
     assert.ok(source.includes('interview-app-ui.js?v='+entryVersion));

@@ -137,7 +137,7 @@ test('interview reserves the native edge only while a tab bar is mounted',async(
 });
 function portalHarness(){
  const session=deferred(),home=deferred(),calls=[];
- const box={innerHTML:''},host={innerHTML:'',querySelector:()=>box,addEventListener(){}},actions={innerHTML:''};
+ const box={innerHTML:''},host={innerHTML:'',querySelector:()=>box,addEventListener(){}},actions={innerHTML:'',querySelector:()=>({hidden:false})};
  const context=vm.createContext({URL,URLSearchParams,AbortSignal,navigator:{},location:{search:'?app=1',href:'https://example.test/interview?app=1'},
   sessionStorage:{getItem(){},setItem(){}},localStorage:{setItem(){}},
   window:{__appStartup:{finish(){calls.push('finish');}}},

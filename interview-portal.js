@@ -1,6 +1,6 @@
 import {interviewTracks} from './client/interview-tracks.js?v=20261102-source-tracks';
 import {interviewProducts,interviewProductLabel,interviewPurchaseProductName} from './client/interview-products.js?v=20261125-product-labels';
-import {mountInterviewLogin} from './interview-login.js?v=20261210-login-guidance';
+import {mountInterviewLogin} from './interview-login.js?v=20261216-student-return';
 import {enrollmentEnded,enrollmentNotice} from './client/interview-enrollment-access.js?v=20261125-termination';
 const host=document.querySelector('#interview-portal'),actions=document.querySelector('#portal-actions');
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -8,9 +8,15 @@ let state,controller=null,busy=false,version=0,disposeLogin=null;
 const appDisplay=()=>{let returning=false;try{returning=sessionStorage.getItem('interview-app-return')==='1';}catch{}return Boolean(new URLSearchParams(location.search).get('app')==='1'||window.matchMedia?.('(display-mode: standalone)').matches||navigator.standalone||document.referrer.startsWith('android-app://')||returning);};
 const androidClient=()=>/Android/i.test(navigator.userAgent||'')||/Android/i.test(navigator.userAgentData?.platform||'')||document.referrer.startsWith('android-app://');
 const appMode=appDisplay();
-function openStudentApp(route='home'){
- try{localStorage.removeItem('outing-interview-web-app');sessionStorage.removeItem('interview-app-return');}catch{}
- location.assign('/index.html?entry=student#'+route);
+function clearInterviewAppEntry(){
+ try{localStorage.removeItem('outing-interview-web-app');}catch{}
+ try{sessionStorage.removeItem('interview-app-return');}catch{}
+}
+function openStudentApp(route='home',{replace=false}={}){
+ clearInterviewAppEntry();
+ const target='/index.html?entry=student#'+route;
+ if(replace)location.replace(target);
+ else location.assign(target);
 }
 if(appMode)try{sessionStorage.setItem('interview-app-return','1');}catch{}
 const messages={
@@ -43,6 +49,18 @@ async function api(action,payload={},endpoint='/api/interview-auth'){
  const response=await fetch(endpoint,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({...payload,action})});
  const data=await response.json();if(!response.ok||!data.ok)throw Object.assign(Error(data.error),{code:data.error});return data;
 }
+async function logout(){
+ await api('logout');
+ ++version;
+ if(appMode){
+  controller?.destroy();controller=null;
+  openStudentApp('home',{replace:true});
+  return;
+ }
+ clearInterviewAppEntry();
+ state={...state,authenticated:false,available:false,account:null};
+ render();
+}
 const applyForm=()=>`<form data-application-form><label>수강 상품<select name="accessProduct" required>${interviewProducts.map(([id,label])=>`<option value="${id}" ${(state.application?.access_product||'interview_package')===id?'selected':''}>${label}</option>`).join('')}</select></label><p class="ip-help" aria-live="polite">구매 상품명: <strong data-purchase-product-name>${esc(interviewPurchaseProductName(state.application?.access_product))}</strong></p><p class="ip-help">면접 패키지는 면접 준비와 적성 모의고사를 모두 이용할 수 있습니다. 면접 단과는 면접 준비, 인적성 단과는 적성 모의고사를 이용할 수 있습니다.</p><label>이름<input name="name" autocomplete="name" maxlength="80" required value="${esc(state.application?.name||state.account?.name||'')}"></label><label>직렬<select name="track">${interviewTracks.map(t=>`<option ${state.application?.track===t?'selected':''}>${t}</option>`).join('')}</select></label><label>수험번호<input name="examNumber" maxlength="80" required value="${esc(state.application?.exam_number||'')}"></label><p class="ip-help">등록 신청 후 관리자가 구매한 수강 상품을 확인하고 승인합니다.</p><button class="ip-btn ip-primary">${state.application?.status==='rejected'?'재신청':state.application?'신청 정보 수정·다시 제출':'수강 등록 신청'}</button></form>`;
 function render(){
  controller?.destroy();controller=null;
@@ -69,7 +87,7 @@ function render(){
   const studentEntry=actions.querySelector('[data-student-entry]');
   return import(useApp?'./interview-app-ui.js?v=20261216-round3-all-types':'./interview-workspace.js?v=20261216-round3-all-types').then(async module=>{
    if(current!==version)return;
-   const view=await (useApp?module.mountInterviewApp:module.mountWorkspace)(box,{account:{id:state.account.ownerId,name:state.account.name,accessProduct:state.member?.access_product,enrollmentAccess:state.access,canLinkApple:state.appleEnabled&&!state.account.appleLinked,canLinkKakao:state.kakaoEnabled&&!state.account.kakaoLinked},onLogout:async()=>{await api('logout');++version;controller?.destroy();controller=null;await refresh();},onExit:appMode?()=>openStudentApp():undefined,
+   const view=await (useApp?module.mountInterviewApp:module.mountWorkspace)(box,{account:{id:state.account.ownerId,name:state.account.name,accessProduct:state.member?.access_product,enrollmentAccess:state.access,canLinkApple:state.appleEnabled&&!state.account.appleLinked,canLinkKakao:state.kakaoEnabled&&!state.account.kakaoLinked},onLogout:logout,onExit:appMode?()=>openStudentApp():undefined,
     onOpenWrittenApp:()=>openStudentApp(),
     onSwitchStudentMode:appMode&&state.account.ownerId==='99001'?()=>openStudentApp('mypage'):undefined,
     onPageChange:page=>{studentEntry.hidden=page==='my';},
@@ -122,7 +140,7 @@ document.addEventListener('click',e=>{
   if(n.hasAttribute('data-student-entry')||n.hasAttribute('data-enrollment-exit'))openStudentApp();
   else if(n.hasAttribute('data-apple')){const d=await api('start',{intent:n.dataset.apple},'/api/interview-apple');location.assign(d.url);}
   else if(n.hasAttribute('data-kakao')){const d=await api('kakao_start',{intent:n.dataset.kakao});location.assign(d.url);}
-  else if(n.hasAttribute('data-logout')||n.hasAttribute('data-enrollment-logout')){await api('logout');++version;controller?.destroy();controller=null;host.replaceChildren();await refresh();}
+  else if(n.hasAttribute('data-logout')||n.hasAttribute('data-enrollment-logout'))await logout();
   else await refresh();
  });
 });

@@ -518,7 +518,7 @@ let db,server,browser,ws,localWorker;
  await send('Page.navigate',{url:base+'/index.html#home'});await wait("!!document.querySelector('.ip-app-welcome')");
  assert.equal(await ev("location.pathname"),'/interview','App launch restores authenticated interview-only web session');
  await click('.ip-app-footer [data-app-tab=my]');await wait("!!document.querySelector('[data-app-logout]')");
- await click('[data-app-logout]');await wait("!!document.querySelector('.ip-coast-kakao')");
+ await click('[data-app-logout]');await wait("location.pathname==='/index.html' && !localStorage.getItem('outing-interview-web-app')");
  assert.equal(await ev("document.querySelectorAll('.ip-app-footer,[data-ai-answer]').length"),0);
  await send('Page.navigate',{url:base+'/interview'});await wait("!!document.querySelector('.ip-coast-kakao')");
  kakaoCode='qa-existing';await click('[data-kakao=login]');

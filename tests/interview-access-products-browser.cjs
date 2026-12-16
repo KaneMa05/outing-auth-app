@@ -109,9 +109,16 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'C:/Users/W11/.cache/cod
    await page.locator('.ip-app-footer [data-app-tab=my]').click();
    await openWrittenApp();
   }
-  await page.goto(base+'/interview?app=1');
-  await page.locator('.ip-app-header [data-app-logout]').click();await page.locator('[data-application-form]').waitFor({state:'detached'});
-  assert(requests.some(r=>r.body.action==='logout'));
+  const aptitudeSession=state;
+  for(const app of [false,true]){
+   state=aptitudeSession;
+   await page.goto(base+'/interview'+(app?'?app=1':''));
+   await page.locator('.ip-app-header [data-app-logout]').click();
+   if(app)await page.waitForURL(url=>url.pathname==='/index.html');
+   else await page.locator('[data-kakao="login"]').waitFor();
+   assert.equal(state.authenticated,false);
+   assert.equal(await page.evaluate(()=>localStorage.getItem('outing-interview-web-app')),null);
+  }
   // Administrator can see the requested product and change an existing member.
   await page.goto(base+'/qa-admin');
   await page.evaluate(async()=>{
