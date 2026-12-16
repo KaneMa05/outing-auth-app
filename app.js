@@ -4263,6 +4263,14 @@ function openFinalScopePlanGuide() {
 }
 
 function openInterviewApp() {
+  // shortcut: 19기만 막는다. 19기 면접반 모집이 시작되면 이 조건을 지운다.
+  if (getStudentCohort(getAuthedStudent()) === "19") {
+    openInfoModal({
+      title: "면접반 마감 안내",
+      content: el("p", {}, "현재 면접반은 마감되었습니다."),
+    });
+    return;
+  }
   location.assign(isStandaloneStudentApp() ? "/interview?app=1" : "/interview");
 }
 
