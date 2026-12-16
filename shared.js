@@ -1553,8 +1553,12 @@ function startStudentPullRefresh() {
   }
 }
 
+function isStudentPullRefreshDisabled() {
+  return ["study-cafe", "study-timer"].includes(currentRoute);
+}
+
 function onStudentPullStart(event) {
-  if (getStudentScrollTop() > 0 || shouldPauseStudentRemoteRefresh() || isRemoteLoading || isRemoteSaving || hasPendingRemoteSave) return;
+  if (isStudentPullRefreshDisabled() || getStudentScrollTop() > 0 || shouldPauseStudentRemoteRefresh() || isRemoteLoading || isRemoteSaving || hasPendingRemoteSave) return;
   if (isStudentInteractiveTarget(event.target)) return;
   studentPullStartY = event.touches[0]?.clientY || 0;
   studentPullDistance = 0;
@@ -1570,7 +1574,7 @@ function onStudentPullMove(event) {
 
 function onStudentPullPointerStart(event) {
   if (event.pointerType === "mouse") return;
-  if (getStudentScrollTop() > 0 || shouldPauseStudentRemoteRefresh() || isRemoteLoading || isRemoteSaving || hasPendingRemoteSave) return;
+  if (isStudentPullRefreshDisabled() || getStudentScrollTop() > 0 || shouldPauseStudentRemoteRefresh() || isRemoteLoading || isRemoteSaving || hasPendingRemoteSave) return;
   if (isStudentInteractiveTarget(event.target)) return;
   studentPullPointerId = event.pointerId;
   studentPullStartY = event.clientY || 0;

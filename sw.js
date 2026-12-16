@@ -1,5 +1,6 @@
-const CACHE_NAME = "outing-auth-app-v675-lecture-mypage-payment";
+const CACHE_NAME = "outing-auth-app-v676-cafe-no-pull";
 const APP_SHELL = [
+  "/shared.js?v=20261216-cafe-no-pull",
   "/app.js?v=20261216-lecture-mypage-payment",
   "/online-managed.js?v=20261216-lecture-mypage-payment",
   "/app.js?v=20261216-lecture-mypage",

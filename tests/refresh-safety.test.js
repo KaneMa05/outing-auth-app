@@ -12,6 +12,23 @@ const snapshotFunctionSource = source.match(/function applyStudentGradesRefreshS
 
 assert.ok(peerFunctionSource, "getStudentRemotePeerIds source should be available");
 assert.ok(snapshotFunctionSource, "applyStudentGradesRefreshSnapshot source should be available");
+{
+  const start = source.indexOf("function isStudentPullRefreshDisabled()");
+  const pullSource = source.slice(start, source.indexOf("function onStudentPullEnd()", start));
+  const startPull = new Function("currentRoute", `
+    let studentPullStartY = 0, studentPullDistance = 0, studentPullPointerId = null;
+    const isRemoteLoading = false, isRemoteSaving = false, hasPendingRemoteSave = false;
+    const getStudentScrollTop = () => 0, shouldPauseStudentRemoteRefresh = () => false, isStudentInteractiveTarget = () => false;
+    ${pullSource}
+    onStudentPullStart({ touches: [{ clientY: 50 }] });
+    const touch = studentPullStartY;
+    studentPullStartY = 0;
+    onStudentPullPointerStart({ pointerType: "touch", pointerId: 1, clientY: 50 });
+    return [touch, studentPullStartY];
+  `);
+  for (const route of ["study-cafe", "study-timer"]) assert.deepEqual(startPull(route), [0, 0], `${route} must not pull to refresh`);
+  for (const route of ["home", "study-todo", "grades", "mypage"]) assert.deepEqual(startPull(route), [50, 50], `${route} must keep pull to refresh`);
+}
 assert.match(
   source,
   /if \(!submissionAnswerResult\.error && !submissionAnswerResult\.skipped\) state\.submissionAnswers/,
