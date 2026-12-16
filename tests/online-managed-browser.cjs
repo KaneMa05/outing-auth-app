@@ -86,9 +86,10 @@ const Curriculum = {...require('../online-managed-curriculum.js'),confirmed:true
         photoUploads.active++;photoUploads.max=Math.max(photoUploads.max,photoUploads.active);
         await new Promise(r=>setTimeout(r,300));
         photoUploads.active--;photoUploads.done++;
-        result={ok:true,path:`${body.taskId}/99001/p${photoUploads.done}.jpg`};
+        result={ok:true,path:`${body.purpose==='exemption'?'exemptions':body.taskId}/99001/p${photoUploads.done}.jpg`};
       }
       if(body.action==='admin-board')result=adminData;
+      if(body.action==='admin-photo-urls'&&body.exemptionId)result={ok:true,urls:['/evidence-1.png']};
       if(body.action==='admin-config-save') {
         await new Promise(r=>setTimeout(r,600));
         Object.assign(config,Rules.normalizeConfig(body.config));result={ok:true,config,created:0,updated:13};
@@ -114,7 +115,7 @@ const Curriculum = {...require('../online-managed-curriculum.js'),confirmed:true
         studentData.submissions=[row];adminData.dailySubmissions=[row];result={ok:true,submission:row};
       }
       if(body.action==='exemption-request') {
-        const row={id:'44444444-4444-4444-8444-000000000001',student_id:student.id,task_id:body.daily?null:body.taskId,daily_task_id:body.daily?body.taskId:null,kind:body.kind,reason:body.reason,status:'pending',created_at:studentData.now};
+        const row={id:'44444444-4444-4444-8444-000000000001',student_id:student.id,task_id:body.daily?null:body.taskId,daily_task_id:body.daily?body.taskId:null,kind:body.kind,reason:body.reason,evidence_photos:body.photos,status:'pending',created_at:studentData.now};
         studentData.exemptions=[row];adminData.exemptions=[row];result={ok:true,exemption:row};
       }
       if(body.action==='admin-exemption-decide') {
@@ -158,17 +159,32 @@ const Curriculum = {...require('../online-managed-curriculum.js'),confirmed:true
     // 병가·경조사 신청서(별도 화면): 기간에 걸린 과제를 고르고, 과제마다 신청한다.
     await page.getByRole('button',{name:'병가·경조사 신청',exact:true}).click();
     await page.getByRole('heading',{name:'병가·경조사 신청',exact:true}).waitFor();
+    // 길어진 신청서에서 버튼이 탭바에 가리지 않도록 실제 앱의 본문 여백(main-shell)을 이 구간에만 쓴다.
+    await page.evaluate(()=>{document.querySelector('#fixture').className='main-shell';});
     await page.getByRole('button',{name:'예외 신청하기',exact:true}).click();
     await page.getByText('사유를 2자 이상 적어주세요.',{exact:true}).waitFor();
     await page.getByLabel('시작일').fill('2027-01-17');
     await page.getByText(/1\/17\(일\) 3주차 주간 체력 과제/).waitFor();
     // 방금 제때 낸 1/18 일일 체력은 신청할 필요가 없어 목록에 나오지 않는다.
     assert.equal(await page.getByText(/1\/18\(월\) 01\/18 일일 체력 과제/).count(),0);
-    await page.getByRole('textbox',{name:'사유',exact:true}).fill('병원 진료로 면제를 신청합니다.');
+    // 증빙 사진: 올리는 동안 사유를 써도 입력이 끊기지 않고, 경조사에는 사진 칸이 없다.
+    const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==','base64');
+    await page.evaluate(()=>{window.preparePhotoBlobForUpload=async(file)=>file;});
+    const reasonBox=page.getByRole('textbox',{name:'사유',exact:true});
+    await page.locator('.om-evidence input[type=file]').setInputFiles({name:'진단서.png',mimeType:'image/png',buffer:png});
+    await reasonBox.fill('병원 진료로 면제를 신청합니다.');
+    await page.locator('.om-evidence .om-photo:not(.is-uploading)').waitFor();
+    assert.equal(await reasonBox.evaluate(n=>n===document.activeElement&&n.value),'병원 진료로 면제를 신청합니다.');
+    await page.screenshot({path:path.join(output,'student-exception-evidence.png'),fullPage:true});
+    await page.getByRole('radio',{name:'경조사'}).check();
+    assert.equal(await page.locator('.om-evidence').count(),0);
+    await page.getByRole('radio',{name:'병가'}).check();
+    assert.equal(await page.locator('.om-evidence .om-photo').count(),1);
     await page.getByRole('button',{name:'예외 신청하기',exact:true}).click();
     await page.getByText('예외 신청이 접수됐어요',{exact:true}).waitFor();
+    await page.evaluate(()=>{document.querySelector('#fixture').className='';});
     const exemptionRequests=requests.filter(r=>r.action==='exemption-request');
-    assert.deepEqual(exemptionRequests.map(r=>[r.taskId,r.daily,r.kind]),[[source.id,false,'sick']]);
+    assert.deepEqual(exemptionRequests.map(r=>[r.taskId,r.daily,r.kind,r.photos]),[[source.id,false,'sick',['exemptions/99001/p1.jpg']]]);
     await page.screenshot({path:path.join(output,'student-exception-done.png'),fullPage:true});
     await page.getByRole('button',{name:'과제 탭으로',exact:true}).click();
     // 벌점 칩 → 과제 기록: 13점 최종 경고, 신청 내역, 월간 리포트 진입.
@@ -610,6 +626,9 @@ const Curriculum = {...require('../online-managed-curriculum.js'),confirmed:true
     await page.evaluate(()=>{currentRoute='online-managed-admin';omAdmin.data=null;omAdmin.error='';render();});
     await page.getByRole('button',{name:'면제·예외 신청'}).waitFor();
     await page.getByRole('button',{name:'면제·예외 신청'}).click();
+    await page.getByRole('button',{name:'증빙 사진 1장 보기',exact:true}).click();
+    await page.getByAltText('온관 테스트 증빙 사진 1').waitFor({state:'attached'});
+    assert.ok(requests.some(r=>r.action==='admin-photo-urls'&&r.exemptionId==='44444444-4444-4444-8444-000000000001'));
     await page.screenshot({path:path.join(output,'admin-exemptions.png'),fullPage:true});
     await page.getByRole('button',{name:'반려',exact:true}).click();
     assert.equal(await page.evaluate(()=>window.lastNotice),'반려 사유를 적어주세요.');

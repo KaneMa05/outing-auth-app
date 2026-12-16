@@ -829,6 +829,30 @@ test('exemption-request validates reasons, rejects duplicates and preserves reje
   assert.deepEqual(f.tables.online_managed_exemptions.map(e=>e.status),['rejected','pending']);
 });
 
+test('sick exemption evidence stays in the student folder and only admins can open it', async () => {
+  const env={url:process.env.SUPABASE_URL,key:process.env.SUPABASE_SERVICE_ROLE_KEY};
+  process.env.SUPABASE_URL='https://local.test'; process.env.SUPABASE_SERVICE_ROLE_KEY='local-test-key';
+  try {
+    const calls=[];
+    const f=stage2Fixture(false,{requestStorage:async(method,path,body)=>{calls.push({path,body});
+      return path.startsWith('object/sign/')?JSON.parse(body).paths.map(p=>({signedURL:'/object/sign/'+p})):{};}});
+    const dataUrl='data:image/jpeg;base64,'+Buffer.from('photo').toString('base64');
+    const upload=await f.call({action:'upload-photo',purpose:'exemption',studentId:f.student.id,deviceToken:'device-1901',dataUrl});
+    assert.equal(upload.code,200); assert.match(upload.body.path,/^exemptions\/1901\/[0-9a-f-]{36}\.jpg$/);
+    await assert.rejects(f.service.uploadPhoto(f.student,{purpose:'exemption',dataUrl:'data:text/html;base64,AAAA'}),/invalid_photo/);
+    const path=upload.body.path, body={taskId:f.source.id,kind:'sick',reason:'병원 진료'};
+    for(const bad of [{photos:[path.replace('/1901/','/1902/')]},{photos:['exemptions/1901/../1902/a.jpg']},{photos:[7]},{photos:path},{photos:Array(6).fill(path)},{kind:'family',photos:[path]}])
+      await assert.rejects(f.service.requestExemption(f.student,{...body,...bad}),/invalid_photo/);
+    const {exemption}=await f.service.requestExemption(f.student,{...body,photos:[path]});
+    assert.deepEqual(exemption.evidence_photos,[path]);
+    await assert.rejects(f.service.adminPhotoUrls(taActor,{exemptionId:exemption.id}),/forbidden/);
+    assert.deepEqual((await f.service.adminPhotoUrls(adminActor,{exemptionId:exemption.id})).urls,['https://local.test/storage/v1/object/sign/'+path]);
+    assert.equal(JSON.parse(calls.at(-1).body).expiresIn,600);
+  } finally {
+    for(const [name,value] of [['SUPABASE_URL',env.url],['SUPABASE_SERVICE_ROLE_KEY',env.key]]) if(value===undefined) delete process.env[name]; else process.env[name]=value;
+  }
+});
+
 test('admin-exemption-decide cancels only matching automatic penalties, retains history, and excludes future judgment', async () => {
   const f=stage2Fixture(); await f.service.judgeAll();
   f.state.now=new Date('2027-01-19T03:00:00Z'); await f.service.judgeAll();
@@ -948,6 +972,10 @@ test('migration chain protects assignment, deadline, exemption and judgment inte
   const early=(await db.query("insert into online_managed_exemptions(student_id,task_id,kind,reason) values('99001',$1,'family','경조사 참석') returning id",[note])).rows[0].id;
   await db.query("select online_managed_decide_exemption($1,'approved','admin','')",[early]);
   assert.equal((await insertAuto(note,null)).length,0,'벌점 INSERT보다 승인이 먼저 완료된 경우도 안전');
+  await db.exec('reset role;'+fs.readFileSync('supabase/migrations/20261216082025_online_managed_exemption_evidence.sql','utf8')+'set role service_role;');
+  assert.deepEqual((await db.query('select evidence_photos from online_managed_exemptions where id=$1',[early])).rows[0].evidence_photos,[],'기존 신청은 빈 배열');
+  await db.query("update online_managed_exemptions set evidence_photos=array['exemptions/99001/a.jpg'] where id=$1",[early]);
+  await assert.rejects(db.query("update online_managed_exemptions set evidence_photos=array['1','2','3','4','5','6'] where id=$1",[early]),/check constraint/);
   const ordinary=(await db.query("insert into penalties(student_id,points,reason,source) values('99002',1,'다른 기능','auto') returning id")).rows;
   assert.equal(ordinary.length,1,'온관반 과제와 관계없는 기존 기능은 그대로');
   await db.exec(fs.readFileSync('docs/online-managed-stage2-verification-20261209.sql','utf8'));

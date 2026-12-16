@@ -511,16 +511,19 @@ function createService(deps = {}) {
   }
 
   async function uploadPhoto(student, body) {
-    const taskId = String(body.taskId || "");
-    const { task } = await loadStudentTask(student, taskId);
-    if (task.kind !== "wrong_note") throw Object.assign(new Error("task_not_found"), { status: 404 });
-    if (new Date(task.opens_at) > clock()) throw Object.assign(new Error("not_open"), { status: 409 });
+    let folder = `exemptions/${student.id}`;
+    if (body.purpose !== "exemption") {
+      const { task } = await loadStudentTask(student, String(body.taskId || ""));
+      if (task.kind !== "wrong_note") throw Object.assign(new Error("task_not_found"), { status: 404 });
+      if (new Date(task.opens_at) > clock()) throw Object.assign(new Error("not_open"), { status: 409 });
+      folder = `${task.id}/${student.id}`;
+    }
     const match = /^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/.exec(String(body.dataUrl || ""));
     if (!match) throw Object.assign(new Error("invalid_photo"), { status: 400 });
     const bytes = Buffer.from(match[2], "base64");
     if (!bytes.length || bytes.length > MAX_PHOTO_BYTES) throw Object.assign(new Error("photo_too_large"), { status: 413 });
     const ext = match[1] === "jpeg" ? "jpg" : match[1];
-    const path = `${task.id}/${student.id}/${crypto.randomUUID()}.${ext}`;
+    const path = `${folder}/${crypto.randomUUID()}.${ext}`;
     await storage("POST", `object/${BUCKET}/${path}`, bytes, {
       "Content-Type": `image/${match[1]}`,
       "x-upsert": "false",
@@ -934,13 +937,16 @@ function createService(deps = {}) {
   }
 
   async function adminPhotoUrls(session, body) {
-    if (!isGlobal()) requireAdmin(session);
-    const id = String(body.submissionId || "");
+    // 병가 증빙은 건강 정보라 전역 스위치와 관계없이 admin만 본다.
+    const evidence = body.exemptionId !== undefined;
+    if (evidence || !isGlobal()) requireAdmin(session);
+    const id = String((evidence ? body.exemptionId : body.submissionId) || "");
     if (!/^[0-9a-f-]{36}$/i.test(id)) throw Object.assign(new Error("invalid_request"), { status: 400 });
     const students = await loadOnlineStudents(await loadConfig());
     if (!students.length) return { ok: true, urls: [] };
-    const rows = await store("GET", `online_managed_submissions?id=eq.${q(id)}&student_id=in.(${students.map(s => q(s.id)).join(',')})&select=payload&limit=1`);
-    const photos = Array.isArray(rows?.[0]?.payload?.photos) ? rows[0].payload.photos : [];
+    const rows = await store("GET", `${evidence ? "online_managed_exemptions" : "online_managed_submissions"}?id=eq.${q(id)}&student_id=in.(${students.map(s => q(s.id)).join(',')})&select=${evidence ? "evidence_photos" : "payload"}&limit=1`);
+    const saved = evidence ? rows?.[0]?.evidence_photos : rows?.[0]?.payload?.photos;
+    const photos = Array.isArray(saved) ? saved : [];
     if (!photos.length) return { ok: true, urls: [] };
     const signed = await storage("POST", `object/sign/${BUCKET}`, JSON.stringify({ expiresIn: 600, paths: photos }), {
       "Content-Type": "application/json",

@@ -155,6 +155,7 @@ function renderOmAdminExemptions(data) {
       return el('div', { className: 'om-exemption-row' }, [
         el('strong', {}, `${student?.name || row.student_id} · ${task?.title || '지난 과제'} · ${labels[row.status]}`),
         el('p', {}, `${kinds[row.kind]} · ${row.reason}`),
+        renderOmAdminEvidence(row, student),
         row.decision_note ? el('p', {}, `처리 사유: ${row.decision_note}`) : null,
         row.decided_at ? el('small', {}, `${row.decided_by} · ${OnlineManagedRules.formatKstDateTime(row.decided_at)}`) : null,
         row.status === 'pending' ? note : null, actions,
@@ -162,6 +163,24 @@ function renderOmAdminExemptions(data) {
     }),
     !requests.length ? el('p', { className: 'om-note' }, '면제 신청이 없어요.') : null,
   ]);
+}
+
+// 건강 정보라 목록에서 바로 보여 주지 않고, 누를 때마다 새 10분짜리 주소를 받아 연다.
+function renderOmAdminEvidence(row, student) {
+  const count = row.evidence_photos?.length || 0;
+  if (!count) return row.kind === 'sick' ? el('p', { className: 'om-note' }, '첨부한 증빙 사진이 없어요.') : null;
+  const photos = el('div', { className: 'om-review-photos' });
+  const open = button(`증빙 사진 ${count}장 보기`, 'btn secondary', 'button', async () => {
+    open.disabled = true;
+    try {
+      const { urls } = await omAdminRequest('admin-photo-urls', { exemptionId: row.id });
+      if (!urls.length) throw new Error('photo_missing');
+      photos.replaceChildren(...urls.map((url, index) => el('a', { href: url, target: '_blank', rel: 'noopener' },
+        el('img', { src: url, alt: `${student?.name || row.student_id} 증빙 사진 ${index + 1}` }))));
+    } catch (error) { notify(omAdminFailText(error, '사진을 불러오지 못했어요.')); }
+    finally { open.disabled = false; }
+  });
+  return el('div', {}, [open, photos]);
 }
 
 async function omAdminDecideExemption(row, decision, note) {

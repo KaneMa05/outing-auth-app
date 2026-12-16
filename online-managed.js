@@ -784,7 +784,7 @@ function renderOmTaskList(data) {
     el("nav", { className: "om-foot-links", ariaLabel: "과제 기록과 신청" }, [
       button("지난 기록", "om-foot-link", "button", () => omGo("records")),
       el("span", { ariaHidden: "true" }, "|"),
-      button("병가·경조사 신청", "om-foot-link", "button", () => omGo("exception", "list", { exceptionResult: null, exceptionError: "", exceptionForm: null })),
+      button("병가·경조사 신청", "om-foot-link", "button", () => omGo("exception", "list", { exceptionResult: null, exceptionError: "", exceptionForm: null, photos: [], uploading: false })),
     ]),
   ]);
 }
@@ -973,8 +973,9 @@ function renderOmExceptionForm(data) {
       el("strong", {}, "사유"),
       el("div", { className: "om-radio-group" }, [kindButton("sick", "병가"), kindButton("family", "경조사")]),
       el("label", { className: "om-field" }, [el("span", {}, "사유"), reason]),
-      el("p", { className: "om-muted" }, form.kind === "family" ? "경조사(부모·형제)는 증빙 없이 사유만 적으면 돼요." : "병가는 해당 날짜의 진단서·진료확인서·처방전 중 하나가 필요해요. 증빙 사진 첨부는 준비 중이라, 지금은 조교 확인 후 승인돼요."),
+      el("p", { className: "om-muted" }, form.kind === "family" ? "경조사(부모·형제)는 증빙 없이 사유만 적으면 돼요." : "병가는 해당 날짜의 진단서·진료확인서·처방전 중 하나가 필요해요."),
     ]),
+    form.kind === "sick" ? renderOmEvidence() : null,
     el("section", { className: "om-card", ariaLabel: "기간과 과제" }, [
       el("strong", {}, "기간"),
       el("div", { className: "om-date-pair" }, [dateInput("from", "시작일"), dateInput("to", "종료일")]),
@@ -995,6 +996,13 @@ function renderOmExceptionForm(data) {
   ]);
 }
 
+function renderOmEvidence() {
+  return el("section", { className: "om-card om-evidence", ariaLabel: "증빙 사진" }, [
+    ...renderOmPhotoPicker(null, OM_EVIDENCE_MAX, "증빙 사진"),
+    el("p", { className: "om-muted" }, "증빙 사진은 관리자만 볼 수 있어요. 신청한 뒤에는 사진을 추가할 수 없으니, 지금 사진이 없다면 매니저에게 따로 보내 주세요."),
+  ]);
+}
+
 async function omSubmitException(data) {
   const form = omState.exceptionForm;
   if (!form || omState.submitting) return;
@@ -1002,6 +1010,9 @@ async function omSubmitException(data) {
   const tasks = (data.tasks || []).filter((task) => (form.selected || []).includes(task.id));
   if (reason.length < 2) { omState.exceptionError = "사유를 2자 이상 적어주세요."; return render(); }
   if (!tasks.length) { omState.exceptionError = "빠지는 과제를 하나 이상 골라주세요."; return render(); }
+  const sick = form.kind === "sick";
+  if (sick && omState.uploading) { omState.exceptionError = "사진을 올리는 중이에요. 잠시 후 다시 눌러주세요."; return render(); }
+  const photos = sick ? omState.photos.map((photo) => photo.path) : [];
   omState.exceptionError = "";
   omState.submitting = true;
   render();
@@ -1011,10 +1022,10 @@ async function omSubmitException(data) {
       if (omIsLocalMock()) {
         const rows = omState.mockExemptions || (omState.mockExemptions = []);
         rows.unshift({ id: `mock-ex-${Date.now()}-${task.id}`, student_id: getAuthedStudent().id, task_id: task.kind === "daily_fitness" ? null : task.id,
-          daily_task_id: task.kind === "daily_fitness" ? task.id : null, kind: form.kind, reason, status: "pending" });
+          daily_task_id: task.kind === "daily_fitness" ? task.id : null, kind: form.kind, reason, evidence_photos: photos, status: "pending" });
       } else {
         // 서버는 과제 하나씩 신청을 받는다. 기간에 걸린 과제마다 보낸다.
-        await omRequest("exemption-request", { taskId: task.id, daily: task.kind === "daily_fitness", kind: form.kind, reason });
+        await omRequest("exemption-request", { taskId: task.id, daily: task.kind === "daily_fitness", kind: form.kind, reason, photos });
       }
       sent.push(task);
     } catch (error) {
@@ -1026,8 +1037,9 @@ async function omSubmitException(data) {
     omState.exceptionError = failed.every((item) => item.error === "exemption_exists") ? "이미 신청 중이거나 승인된 과제예요." : "신청하지 못했어요. 다시 시도해 주세요.";
     return render();
   }
-  omState.exceptionResult = { kind: form.kind, from: form.from, to: form.to, sent, failed };
+  omState.exceptionResult = { kind: form.kind, from: form.from, to: form.to, sent, failed, photoCount: photos.length };
   omState.exceptionForm = null;
+  omState.photos = [];
   omState.loadedAt = 0;
   ensureOnlineManagedOverview({ force: true });
   omGo("exception-done", "list");
@@ -1050,6 +1062,7 @@ function renderOmExceptionDone() {
       el("strong", {}, "신청 내역"),
       row("사유", result.kind === "sick" ? "병가" : "경조사"),
       row("기간", period),
+      result.photoCount ? row("증빙 사진", `${result.photoCount}장`) : null,
       row("빠지는 과제", result.sent.map((task) => R.TASK_LABELS[task.kind]).join(" · ")),
       el("div", { className: "om-kv" }, [el("span", {}, "상태"), el("span", { className: "om-chip om-chip-soft" }, "검토 중")]),
       result.failed.length ? el("p", { className: "om-form-error" }, `${result.failed.map((item) => omTaskLabel(item.task)).join(", ")}은(는) 이미 신청 중이거나 신청하지 못했어요.`) : null,
@@ -1312,15 +1325,39 @@ function omWrongQuestions(task) {
   return result;
 }
 
+// 오답노트와 병가 증빙이 함께 쓰는 사진 고르기. 병가 증빙은 task가 없다.
+function renderOmPhotoPicker(task, max, label) {
+  const input = el("input", { type: "file", accept: "image/*", multiple: true, className: "om-file-input", ariaLabel: `${label} 추가` });
+  input.addEventListener("change", () => {
+    omAddPhotos(task, [...(input.files || [])], max);
+    input.value = "";
+  });
+  return [
+    el("div", { className: "om-row" }, [el("strong", {}, task ? "사진 첨부" : label), el("span", { className: "om-muted" }, `${omState.photos.length}장 · 최대 ${max}장`)]),
+    el("div", { className: "om-photo-grid" }, [
+      ...omState.photos.map((photo, index) => el("div", { className: photo.path ? "om-photo" : "om-photo is-uploading" }, [
+        el("img", { src: photo.preview, alt: `${label} ${index + 1}` }),
+        photo.path ? null : el("span", { className: "om-photo-status" }, "올리는 중…"),
+        button("×", "om-photo-remove", "button", () => omRemovePhoto(photo.id)),
+      ])),
+      omState.photos.length < max
+        ? el("label", { className: "om-photo-add" }, [input, el("span", { ariaHidden: "true" }, "+"), el("strong", {}, "촬영·추가")])
+        : null,
+    ]),
+  ];
+}
+
+// 병가 신청서는 사유를 쓰는 동안 업로드가 끝날 수 있어, 입력이 끊기지 않게 사진 칸만 다시 그린다.
+function omRefreshPhotos() {
+  const section = omState.view === "exception" && document.querySelector(".om-evidence");
+  if (section) section.replaceWith(renderOmEvidence());
+  else render();
+}
+
 function renderOmWrongNote(task) {
   const status = omTaskStatus(task);
   const closed = status.key === "missed" || (["done", "late"].includes(status.key) && omNow() > new Date(task.due_at));
   const wrong = omWrongQuestions(task);
-  const photoInput = el("input", { type: "file", accept: "image/*", multiple: true, className: "om-file-input" });
-  photoInput.addEventListener("change", () => {
-    omAddPhotos(task, [...(photoInput.files || [])]);
-    photoInput.value = "";
-  });
   const confirmInput = el("input", { type: "checkbox", checked: omState.confirmed });
   confirmInput.addEventListener("change", () => { omState.confirmed = confirmInput.checked; render(); });
   const submitLabel = omState.submitting ? "제출하는 중…"
@@ -1350,19 +1387,7 @@ function renderOmWrongNote(task) {
     ]),
     closed
       ? el("section", { className: "om-card" }, [el("p", { className: "om-muted" }, "마감된 과제라 지금은 제출할 수 없어요.")])
-      : el("section", { className: "om-card" }, [
-          el("div", { className: "om-row" }, [el("strong", {}, "사진 첨부"), el("span", { className: "om-muted" }, `${omState.photos.length}장 · 최대 10장`)]),
-          el("div", { className: "om-photo-grid" }, [
-            ...omState.photos.map((photo, index) => el("div", { className: photo.path ? "om-photo" : "om-photo is-uploading" }, [
-              el("img", { src: photo.preview, alt: `오답노트 ${index + 1}` }),
-              photo.path ? null : el("span", { className: "om-photo-status" }, "올리는 중…"),
-              button("×", "om-photo-remove", "button", () => omRemovePhoto(photo.id)),
-            ])),
-            omState.photos.length < 10
-              ? el("label", { className: "om-photo-add" }, [photoInput, el("span", { ariaHidden: "true" }, "+"), el("strong", {}, "촬영·추가")])
-              : null,
-          ]),
-        ]),
+      : el("section", { className: "om-card" }, renderOmPhotoPicker(task, 10, "오답노트")),
     closed ? null : el("label", { className: "om-confirm" }, [confirmInput, el("span", {}, wrong.length ? `틀린 ${wrong.length}문항을 모두 정리했습니다.` : "틀린 문항을 모두 정리했습니다.")]),
     closed ? null : submitButton,
     closed ? null : el("p", { className: "om-footnote" }, `${OnlineManagedRules.formatKstDateTime(task.due_at, { timeOnly: true })} 전까지는 다시 제출할 수 있어요.`),
@@ -1371,6 +1396,7 @@ function renderOmWrongNote(task) {
 
 // 사진은 고르는 즉시 미리보기로 보여 주고, 여러 장을 동시에 줄이고 올린다.
 const OM_PHOTO_UPLOAD_CONCURRENCY = 3;
+const OM_EVIDENCE_MAX = 5;
 let omPhotoSeq = 0;
 
 function omSyncUploading() {
@@ -1383,7 +1409,7 @@ function omRemovePhoto(id) {
   const [removed] = omState.photos.splice(index, 1);
   if (removed?.preview?.startsWith("blob:")) URL.revokeObjectURL(removed.preview);
   omSyncUploading();
-  render();
+  omRefreshPhotos();
 }
 
 function omBlobToDataUrl(blob) {
@@ -1398,8 +1424,8 @@ function omBlobToDataUrl(blob) {
 async function omUploadOnePhoto(task, photo, file) {
   const blob = await preparePhotoBlobForUpload(file, 1600, 0.72, 450000);
   const path = omIsLocalMock()
-    ? `${task.id}/local/${Date.now()}-${photo.id}.jpg`
-    : (await omRequest("upload-photo", { taskId: task.id, dataUrl: await omBlobToDataUrl(blob) })).path;
+    ? `${task?.id || "exemptions"}/local/${Date.now()}-${photo.id}.jpg`
+    : (await omRequest("upload-photo", { ...(task ? { taskId: task.id } : { purpose: "exemption" }), dataUrl: await omBlobToDataUrl(blob) })).path;
   // 올리는 사이 지웠거나 다른 과제로 옮겼으면 결과를 버린다.
   if (!omState.photos.includes(photo)) return;
   photo.path = path;
@@ -1409,18 +1435,18 @@ async function omUploadOnePhoto(task, photo, file) {
   }
 }
 
-async function omAddPhotos(task, files) {
+async function omAddPhotos(task, files, max = 10) {
   if (!files.length) return;
-  const room = Math.max(0, 10 - omState.photos.length);
+  const room = Math.max(0, max - omState.photos.length);
   const queue = files.slice(0, room).map((file) => {
     omPhotoSeq += 1;
     const photo = { id: `p${omPhotoSeq}`, path: "", preview: URL.createObjectURL(file) };
     omState.photos.push(photo);
     return { photo, file };
   });
-  if (files.length > room) notify("사진은 최대 10장까지 올릴 수 있어요.");
+  if (files.length > room) notify(`사진은 최대 ${max}장까지 올릴 수 있어요.`);
   omSyncUploading();
-  render();
+  omRefreshPhotos();
   let failed = 0;
   const worker = async () => {
     while (queue.length) {
@@ -1436,7 +1462,7 @@ async function omAddPhotos(task, files) {
         }
       }
       omSyncUploading();
-      render();
+      omRefreshPhotos();
     }
   };
   await Promise.all(Array.from({ length: Math.min(OM_PHOTO_UPLOAD_CONCURRENCY, queue.length) }, worker));
