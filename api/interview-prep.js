@@ -11,11 +11,15 @@ const questionCollectionAction='admin_interview_question_collection';
 const questionRosterAction='admin_interview_collection_roster';
 const questionRegionSaveAction='admin_interview_collection_region_save';
 const reportRegions=new Set(['headquarters','central','west','south','east','jeju']);
-const reportSubmitActions=new Set(['interview_report_submit','interview_report_submit_with_contact']);
-const giftReportActions=new Set(['interview_report_gift_defaults','interview_report_gift_contact_save','interview_report_submit_with_contact']);
-const reportActions=new Set(['interview_report_list','interview_report_defaults','interview_report_submit','interview_report_answer','interview_report_history',
+const reportTypes=['pre_questionnaire','job','personality'];
+const reportBatchAction='interview_report_submit_all';
+const reportBatchMaxBytes=1_000_000;
+const reportSubmitActions=new Set(['interview_report_submit','interview_report_submit_with_contact',reportBatchAction]);
+const completeReportActions=new Set(['interview_report_gift_defaults',...reportSubmitActions]);
+const reportContactAction='interview_report_gift_contact_save';
+const reportActions=new Set(['interview_report_list','interview_report_defaults','interview_report_answer','interview_report_history',
   'admin_interview_report_board','admin_interview_report_detail','admin_interview_report_history','admin_interview_report_feedback','admin_interview_report_delete',
-  ...giftReportActions]);
+  reportContactAction,...completeReportActions]);
 const actions = new Set(['admin_question_example_detail','admin_question_example_save','practice_reference','admin_app_feedback_list','admin_app_feedback_update','admin_mock_monitor','admin_cli_status','admin_question_taxonomy_save','admin_draft_worker_status','admin_assignment_detail','admin_ai_usage','admin_assignment_overview','practice_bootstrap','mock_status','status','home','bootstrap','questions','question_detail','note_save','history',
   'admin_enrollment_list','admin_enrollment_history','admin_enrollment_reason_save','admin_enrollment_change',
   'admin_mock_score_roster','admin_mock_score_detail',
@@ -31,34 +35,45 @@ const reads = new Set([questionCollectionAction,questionRosterAction,'admin_ques
   'admin_analysis_catalog','admin_analysis_questions','admin_analysis_detail','admin_core_questions','admin_life_get','admin_applications','admin_writing_list','admin_review_students','admin_review_detail','admin_rubric_list','admin_rubric_detail']);
 const fail = (code,status=400) => { throw Object.assign(new Error(code),{status}); };
 function validateReport(body) {
-  const {action,items,itemId,revision,targetStudentId,status,text,feedback,interviewType,interviewDate}=body;
+  const {action,groups,items,itemId,revision,targetStudentId,status,text,feedback,interviewType,interviewDate}=body;
   const uuid=value=>typeof value==='string'&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(value);
   const content=(value,max)=>typeof value==='string'&&value.length<=max&&!!value.trim();
   const submission=reportSubmitActions.has(action);
-  if(body.giftPhone!==undefined||action==='interview_report_gift_contact_save'){
-    if(!['interview_report_gift_contact_save','interview_report_submit_with_contact'].includes(action))fail('invalid_request');
+  if(body.giftPhone!==undefined||action===reportContactAction){
+    if(![reportContactAction,'interview_report_submit_with_contact',reportBatchAction].includes(action))fail('invalid_request');
     try{body.giftPhone=require('../lib/interview-admin-contacts.cjs').normalizePhone(body.giftPhone);}
     catch{fail('invalid_phone');}
     if(!body.giftPhone)fail('invalid_phone');
   }
   if(interviewType!==undefined){
-    const types=['pre_questionnaire','job','personality'];
-    const allowed=submission?types:
-      ['interview_report_list','admin_interview_report_board'].includes(action)?['',...types,'unclassified']:[];
+    const allowed=submission?reportTypes:
+      ['interview_report_list','admin_interview_report_board'].includes(action)?['',...reportTypes,'unclassified']:[];
     if(!allowed.includes(interviewType))fail('invalid_request');
   }
   if(interviewDate!==undefined&&(!submission||
     interviewDate!==null&&(typeof interviewDate!=='string'||!/^2026-12-1[4-7]$/.test(interviewDate))))fail('invalid_request');
   if(submission){
-    const questionOnly=interviewType==='pre_questionnaire';
-    if(!Array.isArray(items)||items.length<1||items.length>10||items.some(item=>
-      !item||!uuid(item.id)||!content(item.question,1000)||
-      (questionOnly?item.answer!=null:item.answer!==null&&!content(item.answer,4000))||
-      (item.followups!==undefined&&(!Array.isArray(item.followups)||item.followups.length>(questionOnly?0:5)||item.followups.some(question=>!content(question,600)))))||
-      new Set(items.map(item=>item.id)).size!==items.length)fail('invalid_request');
+    const batch=action===reportBatchAction;
+    if(batch&&(items!==undefined||interviewType!==undefined||!reportRegions.has(body.interviewRegion)||
+      !Array.isArray(groups)||groups.length<1||groups.length>reportTypes.length||
+      groups.some(group=>!reportTypes.includes(group?.interviewType))||
+      new Set(groups.map(group=>group.interviewType)).size!==groups.length))fail('invalid_request');
+    const ids=new Set();
+    for(const group of batch?groups:[{interviewType,items}]){
+      const questionOnly=group.interviewType==='pre_questionnaire';
+      const maxItems=batch&&questionOnly?2:10;
+      if(!Array.isArray(group.items)||group.items.length<1||group.items.length>maxItems)fail('invalid_request');
+      for(const item of group.items){
+        if(!item||!uuid(item.id)||ids.has(item.id)||!content(item.question,1000)||
+          (questionOnly?item.answer!=null:item.answer!==null&&!content(item.answer,4000))||
+          (item.followups!==undefined&&(!Array.isArray(item.followups)||item.followups.length>(questionOnly?0:5)||
+            item.followups.some(question=>!content(question,600)))))fail('invalid_request');
+        ids.add(item.id);
+      }
+    }
     return;
   }
-  if(['interview_report_list','interview_report_defaults','interview_report_gift_defaults','interview_report_gift_contact_save'].includes(action))return;
+  if(['interview_report_list','interview_report_defaults','interview_report_gift_defaults',reportContactAction].includes(action))return;
   if(action==='admin_interview_report_board'){
     if(!['submitted','needs_revision','approved','question_only'].includes(status))fail('invalid_request');
     return;
@@ -152,7 +167,7 @@ function validate(body) {
     const {interviewDate,interviewType}=body;
     if(interviewDate!==undefined&&interviewDate!==null&&
       (typeof interviewDate!=='string'||!/^2026-12-1[4-7]$/.test(interviewDate)))fail('invalid_request');
-    if(interviewType!==undefined&&!['pre_questionnaire','job','personality','unclassified'].includes(interviewType))fail('invalid_request');
+    if(interviewType!==undefined&&![...reportTypes,'unclassified'].includes(interviewType))fail('invalid_request');
   }
   if(body.interviewRegion!==undefined){
     const acceptsMissing=[questionRosterAction,questionRegionSaveAction].includes(body.action);
@@ -168,7 +183,7 @@ function validate(body) {
     body.items.some(q=>!q||typeof q.id!=='string'||q.id.length>120||!Number.isInteger(q.revision)||q.revision<1)))fail('invalid_request');
 }
 function createHandler({authenticate=authenticateStudent, previewAllowed=isPreviewStudent,authenticateWeb=authenticatePortal,read=requestSupabase,now=Date.now,
-  invoke=(action,actor,body)=>requestSupabase('POST',action===questionCollectionAction?'rpc/ip_interview_question_collection':[questionRosterAction,questionRegionSaveAction].includes(action)?'rpc/ip_interview_collection_roster':giftReportActions.has(action)?'rpc/ip_interview_report_gift_service':reportActions.has(action)?'rpc/ip_interview_report_service':['admin_contact_list','admin_contact_save'].includes(action)?'rpc/ip_admin_contacts_service':['admin_question_example_detail','admin_question_example_save','practice_reference'].includes(action)?'rpc/ip_question_example_service':['admin_questions','admin_question_detail','admin_question_taxonomy_save'].includes(action)?'rpc/ip_taxonomy_service':['mock_status','admin_members','admin_member_save'].includes(action)?'rpc/ip_mock_access_service':action==='admin_question_publication'?'rpc/ip_question_publication_service':action==='admin_writing_board'?'rpc/ip_writing_board_service':action==='admin_writing_delete'?'rpc/ip_writing_board_delete_service':action.startsWith('diagnosis_')?'rpc/ip_diagnosis_service':['writing_history','admin_writing_history'].includes(action)?'rpc/ip_writing_history_service':action.startsWith('admin_rubric_')?'rpc/ip_rubric_service':action.startsWith('admin_review_')?'rpc/ip_review_service':/^(admin_)?writing_/.test(action)?'rpc/ip_writing_service':action.startsWith('admin_application')?'rpc/ip_portal_service':/^(admin_)?life_/.test(action)?'rpc/ip_life_service':action.startsWith('admin_analysis_')?'rpc/ip_analysis_service':['core_questions','admin_core_questions'].includes(action)?'rpc/ip_core_service':'rpc/ip_service',{p_action:action,p_actor:actor,p_body:body})}={}) {
+  invoke=(action,actor,body)=>requestSupabase('POST',action===questionCollectionAction?'rpc/ip_interview_question_collection':[questionRosterAction,questionRegionSaveAction].includes(action)?'rpc/ip_interview_collection_roster':completeReportActions.has(action)?'rpc/ip_interview_report_complete_service':action===reportContactAction?'rpc/ip_interview_report_gift_service':reportActions.has(action)?'rpc/ip_interview_report_service':['admin_contact_list','admin_contact_save'].includes(action)?'rpc/ip_admin_contacts_service':['admin_question_example_detail','admin_question_example_save','practice_reference'].includes(action)?'rpc/ip_question_example_service':['admin_questions','admin_question_detail','admin_question_taxonomy_save'].includes(action)?'rpc/ip_taxonomy_service':['mock_status','admin_members','admin_member_save'].includes(action)?'rpc/ip_mock_access_service':action==='admin_question_publication'?'rpc/ip_question_publication_service':action==='admin_writing_board'?'rpc/ip_writing_board_service':action==='admin_writing_delete'?'rpc/ip_writing_board_delete_service':action.startsWith('diagnosis_')?'rpc/ip_diagnosis_service':['writing_history','admin_writing_history'].includes(action)?'rpc/ip_writing_history_service':action.startsWith('admin_rubric_')?'rpc/ip_rubric_service':action.startsWith('admin_review_')?'rpc/ip_review_service':/^(admin_)?writing_/.test(action)?'rpc/ip_writing_service':action.startsWith('admin_application')?'rpc/ip_portal_service':/^(admin_)?life_/.test(action)?'rpc/ip_life_service':action.startsWith('admin_analysis_')?'rpc/ip_analysis_service':['core_questions','admin_core_questions'].includes(action)?'rpc/ip_core_service':'rpc/ip_service',{p_action:action,p_actor:actor,p_body:body})}={}) {
   return async (req,res) => {
     res.setHeader('Cache-Control','no-store');
     let action;
@@ -176,9 +191,23 @@ function createHandler({authenticate=authenticateStudent, previewAllowed=isPrevi
       if(req.method!=='POST'){res.setHeader('Allow','POST');fail('method_not_allowed',405);}
       if(req.headers.origin && new URL(req.headers.origin).host!==req.headers.host) fail('forbidden',403);
       let body=req.body;
-      if(!body){let raw='';for await(const c of req){raw+=c;if(Buffer.byteLength(raw)>400000)fail('request_too_large',413);}body=JSON.parse(raw||'{}');}
+      if(!body){
+        const chunks=[];
+        let bytes=0;
+        for await(const chunk of req){
+          const buffer=Buffer.isBuffer(chunk)?chunk:Buffer.from(chunk);
+          bytes+=buffer.length;
+          if(bytes>reportBatchMaxBytes)fail('request_too_large',413);
+          chunks.push(buffer);
+        }
+        body=JSON.parse(Buffer.concat(chunks,bytes).toString('utf8')||'{}');
+      }
       if(typeof body==='string')body=JSON.parse(body);
-      if(Buffer.byteLength(JSON.stringify(body))>(['admin_writing_feedback','admin_interview_report_feedback'].includes(body?.action)?400000:reportSubmitActions.has(body?.action)?320000:body?.action==='life_save'?180000:body?.action==='admin_rubric_save'?200000:body?.action==='admin_question_example_save'?90000:40000))fail('request_too_large',413);
+      const maxBytes=body?.action===reportBatchAction?reportBatchMaxBytes:
+        ['admin_writing_feedback','admin_interview_report_feedback'].includes(body?.action)?400000:
+        reportSubmitActions.has(body?.action)?320000:body?.action==='life_save'?180000:
+        body?.action==='admin_rubric_save'?200000:body?.action==='admin_question_example_save'?90000:40000;
+      if(Buffer.byteLength(JSON.stringify(body))>maxBytes)fail('request_too_large',413);
       validate(body);
       action=body.action;
       let actor;
@@ -265,14 +294,15 @@ function createHandler({authenticate=authenticateStudent, previewAllowed=isPrevi
         ?await require('../lib/interview-admin-contacts.cjs').withAdminContacts(result,actor,invoke):result);
     } catch(error) {
       const known=['not_found','unauthorized','forbidden','not_enrolled','revision_conflict','topic_changed','topic_in_use','invalid_topic','invalid_request','incomplete_note','incomplete_life','help_reason_required','not_submitted','question_unavailable','student_unavailable','unsupported_action','method_not_allowed','request_too_large','review_note_required'];
-      known.push('rubric_incomplete','submission_not_open','feedback_pending','invalid_phone','gift_contact_required');
+      known.push('rubric_incomplete','submission_not_open','feedback_pending','invalid_phone','gift_contact_required','report_types_required');
       known.push('reason_in_use','enrollment_ended');
       known.push('invalid_experience_date','incomplete_experience_date');
       known.push('invalid_satisfaction');
       const code=known.find(c=>error.message===c || error.message?.includes(`"message":"${c}"`));
       const logicalStatus=['revision_conflict','topic_changed','topic_in_use','feedback_pending'].includes(code)?409:
         ['forbidden','not_enrolled'].includes(code)?403:code==='unauthorized'?401:code==='not_found'?404:code?400:503;
-      const status=['admin_application_product_save','admin_application_decide'].includes(action)&&code?logicalStatus:error.status||logicalStatus;
+      const useLogicalStatus=code==='report_types_required'||['admin_application_product_save','admin_application_decide'].includes(action)&&code;
+      const status=useLogicalStatus?logicalStatus:error.status||logicalStatus;
       res.status(status).json({ok:false,error:code||'interview_unavailable'});
     }
   };

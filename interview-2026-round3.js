@@ -9,12 +9,13 @@ const defaultQuestionCount=5;
 const preQuestionnaireQuestionCount=2;
 const maxFollowups=5;
 const writeAnswerLabel='내 답변 입력하기';
-const tabLabels={job:'직무',personality:'인성'};
+const tabLabels={pre_questionnaire:'사전질문지',job:'직무',personality:'인성'};
 const statusLabels={question_only:'질문 제출 완료',submitted:'피드백 대기',approved:'피드백 완료'};
 const failure=error=>({
   revision_conflict:'제출 내용이 바뀌었습니다. 내 제출 내역을 새로 불러온 뒤 다시 시도해주세요.',
   feedback_pending:'선생님이 답변을 확인 중입니다. 피드백을 받은 뒤 다시 제출할 수 있어요.',
   gift_contact_required:'선물 안내를 받을 휴대폰 번호를 입력해주세요.',
+  report_types_required:'사전질문지·직무·인성에 질문을 한 개 이상 입력해주세요.',
   invalid_phone:'휴대폰 번호를 확인해주세요. 예시 010-1234-5678',
   not_enrolled:'면접반 등록과 이용 기간을 확인해주세요.',
   forbidden:'면접반 등록과 이용 기간을 확인해주세요.'
@@ -48,7 +49,7 @@ export function mountInterviewReports(host,{request,onBack}){
         <button type="button" class="ip-btn" data-report-gift-contact-save hidden>연락처만 저장</button>
       </fieldset>
       <form id="ip-round3-report" data-report-form>
-        <p class="ip-help"><span data-report-help></span><span data-report-feedback-help hidden><br>답변을 입력하면 피드백까지 해드립니다.</span></p>
+        <p class="ip-help">사전질문지·직무·인성에 질문을 한 개 이상 작성하면 전체 제출할 수 있어요.<span data-report-feedback-help hidden><br>답변을 입력하면 피드백까지 해드립니다.</span></p>
         <fieldset data-report-inputs>
           <label class="ip-report-region-picker">응시 지역청
             <select name="interviewRegion" aria-label="응시 지역청" required><option value="">응시 지역청 선택</option>${interviewRegionOptions()}</select>
@@ -61,7 +62,7 @@ export function mountInterviewReports(host,{request,onBack}){
           ${Object.keys(interviewReportTypes).map(type=>`<div class="ip-report-questions" data-report-questions="${type}"></div>`).join('')}
           <footer class="ip-report-actions"><div class="ip-report-action-buttons">
             <button type="button" class="ip-btn" data-report-add>＋ 질문 추가</button>
-            <button type="submit" class="ip-btn ip-primary" data-report-submit></button>
+            <button type="submit" class="ip-btn ip-primary" data-report-submit>전체 제출하기</button>
           </div></footer>
         </fieldset>
       </form>
@@ -77,8 +78,6 @@ export function mountInterviewReports(host,{request,onBack}){
   const saveContactButton=giftContact.querySelector('[data-report-gift-contact-save]');
   const questionGroups=Object.fromEntries(Array.from(form.querySelectorAll('[data-report-questions]'),node=>[node.dataset.reportQuestions,node]));
   const addButton=form.querySelector('[data-report-add]');
-  const submitButton=form.querySelector('[data-report-submit]');
-  const help=form.querySelector('[data-report-help]');
   const feedbackHelp=form.querySelector('[data-report-feedback-help]');
   const dateButtons=form.querySelectorAll('[data-report-date]');
   const submittedTypes=new Set();
@@ -92,7 +91,7 @@ export function mountInterviewReports(host,{request,onBack}){
   let hasContact=false,hasSubmitted=false;
   let answers=new Map();
   const say=(text,error=false)=>{message.textContent=text;message.dataset.error=String(error);};
-  const fields=()=>Array.from(questionGroups[formType].children);
+  const fields=(type=formType)=>Array.from(questionGroups[type].children);
   const editableAnswers=()=>Array.from(records.querySelectorAll('textarea'));
   const hasDraft=()=>[giftPhone,...form.querySelectorAll('textarea'),...editableAnswers()].some(field=>field.value.trim());
   const canLeave=()=>!saving&&(!hasDraft()||confirm('제출하지 않은 내용이 있습니다. 이 페이지를 나갈까요?'));
@@ -212,10 +211,7 @@ export function mountInterviewReports(host,{request,onBack}){
   }
   function syncForm(){
     for(const [type,group] of Object.entries(questionGroups))group.hidden=type!==formType;
-    const questionOnly=formType===preQuestionnaireReportType;
-    help.textContent=questionOnly?'사전질문지에서 기억나는 질문을 적어주세요.':'기억나는 질문만 적어주세요.';
-    feedbackHelp.hidden=questionOnly;
-    submitButton.textContent=interviewReportTypes[formType]+(questionOnly?' 제출':' 질문 제출하기');
+    feedbackHelp.hidden=formType===preQuestionnaireReportType;
     updateQuestions();
     syncTypeTabs();
     syncDates();
@@ -240,6 +236,7 @@ export function mountInterviewReports(host,{request,onBack}){
       if(!regionChanged&&Object.hasOwn(interviewReportRegions,interviewRegion))region.value=interviewRegion;
       hasContact=hasContact||defaults.hasContact===true;
       hasSubmitted=hasSubmitted||defaults.hasSubmitted===true;
+      for(const type of defaults.submittedTypes??[])submittedTypes.add(type);
       syncDates();
       syncGiftContact();
     }catch{
@@ -258,13 +255,17 @@ export function mountInterviewReports(host,{request,onBack}){
     syncGiftContact();
     if(load)void loadRecords();
   }
-  async function submit(event){
-    const target=event.target;
-    event.preventDefault();
-    if(saving)return;
-    if(target===form){
+  function focusQuestionError(type,field,text){
+    formType=type;
+    syncForm();
+    say(text,true);
+    field.focus();
+  }
+  function collectSubmission(){
+    const groups=[];
+    for(const type of Object.keys(questionGroups)){
       const items=[];
-      for(const card of fields()){
+      for(const card of fields(type)){
         const questionField=card.querySelector('[name=question]');
         const answerField=card.querySelector('[name=answer]');
         const question=questionField.value.trim();
@@ -272,35 +273,45 @@ export function mountInterviewReports(host,{request,onBack}){
         const followups=Array.from(card.querySelectorAll('[name=followup]'),field=>field.value.trim()).filter(Boolean);
         if(!question&&!answer&&!followups.length)continue;
         if(!question||answer===''){
-          say(question?'선택한 답변을 입력하거나 답변 입력을 취소해주세요.':'꼬리질문이나 답변에 해당하는 면접 질문도 입력해주세요.',true);
-          (question?answerField:questionField).focus();
+          focusQuestionError(type,question?answerField:questionField,
+            question?'선택한 답변을 입력하거나 답변 입력을 취소해주세요.':'꼬리질문이나 답변에 해당하는 면접 질문도 입력해주세요.');
           return;
         }
         items.push({id:card.dataset.reportId,question,answer,followups});
       }
-      if(!items.length){
-        say('면접 질문을 한 개 이상 입력해주세요.',true);
-        questionGroups[formType].querySelector('[name=question]').focus();
+      if(items.length)groups.push({interviewType:type,items});
+      else if(!submittedTypes.has(type)){
+        focusQuestionError(type,questionGroups[type].querySelector('[name=question]'),`${tabLabels[type]} 탭에 질문을 한 개 이상 입력해주세요.`);
         return;
       }
-      const submittedType=formType;
+    }
+    if(!groups.length){
+      focusQuestionError(formType,questionGroups[formType].querySelector('[name=question]'),'면접 질문을 한 개 이상 입력해주세요.');
+      return;
+    }
+    return groups;
+  }
+  async function submit(event){
+    const target=event.target;
+    event.preventDefault();
+    if(saving)return;
+    if(target===form){
+      const groups=collectSubmission();
+      if(!groups)return;
       dateChanged=regionChanged=true;
-      const payload={items,interviewType:submittedType,interviewDate:selectedDate,interviewRegion:region.value};
+      const payload={groups,interviewDate:selectedDate,interviewRegion:region.value};
       if(!hasContact)payload.giftPhone=giftPhone.value.trim();
-      if(!await save(inputs,'interview_report_submit_with_contact',payload))return;
+      if(!await save(inputs,'interview_report_submit_all',payload))return;
       hasContact=hasSubmitted=true;
-      resetQuestions(submittedType);
-      submittedTypes.add(submittedType);
+      for(const {interviewType} of groups){
+        resetQuestions(interviewType);
+        submittedTypes.add(interviewType);
+      }
       if(!editableAnswers().some(field=>field.value.trim())){recordType='';page=0;}
-      const nextType=Object.keys(interviewReportTypes).find(type=>!submittedTypes.has(type));
-      if(nextType)formType=nextType;
       syncForm();
-      const submittedMessage=submittedType===preQuestionnaireReportType?'사전질문지를 제출했습니다.':`${interviewReportTypes[submittedType]} 질문을 제출했습니다.`;
-      let nextMessage=`${viewButton.textContent}에서 확인할 수 있어요.`;
-      if(nextType)nextMessage=nextType===preQuestionnaireReportType?'사전질문지도 이어서 작성할 수 있어요.':`${interviewReportTypes[nextType]} 질문도 이어서 작성할 수 있어요.`;
-      say(`${submittedMessage} ${nextMessage}`);
+      say(`면접 질문을 제출했습니다. ${viewButton.textContent}에서 확인할 수 있어요.`);
       window.scrollTo({top:0,behavior:'instant'});
-      (nextType?screen.querySelector(`[data-report-type="${nextType}"]`):viewButton).focus({preventScroll:true});
+      viewButton.focus({preventScroll:true});
     }else if(target.matches('[data-report-answer]')){
       const writing=answers.get(target.dataset.reportAnswer);
       const answer=target.elements.namedItem('answer');

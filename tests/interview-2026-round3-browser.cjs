@@ -93,38 +93,26 @@ test('interview home, optional answers, review popup and private feedback work t
   assert.equal(await firstQuestion.inputValue(),questionnaireQuestion);
   assert.equal(await regionInput.inputValue(),'west');
   assert.equal(await secondQuestion.inputValue(),secondQuestionnaireQuestion);
-  await student.getByRole('button',{name:'사전질문지 제출',exact:true}).click();
-  await student.getByText('사전질문지를 제출했습니다. 직무면접 질문도 이어서 작성할 수 있어요.').waitFor();
+  const submitQuestions=student.getByRole('button',{name:'전체 제출하기',exact:true});
+  await submitQuestions.click();
+  await student.getByText('직무 탭에 질문을 한 개 이상 입력해주세요.').waitFor();
   assert.equal(await jobTab.getAttribute('aria-current'),'page');
-  assert.equal(await giftPhone.isVisible(),false);
+  assert.equal(await giftPhone.isVisible(),true);
   assert.deepEqual(await (await post(student,'interview_report_gift_defaults')).json(),{
-    ok:true,interviewRegion:'west',interviewDate:'2026-12-14',hasContact:true,hasSubmitted:true
+    ok:true,interviewRegion:null,interviewDate:null,hasContact:false,hasSubmitted:false,submittedTypes:[]
   });
   assert.equal(await interviewDate.getAttribute('aria-pressed'),'true');
   assert.equal(await regionInput.inputValue(),'west');
-  await preTab.click();
-  assert.equal(await preFields.locator('textarea[name=question]').count(),2);
-  assert.equal(await secondQuestion.inputValue(),'');
-  await student.getByRole('button',{name:'내 제출 내역',exact:true}).click();
-  const preRecords=student.getByRole('region',{name:'내 제출 내역',exact:true});
-  await preRecords.getByRole('heading',{name:questionnaireQuestion}).waitFor();
-  await preRecords.getByRole('heading',{name:secondQuestionnaireQuestion}).waitFor();
-  assert.equal(await preRecords.locator('details,textarea').count(),0);
-  await student.getByRole('button',{name:'질문 작성',exact:true}).click();
-  await jobTab.click();
   const questionFields=student.locator('[data-report-questions="job"] textarea[name=question]');
   assert.equal(await questionFields.count(),5);
   assert.equal(await student.locator('[data-report-add]').isVisible(),true);
   assert.equal(await student.locator('textarea[name=answer]:visible').count(),0);
   await student.getByText('답변을 입력하면 피드백까지 해드립니다.').waitFor();
   const feedbackToggle=student.getByRole('button',{name:'내 답변 입력하기',exact:true}).first();
-  const submitQuestions=student.getByRole('button',{name:'직무면접 질문 제출하기',exact:true});
   assert((await feedbackToggle.boundingBox()).y<(await firstQuestion.boundingBox()).y);
   assert((await firstQuestion.boundingBox()).height<=84,'Question fields stay compact inside the portal');
   assert((await submitQuestions.boundingBox()).y<844,'Submission stays in reach while the questions scroll');
   await snap(student,'student-form');
-  await submitQuestions.click();
-  await student.getByText('면접 질문을 한 개 이상 입력해주세요.').waitFor();
   await firstQuestion.fill(question);
   const cancelBack=student.waitForEvent('dialog').then(dialog=>dialog.dismiss());
   await student.evaluate(()=>history.back());
@@ -156,7 +144,10 @@ test('interview home, optional answers, review popup and private feedback work t
   assert((await submitQuestions.boundingBox()).y<700);
   await student.setViewportSize({width:390,height:844});
   assert.equal(await student.locator('textarea[name=answer]:visible').count(),1);
-  await personalityTab.click();
+  await submitQuestions.click();
+  await student.getByText('인성 탭에 질문을 한 개 이상 입력해주세요.').waitFor();
+  assert.equal(await personalityTab.getAttribute('aria-current'),'page');
+  assert.equal((await (await post(student,'interview_report_list')).json()).total,0);
   assert.equal(await interviewDate.getAttribute('aria-pressed'),'true');
   assert.equal(await regionInput.inputValue(),'west');
   assert.equal(await student.locator('[data-report-questions="personality"] textarea[name=question]:visible').count(),5);
@@ -168,13 +159,20 @@ test('interview home, optional answers, review popup and private feedback work t
   assert.equal(await firstQuestion.inputValue(),question);
   assert.equal(await firstCard.getByRole('textbox',{name:'꼬리질문 1',exact:true}).inputValue(),followups[0]);
   assert.equal(await firstCard.getByRole('textbox',{name:'나의 답변',exact:true}).inputValue(),answer);
+  const submission=student.waitForRequest(req=>req.method()==='POST'&&req.url().endsWith('/api/interview-prep')&&
+    req.postDataJSON()?.action==='interview_report_submit_all');
   await submitQuestions.click();
-  await student.getByText('직무면접 질문을 제출했습니다. 인성면접 질문도 이어서 작성할 수 있어요.').waitFor();
-  assert.equal(await personalityTab.getAttribute('aria-current'),'page');
-  assert.equal(await student.getByRole('region',{name:'내 제출·피드백'}).count(),0);
+  await student.getByText('면접 질문을 제출했습니다. 내 제출·피드백에서 확인할 수 있어요.').waitFor();
+  const retry=(await submission).postDataJSON();
+  assert.equal((await post(student,retry.action,retry)).status(),200);
+  assert.equal((await (await post(student,'interview_report_list')).json()).total,5);
+  assert.equal(await giftPhone.isVisible(),false);
+  assert.deepEqual(await (await post(student,'interview_report_gift_defaults')).json(),{
+    ok:true,interviewRegion:'west',interviewDate:'2026-12-14',hasContact:true,hasSubmitted:true,
+    submittedTypes:['pre_questionnaire','job','personality']
+  });
   assert.equal(await interviewDate.getAttribute('aria-pressed'),'true');
-  assert.equal(await firstQuestion.inputValue(),personalityQuestion);
-  await snap(student,'student-after-job-submit');
+  await snap(student,'student-after-submit');
   assert.equal(await questionFields.count(),5);
   assert.equal(await questionFields.first().inputValue(),'');
   const list=await (await post(student,'interview_report_list',{interviewType:'job'})).json();
@@ -186,8 +184,6 @@ test('interview home, optional answers, review popup and private feedback work t
   assert.deepEqual(submitted.followups,followups);
   assert.equal(shared.submission_status,'question_only');
   assert.deepEqual(shared.followups,[]);
-  await student.getByRole('button',{name:'인성면접 질문 제출하기',exact:true}).click();
-  await student.getByText('인성면접 질문을 제출했습니다. 내 제출·피드백에서 확인할 수 있어요.').waitFor();
   assert.equal(await student.getByRole('region',{name:'내 제출·피드백'}).count(),0);
   const openRecords=student.getByRole('button',{name:'내 제출·피드백',exact:true});
   assert.equal(await openRecords.evaluate(button=>button===document.activeElement),true);
@@ -196,6 +192,11 @@ test('interview home, optional answers, review popup and private feedback work t
   await student.getByText(questionnaireQuestion,{exact:true}).waitFor();
   await student.getByText(followups[0],{exact:true}).waitFor();
   assert.equal(await student.getByText('면접일 12.14 월',{exact:true}).count(),5);
+  await preTab.click();
+  const preRecords=student.getByRole('region',{name:'내 제출 내역',exact:true});
+  await preRecords.getByRole('heading',{name:questionnaireQuestion}).waitFor();
+  await preRecords.getByRole('heading',{name:secondQuestionnaireQuestion}).waitFor();
+  assert.equal(await preRecords.locator('details,textarea').count(),0);
   await personalityTab.click();
   await student.getByText(personalityQuestion,{exact:true}).waitFor();
   assert.equal(await student.getByText(question,{exact:true}).count(),0);
@@ -213,9 +214,22 @@ test('interview home, optional answers, review popup and private feedback work t
   const blocked=await post(other,'interview_report_submit_with_contact',{items:[otherQuestion],interviewType:'job'});
   assert.equal(blocked.status(),400);
   assert.equal((await blocked.json()).error,'gift_contact_required');
+  const incomplete=await post(other,'interview_report_submit_all',{
+    groups:[{interviewType:'job',items:[otherQuestion]}],interviewRegion:'central',giftPhone:'010-0000-2222'
+  });
+  assert.equal(incomplete.status(),400);
+  assert.equal((await incomplete.json()).error,'report_types_required');
+  const legacyIncomplete=await post(other,'interview_report_submit',{items:[otherQuestion],interviewType:'job'});
+  assert.equal(legacyIncomplete.status(),400);
+  assert.equal((await legacyIncomplete.json()).error,'report_types_required');
+  assert.deepEqual(await (await post(other,'interview_report_gift_defaults')).json(),{
+    ok:true,interviewRegion:null,interviewDate:null,hasContact:false,hasSubmitted:false,submittedTypes:[]
+  });
   assert.equal((await (await post(other,'interview_report_list')).json()).total,0);
   assert.equal((await post(other,'interview_report_gift_contact_save',{giftPhone:'01000002222'})).status(),400);
-  assert.equal((await post(other,'interview_report_submit',{items:[otherQuestion]})).status(),200);
+  await preview.fixture.report('interview_report_submit',{type:'student',id:'ip-b'},{
+    items:[otherQuestion],interviewType:'job',interviewRegion:'central'
+  });
   await other.locator('[data-interview-reports]').click();
   await other.getByRole('button',{name:'내 제출 내역',exact:true}).click();
   await other.getByRole('textbox',{name:'선물 받을 휴대폰 번호',exact:true}).fill('010-0000-2222');
@@ -224,7 +238,21 @@ test('interview home, optional answers, review popup and private feedback work t
   assert.equal((await (await post(other,'interview_report_list')).json()).total,1);
   const savedContact=await (await post(other,'interview_report_gift_defaults')).json();
   assert.equal(savedContact.hasContact,true);
+  assert.deepEqual(savedContact.submittedTypes,['job']);
   assert.equal(Object.hasOwn(savedContact,'phone'),false);
+  await other.getByRole('button',{name:'질문 작성',exact:true}).click();
+  await other.getByRole('textbox',{name:'질문 1',exact:true}).fill('기존 제출자의 사전질문지');
+  const otherSubmit=other.getByRole('button',{name:'전체 제출하기',exact:true});
+  await otherSubmit.click();
+  await other.getByText('인성 탭에 질문을 한 개 이상 입력해주세요.').waitFor();
+  await other.getByRole('textbox',{name:'질문 1',exact:true}).fill('기존 제출자의 인성 질문');
+  await otherSubmit.click();
+  await other.getByText('면접 질문을 제출했습니다. 내 제출·피드백에서 확인할 수 있어요.').waitFor();
+  assert.deepEqual((await (await post(other,'interview_report_gift_defaults')).json()).submittedTypes,
+    ['pre_questionnaire','job','personality']);
+  const otherReports=await (await post(other,'interview_report_list')).json();
+  assert.equal(otherReports.total,3);
+  assert.equal(otherReports.writings.find(row=>row.interview_type==='job').item_id,otherQuestion.id);
   await other.goto(url+'/aptitude');
   await other.getByRole('heading',{name:'나의 적성 모의고사'}).waitFor();
   assert.equal(await other.locator('[data-interview-reports]').count(),0);
@@ -269,7 +297,7 @@ test('interview home, optional answers, review popup and private feedback work t
   await adminStatus.selectOption('submitted');
   await adminSearch.click();
   await admin.getByText(question,{exact:true}).waitFor();
-  await admin.getByRole('button',{name:'질문만 제출 1건 목록 보기'}).click();
+  await admin.getByRole('button',{name:'질문만 제출 2건 목록 보기'}).click();
   await admin.getByText(questionOnly,{exact:true}).waitFor();
   assert.equal(await admin.locator('[data-board-open]').count(),0);
   await admin.getByRole('button',{name:'확인 대기 1건 목록 보기'}).click();
@@ -412,6 +440,7 @@ test('interview home, optional answers, review popup and private feedback work t
     try{
       await assert.rejects(db.query('select * from public.ip_interview_reports'),/permission denied/);
       await assert.rejects(db.query("select public.ip_interview_report_service('interview_report_list','{}','{}')"),/permission denied/);
+      await assert.rejects(db.query("select public.ip_interview_report_complete_service('interview_report_gift_defaults','{}','{}')"),/permission denied/);
     }finally{await db.exec('reset role');}
   }
 });
