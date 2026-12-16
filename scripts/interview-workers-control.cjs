@@ -54,6 +54,8 @@ async function remoteControl(action){
  const origin=new URL(values.INTERVIEW_CORE25_ORIGIN||'https://app.ronparkpass.com'),token=values.INTERVIEW_CORE25_WORKER_TOKEN;
  if(origin.protocol!=='https:'||origin.username||origin.password||!/^[A-Za-z0-9_-]{43}$/.test(token||''))throw Error('invalid_control_configuration');
  const response=await fetch(new URL('/api/interview-pc-control',origin),{method:'POST',redirect:'error',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({action}),signal:AbortSignal.timeout(20000)});
+ // A server without this endpoint cannot be holding the queues paused.
+ if(action==='resume'&&response.status===404)return {paused:false};
  if(!response.ok)throw Error('server_control_http_'+response.status);
  const result=await response.json();if(result.ok!==true||typeof result.paused!=='boolean'||!result.active)throw Error('invalid_server_control_response');
  return result;
@@ -114,19 +116,24 @@ function pendingAnswers(){
 }
 async function prepare({timeoutMs=660000,controlFile=CONTROL,inspect=status,pending=pendingAnswers,control=remoteControl,stopLegacy=stopIdleLegacy,wait=ms=>new Promise(resolve=>setTimeout(resolve,ms))}={}){
  fs.mkdirSync(path.dirname(controlFile),{recursive:true});write(controlFile,{mode:'drain',requestedAt:new Date().toISOString()});
- await control('pause');
- const deadline=Date.now()+timeoutMs;let nextNotice=0;
- for(;;){
-  const current=inspect(),running=current.workers.filter(worker=>worker.pids.length),server=await control('status');
-  if(!server.paused)throw Error('server_pause_lost');
-  const serverBusy=Object.values(server.active).some(count=>count>0),localPending=pending();
-  if(!serverBusy&&!Object.keys(localPending).length&&!(current.inferencePids||[]).length){
-   if(!running.length)return {readyToReboot:true,queuedRequestsPreserved:true,rebootPerformed:false};
-   stopLegacy(current);
-  }else if(!running.length&&Object.keys(localPending).length)throw Error('reboot_blocked_pending_results');
-  if(Date.now()>=deadline)throw Error('drain_timeout_no_process_was_killed');
-  if(Date.now()>=nextNotice){console.log(JSON.stringify({waitingFor:running.map(worker=>worker.id)}));nextNotice=Date.now()+20000;}
-  await wait(1000);
+ try{
+  await control('pause');
+  const deadline=Date.now()+timeoutMs;let nextNotice=0;
+  for(;;){
+   const current=inspect(),running=current.workers.filter(worker=>worker.pids.length),server=await control('status');
+   if(!server.paused)throw Error('server_pause_lost');
+   const serverBusy=Object.values(server.active).some(count=>count>0),localPending=pending();
+   if(!serverBusy&&!Object.keys(localPending).length&&!(current.inferencePids||[]).length){
+    if(!running.length)return {readyToReboot:true,queuedRequestsPreserved:true,rebootPerformed:false};
+    stopLegacy(current);
+   }else if(!running.length&&Object.keys(localPending).length)throw Error('reboot_blocked_pending_results');
+   if(Date.now()>=deadline)throw Error('drain_timeout_no_process_was_killed');
+   if(Date.now()>=nextNotice){console.log(JSON.stringify({waitingFor:running.map(worker=>worker.id)}));nextNotice=Date.now()+20000;}
+   await wait(1000);
+  }
+ }catch(error){
+  // The next automatic start resumes the server and restarts the workers, retrying until it succeeds.
+  write(controlFile,{mode:'resume',requestedAt:new Date().toISOString()});throw error;
  }
 }
 function install(){
@@ -166,4 +173,4 @@ async function main(){
  console.log(JSON.stringify(result));
 }
 if(require.main===module)main().catch(error=>{console.error(/^[a-z0-9_-]+$/.test(error.message)?error.message:'worker_control_failed');process.exitCode=1;});
-module.exports={definitions,matching,freshStopRequest,start,status,prepare,pendingAnswers};
+module.exports={remoteControl,definitions,matching,freshStopRequest,start,status,prepare,pendingAnswers};
