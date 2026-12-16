@@ -12116,14 +12116,15 @@ function showStudyCafeIdleAutoReleaseModal(options = {}) {
   if (wasFullscreen && currentRoute === "study-timer") renderStudyCafeStateUpdate();
   closeStudyCafeAutoPauseModal();
   closeInfoModal();
+  const disconnected = options.reason === "connection";
   openInfoModal({
-    title: "좌석이 자동으로 비워졌습니다",
+    title: disconnected ? "앉아 있던 자리가 비워졌어요" : "15분이 지나 자리가 비워졌어요",
     className: "study-cafe-idle-release-modal",
     content: el("div", { className: "study-cafe-idle-release-notice" }, [
-      el("p", {}, options.reason === "connection"
-        ? "서버에서 현재 좌석 이용이 종료된 것을 확인했습니다. 연결 끊김이나 좌석 변경으로 종료될 수 있습니다."
-        : "타이머가 15분 동안 정지되어 좌석 이용이 종료되었습니다."),
-      el("p", { className: "subtle" }, "계속 공부하려면 빈 좌석을 다시 선택해주세요."),
+      el("p", {}, disconnected
+        ? "인터넷 연결이 끊겼거나 자리가 변경되어 이용이 끝났어요."
+        : "타이머를 15분 동안 켜지 않아 다른 수강생이 앉을 수 있게 자리를 비웠어요. 지금까지 공부한 시간은 그대로예요."),
+      el("p", { className: "subtle" }, "이어서 공부하려면 자리를 다시 골라주세요."),
     ]),
     confirmLabel: "확인",
   });

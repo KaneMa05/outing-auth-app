@@ -372,7 +372,7 @@ test("normal snapshot refresh also explains a lost public seat while running", a
   assert.equal(await h.c.ensureStudyCafeRemoteLoaded({ force: true }), true);
   const notice = h.nodes.find(node => node.className === "study-cafe-idle-release-modal");
   assert.ok(notice);
-  assert.match(notice.options.content.children[0].children[0], /서버에서 현재 좌석 이용이 종료/);
+  assert.match(notice.options.content.children[0].children[0], /인터넷 연결이 끊겼거나 자리가 변경/);
   assert.equal(h.c.studyCafePreviewState.timerFullscreen, false);
 });
 

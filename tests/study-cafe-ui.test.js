@@ -486,7 +486,7 @@ assert.match(
 );
 assert.match(
   appSource,
-  /function showStudyCafeIdleAutoReleaseModal\(options = \{\}\)[\s\S]*?study-cafe-idle-release-modal[\s\S]*?title: "좌석이 자동으로 비워졌습니다"[\s\S]*?confirmLabel: "확인"/
+  /function showStudyCafeIdleAutoReleaseModal\(options = \{\}\)[\s\S]*?study-cafe-idle-release-modal[\s\S]*?"15분이 지나 자리가 비워졌어요"[\s\S]*?confirmLabel: "확인"/
 );
 assert.match(
   appSource,
