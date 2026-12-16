@@ -1,5 +1,6 @@
 const CACHE_NAME = "outing-auth-app-v679-om-evidence";
 const APP_SHELL = [
+  "/shared.js?v=20261216-admin-cohort-default",
   "/online-managed.js?v=20261216-om-evidence",
   "/online-managed-admin.js?v=20261216-om-evidence",
   "/app.js?v=20261216-seat-release-copy",
@@ -166,7 +167,7 @@ const APP_SHELL = [
   "/teacher-students.js?v=20261123-cohort19",
   "/teacher-settings.js?v=20261118-interview-notices",
   "/teacher-penalties.js?v=20261020-penalty-export",
-  "/teacher-seats.js?v=20260826-add-seats-117-118",
+  "/teacher-seats.js?v=20261216-admin-cohort-default",
   "/question-board.js?v=20260819-attendance-board-review",
   "/inquiry-board.js?v=20260828-independent-inquiries",
   "/curriculum-data.js?v=20260812-admin-builder",

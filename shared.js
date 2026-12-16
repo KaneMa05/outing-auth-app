@@ -1,9 +1,9 @@
 const STORAGE_KEY = "ronpark_outing_auth_v2";
 const APP_MODE = document.body.dataset.appMode === "teacher" ? "teacher" : "student";
 const DEFAULT_ATTENDANCE_DEADLINE = "08:50";
-const DEFAULT_STUDENT_COHORT = "18";
 // Keep upcoming cohorts available to administrators before students enroll.
 const PRE_REGISTERED_STUDENT_COHORTS = APP_MODE === "teacher" ? ["19"] : [];
+const DEFAULT_STUDENT_COHORT = PRE_REGISTERED_STUDENT_COHORTS[0] || "18";
 const STUDENT_CATEGORY_OPTIONS = [
   { value: "offline", label: "오프라인 학생" },
   { value: "online_managed", label: "온라인 관리반" },

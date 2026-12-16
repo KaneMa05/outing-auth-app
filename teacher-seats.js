@@ -1,5 +1,6 @@
 const SEAT_ROOM_LECTURE_HALL = "lectureHall";
 const SEAT_ROOM_STUDY_ROOM = "studyRoom";
+const LEGACY_SEAT_ASSIGNMENT_COHORT = "18";
 const seatRoomLabels = {
   [SEAT_ROOM_LECTURE_HALL]: "대강의실",
   [SEAT_ROOM_STUDY_ROOM]: "공채실(자습실)",
@@ -152,7 +153,9 @@ function ensureSeatAssignments(cohort = getCurrentStudentCohort()) {
     };
     delete state.seatAssignments[SEAT_ROOM_LECTURE_HALL];
     delete state.seatAssignments[SEAT_ROOM_STUDY_ROOM];
-    if (!state.seatAssignments[cohortKey]) state.seatAssignments[cohortKey] = legacyRooms;
+    if (!state.seatAssignments[LEGACY_SEAT_ASSIGNMENT_COHORT]) {
+      state.seatAssignments[LEGACY_SEAT_ASSIGNMENT_COHORT] = legacyRooms;
+    }
   }
   if (!state.seatAssignments[cohortKey] || typeof state.seatAssignments[cohortKey] !== "object") state.seatAssignments[cohortKey] = {};
   if (!state.seatAssignments[cohortKey][SEAT_ROOM_LECTURE_HALL]) state.seatAssignments[cohortKey][SEAT_ROOM_LECTURE_HALL] = {};
