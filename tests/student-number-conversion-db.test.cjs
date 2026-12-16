@@ -5,6 +5,7 @@ const assert = require('node:assert/strict'), fs = require('node:fs'), path = re
 const pglite = process.env.PGLITE_MODULE || path.resolve('.tmp/reward-test/node_modules/@electric-sql/pglite');
 const { PGlite } = require(path.join(pglite, 'dist/index.cjs')), { pgcrypto } = require(path.join(pglite, 'dist/contrib/pgcrypto.cjs'));
 const MIGRATION = '20261216120000_convert_student_to_online_managed.sql', OLD = '900081', NEW = '19204';
+const TRANSFER_MIGRATION = '20261216054602_online_managed_transfer_applications.sql';
 // 저장소 SQL만으로는 적용되지 않는 파일: pg_cron이 필요하거나 운영에 먼저 들어간 문항 데이터가 필요하다.
 const SKIPPED = new Set(['add-study-cafe-agents.sql', 'add-study-cafe-bot-admin.sql', '20260911080239_add_study_cafe_bot_admin.sql',
   '20261111021951_interview_mock_test_question_scope.sql', '20261111043000_interview_test_six_turns.sql']);
@@ -21,13 +22,16 @@ async function buildDatabase() {
     create function cron.schedule(text,text,text) returns bigint language sql as 'select 1::bigint'; create function cron.unschedule(text) returns boolean language sql as 'select true';`);
   let todo = ['supabase/schema.sql',
     ...fs.readdirSync('supabase').filter(f => /^(add|expand|prepare|optimize)-.*\.sql$/.test(f)).map(f => 'supabase/' + f),
-    ...fs.readdirSync('supabase/migrations').sort().filter(f => f < MIGRATION).map(f => 'supabase/migrations/' + f)];
+    ...fs.readdirSync('supabase/migrations').sort().filter(f => f < MIGRATION && f !== TRANSFER_MIGRATION).map(f => 'supabase/migrations/' + f)];
   for (let before = Infinity; todo.length < before;) { // 예전 파일은 이름순 의존 관계가 아니라서, 더 적용되는 것이 없을 때까지 반복한다.
     before = todo.length; const next = [];
     for (const file of todo) try { await db.exec(fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n')); } catch { await db.exec('rollback'); next.push(file); }
     todo = next;
   }
   assert.deepEqual(todo.map(f => path.basename(f)).filter(f => !SKIPPED.has(f)), []);
+  await db.exec('begin');
+  await db.exec(fs.readFileSync('supabase/migrations/' + TRANSFER_MIGRATION, 'utf8'));
+  await db.exec('rollback');
   const migration = fs.readFileSync('supabase/migrations/' + MIGRATION, 'utf8');
   await db.exec(migration); await db.exec(migration); // 다시 적용해도 된다
   return db;
@@ -120,7 +124,7 @@ async function buildDatabase() {
   // 카테고리만 먼저 바꾼 학생(번호는 9로 시작)도 전환할 수 있다
   await db.query(`update students set student_category='online_managed', cohort=19 where id='900082'`); assert.equal((await convert('900082', '19205')).newId, '19205');
 
-  await db.exec(fs.readFileSync('supabase/migrations/20261216121000_online_managed_transfer_applications.sql', 'utf8'));
+  await db.exec(fs.readFileSync('supabase/migrations/' + TRANSFER_MIGRATION, 'utf8'));
   const applicant = '900093';
   await addStudent(applicant);
   await db.exec('set role service_role');
