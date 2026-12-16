@@ -7,6 +7,10 @@ const {
 } = require("./teacher-auth-utils");
 
 const TABLE = "students";
+const CONVERSION_ERRORS = [
+  "invalid_cohort", "registration_number_cohort_mismatch", "registration_number_in_use", "student_not_found",
+  "student_not_convertible", "study_session_running", "interview_records_exist", "managed_task_records_exist",
+];
 const INACTIVE_SELECT = "id,name,class_name,student_category,account_type,position,cohort,track,gender,app_registered_at,attendance_excluded,fitness_excluded,is_active,created_at";
 
 module.exports = async function handler(req, res) {
@@ -73,7 +77,35 @@ module.exports = async function handler(req, res) {
       return;
     }
 
-    res.setHeader("Allow", "GET, POST, DELETE");
+    // 기존 수강생을 온라인 관리반 기수 번호로 전환한다. 기록 이동은 DB 함수가 한 번에 처리한다.
+    if (req.method === "PATCH") {
+      if (session.role !== "admin" || !hasPermission(session, "students.read")) {
+        res.status(403).json({ ok: false, error: "forbidden" });
+        return;
+      }
+
+      const body = await readJson(req);
+      const id = String(body.id || "").trim();
+      const newId = String(body.newId || "").trim();
+      const cohort = Number(body.cohort);
+      if (!id || !newId || !Number.isInteger(cohort)) {
+        res.status(400).json({ ok: false, error: "invalid_request" });
+        return;
+      }
+      try {
+        const result = await requestSupabase("POST", "rpc/convert_student_to_online_managed", {
+          p_old_id: id, p_new_id: newId, p_cohort: cohort, p_actor: session.username || "admin",
+        });
+        res.status(200).json(result);
+      } catch (error) {
+        const code = CONVERSION_ERRORS.find((value) => value === error.storeMessage);
+        if (!code) throw error;
+        res.status(409).json({ ok: false, error: code });
+      }
+      return;
+    }
+
+    res.setHeader("Allow", "GET, POST, PATCH, DELETE");
     res.status(405).json({ ok: false });
   } catch (error) {
     console.error(error);
@@ -194,6 +226,7 @@ async function requestSupabase(method, path, body, extraHeaders = {}) {
   if (!response.ok) {
     const error = new Error(`supabase_${response.status}`);
     error.status = 502;
+    error.storeMessage = String((await response.json().catch(() => null))?.message || "");
     throw error;
   }
 

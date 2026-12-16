@@ -133,6 +133,22 @@ const originalKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
     assert.deepEqual(status.payload, { ok: true, enrollmentEnded: inactiveRows.length > 0 });
   }
 
+  // 번호가 바뀐 학생: 같은 기기 인증이 새 번호에서 유효할 때만 새 번호를 알려준다.
+  for (const newNumberValid of [true, false]) {
+    global.fetch = async (url, options) => {
+      if (url.includes("/rpc/")) {
+        const valid = newNumberValid && JSON.parse(options.body).p_student_id === "19204";
+        return { ok: true, status: 200, json: async () => (valid ? { valid: true } : { error: "device_not_active" }) };
+      }
+      return { ok: true, status: 200, json: async () => (url.includes("student_number_changes?old_number=eq.900081&") ? [{ new_number: "19204" }] : []) };
+    };
+    const moved = await invoke({ action: "validate", studentId: "900081", deviceToken });
+    assert.equal(moved.statusCode, newNumberValid ? 409 : 403, "older clients sign out on 403");
+    assert.deepEqual(moved.payload, newNumberValid ? { ok: false, error: "student_number_changed", newStudentId: "19204" } : { ok: false, error: "device_not_active" });
+    const listed = await invoke({ action: "list", studentId: "900081", deviceToken });
+    assert.equal(listed.payload.newStudentId, undefined);
+  }
+
   const listRequests = [];
   global.fetch = async (url, options) => {
     listRequests.push({ url, options });

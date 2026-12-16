@@ -1843,6 +1843,10 @@ async function reconcileCurrentStudentDeviceWithServer(options = {}) {
     return false;
   }
 
+  if (data.newStudentId) {
+    adoptNewStudentNumber(studentId, String(data.newStudentId));
+    return false;
+  }
   if (response.status !== 403 || data.error !== "device_not_active") {
     studentDeviceValidationAttemptedAt = 0;
     return false;
@@ -1854,6 +1858,27 @@ async function reconcileCurrentStudentDeviceWithServer(options = {}) {
   state.settings.studentAuthId = "";
   if (state.settings.lastStudentId === studentId) state.settings.lastStudentId = "";
   return true;
+}
+
+// 등록번호가 바뀐 학생의 로그인과 기기 설정을 새 번호로 옮긴다. 다시 로그인하지 않아도 된다.
+function adoptNewStudentNumber(oldId, newId) {
+  state.settings.studentProfiles[newId] = state.settings.studentProfiles[oldId];
+  delete state.settings.studentProfiles[oldId];
+  state.settings.studentAuthId = newId;
+  state.settings.lastStudentId = newId;
+  try {
+    // D-day, 읽은 알림처럼 키에 번호가 들어간 기기 설정. 번호는 숫자뿐이라 정규식에 그대로 쓴다.
+    const pattern = new RegExp(`(^|[^0-9A-Za-z])${oldId}(?![0-9A-Za-z])`);
+    for (const key of Object.keys(localStorage)) {
+      if (!pattern.test(key)) continue;
+      localStorage.setItem(key.replace(pattern, `$1${newId}`), localStorage.getItem(key));
+      localStorage.removeItem(key);
+    }
+  } catch (error) {
+    console.warn("Student device settings were not moved.", error);
+  }
+  saveStateToLocalStorage();
+  location.reload();
 }
 
 function hasActiveStudentExamDraft() {

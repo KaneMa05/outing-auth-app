@@ -1102,6 +1102,9 @@ function renderStudentAdminActionMenu(student, profile) {
         ? button("본인 사진 확인", "student-action-menu-item", "button", () => openAdminStudentIdentityPhoto(student.id))
         : null,
       button("카테고리 변경", "student-action-menu-item", "button", () => openStudentCategoryEditModal(student.id)),
+      isTeacherAdmin() && canConvertToOnlineManaged(student)
+        ? button("온관반 번호로 전환", "student-action-menu-item", "button", () => openOnlineManagedConversionModal(student.id))
+        : null,
       button("반 변경", "student-action-menu-item", "button", () => openStudentClassEditModal(student.id)),
       button("직렬 변경", "student-action-menu-item", "button", () => openStudentTrackEditModal(student.id)),
       button("기기 이력", "student-action-menu-item", "button", () => openStudentRegistrationHistory(student.id)),
@@ -1114,6 +1117,75 @@ function renderStudentAdminActionMenu(student, profile) {
       button("비활성화", "student-action-menu-item danger", "button", () => deleteStudent(student.id)),
     ]),
   ]);
+}
+
+// 수강생이거나, 카테고리만 먼저 바꿔 아직 기수 번호가 아닌 온라인 관리반 학생.
+function canConvertToOnlineManaged(student) {
+  const category = getStudentCategory(student);
+  return student.className !== "스터디카페 운영계정" && !isTeacherAppAccount(student)
+    && (category === "lecture" || (category === "online_managed" && !isRegistrationNumberForCohort(student.id, getStudentCohort(student))));
+}
+
+const ONLINE_MANAGED_CONVERSION_ERRORS = {
+  registration_number_in_use: "이미 사용 중인 등록번호입니다. 다른 번호를 입력해주세요.",
+  registration_number_cohort_mismatch: "등록번호가 선택한 기수와 일치하지 않습니다.",
+  study_session_running: "지금 스터디카페에서 공부 중인 학생입니다. 공부를 마친 뒤 다시 전환해주세요.",
+  interview_records_exist: "면접반 기록이 있는 학생은 이 화면에서 전환할 수 없습니다.",
+  managed_task_records_exist: "이미 온라인 관리반 과제 기록이 있어 번호를 바꿀 수 없습니다.",
+  student_not_found: "이미 전환되었거나 없는 학생입니다. 목록을 새로고침해주세요.",
+  student_not_convertible: "전환할 수 없는 계정입니다.",
+};
+
+function openOnlineManagedConversionModal(studentId) {
+  const student = findStudent(studentId);
+  if (!student) return notify("학생 정보를 찾을 수 없습니다.");
+  const cohorts = getManualApplicationCohortOptions();
+  const cohortSelect = el("select", { name: "cohort" }, cohorts.map((cohort) => el("option", { value: cohort }, `${cohort}기`)));
+  cohortSelect.value = getStudentCohort(student) || PRE_REGISTERED_STUDENT_COHORTS[0];
+  const numberInput = input("registrationNumber", "text", "등록번호");
+  numberInput.inputMode = "numeric";
+  const suggest = () => { numberInput.value = suggestNextManualRegistrationNumber(cohortSelect.value, "online_managed"); };
+  cohortSelect.addEventListener("change", suggest);
+  suggest();
+  const submitButton = button("전환하기", "btn");
+  const form = el("form", { className: "form-grid" }, [
+    field("학생", el("strong", {}, `${student.name || "-"} (${student.id})`), "full"),
+    field("기수", cohortSelect),
+    field("새 등록번호", numberInput, "", "다음 등록번호가 자동 입력됩니다."),
+    el("p", { className: "field full" }, "공부 기록, 포인트, 아이템은 모두 새 번호로 옮겨집니다. 로그인되어 있던 기기는 다음에 앱을 열 때 자동으로 새 번호로 바뀝니다. 전환 후에는 되돌릴 수 없습니다."),
+    el("div", { className: "attendance-modal-actions field full" }, [
+      button("취소", "btn secondary", "button", closeInfoModal),
+      submitButton,
+    ]),
+  ]);
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const cohort = cohortSelect.value;
+    const newId = numberInput.value.trim();
+    if (!isRegistrationNumberForCohort(newId, cohort)) return notify(`${cohort}기 등록번호는 ${cohort}001부터 ${cohort}999 사이로 입력해주세요.`);
+    submitButton.disabled = true;
+    try {
+      const response = await fetch("/api/students", {
+        method: "PATCH",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: student.id, newId, cohort }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.ok) throw new Error(data.error || "student_conversion_failed");
+    } catch (error) {
+      console.error(error);
+      submitButton.disabled = false;
+      return notify(ONLINE_MANAGED_CONVERSION_ERRORS[error.message] || "전환 결과를 확인하지 못했습니다. 목록을 새로고침해 등록번호를 확인해주세요.");
+    }
+    // 성적·벌점 등 화면에 불러온 기록도 옛 번호를 쓰고 있어 전체를 다시 불러온다.
+    openInfoModal({
+      title: "전환 완료",
+      content: el("p", {}, `${student.name} 학생의 새 등록번호는 ${newId}입니다. 기존 기기는 다시 로그인하지 않아도 되고, 비밀번호도 그대로입니다.`),
+      onConfirm: () => location.reload(),
+    }).modal.querySelector(".info-modal-backdrop").addEventListener("click", () => location.reload());
+  });
+  openInfoModal({ title: "온라인 관리반 번호로 전환", content: form, showConfirm: false });
 }
 
 function openStudentCategoryEditModal(studentId) {

@@ -12,7 +12,7 @@ const MASTER_STUDENT_ID = "99001";
 const MASTER_STUDENT_CATEGORIES = new Set(["offline", "online_managed", "lecture"]);
 const { createPhotoRegistration } = require('../lib/student-identity-photo-registration.cjs');
 
-function createHandler({manage=args=>requestSupabase('POST','rpc/student_device_manage',args),register=registerRemoteDevice,validateDevice=validateRemoteDevice,isEnrollmentEnded=loadEnrollmentEnded,revokeDevice=revokeRemoteDevice,listDevices=loadActiveDevices,photoRegistration=createPhotoRegistration()}={}) {
+function createHandler({manage=args=>requestSupabase('POST','rpc/student_device_manage',args),register=registerRemoteDevice,validateDevice=validateRemoteDevice,isEnrollmentEnded=loadEnrollmentEnded,findNewNumber=loadNewStudentNumber,revokeDevice=revokeRemoteDevice,listDevices=loadActiveDevices,photoRegistration=createPhotoRegistration()}={}) {
 return async function handler(req, res) {
   if (req.method !== "POST") {
     res.setHeader("Allow", "POST");
@@ -140,6 +140,13 @@ return async function handler(req, res) {
         userAgent: normalizeText(client.userAgent, MAX_TEXT_LENGTH),
       });
       if (validation.error) {
+        // 번호가 바뀐 학생은 같은 기기 인증이 새 번호에서도 유효할 때만 새 번호를 알려준다.
+        // 403이면 아직 새 버전을 받지 못한 앱이 로그아웃하므로 409로 답한다.
+        const newStudentId = action === "validate" ? await findNewNumber(studentId).catch(() => "") : "";
+        if (newStudentId && (await validateDevice({ studentId: newStudentId, deviceToken }))?.valid === true) {
+          res.status(409).json({ ok: false, error: "student_number_changed", newStudentId });
+          return;
+        }
         // The error code stays the same so already-installed clients still sign out.
         const enrollmentEnded = action === "validate" && await isEnrollmentEnded(studentId).catch(() => false);
         res.status(403).json({ ok: false, error: "device_not_active", ...(enrollmentEnded ? { enrollmentEnded: true } : {}) });
@@ -284,6 +291,11 @@ async function loadEnrollmentEnded(studentId) {
     `students?id=eq.${encodeURIComponent(studentId)}&is_active=eq.false&account_type=eq.student&select=id&limit=1`
   );
   return Array.isArray(rows) && rows.length > 0;
+}
+
+async function loadNewStudentNumber(studentId) {
+  const rows = await requestSupabase("GET", `student_number_changes?old_number=eq.${encodeURIComponent(studentId)}&select=new_number&limit=1`);
+  return rows?.[0]?.new_number || "";
 }
 
 async function revokeRemoteDevice({ studentId, requesterTokenHash, targetDeviceId, actor, reason }) {
