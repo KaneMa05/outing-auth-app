@@ -112,7 +112,7 @@ test('OX queues reads and writes without replaying them and renews the heartbeat
   h.control.destroy();
 });
 
-test('OX discards queued calls after hiding/logout and does not send an old answer on resume', async () => {
+test('OX finishes queued calls once across hiding and rechecks the session afterwards', async () => {
   const h = await accessHarness();
   const first = h.request('questions').catch(error => error.code);
   const second = h.request('submit', { submissionId: 'stale' }).catch(error => error.code);
@@ -120,12 +120,11 @@ test('OX discards queued calls after hiding/logout and does not send an old answ
   h.context.document.hidden = true; h.listeners.visibilitychange();
   h.context.document.hidden = false; h.listeners.visibilitychange();
   await tick();
-  assert.equal(h.calls.length, 2, 'entry waits for the previous transaction to finish');
-  h.settle({ questions: [] });
-  assert.equal(await first, 'device_session_changed');
-  assert.equal(await second, 'device_session_changed');
+  assert.equal(h.calls.length, 2, 'the session check waits for the previous transaction to finish');
+  h.settle({ questions: [] }); await first; await tick();
+  h.settle({ ok: true }); assert.equal((await second).ok, true);
   await tick();
-  assert.deepEqual(h.calls.map(c => c.action), ['device_start', 'questions', 'device_start']);
+  assert.deepEqual(h.calls.map(c => c.action), ['device_start', 'questions', 'submit', 'device_start']);
   assert.equal(h.peak(), 1);
   h.control.destroy();
 });

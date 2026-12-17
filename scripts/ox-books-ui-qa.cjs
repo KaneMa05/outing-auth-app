@@ -269,9 +269,9 @@ const delay=ms=>new Promise(r=>setTimeout(r,ms));
     await openDevice('fixture-four');await wait("document.querySelector('[data-device-enter]')");
     await click('[data-device-enter]');await wait("document.querySelector('.ox-content h2')?.textContent==='오늘 학습'");
     assert.equal((await evaluate("studentRequest('bootstrap')")).progress.length,1,'Records survive approved device replacement');
-    // Hide/reopen refreshes server records; detaching never leaves a heartbeat running.
+    // Hide/reopen keeps the learning screen; detaching never leaves a heartbeat running.
     await evaluate("Object.defineProperty(document,'hidden',{configurable:true,value:true});document.dispatchEvent(new Event('visibilitychange'))");
-    await wait("document.querySelector('.ox-device-panel')?.textContent.includes('학습 일시 대기')");
+    assert.equal(await evaluate("document.querySelector('.ox-content h2')?.textContent"),'오늘 학습');
     await evaluate("Object.defineProperty(document,'hidden',{configurable:true,value:false});document.dispatchEvent(new Event('visibilitychange'))");
     await wait("document.querySelector('.ox-content h2')?.textContent==='오늘 학습'");
     // Actual administrator flow for independent offline benefits.

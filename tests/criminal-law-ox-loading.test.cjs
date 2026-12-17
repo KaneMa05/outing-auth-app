@@ -270,7 +270,7 @@ function accessFixture(){
   const document={hidden:false,body:{},addEventListener:(event,fn)=>listeners.set(event,fn),removeEventListener:event=>listeners.delete(event)};
   const context=vm.createContext({document,host,clearTimeout(){},setTimeout:()=>1,
     MutationObserver:class{constructor(fn){observer=fn;}observe(){}disconnect(){}},
-    mountLearning:(_,options)=>{mounts.push(options);return {};},
+    mountLearning:(_,options)=>{mounts.push(options);return {refreshRecords(){context.refreshed=(context.refreshed||0)+1;return context.loaded!==false;}};},
     request:(action,body)=>new Promise((resolve,reject)=>requests.push({action,body,resolve,reject})),onReady:value=>ready.push(value)});
   vm.runInContext(fs.readFileSync('criminal-law-ox-access.js','utf8').replace(/^import .*;\r?\n/m,'').replace('export function','function')+'\nvar controller=mountAccess(host,{request,onReady});',context);
   return {requests,mounts,ready,host,nodes,context,
@@ -279,7 +279,7 @@ function accessFixture(){
     connected:value=>{host.isConnected=value;observer();},flush:()=>new Promise(resolve=>setImmediate(resolve))};
 }
 
-test('normal entry needs one browser request and resume always loads fresh records',async()=>{
+test('normal entry needs one browser request and resume keeps the open question',async()=>{
   const f=accessFixture(),bootstrap={ok:true,progress:[{question_id:'latest'}]};
   await f.flush();
   assert.equal(f.requests.length,1);assert.equal(f.requests[0].action,'device_start');assert.equal(f.requests[0].body.includeBootstrap,true);
@@ -287,9 +287,62 @@ test('normal entry needs one browser request and resume always loads fresh recor
   assert.equal(f.requests.length,1);assert.equal(f.mounts[0].bootstrap,bootstrap);assert.equal(f.ready.at(-1),true);
   const detail=f.mounts[0].request('detail',{questionId:'q'});await f.flush();assert.equal(f.requests[1].body.sessionId,'first');
   f.respond(1,{ok:true});await detail;
+  const screen=f.host.innerHTML;
   f.visible(false);f.visible(true);await f.flush();
-  f.respond(2,{ok:true,sessionId:'second',bootstrap:{ok:true,progress:[]}});await f.flush();
-  assert.equal(f.mounts.length,2);assert.equal(f.mounts[1].bootstrap.progress.length,0);assert.equal(f.requests.length,3);
+  assert.equal(f.requests[2].action,'device_start');assert.equal(f.requests[2].body.includeBootstrap,undefined);
+  f.respond(2,{ok:true,sessionId:'first'});await f.flush();
+  assert.equal(f.mounts.length,1);assert.equal(f.host.innerHTML,screen);assert.equal(f.ready.at(-1),true);
+  assert.equal(f.context.refreshed,undefined,'An unexpired session needs no record refresh');
+});
+
+async function enteredFixture(){
+  const f=accessFixture();await f.flush();f.respond(0,{ok:true,sessionId:'first',bootstrap:{ok:true}});await f.flush();return f;
+}
+
+test('returning after the lease expired keeps the question, refreshes records and uses the new session',async()=>{
+  const f=await enteredFixture(),screen=f.host.innerHTML;
+  f.visible(false);f.visible(true);
+  const submit=f.mounts[0].request('submit',{submissionId:'a'});await f.flush();
+  assert.equal(f.requests.length,2,'An early answer waits for the session check');
+  f.respond(1,{ok:true,sessionId:'second'});await f.flush();
+  assert.equal(f.requests[2].action,'submit');assert.equal(f.requests[2].body.sessionId,'second');
+  f.respond(2,{ok:true});await submit;
+  assert.equal(f.context.refreshed,1);assert.equal(f.mounts.length,1);assert.equal(f.host.innerHTML,screen);
+});
+
+test('an expired home screen without loaded learning data reloads its summary',async()=>{
+  const f=await enteredFixture();f.context.loaded=false;
+  f.visible(false);f.visible(true);await f.flush();f.respond(1,{ok:true,sessionId:'second'});await f.flush();
+  assert.equal(f.requests[2].body.includeBootstrap,true);
+  f.respond(2,{ok:true,sessionId:'second',bootstrap:{ok:true}});await f.flush();assert.equal(f.mounts.length,2);
+});
+
+test('weak connections on return keep the question and the next action rechecks the session',async()=>{
+  const f=await enteredFixture(),screen=f.host.innerHTML;
+  f.visible(false);f.visible(true);await f.flush();f.requests[1].reject(Error('network'));await f.flush();
+  assert.equal(f.host.innerHTML,screen);
+  const submit=f.mounts[0].request('submit',{submissionId:'a'});await f.flush();
+  assert.equal(f.requests[2].action,'device_start');f.respond(2,{ok:true,sessionId:'first'});await f.flush();
+  assert.equal(f.requests[3].action,'submit');f.respond(3,{ok:true});await submit;assert.equal(f.mounts.length,1);
+});
+
+test('an answer interrupted by leaving can be retried without closing the question',async()=>{
+  const f=await enteredFixture(),screen=f.host.innerHTML;
+  const submit=f.mounts[0].request('submit',{submissionId:'a'}).catch(error=>error.code);await f.flush();
+  f.visible(false);f.visible(true);f.requests[1].reject(Error('network'));
+  assert.equal(await submit,'ox_unavailable');await f.flush();
+  assert.equal(f.requests[2].action,'device_start');assert.equal(f.host.innerHTML,screen);
+});
+
+test('returning still enforces device takeover and revoked access',async()=>{
+  const f=await enteredFixture();f.visible(false);f.visible(true);await f.flush();f.reject(1,'device_in_use');await f.flush();
+  assert.equal(f.requests[2].action,'device_state');
+  f.respond(2,{ok:true,registered:true,activeSessionId:'other',activeHere:false});await f.flush();
+  assert.match(f.host.innerHTML,/다른 기기에서 학습 중/);assert.equal(f.ready.at(-1),false);
+  for(const code of ['unauthorized','ox_book_required','ox_not_registered','ox_disabled']){
+    const g=await enteredFixture();g.visible(false);g.visible(true);await g.flush();g.reject(1,code);await g.flush();
+    assert.match(g.host.innerHTML,/OX 이용 확인/);assert.equal(g.ready.at(-1),false);assert.equal(g.requests.length,2);
+  }
 });
 
 test('older APIs without bundled records fall back to a guarded summary request',async()=>{

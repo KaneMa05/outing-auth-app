@@ -99,7 +99,7 @@ runtime=runtime.replace("else if(action==='bookmark')note(id).bookmark=!note(id)
 runtime=re.sub(r"else if\(action==='memo'\).*?(?=\n      else if)","else if(action==='memo'){const saved=await persist('note',{questionId:id,version:byId.get(id).version,memo:root.querySelector('#ox-memo').value});updateNote(saved.note);root.querySelector('#ox-message').textContent='메모를 저장했어요.';return;}",runtime)
 runtime=runtime.replace("else if(action==='master')note(id).mastered=!note(id).mastered;", "else if(action==='master'){const saved=await persist('note',{questionId:id,version:byId.get(id).version,mastered:!note(id).mastered});updateNote(saved.note);}")
 runtime='      render();\n      } catch(error){showError(error);}\n    });'.join(runtime.rsplit('      render();\n    });',1))
-runtime=runtime.replace("return { openBookmarks() { route='bookmarks'; render(); } };", "return { openBookmarks() { if(pending || route==='quiz')return; route='bookmarks'; render(); } };")
+runtime=runtime.replace("return { openBookmarks() { route='bookmarks'; render(); } };", "return { openBookmarks() { if(pending || route==='quiz')return; route='bookmarks'; render(); }, refreshRecords() { if(!learningDataLoaded)return false; learningNeedsRefresh=true; return true; } };")
 # Do not keep an unanswered session as a client-side source of truth after reload.
 # Chapters resume from persisted progress and per-question pass counts.
 assert 'function render(){' in runtime

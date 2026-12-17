@@ -903,7 +903,7 @@ function renderBlockedBooks() {
     });
 
     render();
-    return { openBookmarks() { if(bookAccessBlocked || pending || route==='quiz')return; route='bookmarks'; render(); } };
+    return { openBookmarks() { if(bookAccessBlocked || pending || route==='quiz')return; route='bookmarks'; render(); }, refreshRecords() { if(!learningDataLoaded)return false; learningNeedsRefresh=true; return true; } };
   })();
   
 }

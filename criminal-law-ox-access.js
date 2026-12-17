@@ -1,8 +1,10 @@
-// OX-only device policy. Learning records always come from the server on entry/resume.
-import {mount as mountLearning} from './criminal-law-ox.js?v=20261013-ox-pencil';
+// OX-only device policy. Leaving the app keeps the open question; returning rechecks the device session.
+import {mount as mountLearning} from './criminal-law-ox.js?v=20261217-ox-resume';
 
 export function mountAccess(host,{request,onReady=()=>{},onManage=()=>{}}) {
   let controller=null,sessionId=null,epoch=0,destroyed=false,busy=false,timer=null,checking=false,resumeRequested=false;
+  // leaves counts how often the app was hidden; stale means the session must be rechecked before use.
+  let leaves=0,stale=false,renewing=null;
   let requestTail=Promise.resolve();
   const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const date=value=>value?new Date(value).toLocaleString('ko-KR'):'—';
@@ -23,7 +25,7 @@ export function mountAccess(host,{request,onReady=()=>{},onManage=()=>{}}) {
     requestTail=pending.catch(()=>{});
     return pending;
   }
-  function stop(){epoch++;sessionId=null;controller=null;clearTimeout(timer);timer=null;onReady(false);}
+  function stop(){epoch++;sessionId=null;controller=null;stale=false;renewing=null;clearTimeout(timer);timer=null;onReady(false);}
   function shell(title,description,body=''){
     host.innerHTML=`<section class="card ox-device-panel"><h3>${esc(title)}</h3><p role="status">${esc(description)}</p>${body}</section>`;
   }
@@ -32,8 +34,33 @@ export function mountAccess(host,{request,onReady=()=>{},onManage=()=>{}}) {
     stop();shell('OX 이용 확인',messages[error.code]||'연결을 확인하지 못했습니다. 다시 확인한 뒤 학습을 이어가세요.','<button class="btn secondary" data-device-retry>다시 확인</button>');
     host.querySelector('[data-device-retry]').onclick=()=>load();
   }
+  const unavailable=()=>Object.assign(Error('ox_unavailable'),{code:'ox_unavailable'});
+  function renew(){
+    if(renewing)return renewing;
+    const version=epoch,left=leaves;
+    const operation=(async()=>{
+      try{
+        const started=await enqueue('device_start',{},version);
+        if(version!==epoch || !connected())return;
+        const changed=started.sessionId!==sessionId;
+        sessionId=started.sessionId;stale=left!==leaves;
+        // The lease lapsed, so another device may have saved answers meanwhile.
+        if(changed && controller.refreshRecords?.()===false)load();
+        else schedule();
+      }catch(error){
+        if(version!==epoch || !connected())throw error;
+        if(['device_in_use','device_not_registered'].includes(error.code))load(true);
+        else if(['unauthorized','ox_disabled','ox_not_registered','ox_book_required'].includes(error.code))failed(error);
+        // A weak connection keeps the question; the next action or heartbeat rechecks.
+        else{schedule();throw unavailable();}
+        throw error;
+      }finally{if(renewing===operation)renewing=null;}
+    })();
+    return renewing=operation;
+  }
   async function guarded(action,body={}){
-    const version=epoch,token=sessionId;
+    if(stale)await renew();
+    const version=epoch,token=sessionId,left=leaves;
     if(!token || !connected())throw Object.assign(Error('device_session_changed'),{code:'device_session_changed'});
     try{
       const result=await enqueue(action,{...body,sessionId:token},version);
@@ -42,6 +69,8 @@ export function mountAccess(host,{request,onReady=()=>{},onManage=()=>{}}) {
       schedule();
       return result;
     }catch(error){
+      // Interrupted by leaving the app: let the learner retry instead of closing the question.
+      if(left!==leaves && version===epoch && connected() && (error.code==='device_session_changed' || !error.code)){stale=true;throw unavailable();}
       if(version===epoch && connected() && (['device_session_changed','device_not_registered','unauthorized','ox_disabled','ox_not_registered','ox_book_required'].includes(error.code) || !error.code))failed(error);
       throw error;
     }
@@ -50,7 +79,7 @@ export function mountAccess(host,{request,onReady=()=>{},onManage=()=>{}}) {
   async function heartbeat(){
     if(checking || document.hidden || !sessionId || !connected())return;
     checking=true;
-    try{await guarded('device_heartbeat');}catch(error){if(sessionId)failed(error);}finally{checking=false;schedule();}
+    try{await guarded('device_heartbeat');}catch(error){if(sessionId && !stale)failed(error);}finally{checking=false;schedule();}
   }
   async function enter(state={},takeover=false){
     if(busy || !connected())return;
@@ -99,7 +128,11 @@ export function mountAccess(host,{request,onReady=()=>{},onManage=()=>{}}) {
   }
   function visibility(){
     if(!connected())return;
-    if(document.hidden){stop();shell('학습 일시 대기','화면으로 돌아오면 최신 학습 기록과 기기 이용 상태를 확인합니다.');}
+    if(controller){
+      if(document.hidden){leaves++;stale=true;clearTimeout(timer);}
+      else renew().catch(()=>{});
+    }
+    else if(document.hidden){stop();shell('학습 일시 대기','화면으로 돌아오면 최신 학습 기록과 기기 이용 상태를 확인합니다.');}
     else if(busy)resumeRequested=true;else load();
   }
   document.addEventListener('visibilitychange',visibility);
