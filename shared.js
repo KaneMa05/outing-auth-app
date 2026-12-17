@@ -2804,6 +2804,7 @@ async function loadStateFromRemote(options = {}) {
       attendanceExcluded: student.attendance_excluded === true,
       fitnessExcluded: student.fitness_excluded === true,
       isActive: student.is_active !== false,
+      rosterRemovedAt: student.roster_removed_at || "",
       createdAt: student.created_at,
     };
     mappedStudent.studentCategory = getStudentCategory(mappedStudent);
@@ -3871,8 +3872,8 @@ function statGroup(titleText, stats) {
   ]);
 }
 
-function getStudentClassTypeStats(cohort = selectedStudentCohort) {
-  const students = state.students.filter((student) =>
+function getStudentClassTypeStats(cohort = selectedStudentCohort, roster = state.students) {
+  const students = roster.filter((student) =>
     cohort === "lecture"
       ? getStudentCategory(student) === "lecture"
       : getStudentCohort(student) === cohort
@@ -3886,10 +3887,14 @@ function getStudentClassTypeStats(cohort = selectedStudentCohort) {
   };
 }
 
-function studentCountStatGroup() {
+function isStudentRemovedFromRoster(student) {
+  return student.isActive === false && Boolean(student.rosterRemovedAt);
+}
+
+function studentCountStatGroup(roster = state.students) {
   const cohorts = getStudentCohortStats();
   const selected = selectedStudentCohortCount();
-  const classTypeStats = getStudentClassTypeStats(selected.value);
+  const classTypeStats = getStudentClassTypeStats(selected.value, roster);
   const selectNode = el("select", { className: "cohort-select", ariaLabel: "등록 학생 기수 선택" }, [
     cohorts.map((cohort) => el("option", { value: cohort.value }, cohort.label)),
   ]);
@@ -4661,6 +4666,7 @@ async function loadInactiveStudentsFromTeacherApi() {
     attendance_excluded: student.attendanceExcluded,
     fitness_excluded: student.fitnessExcluded,
     is_active: false,
+    roster_removed_at: student.rosterRemovedAt,
     created_at: student.createdAt,
   }));
 }

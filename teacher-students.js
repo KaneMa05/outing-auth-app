@@ -1173,7 +1173,8 @@ function renderStudentPersonGrades(row, submittedExams) {
 
 function teacherStudentForm() {
   const selected = selectedStudentCohortCount();
-  const visibleStudents = getStudentsInCohort(selected.value);
+  const roster = state.students.filter((student) => !isStudentRemovedFromRoster(student));
+  const visibleStudents = getStudentsInCohort(selected.value, roster);
   const filteredStudents = getFilteredStudentAdminStudents(visibleStudents);
   const cohortInput = input("cohort", "number", "18", /^\d{1,2}$/.test(selected.value) ? selected.value : DEFAULT_STUDENT_COHORT);
   const categorySelect = el("select", { name: "studentCategory" }, [
@@ -1277,7 +1278,7 @@ function teacherStudentForm() {
 
   return el("div", { className: "grid" }, [
     panel("학생 등록", [form]),
-    studentCountStatGroup(),
+    studentCountStatGroup(roster),
     studentAdminSearchControls(selected, visibleStudents, filteredStudents.length),
     isTeacherAdmin() && visibleStudents.some(student => student.isActive !== false && getStudentCategory(student) === 'offline')
       ? button('사진 미등록 학생', 'btn secondary', 'button', () => openAdminStudentIdentityPhotoStatus(visibleStudents.filter(student => student.isActive !== false)))
@@ -1288,6 +1289,9 @@ function teacherStudentForm() {
 
 function renderStudentAdminActionMenu(student, profile) {
   const hasAppRegistration = Boolean(student.appRegisteredAt || profile?.passwordHash || profile?.authedAt);
+  const rosterRemoveButton = isTeacherAdmin()
+    ? button("명단 삭제", "student-action-menu-item danger", "button", (event) => removeStudentFromRoster(student, event.currentTarget))
+    : null;
   // Saving an inactive student through the edit actions would reactivate the account.
   if (student.isActive === false) {
     return el("details", { className: "student-action-menu" }, [
@@ -1296,6 +1300,7 @@ function renderStudentAdminActionMenu(student, profile) {
         button("미리보기", "student-action-menu-item", "button", () => openStudentPreview(student.id)),
         isTeacherAdmin() ? button("통합 이력", "student-action-menu-item", "button", () => openStudentPersonHistory(student.id)) : null,
         button("기기 이력", "student-action-menu-item", "button", () => openStudentRegistrationHistory(student.id)),
+        rosterRemoveButton,
       ]),
     ]);
   }
@@ -1321,6 +1326,7 @@ function renderStudentAdminActionMenu(student, profile) {
       button(isAttendanceExcludedStudent(student) ? "출석 포함" : "출석 제외", "student-action-menu-item", "button", () => toggleStudentAttendanceExcluded(student.id)),
       button(isFitnessExcludedStudent(student) ? "체력평가 포함" : "체력평가 제외", "student-action-menu-item", "button", () => toggleStudentFitnessExcluded(student.id)),
       button("비활성화", "student-action-menu-item danger", "button", () => deleteStudent(student.id)),
+      rosterRemoveButton,
     ]),
   ]);
 }
@@ -2823,12 +2829,38 @@ async function deleteStudent(id) {
   }
 }
 
-async function deleteStudentFromTeacherApi(id) {
+async function removeStudentFromRoster(student, submitButton) {
+  if (!isTeacherAdmin() || submitButton.disabled) return;
+  if (!confirm(`${student.name} (${student.id}) 학생을 명단에서 삭제할까요? 앱 로그인이 중지되며 승인된 수강 신청이 있으면 취소됩니다. 기존 기록은 보존됩니다.`)) return;
+  submitButton.disabled = true;
+  try {
+    const { rosterRemovedAt } = await deleteStudentFromTeacherApi(student.id, { scope: "roster", name: student.name });
+    const current = findStudent(student.id);
+    if (current?.name === student.name) {
+      current.isActive = false;
+      current.rosterRemovedAt = rosterRemovedAt;
+      if (state.settings.studentProfiles) delete state.settings.studentProfiles[current.id];
+      if (state.settings.studentAuthId === current.id) state.settings.studentAuthId = "";
+      saveState({ skipRemote: true });
+    }
+    render();
+    notify("학생을 명단에서 삭제했습니다.");
+  } catch (error) {
+    console.error(error);
+    notify(error?.status === 404
+      ? "학생 정보가 변경되었습니다. 명단을 새로고침해 주세요."
+      : "명단에서 삭제하지 못했습니다. 잠시 후 다시 시도해 주세요.");
+  } finally {
+    submitButton.disabled = false;
+  }
+}
+
+async function deleteStudentFromTeacherApi(id, options = {}) {
   const response = await fetch("/api/students", {
     method: "DELETE",
     credentials: "same-origin",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ id }),
+    body: JSON.stringify({ id, ...options }),
   });
   const data = await response.json().catch(() => ({ ok: false }));
   if (!response.ok || !data.ok) {
@@ -2836,6 +2868,7 @@ async function deleteStudentFromTeacherApi(id) {
     error.status = response.status;
     throw error;
   }
+  return data;
 }
 
 async function deactivateStudentRemote(id) {

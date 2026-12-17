@@ -254,13 +254,17 @@ test('the teacher initial load retains final scores beyond the first 1000 record
 
 test('the teacher roster keeps inactive students and marks them, without duplicating an active row',async()=>{
   const h=harness();h.c.APP_MODE='teacher';const activeId=h.tables.students[0].id,before=h.tables.students.length;
+  const removedAt='2026-12-17T03:00:00.000Z';
   Object.assign(h.c,{loadTeacherOutingPhotosFromRemote:async()=>({data:[],error:null}),loadManagersFromTeacherApi:async()=>null,
-    loadInactiveStudentsFromTeacherApi:async()=>[{id:'17999',name:'ended',cohort:17,is_active:false},{id:activeId,name:'stale',is_active:false}],
+    loadInactiveStudentsFromTeacherApi:async()=>[{id:'17999',name:'ended',cohort:17,is_active:false},{id:'17998',name:'removed',cohort:17,is_active:false,roster_removed_at:removedAt},{id:activeId,name:'stale',is_active:false}],
     teacherOutingRowsSignature:()=>'',persistReconciledExamSubmissionGrades:async()=>{},persistNormalizedWeeklySectionScores:async()=>{}});
   await h.c.loadStateFromRemote();
   const rows=h.c.state.students;
-  assert.equal(rows.length,before+1);
+  assert.equal(rows.length,before+2);
   assert.equal(rows.find(x=>x.id==='17999').isActive,false);
+  vm.runInContext(extract('isStudentRemovedFromRoster'),h.c);
+  assert.equal(h.c.isStudentRemovedFromRoster(rows.find(x=>x.id==='17999')),false);
+  assert.equal(h.c.isStudentRemovedFromRoster(rows.find(x=>x.id==='17998')),true);
   assert.equal(rows.find(x=>x.id===activeId).isActive,true);
 });
 

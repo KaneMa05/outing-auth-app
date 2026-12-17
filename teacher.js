@@ -2123,8 +2123,8 @@ function formatStudentNumber(studentId) {
   return value.length > 3 ? value.slice(-3) : value || "-";
 }
 
-function getStudentsInCohort(cohort = selectedStudentCohort) {
-  return [...state.students].filter((student) =>
+function getStudentsInCohort(cohort = selectedStudentCohort, roster = state.students) {
+  return roster.filter((student) =>
     !cohort ||
     (cohort === "lecture" ? getStudentCategory(student) === "lecture" : getStudentCohort(student) === cohort)
   );
@@ -3241,6 +3241,7 @@ function upsertStudents(students, className, track = "", studentCategory = "offl
       attendanceExcluded: existing?.attendanceExcluded === true || nextCategory !== "offline",
       fitnessExcluded: existing?.fitnessExcluded === true,
       isActive: true,
+      rosterRemovedAt: "",
       createdAt: existing?.createdAt || new Date().toISOString(),
     };
     if (existing) {

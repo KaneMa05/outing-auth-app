@@ -11,7 +11,7 @@ const CONVERSION_ERRORS = [
   "invalid_cohort", "registration_number_cohort_mismatch", "registration_number_in_use", "student_not_found",
   "student_not_convertible", "study_session_running", "interview_records_exist", "managed_task_records_exist",
 ];
-const INACTIVE_SELECT = "id,name,class_name,student_category,account_type,position,cohort,track,gender,app_registered_at,attendance_excluded,fitness_excluded,is_active,created_at";
+const INACTIVE_SELECT = "id,name,class_name,student_category,account_type,position,cohort,track,gender,app_registered_at,attendance_excluded,fitness_excluded,is_active,roster_removed_at,created_at";
 
 module.exports = async function handler(req, res) {
   const session = readSession(req);
@@ -82,6 +82,27 @@ module.exports = async function handler(req, res) {
       const id = String(body.id || "").trim();
       if (!id) {
         res.status(400).json({ ok: false, error: "missing_id" });
+        return;
+      }
+
+      if (body.scope === "roster") {
+        const name = typeof body.name === "string" ? body.name : "";
+        if (!name.trim()) {
+          res.status(400).json({ ok: false, error: "invalid_request" });
+          return;
+        }
+        const target = `${TABLE}?id=eq.${encodeURIComponent(id)}&name=eq.${encodeURIComponent(name)}&account_type=eq.student&select=roster_removed_at`;
+        const changed = await requestSupabase("PATCH", `${target}&roster_removed_at=is.null`, {
+          is_active: false,
+          roster_removed_at: new Date().toISOString(),
+        }, { Prefer: "return=representation" });
+        // A retry after a successful removal should return the original removal time.
+        const removed = changed?.[0] || (await requestSupabase("GET", target))?.[0];
+        if (!removed?.roster_removed_at) {
+          res.status(404).json({ ok: false, error: "student_not_found" });
+          return;
+        }
+        res.status(200).json({ ok: true, rosterRemovedAt: removed.roster_removed_at });
         return;
       }
 
