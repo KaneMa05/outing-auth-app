@@ -31,6 +31,19 @@ const output=path.resolve('.tmp/student-photo-album-qa');fs.mkdirSync(output,{re
     await page.getByRole('button',{name:'닫기',exact:true}).click();
     for(const width of [390,768]){await page.setViewportSize({width,height:844});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,'Album overflow at '+width);}
     await page.setViewportSize({width:390,height:844});await page.screenshot({path:path.join(output,'album-mobile.png'),fullPage:true});
+    await page.route('**/api/student-identity-photo', async route => {
+      if (route.request().postDataJSON()?.action !== 'admin_status') return route.fallback();
+      const response = await route.fetch();
+      const data = await response.json();
+      const staleStudent = data.statuses.find(status => !status.registered);
+      await route.fulfill({ response, json: { ...data, statuses: data.statuses.filter(status => status !== staleStudent) } });
+    });
+    await page.getByRole('button',{name:'새로고침',exact:true}).click();
+    await page.getByText('전체 11명 중 11명',{exact:true}).waitFor();
+    assert.equal(await page.locator('.student-photo-album-metric.total strong').innerText(),'11명');
+    assert.equal(await page.locator('.student-photo-album-metric.registered strong').innerText(),'8명');
+    assert.equal(await page.locator('.student-photo-album-metric.missing strong').innerText(),'3명');
+    assert.equal(await page.getByText('사진 등록 현황을 불러오지 못했습니다.').count(),0);
     await page.evaluate(()=>{teacherAuth.user={role:'teacher',permissions:['*']};render();});
     assert.equal(await page.locator('.student-photo-album').count(),0);assert.equal(await page.locator('[data-route="student-photos"]').isVisible(),false);
     assert.deepEqual(errors,[]);

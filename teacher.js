@@ -199,6 +199,8 @@ async function logoutTeacher() {
   resetTeacherMenuDataLoads();
   teacherAuth.checked = true;
   teacherAuth.user = null;
+  studentPersonSearch = null;
+  studentPersonHistory = null;
   await stopTeacherOutingRealtimeSync();
   await resetStudyCafeAdminStateAfterLogout();
   render();
@@ -3007,6 +3009,7 @@ function renderStudentsAdmin() {
   if (!hasTeacherPermission("students.read")) return renderForbidden();
   if (studentPersonHistory && isTeacherAdmin()) return renderStudentPersonHistory();
   return el("div", { className: "grid" }, [
+    isTeacherAdmin() ? renderStudentPersonSearch() : null,
     renderOnlineManagedStudyCafeTogglePanel(),
     renderLectureApplicationsAdminPanel(),
     teacherStudentForm(),

@@ -258,10 +258,10 @@ function renderGradeManagementStudentWeeklyHistory(student, exams = []) {
   ]);
 }
 
-function renderGradeManagementStudentFinalHistory(student) {
-  const rounds = getTeacherPreviewFinalRoundOptions(student);
+function renderGradeManagementStudentFinalHistory(student, historyScope) {
+  const rounds = historyScope?.rounds || getTeacherPreviewFinalRoundOptions(student);
   const summaries = rounds
-    .map((round) => getTeacherPreviewFinalSummary(student, round))
+    .map((round) => getTeacherPreviewFinalSummary(student, round, historyScope))
     .filter((summary) => summary?.hasScore);
   const subjects = getFinalGradeSubjectsForTrack(getTeacherStudentRegisteredTrack(student), getGradeSubjectHeaders());
   const headers = ["회차", ...subjects.map((subject) => formatFinalGradeTableSubjectHeader(subject, getTeacherStudentRegisteredTrack(student))), "총점", "오답", "석차", "백분율"];

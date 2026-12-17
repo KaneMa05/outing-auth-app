@@ -1,5 +1,9 @@
 const CACHE_NAME = "outing-auth-app-v686-offline-header";
 const APP_SHELL = [
+  "/teacher.js?v=20261217-cohort-history",
+  "/teacher-grades.js?v=20261217-cohort-history",
+  "/teacher-students.js?v=20261217-cohort-history",
+  "/student-photo-admin.js?v=20261217-photo-status",
   "/shared.js?v=20261217-roster-removal",
   "/teacher.js?v=20261217-roster-removal",
   "/teacher-students.js?v=20261217-roster-removal",

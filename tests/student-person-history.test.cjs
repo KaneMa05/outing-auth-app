@@ -51,13 +51,13 @@ test('휴대폰·이름이 같거나 관리자가 확인한 학생만 묶는다'
   } finally { await db.close(); }
 });
 
-async function request(method, session, { body, query } = {}) {
+async function request(method, session, { body, query, respond = () => ({ ok: true }) } = {}) {
   const calls = [];
-  global.fetch = async (url, options) => { calls.push({ url, method: options.method, body: options.body && JSON.parse(options.body) }); return { ok: true, status: 200, json: async () => ({ ok: true }) }; };
+  global.fetch = async (url, options) => { calls.push({ url, method: options.method, body: options.body && JSON.parse(options.body) }); return { ok: true, status: 200, json: async () => respond(new URL(url)) }; };
   const req = { method, query, headers: session ? { cookie: `${COOKIE_NAME}=${createSessionToken(getConfig().secret, session)}` } : {}, async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify(body || {})); } };
   const res = { setHeader() {}, status(c) { this.code = c; return this; }, json(p) { this.payload = p; } };
   await handler(req, res);
-  return { code: res.code, calls };
+  return { code: res.code, calls, payload: res.payload };
 }
 const admin = { username: 'boss', role: 'admin', permissions: ['students.read'] };
 
@@ -72,6 +72,75 @@ test('이력 조회와 저장은 관리자만 할 수 있고 잘못된 번호는
   assert.equal(bad.code, 400); assert.equal(bad.calls.length, 0);
   assert.deepEqual((await request('POST', admin, set([{ id: '18001', phone: '010-1111-2222' }]))).calls[0].body, { phone: '01011112222' });
   assert.equal((await request('POST', admin, { body: { action: 'unknown' } })).code, 400);
+});
+
+test('이력 검색은 관리자에게만 열리고 기수·활성 상태와 무관하게 찾는다', async () => {
+  const query = { history_search: '19001' };
+  const archived = { id: '19001', name: '김바다', cohort: 19, is_active: false, roster_removed_at: '2026-12-17T01:00:00Z' };
+  assert.equal((await request('GET', null, { query })).code, 401);
+  const staff = await request('GET', { ...admin, role: 'assistant' }, { query });
+  assert.equal(staff.code, 403);
+  assert.equal(staff.calls.length, 0);
+  const byId = await request('GET', admin, { query, respond: () => [archived] });
+  const idParams = new URL(byId.calls[0].url).searchParams;
+  assert.equal(idParams.get('id'), 'eq.19001');
+  assert.equal(idParams.has('is_active') || idParams.has('cohort'), false);
+  assert.deepEqual(byId.payload, { ok: true, students: [archived], hasMore: false });
+
+  const byName = await request('GET', admin, { query: { history_search: '김(바다).+' }, respond: () => Array(31).fill(archived) });
+  const nameParams = new URL(byName.calls[0].url).searchParams;
+  assert.equal(nameParams.get('name'), 'imatch.김\\(바다\\)\\.\\+');
+  assert.equal(nameParams.get('account_type'), 'eq.student');
+  assert.equal(nameParams.get('select').includes('phone'), false);
+  assert.equal(byName.payload.students.length, 30);
+  assert.equal(byName.payload.hasMore, true);
+});
+
+test('기존 이력 조회에 명단 삭제 상태와 직렬을 보강한다', async () => {
+  const student = { id: '19001', name: '김바다' };
+  const history = await request('GET', admin, { query: { history: student.id }, respond: (url) => {
+    if (url.pathname.endsWith('/rpc/student_person_history')) return { ok: true, students: [student], penalties: [] };
+    assert.equal(url.searchParams.get('id'), 'in.("19001")');
+    return [{ id: student.id, track: '공채', roster_removed_at: '2026-12-17T01:00:00Z' }];
+  } });
+  assert.equal(history.payload.students[0].track, '공채');
+  assert.ok(history.payload.students[0].roster_removed_at);
+});
+
+test('한 등록번호로 본 주간평가와 파이널을 시험 기수별로 표시한다', () => {
+  const source = fs.readFileSync('teacher-students.js', 'utf8');
+  const functions = ['renderStudentPersonGrades', 'getTeacherPreviewFinalSummary'].map(name =>
+    source.match(new RegExp(`^function ${name}\\([^]*?^}`, 'm'))[0]
+  ).join('\n');
+  const weekly = [], finals = [];
+  const records = [
+    { studentId: '19001', cohort: '18', score: 75 },
+    { studentId: '19001', cohort: '20', score: 90 },
+    { studentId: '19001', cohort: '', score: 85 },
+    { studentId: 'other', cohort: '21', score: 100 },
+  ];
+  const context = vm.createContext({
+    state: { exams: [{ id: 'e18', cohort: '18', weekNumber: 1 }, { id: 'e19', cohort: '19', weekNumber: 1 },
+      { id: 'e18_next', cohort: '18', weekNumber: 2 }, { id: 'e21', cohort: '21', weekNumber: 1 }] },
+    findStudent: () => undefined,
+    getStudentCohort: student => String(student?.cohort || ''), getStudentCategory: student => student.studentCategory,
+    getTeacherPreviewFinalRoundOptions: () => [1], getFinalMockScoreRecords: () => records,
+    hasTeacherPreviewFinalScore: record => Number.isFinite(record.score), isTeacherWeeklyGradeSummaryDataLoaded: () => true,
+    el: (_, __, children) => children, renderGradeManagementStudentWeeklyHistory: (student, exams) => weekly.push([String(student.cohort), exams.map(exam => exam.id).join(',')]),
+    getGradeCohortStudents: student => [student], getFinalMockGradeParticipants: (_, students) => students,
+    getFinalMockGradeStudentSummary: (student, scores) => ({ student, score: scores.find(score => score.studentId === student.id)?.score }),
+    applyGradeRanksByTrack: values => values, applyTeacherPreviewFinalSubjectRanks: () => {},
+    getTeacherStudentRegisteredTrack: () => '공채', isSameGradeRankingGroup: () => true,
+    row: { id: '19001', name: '김바다', cohort: 19, student_category: 'offline', track: '공채' },
+    submitted: [{ student_id: '19001', exam_id: 'e18' }, { student_id: '19001', exam_id: 'e19' }, { student_id: 'other', exam_id: 'e21' }],
+  });
+  vm.runInContext(`${functions}
+    const renderGradeManagementStudentFinalHistory = (student, scope) => {
+      for (const round of scope.rounds) finals.push([scope.cohort, getTeacherPreviewFinalSummary(student, round, scope).score]);
+    };
+    renderStudentPersonGrades(row, submitted);`, Object.assign(context, { finals }));
+  assert.deepEqual(weekly, [['19', 'e19'], ['18', 'e18,e18_next']]);
+  assert.deepEqual(finals.map(entry => [...entry]), [['20', 90], ['19', 85], ['18', 75]]);
 });
 
 test('등록 명단의 휴대폰 번호는 이름과 나눠 읽는다', () => {

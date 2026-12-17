@@ -1002,6 +1002,55 @@ function formatStudentPushTarget(message) {
 
 // null이면 닫힘. { id, data, error }
 let studentPersonHistory = null;
+let studentPersonSearch = null;
+
+async function searchStudentPersonHistory(query) {
+  const search = { query, results: null, hasMore: false, error: false };
+  studentPersonSearch = search;
+  render();
+  try {
+    const response = await fetch(`/api/students?history_search=${encodeURIComponent(query)}`, { credentials: "same-origin" });
+    const data = await response.json();
+    if (!response.ok || !data.ok) throw new Error(data.error || "student_search_failed");
+    search.results = data.students;
+    search.hasMore = data.hasMore;
+  } catch (error) {
+    console.error(error);
+    search.error = true;
+  }
+  if (studentPersonSearch === search && !studentPersonHistory && currentRoute === "students" && isTeacherAdmin()) render();
+}
+
+function renderStudentPersonSearch() {
+  const searchField = input("studentPersonSearch", "search", "예: 홍길동 또는 19001", studentPersonSearch?.query || "");
+  searchField.required = true;
+  searchField.maxLength = 64;
+  const form = el("form", { className: "teacher-search student-admin-search" }, [
+    field("이름 또는 등록번호", searchField),
+    el("div", { className: "field" }, [el("span", {}, " "), button("이력 검색", "btn secondary")]),
+  ]);
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const query = searchField.value.trim();
+    if (query) searchStudentPersonHistory(query);
+  });
+  let results = null;
+  if (studentPersonSearch) {
+    const { error, results: students, hasMore } = studentPersonSearch;
+    if (error) results = el("p", { role: "alert" }, "학생 이력 검색에 실패했습니다. 다시 검색해 주세요.");
+    else if (!students) results = renderDataLoadingState("학생을 검색하는 중입니다.");
+    else if (!students.length) results = el("div", { className: "empty" }, "검색된 학생이 없습니다.");
+    else results = el("div", { className: "grid" }, [
+      table(["학생", "반", "이력"], students.map((student) => el("tr", {}, [
+        el("td", {}, formatStudentPersonLabel(student)),
+        el("td", {}, student.class_name || "-"),
+        el("td", {}, button("이력 보기", "mini-btn secondary", "button", () => openStudentPersonHistory(student.id))),
+      ]))),
+      hasMore ? el("p", { className: "subtle" }, "검색 결과가 많습니다. 이름을 더 입력하거나 등록번호로 검색해 주세요.") : null,
+    ]);
+  }
+  return panel("전체 기수 학생 이력 검색", [form, results]);
+}
 
 function formatStudentPhone(phone) {
   return String(phone || "").replace(/^(\d{3})(\d{3,4})(\d{4})$/, "$1-$2-$3") || "휴대폰 번호 없음";
@@ -1067,14 +1116,16 @@ function openStudentPhoneModal(row) {
 }
 
 function formatStudentPersonLabel(row) {
-  return [row.cohort ? `${row.cohort}기` : "", row.id, row.name, getStudentCategoryLabel(row.student_category), row.is_active ? "" : "비활성화"]
+  const cohort = getStudentCohort(row);
+  const status = row.roster_removed_at ? "명단 삭제" : row.is_active ? "" : "비활성화";
+  return [cohort ? `${cohort}기` : "", row.id, row.name, getStudentCategoryLabel(row.student_category), status]
     .filter(Boolean).join(" · ");
 }
 
 function renderStudentPersonHistory() {
   const { id, data, error } = studentPersonHistory;
   const header = el("div", { className: "action-row" }, [
-    button("학생 목록으로", "btn secondary", "button", () => {
+    button(studentPersonSearch?.results?.some((row) => row.id === id) ? "검색 결과로" : "학생 목록으로", "btn secondary", "button", () => {
       studentPersonHistory = null;
       render();
     }),
@@ -1143,32 +1194,48 @@ function renderStudentPersonRecords(row, data) {
 }
 
 function renderStudentPersonGrades(row, submittedExams) {
-  const student = findStudent(row.id);
-  if (!student) return [];
-  const examIds = new Set(submittedExams.filter((item) => item.student_id === row.id).map((item) => item.exam_id));
-  const finalRecord = (state.finalExamScores || []).find((record) => String(record.studentId) === row.id);
-  // shortcut: 한 번호로 여러 기수 시험을 본 경우 한 기수만 보여준다. 그런 학생이 생기면 기수별로 나눈다.
-  const examCohort = String((state.exams || []).find((exam) => examIds.has(exam.id))?.cohort || finalRecord?.cohort || "");
-  const gradeStudent = examCohort && examCohort !== getStudentCohort(student)
-    ? { ...student, studentCategory: "online_managed", cohort: examCohort }
-    : student;
-  const exams = examIds.size
-    ? (state.exams || []).filter((exam) => String(exam.cohort || "") === getStudentCohort(gradeStudent))
-        .sort((a, b) => Number(a.weekNumber) - Number(b.weekNumber))
-    : [];
-  const unloaded = exams.filter((exam) => !isTeacherWeeklyGradeSummaryDataLoaded(exam.id));
+  const registered = findStudent(row.id);
+  const student = { ...registered, id: row.id, name: row.name, cohort: row.cohort ?? registered?.cohort,
+    className: row.class_name, studentCategory: row.student_category, track: row.track || registered?.track };
+  const enrollmentCohort = getStudentCohort(student);
+  const groups = new Map([[enrollmentCohort, { exams: [], finalRounds: new Set() }]]);
+  const groupFor = (cohort) => {
+    if (!groups.has(cohort)) groups.set(cohort, { exams: [], finalRounds: new Set() });
+    return groups.get(cohort);
+  };
+  const examIds = new Set((submittedExams || []).filter((item) => item.student_id === row.id).map((item) => item.exam_id));
+  const allExams = state.exams || [];
+  const submitted = allExams.filter((exam) => examIds.has(exam.id));
+  const weeklyCohorts = new Set(submitted.map((exam) => String(exam.cohort || enrollmentCohort)));
+  for (const exam of allExams) {
+    const cohort = String(exam.cohort || enrollmentCohort);
+    if (weeklyCohorts.has(cohort) && (exam.cohort || examIds.has(exam.id))) groupFor(cohort).exams.push(exam);
+  }
+  for (const round of getTeacherPreviewFinalRoundOptions(student)) {
+    for (const record of getFinalMockScoreRecords(round)) {
+      if (String(record.studentId) !== row.id || !hasTeacherPreviewFinalScore(record)) continue;
+      groupFor(record.cohort || enrollmentCohort).finalRounds.add(round);
+    }
+  }
+  const unloaded = [...groups.values()].flatMap((group) => group.exams).filter((exam) => !isTeacherWeeklyGradeSummaryDataLoaded(exam.id));
   if (unloaded.length) requestTeacherWeeklyGradeSummaryDataForExams(unloaded);
-  return [
-    !exams.length
-      ? el("section", { className: "grade-management-history-section" }, [
+  return [...groups].sort(([a], [b]) => Number(b) - Number(a)).map(([cohort, group]) => {
+    const gradeStudent = cohort !== enrollmentCohort
+      ? { ...student, studentCategory: getStudentCategory(student) === "lecture" ? "online_managed" : student.studentCategory, cohort }
+      : student;
+    const exams = group.exams.sort((a, b) => Number(a.weekNumber) - Number(b.weekNumber) || String(a.createdAt || "").localeCompare(String(b.createdAt || "")));
+    return el("section", { className: "grid" }, [
+      groups.size > 1 ? el("h3", {}, cohort ? `${cohort}기 성적` : "기수 미지정 성적") : null,
+      !exams.length ? el("section", { className: "grade-management-history-section" }, [
           el("h3", {}, "주간평가 전체 이력"),
           el("div", { className: "empty" }, "저장된 주간평가 성적이 없습니다."),
         ])
-      : unloaded.length
-        ? renderDataLoadingState("주간평가 성적을 불러오는 중입니다.")
-        : renderGradeManagementStudentWeeklyHistory(gradeStudent, exams),
-    renderGradeManagementStudentFinalHistory(gradeStudent),
-  ];
+        : exams.some((exam) => !isTeacherWeeklyGradeSummaryDataLoaded(exam.id))
+          ? renderDataLoadingState("주간평가 성적을 불러오는 중입니다.")
+          : renderGradeManagementStudentWeeklyHistory(gradeStudent, exams),
+      renderGradeManagementStudentFinalHistory(gradeStudent, { cohort, enrollmentCohort, rounds: [...group.finalRounds] }),
+    ]);
+  });
 }
 
 function teacherStudentForm() {
@@ -2382,9 +2449,18 @@ function hasTeacherPreviewFinalScore(record) {
   return Object.values(record.subjectScores || {}).some((score) => score?.status !== "empty");
 }
 
-function getTeacherPreviewFinalSummary(student, round) {
+function getTeacherPreviewFinalSummary(student, round, historyScope) {
   const students = getGradeCohortStudents(student);
-  const records = getFinalMockScoreRecords(round);
+  let records = getFinalMockScoreRecords(round);
+  if (historyScope) {
+    records = records.filter((record) => {
+      if (record.cohort) return record.cohort === historyScope.cohort;
+      const legacyCohort = String(record.studentId) === String(student.id)
+        ? historyScope.enrollmentCohort
+        : getStudentCohort(findStudent(record.studentId));
+      return legacyCohort === historyScope.cohort;
+    });
+  }
   const participants = getFinalMockGradeParticipants(getStudentCohort(student), students, records);
   const summaries = applyGradeRanksByTrack(participants.map((item) => getFinalMockGradeStudentSummary(item, records)));
   applyTeacherPreviewFinalSubjectRanks(summaries);

@@ -12,6 +12,7 @@ const CONVERSION_ERRORS = [
   "student_not_convertible", "study_session_running", "interview_records_exist", "managed_task_records_exist",
 ];
 const INACTIVE_SELECT = "id,name,class_name,student_category,account_type,position,cohort,track,gender,app_registered_at,attendance_excluded,fitness_excluded,is_active,roster_removed_at,created_at";
+const HISTORY_SEARCH_LIMIT = 30;
 
 module.exports = async function handler(req, res) {
   const session = readSession(req);
@@ -26,6 +27,30 @@ module.exports = async function handler(req, res) {
         res.status(403).json({ ok: false, error: "forbidden" });
         return;
       }
+      if (req.query?.history_search !== undefined) {
+        if (session.role !== "admin") {
+          res.status(403).json({ ok: false, error: "forbidden" });
+          return;
+        }
+        const query = typeof req.query.history_search === "string" ? req.query.history_search.trim() : "";
+        if (!query || query.length > 64) {
+          res.status(400).json({ ok: false, error: "invalid_query" });
+          return;
+        }
+        const params = new URLSearchParams({
+          account_type: "eq.student",
+          class_name: "neq.스터디카페 운영계정",
+          select: "id,name,cohort,class_name,student_category,is_active,roster_removed_at",
+          order: "cohort.desc.nullslast,id.asc",
+          limit: String(HISTORY_SEARCH_LIMIT + 1),
+        });
+        if (/^\d+$/.test(query)) params.set("id", `eq.${query}`);
+        else params.set("name", `imatch.${query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`);
+        const students = await requestSupabase("GET", `${TABLE}?${params}`) || [];
+        res.setHeader("Cache-Control", "no-store");
+        res.status(200).json({ ok: true, students: students.slice(0, HISTORY_SEARCH_LIMIT), hasMore: students.length > HISTORY_SEARCH_LIMIT });
+        return;
+      }
       const historyId = String(req.query?.history || "").trim();
       if (historyId) {
         if (session.role !== "admin") {
@@ -33,6 +58,13 @@ module.exports = async function handler(req, res) {
           return;
         }
         const history = await requestSupabase("POST", "rpc/student_person_history", { p_student_id: historyId });
+        if (history?.students?.length) {
+          const ids = history.students.map((student) => JSON.stringify(student.id)).join(",");
+          const params = new URLSearchParams({ id: `in.(${ids})`, select: "id,track,roster_removed_at" });
+          const details = await requestSupabase("GET", `${TABLE}?${params}`) || [];
+          const byId = new Map(details.map((student) => [student.id, student]));
+          history.students = history.students.map((student) => ({ ...student, ...byId.get(student.id) }));
+        }
         res.setHeader("Cache-Control", "no-store");
         res.status(history?.ok ? 200 : 404).json(history || { ok: false, error: "student_not_found" });
         return;
