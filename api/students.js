@@ -26,6 +26,17 @@ module.exports = async function handler(req, res) {
         res.status(403).json({ ok: false, error: "forbidden" });
         return;
       }
+      const historyId = String(req.query?.history || "").trim();
+      if (historyId) {
+        if (session.role !== "admin") {
+          res.status(403).json({ ok: false, error: "forbidden" });
+          return;
+        }
+        const history = await requestSupabase("POST", "rpc/student_person_history", { p_student_id: historyId });
+        res.setHeader("Cache-Control", "no-store");
+        res.status(history?.ok ? 200 : 404).json(history || { ok: false, error: "student_not_found" });
+        return;
+      }
       // shortcut: PostgREST returns at most 1000 rows, page this when inactive students approach that.
       const students = await requestSupabase(
         "GET",
@@ -43,6 +54,10 @@ module.exports = async function handler(req, res) {
       }
 
       const body = await readJson(req);
+      if (body.action) {
+        await handlePersonAction(body, session, res);
+        return;
+      }
       const students = Array.isArray(body.students) ? body.students : [];
       const rows = students.map(normalizeStudentRow).filter(Boolean);
       if (!rows.length) {
@@ -165,10 +180,39 @@ function normalizeCohort(value, studentId, studentCategory) {
   return Number.isInteger(inferred) && inferred >= 1 && inferred <= 99 ? inferred : null;
 }
 
+async function handlePersonAction(body, session, res) {
+  const id = String(body.id || "").trim();
+  if (body.action === "link_person" && id && body.otherId) {
+    const result = await requestSupabase("POST", "rpc/link_student_person", {
+      p_student_id: id, p_other_id: String(body.otherId).trim(), p_actor: session.username || "admin",
+    });
+    res.status(result?.ok ? 200 : 404).json(result || { ok: false, error: "student_not_found" });
+    return;
+  }
+  if (body.action === "unlink_person" && id) {
+    await requestSupabase("DELETE", `student_person_links?student_id=eq.${encodeURIComponent(id)}`);
+    res.status(200).json({ ok: true });
+    return;
+  }
+  const phones = body.action === "set_phones" && Array.isArray(body.phones)
+    ? body.phones.map((item) => ({ id: String(item?.id || "").trim(), phone: String(item?.phone || "").replace(/\D/g, "") }))
+    : [];
+  if (!phones.length || phones.some((item) => !item.id || (item.phone && !/^01[0-9]{8,9}$/.test(item.phone)))) {
+    res.status(400).json({ ok: false, error: "invalid_request" });
+    return;
+  }
+  for (const item of phones) {
+    await requestSupabase("PATCH", `${TABLE}?id=eq.${encodeURIComponent(item.id)}&account_type=eq.student`, { phone: item.phone || null }, {
+      Prefer: "return=minimal",
+    });
+  }
+  res.status(200).json({ ok: true });
+}
+
 async function upsertStudent(row) {
   const existingRows = await requestSupabase(
     "GET",
-    `${TABLE}?id=eq.${encodeURIComponent(row.id)}&select=id,is_active`,
+    `${TABLE}?id=eq.${encodeURIComponent(row.id)}&select=id,name,is_active`,
     null
   ) || [];
   const existing = existingRows[0];
@@ -196,6 +240,11 @@ async function upsertStudent(row) {
     payload.password_hash = null;
     payload.device_token = null;
     payload.app_registered_at = null;
+    payload.phone = null;
+    // 비활성 번호를 다른 사람에게 다시 쓰면 이전 사람과의 연결을 끊는다.
+    if (existing.name !== row.name) {
+      await requestSupabase("DELETE", `student_person_links?student_id=eq.${encodeURIComponent(row.id)}`);
+    }
   }
 
   await requestSupabase("PATCH", `${TABLE}?id=eq.${encodeURIComponent(row.id)}`, payload, {

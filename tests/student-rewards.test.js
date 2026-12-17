@@ -76,6 +76,7 @@ async function uiTests() {
     APP_MODE: "student", currentRoute: "home", AbortController, console,
     Date: class extends Date { static now() { return clock; } },
     getAuthedStudent: () => student, isTeacherAppAccount: (s) => s.accountType === "teacher",
+    studentHasStudyCafeAccess: (s) => s.studentCategory !== "offline",
     getStudentProfile: () => ({ deviceToken: "test-token" }), isStudyCafeLocalPreview: () => false,
     isStandaloneStudentApp: () => false, navigator: { userAgent: "test" },
     document: { visibilityState: "visible", activeElement: { isConnected: true, focus() {} }, addEventListener() {}, removeEventListener() {} },
@@ -167,6 +168,12 @@ async function uiTests() {
   student = { ...student, accountType: "teacher" };
   await vm.runInContext("syncStudentRewards({force:true})", context);
   assert.equal(requests.length, count, "teacher app accounts excluded in UI");
+  student = { id: "19001", className: "테스트반", studentCategory: "offline" };
+  payload = { ...payload, notifications: [reward] };
+  const shownBeforeOffline = shown.length;
+  await vm.runInContext("syncStudentRewards({force:true})", context);
+  assert.equal(requests.length, count, "offline students never request point rewards");
+  assert.equal(shown.length, shownBeforeOffline, "offline students never see the welcome modal");
 
   student = { id: "21002", className: "테스트반" };
   const jobs = [], syncs = [];
@@ -189,6 +196,7 @@ async function localPreviewTests() {
     const context = vm.createContext({
       APP_MODE: "student", currentRoute: "home", console,
       getAuthedStudent: () => student, isTeacherAppAccount: (s) => s.accountType === "teacher",
+      studentHasStudyCafeAccess: () => true,
       getStudentProfile: () => ({}), isStudyCafeLocalPreview: () => true,
       getStudySubjectTotalElapsedMs: () => 0, notify() {},
       window: { setInterval() { return 1; }, setTimeout() {}, clearTimeout() {} },

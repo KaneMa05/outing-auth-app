@@ -84,6 +84,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'C:/Users/W11/.cache/cod
   state={...state,available:true,member:{enabled:true,access_product:'aptitude_only',expires_on:'2099-12-31'}};
   for(const width of [390,1280]){
    await page.setViewportSize({width,height:844});requests=[];
+   if(width===1280)await page.evaluate(()=>sessionStorage.removeItem('interview-app-return'));
    await page.goto(base+'/interview'+(width===390?'?app=1':''));
    await page.getByRole('heading',{name:'나의 적성 모의고사',exact:true}).waitFor();
    await page.getByRole('heading',{name:'인적성 수강 안내',exact:true}).waitFor();

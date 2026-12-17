@@ -440,6 +440,8 @@ function openStudyCafeAdminPreview() {
   let fitZoom = 0;
   let requestedZoom = 0;
   let zoom = 0;
+  let drag = null;
+  let suppressDragClick = false;
   let selectedSeat = null;
   let renderedScene = null;
   let renderedRoomIndex = -1;
@@ -455,7 +457,7 @@ function openStudyCafeAdminPreview() {
     className: "study-cafe-admin-scene-viewport",
     tabIndex: 0,
     ariaLabel: "3D 열람실",
-    "aria-description": "마우스 휠로 확대하거나 축소할 수 있습니다.",
+    "aria-description": "드래그로 화면을 이동하고 마우스 휠로 확대하거나 축소할 수 있습니다.",
   }, canvas);
   const status = el("p", { className: "study-cafe-admin-scene-status", role: "status" });
   const detail = el("div", { className: "study-cafe-admin-seat-detail" });
@@ -480,7 +482,11 @@ function openStudyCafeAdminPreview() {
     },
   }, room.label));
   const shrink = button("축소", "mini-btn", "button", () => changeZoom(zoom / Math.SQRT2));
-  const fit = button("전체 보기", "mini-btn", "button", () => changeZoom(0));
+  const fit = button("전체 보기", "mini-btn", "button", () => {
+    requestedZoom = 0;
+    layout();
+    centerViewport();
+  });
   const enlarge = button("확대", "mini-btn", "button", () => changeZoom(zoom * Math.SQRT2));
   const close = button("닫기", "btn secondary", "button", () => element.close());
   const element = el("dialog", { className: "study-cafe-admin-preview-dialog", "aria-labelledby": "study-cafe-admin-preview-title" }, [
@@ -499,12 +505,20 @@ function openStudyCafeAdminPreview() {
 
   function layout() {
     if (viewport.hidden || !viewport.offsetWidth) return;
+    const firstLayout = zoom === 0;
     fitZoom = Math.max(0.01, Math.min((viewport.offsetWidth - 16) / width, (viewport.offsetHeight - 16) / height, 1));
     zoom = Math.max(fitZoom, Math.min(requestedZoom, maxZoom));
-    canvas.style.width = `${Math.ceil(width * zoom)}px`;
-    canvas.style.height = `${Math.ceil(height * zoom)}px`;
+    // Leave room to drag even when the entire classroom fits inside the viewport.
+    const panMargin = CAFE3D_UNIT * 2;
+    canvas.style.width = `${Math.max(viewport.offsetWidth, Math.ceil(width * zoom)) + panMargin}px`;
+    canvas.style.height = `${Math.max(viewport.offsetHeight, Math.ceil(height * zoom)) + panMargin}px`;
     world.style.transform = `translate(${-centerX * zoom}px, ${-centerY * zoom}px) scale(${zoom})`;
+    if (firstLayout) centerViewport();
     updateZoomButtons();
+  }
+
+  function centerViewport() {
+    viewport.scrollTo((canvas.offsetWidth - viewport.clientWidth) / 2, (canvas.offsetHeight - viewport.clientHeight) / 2);
   }
 
   function changeZoom(value, x = viewport.clientWidth / 2, y = viewport.clientHeight / 2) {
@@ -517,7 +531,8 @@ function openStudyCafeAdminPreview() {
   }
 
   function updateZoomButtons() {
-    shrink.disabled = fit.disabled = viewport.hidden || zoom <= fitZoom;
+    fit.disabled = viewport.hidden || !zoom;
+    shrink.disabled = fit.disabled || zoom <= fitZoom;
     enlarge.disabled = viewport.hidden || !zoom || zoom >= maxZoom;
   }
 
@@ -531,6 +546,46 @@ function openStudyCafeAdminPreview() {
     changeZoom(zoom * Math.exp(-delta / 300), event.clientX - bounds.left - viewport.clientLeft,
       event.clientY - bounds.top - viewport.clientTop);
   }, { passive: false });
+
+  viewport.addEventListener("pointerdown", (event) => {
+    suppressDragClick = false;
+    if (!event.isPrimary || event.button !== 0 || event.pointerType === "touch") return;
+    const bounds = viewport.getBoundingClientRect();
+    if (event.clientX - bounds.left >= viewport.clientLeft + viewport.clientWidth ||
+        event.clientY - bounds.top >= viewport.clientTop + viewport.clientHeight) return;
+    drag = { id: event.pointerId, x: event.clientX, y: event.clientY, left: viewport.scrollLeft, top: viewport.scrollTop, moved: false };
+  });
+  viewport.addEventListener("pointermove", (event) => {
+    if (drag?.id !== event.pointerId) return;
+    const x = event.clientX - drag.x;
+    const y = event.clientY - drag.y;
+    if (!drag.moved) {
+      if (Math.hypot(x, y) < 6) return;
+      drag.moved = true;
+      viewport.setPointerCapture(event.pointerId);
+      viewport.classList.add("is-dragging");
+    }
+    event.preventDefault();
+    viewport.scrollTo(drag.left - x, drag.top - y);
+  });
+  const endDrag = (event) => {
+    if (drag?.id !== event.pointerId) return;
+    suppressDragClick = drag.moved;
+    drag = null;
+    viewport.classList.remove("is-dragging");
+  };
+  viewport.addEventListener("pointerup", endDrag);
+  viewport.addEventListener("pointercancel", endDrag);
+  viewport.addEventListener("lostpointercapture", endDrag);
+  viewport.addEventListener("pointerleave", (event) => {
+    if (!drag?.moved) endDrag(event);
+  });
+  viewport.addEventListener("click", (event) => {
+    if (!suppressDragClick || event.detail === 0) return;
+    suppressDragClick = false;
+    event.preventDefault();
+    event.stopPropagation();
+  }, { capture: true });
 
   function getSeatRecord(seatNumber) {
     return studyCafeAdminState.data?.members?.find((member) => member.locationType === "public" && member.seatNumber === seatNumber);
@@ -2950,6 +3005,7 @@ function photoMiniList(photos = []) {
 
 function renderStudentsAdmin() {
   if (!hasTeacherPermission("students.read")) return renderForbidden();
+  if (studentPersonHistory && isTeacherAdmin()) return renderStudentPersonHistory();
   return el("div", { className: "grid" }, [
     renderOnlineManagedStudyCafeTogglePanel(),
     renderLectureApplicationsAdminPanel(),

@@ -63,7 +63,7 @@ const MASTER_STUDENT_MODES = Object.freeze({
 });
 let masterStudentModeChanging = false;
 const STUDENT_CATEGORY_ROUTES = {
-  offline: new Set(["home", "student", "student-verify", "student-return", "student-done", "attendance", "grades", "mypage", "push-settings", "other-settings", "notices"]),
+  offline: new Set(["home", "student", "student-verify", "student-return", "student-done", "attendance", "grades", "mypage", "push-settings", "other-settings", "notifications", "notices"]),
   online_managed: new Set(["home", "study-todo", "study-cafe", "study-character", "study-shop", "feedback", "grades", "mypage", "push-settings", "other-settings", "notifications", "notices"]),
   lecture: new Set(["home", "curriculum", "study-todo", "study-cafe", "feedback", "question-board", "inquiry-board", "study-ranking", "study-timer", "study-character", "study-shop", "mypage", "faq", "push-settings", "other-settings", "notifications", "notices"]),
 };
@@ -1231,6 +1231,11 @@ function renderStudentAuth() {
       trackField.hidden = true;
       customTrackField.hidden = true;
       genderField.hidden = true;
+      // 숨긴 칸이 필수 확인에 걸리지 않게 한다.
+      trackSelect.disabled = true;
+      genderSelect.disabled = false;
+      genderSelect.value = "남";
+      phoneField.hidden = true;
       studentNameNode.textContent = `${selectedStudent.name} 선생님`;
       authTitle.textContent = "선생님 로그인";
       authDescription.textContent = "등록번호와 비밀번호로 수강생 앱을 이용합니다.";
@@ -1255,6 +1260,8 @@ function renderStudentAuth() {
     const hasRegisteredTrack = Boolean((selectedStudent.appRegisteredAt || approvedLectureStudent || approvedApplicationStudent) && registeredTrack);
     const hasRegisteredGender = Boolean((selectedStudent.appRegisteredAt || approvedLectureStudent || approvedApplicationStudent) && registeredGender);
 
+    // 신청서로 승인된 학생은 번호가 이미 있고, 가입을 마친 학생은 로그인만 하면 된다.
+    phoneField.hidden = Boolean(selectedStudent.appRegisteredAt || approvedLectureStudent || approvedApplicationStudent);
     trackSelect.disabled = hasRegisteredTrack;
     customTrackInput.disabled = hasRegisteredTrack;
     genderSelect.disabled = hasRegisteredGender;
@@ -1270,7 +1277,7 @@ function renderStudentAuth() {
         customTrackField.hidden = false;
       }
     }
-    if (registeredGender) genderSelect.value = registeredGender;
+    genderSelect.value = registeredGender;
     studentNameNode.textContent = selectedStudent.name;
     lookupResult.className = "student-auth-result success";
     lookupResult.textContent = selectedStudent.appRegisteredAt
@@ -1294,16 +1301,23 @@ function renderStudentAuth() {
     customTrackField.hidden = trackSelect.value !== "기타";
     if (customTrackField.hidden) customTrackInput.value = "";
   });
-  const genderSelect = select("gender", ["남", "여"]);
+  const genderSelect = select("gender", ["", "남", "여"]);
+  genderSelect.options[0].textContent = "성별을 선택하세요";
+  genderSelect.options[0].disabled = true;
+  genderSelect.value = "";
   const passwordInput = input("password", "password", "비밀번호");
 
   const trackField = field("직렬", trackSelect);
   const genderField = field("성별", genderSelect);
+  const phoneInput = el("input", { name: "phone", type: "tel", inputMode: "numeric", autocomplete: "tel", placeholder: "010-1234-5678", maxLength: 13 });
+  const phoneField = field("휴대폰 번호", phoneInput, "", "본인 확인과 수강 이력 관리에 사용합니다.");
+  phoneField.hidden = true;
   profileArea.append(
     field("이름", studentNameNode),
     trackField,
     customTrackField,
     genderField,
+    phoneField,
     field("본인 비밀번호", passwordInput, "", "다음 접속 때 본인 확인에 사용합니다."),
     identityPhotoField.node
   );
@@ -1361,12 +1375,15 @@ function renderStudentAuth() {
     const profiles = ensureStudentProfiles();
     const existingProfile = profiles[studentId];
     const registeredTrack = normalizeCoastGuardTrack(selectedStudent.track || existingProfile?.initialTrack || existingProfile?.track);
-    const finalTrack = registeredTrack || resolveStudentTrack(data.track, data.customTrack);
-    const finalGender = selectedStudent.gender || existingProfile?.gender || data.gender;
+    // 잠긴 칸은 data에 없으므로 저장된 값을 쓰고, 처음 가입할 때는 본인이 고른 값을 쓴다.
+    const finalTrack = trackSelect.disabled ? registeredTrack : resolveStudentTrack(data.track, data.customTrack);
+    const finalGender = data.gender || selectedStudent.gender || existingProfile?.gender;
     if (!data.password) return notify("비밀번호를 입력해주세요.");
     if (!finalTrack || !finalGender) {
       return notify("직렬, 성별, 비밀번호를 모두 입력해주세요.");
     }
+    const phone = phoneField.hidden ? "" : phoneInput.value.replace(/\D/g, "");
+    if (!phoneField.hidden && !/^01\d{8,9}$/.test(phone)) return notify("휴대폰 번호를 확인해주세요. 예: 010-1234-5678");
     if (identityPhotoField.required && !identityPhotoField.dataUrl && !identityPhotoField.deferred) return notify("사진을 선택하거나 나중에 등록을 선택해주세요.");
 
     const passwordHash = await hashStudentPassword(data.password);
@@ -1383,6 +1400,7 @@ function renderStudentAuth() {
         deviceToken,
         track: finalTrack,
         gender: finalGender,
+        phone,
         identityPhoto: identityPhotoField.dataUrl || undefined,
         deferIdentityPhoto: identityPhotoField.deferred,
       });
@@ -2302,7 +2320,7 @@ async function isStudentEnrollmentEnded(studentId) {
   }
 }
 
-async function registerStudentDeviceWithServer({ studentId, passwordHash, deviceToken, track, gender, identityPhoto, deferIdentityPhoto }) {
+async function registerStudentDeviceWithServer({ studentId, passwordHash, deviceToken, track, gender, phone, identityPhoto, deferIdentityPhoto }) {
   const response = await fetch("/api/student-devices", {
     method: "POST",
     credentials: "same-origin",
@@ -2315,6 +2333,7 @@ async function registerStudentDeviceWithServer({ studentId, passwordHash, device
       deviceLabel: getStudentDeviceLabel(),
       track,
       gender,
+      ...(phone ? { phone } : {}),
       identityPhoto,
       deferIdentityPhoto,
       client: {
@@ -3372,7 +3391,6 @@ function renderStudentHome() {
   if (getStudentCategory(student) === "lecture") return renderLectureStudentHome(student);
   if (typeof isOnlineManagedTasksStudent === "function" && isOnlineManagedTasksStudent(student)) return renderOnlineManagedHome(student);
   const onlineMode = isOnlineStudentExperience(student);
-  const dday = onlineMode ? null : getAdminStudentDday();
   const activeOuting = !onlineMode && student ? getActiveOuting(student.id) : null;
   const todayAttendance = !onlineMode && student ? getStudentAttendanceForDate(student.id) : null;
   const holiday = onlineMode ? null : getAttendanceHoliday();
@@ -3381,15 +3399,6 @@ function renderStudentHome() {
   const homeAction = getStudentHomeAction(activeOuting);
   return el("div", { className: "grid student-view student-home" }, [
     renderStudentIdentityPhotoReminder(student),
-    dday
-      ? el("section", { className: "student-dday-card" }, [
-          el("div", {}, [
-            el("span", {}, dday.label),
-            el("strong", {}, formatDday(dday.date)),
-          ]),
-          el("p", {}, `${formatExamDate(dday.date)} 시험 기준`),
-        ])
-      : null,
     onlineMode && getStudentCategory(student) === "online_managed" ? renderOnlineManagedDdayButton(student) : null,
     onlineMode ? renderStudyCafeHomeCard(student) : null,
     getStudentCategory(student) === "online_managed" && typeof isOnlineManagedCurriculumPending === "function" && isOnlineManagedCurriculumPending()
@@ -5305,10 +5314,11 @@ function updateStudentNotificationBadge(student = getAuthedStudent()) {
     badge.hidden = unreadCount === 0;
     badge.textContent = unreadCount > 9 ? "9+" : String(unreadCount);
   });
+  if (document.body.classList.contains("student-offline-mode")) omSyncHeaderBell();
 }
 
 function ensureStudentNotificationInboxLoaded(student = getAuthedStudent(), options = {}) {
-  if (!student?.id || !isOnlineStudentExperience(student)) return;
+  if (!student?.id || (!isOnlineStudentExperience(student) && getStudentCategory(student) !== "offline")) return;
   const studentId = String(student.id);
   if (studentNotificationInboxState.studentId !== studentId) {
     studentNotificationInboxState.studentId = studentId;
@@ -5924,7 +5934,10 @@ function updateStudentNavigationVisibility() {
   const onlineMode = lectureMode || onlineManagedMode;
   const studyMode = lectureMode;
   document.body.classList.toggle("student-online-managed-tasks-mode", onlineManagedWhite);
-  if (onlineManagedWhite && typeof omSyncHeaderBell === "function") omSyncHeaderBell();
+  // 오프라인반도 온관반처럼 상단 오른쪽에 디데이와 알림 종을 둔다.
+  const offlineMode = Boolean(student) && category === "offline";
+  document.body.classList.toggle("student-offline-mode", offlineMode);
+  if ((onlineManagedWhite || offlineMode) && typeof omSyncHeaderBell === "function") omSyncHeaderBell();
   document.documentElement.classList.toggle("student-online-mode", onlineMode);
   document.body.classList.toggle("student-online-mode", onlineMode);
   document.body.classList.toggle("student-online-managed-mode", onlineManagedMode);
@@ -5932,7 +5945,7 @@ function updateStudentNavigationVisibility() {
   document.body.classList.toggle("student-study-mode", studyMode);
   syncStudentThemeColor();
   updateStudentDdayHeader();
-  if ((onlineMode || onlineManagedWhite) && student) ensureStudentNotificationInboxLoaded(student);
+  if ((onlineMode || onlineManagedWhite || offlineMode) && student) ensureStudentNotificationInboxLoaded(student);
   else document.querySelectorAll("[data-student-notification-badge]").forEach((badge) => { badge.hidden = true; });
   document.querySelectorAll(".normal-student-footer [data-route]").forEach((item) => {
     const allowedRoutes = getAllowedStudentRoutes(category);

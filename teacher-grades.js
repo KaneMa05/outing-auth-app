@@ -213,8 +213,14 @@ function renderGradeManagementStudentHistoryHeader(student) {
   ]);
 }
 
+// 기수를 옮긴 학생은 지금 기수 명단에 없으므로, 당시 기수로 조회할 때 본인을 더한다.
+function getGradeCohortStudents(student) {
+  const students = getStudentsInCohort(getStudentCohort(student));
+  return students.some((item) => String(item.id) === String(student.id)) ? students : [...students, student];
+}
+
 function getGradeManagementStudentWeeklyHistory(student, exams = []) {
-  const cohortStudents = getStudentsInCohort(getStudentCohort(student));
+  const cohortStudents = getGradeCohortStudents(student);
   const gradeLookup = createWeeklyGradeLookup();
   return exams.map((exam) => {
     const summaries = applyWeeklyGradeRanksByTrack(cohortStudents.map((item) => getWeeklyGradeStudentSummary(exam, item, gradeLookup)));

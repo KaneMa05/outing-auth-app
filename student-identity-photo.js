@@ -82,6 +82,10 @@ function shouldRequireStudentIdentityPhoto(student) {
     && getStudentCategory(student) === 'offline' && !isTeacherAppAccount(student) && !student.appRegisteredAt;
 }
 
+function renderStudentIdentityPhotoButton(file) {
+  return el('label', { className: 'btn secondary identity-photo-button' }, [el('span', {}, '사진 선택'), file]);
+}
+
 function createStudentIdentityPhotoSignupField() {
   let dataUrl = '', required = false, deferred = false, epoch = 0;
   const file = el('input', { id: 'student-signup-identity-photo', type: 'file', accept: 'image/jpeg,image/png,image/webp,image/heic,image/heif', ariaLabel: '가입 본인 사진 선택', disabled: true });
@@ -99,7 +103,7 @@ function createStudentIdentityPhotoSignupField() {
       deferChoice,
     ]),
     el('p', { className: 'identity-photo-guidance' }, '본인의 증명사진 또는 얼굴이 선명하게 보이는 사진을 올려주세요.'),
-    file, preview, message,
+    preview, renderStudentIdentityPhotoButton(file), message,
   ]);
   file.addEventListener('change', async () => {
     if (!required || deferred) return;
@@ -179,8 +183,8 @@ function openStudentIdentityPhotoEditor(onSaved = () => {}) {
   remove.hidden = true;
   const content = el('div', { className: 'identity-photo-editor' }, [
     el('p', { className: 'identity-photo-guidance' }, '본인의 증명사진 또는 얼굴이 선명하게 보이는 사진을 올려주세요.'),
-    el('label', { className: 'identity-photo-picker' }, [el('span', {}, '사진 선택'), file]),
     preview,
+    renderStudentIdentityPhotoButton(file),
     message, remove,
   ]);
   const { modal, confirmButton } = openInfoModal({ title: '본인 사진 등록', content, className: 'identity-photo-modal', confirmLabel: '사진 저장', confirmDisabled: true, onConfirm: async () => {

@@ -392,7 +392,9 @@ assert.match(styleSource, /html\.student-online-mode\s*\{[^}]*background: #0b274
 assert.match(appSource, /function openStudentDdayModal\(\)/);
 assert.match(appSource, /function openAdminStudentDdayModal\(\)/);
 const studentHomeSource = appSource.match(/function renderStudentHome\(\) \{[\s\S]*?\n\}/)?.[0];
-assert.match(studentHomeSource, /getAdminStudentDday\(\)[\s\S]*?student-dday-card[\s\S]*?dday\.label[\s\S]*?formatDday\(dday\.date\)[\s\S]*?formatExamDate\(dday\.date\)/);
+// 오프라인 디데이는 홈 카드가 아니라 상단 알림 종 옆에 한 번만 보인다.
+assert.doesNotMatch(studentHomeSource, /student-dday-card/);
+assert.match(appSource, /classList\.toggle\("student-offline-mode", offlineMode\)/);
 assert.doesNotMatch(studentHomeSource, /COAST_GUARD_EXAM_(DATE|LABEL)/);
 assert.match(appSource, /mode: "custom"[\s\S]*?mode: "admin"/);
 assert.match(indexSource, /<button[^>]*data-online-student-dday[^>]*\bhidden[^>]*>/);

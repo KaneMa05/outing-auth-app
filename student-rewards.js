@@ -9,7 +9,9 @@ const studentRewardsState = {
 function getRewardStudent() {
   const student = getAuthedStudent();
   return APP_MODE !== "teacher" && student && !isTeacherAppAccount(student)
-    && student.className !== "스터디카페 운영계정" ? student : null;
+    && student.className !== "스터디카페 운영계정"
+    // 오프라인반은 포인트를 쓰지 않으므로 지급도 안내도 하지 않는다.
+    && (studentHasStudyCafeAccess(student) || isStudyCafeLocalPreview()) ? student : null;
 }
 
 async function requestStudentRewards(action, payload = {}) {

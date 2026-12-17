@@ -22003,16 +22003,22 @@ body.student-online-mode .info-modal-panel.student-reward-celebration > .btn.sec
   position: relative;
   height: clamp(235px, 65dvh, 640px);
   overflow: auto;
+  overflow-anchor: none;
   overscroll-behavior: contain;
+  scrollbar-width: thin;
+  cursor: grab;
+  user-select: none;
   border: 1px solid #b7d4e6;
   border-radius: 12px;
   background: linear-gradient(#a9d5ee, #dff0f7);
 }
 
 .study-cafe-admin-scene-canvas { position: relative; min-width: 100%; min-height: 100%; overflow: hidden; }
-.study-cafe-admin-scene-canvas .cafe3d-world { left: 50%; top: 50%; cursor: default; }
+.study-cafe-admin-scene-canvas .cafe3d-world { left: 50%; top: 50%; cursor: inherit; }
 .study-cafe-admin-scene-canvas .cafe3d-seat { border: 0; color: #1b2a3a; }
 .study-cafe-admin-scene-canvas .cafe3d-seat.occupied { cursor: pointer; }
+.study-cafe-admin-scene-viewport.is-dragging,
+.study-cafe-admin-scene-viewport.is-dragging .cafe3d-seat.occupied { cursor: grabbing; }
 .study-cafe-admin-scene-canvas .cafe3d-seat:focus-visible {
   outline: 4px solid #20577f;
   outline-offset: 1px;

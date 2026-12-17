@@ -1000,6 +1000,177 @@ function formatStudentPushTarget(message) {
   return "직접 선택";
 }
 
+// null이면 닫힘. { id, data, error }
+let studentPersonHistory = null;
+
+function formatStudentPhone(phone) {
+  return String(phone || "").replace(/^(\d{3})(\d{3,4})(\d{4})$/, "$1-$2-$3") || "휴대폰 번호 없음";
+}
+
+async function openStudentPersonHistory(studentId) {
+  const current = { id: String(studentId), data: null, error: false };
+  studentPersonHistory = current;
+  render();
+  scrollAppToTop();
+  try {
+    const response = await fetch(`/api/students?history=${encodeURIComponent(current.id)}`, { credentials: "same-origin" });
+    const data = await response.json();
+    if (!response.ok || !data.ok) throw new Error(data.error || "student_history_failed");
+    current.data = data;
+  } catch (error) {
+    console.error(error);
+    current.error = true;
+  }
+  if (studentPersonHistory === current) render();
+}
+
+async function saveStudentPerson(body) {
+  const response = await fetch("/api/students", {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || !data.ok) throw new Error(data.error || "student_person_save_failed");
+}
+
+async function updateStudentPerson(body, message) {
+  try {
+    await saveStudentPerson(body);
+  } catch (error) {
+    console.error(error);
+    return notify("저장하지 못했습니다. 잠시 후 다시 시도해주세요.");
+  }
+  closeInfoModal();
+  notify(message);
+  if (studentPersonHistory) openStudentPersonHistory(studentPersonHistory.id);
+}
+
+function openStudentPhoneModal(row) {
+  const phoneInput = input("phone", "tel", "010-1234-5678", row.phone ? formatStudentPhone(row.phone) : "");
+  const form = el("form", { className: "form-grid" }, [
+    field("학생", el("strong", {}, `${row.name} (${row.id})`), "full"),
+    field("휴대폰 번호", phoneInput, "full", "이름과 번호가 같은 다른 기수 학생이 있으면 이력이 자동으로 연결됩니다."),
+    el("div", { className: "attendance-modal-actions field full" }, [
+      button("취소", "btn secondary", "button", closeInfoModal),
+      button("저장", "btn"),
+    ]),
+  ]);
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const phone = phoneInput.value.replace(/\D/g, "");
+    if (!/^01\d{8,9}$/.test(phone)) return notify("휴대폰 번호를 확인해주세요.");
+    updateStudentPerson({ action: "set_phones", phones: [{ id: row.id, phone }] }, "휴대폰 번호를 저장했습니다.");
+  });
+  openInfoModal({ title: "휴대폰 번호", content: form, showConfirm: false });
+}
+
+function formatStudentPersonLabel(row) {
+  return [row.cohort ? `${row.cohort}기` : "", row.id, row.name, getStudentCategoryLabel(row.student_category), row.is_active ? "" : "비활성화"]
+    .filter(Boolean).join(" · ");
+}
+
+function renderStudentPersonHistory() {
+  const { id, data, error } = studentPersonHistory;
+  const header = el("div", { className: "action-row" }, [
+    button("학생 목록으로", "btn secondary", "button", () => {
+      studentPersonHistory = null;
+      render();
+    }),
+  ]);
+  if (error) {
+    return el("div", { className: "grid" }, [header, el("div", { className: "empty" }, [
+      el("p", {}, "학생 이력을 불러오지 못했습니다."),
+      button("다시 불러오기", "btn secondary", "button", () => openStudentPersonHistory(id)),
+    ])]);
+  }
+  if (!data) return el("div", { className: "grid" }, [header, renderDataLoadingState("학생 이력을 불러오는 중입니다.")]);
+
+  const { students, candidates, penalties } = data;
+  return el("div", { className: "grid" }, [
+    header,
+    panel(`${students.find((row) => row.id === id)?.name || "학생"} 통합 이력`, [
+      el("p", { className: "subtle" }, `등록번호 ${students.length}개 · 벌점/상점 기록 ${penalties.length}건`),
+      table(["학생", "휴대폰", "연결 방법", "관리"], students.map((row) => el("tr", {}, [
+        el("td", {}, formatStudentPersonLabel(row)),
+        el("td", {}, formatStudentPhone(row.phone)),
+        el("td", {}, row.id === id ? "조회한 학생" : row.phone_matched ? "휴대폰 번호·이름 일치" : "관리자 확인"),
+        el("td", {}, el("div", { className: "action-row" }, [
+          button(row.phone ? "번호 수정" : "번호 입력", "mini-btn", "button", () => openStudentPhoneModal(row)),
+          row.id !== id && !row.phone_matched
+            ? button("연결 해제", "mini-btn danger", "button", () => {
+                if (confirm(`${formatStudentPersonLabel(row)} 연결을 해제할까요? 기록은 삭제되지 않습니다.`)) {
+                  updateStudentPerson({ action: "unlink_person", id: row.id }, "연결을 해제했습니다.");
+                }
+              })
+            : null,
+        ])),
+      ]))),
+    ]),
+    candidates.length ? panel("같은 학생일 수 있음", [
+      el("p", { className: "subtle" }, "이름만 같은 학생입니다. 본인이 맞는지 확인한 뒤 연결해주세요."),
+      table(["학생", "휴대폰", "관리"], candidates.map((row) => el("tr", {}, [
+        el("td", {}, formatStudentPersonLabel(row)),
+        el("td", {}, formatStudentPhone(row.phone)),
+        el("td", {}, button("같은 학생으로 연결", "mini-btn", "button", () => {
+          if (confirm(`${formatStudentPersonLabel(row)} 학생을 같은 사람으로 연결할까요?`)) {
+            updateStudentPerson({ action: "link_person", id, otherId: row.id }, "같은 학생으로 연결했습니다.");
+          }
+        })),
+      ]))),
+    ]) : null,
+    ...students.map((row) => renderStudentPersonRecords(row, data)),
+  ]);
+}
+
+function renderStudentPersonRecords(row, data) {
+  const penalties = data.penalties.filter((item) => item.student_id === row.id);
+  return panel(formatStudentPersonLabel(row), [
+    el("section", { className: "grade-management-history-section" }, [
+      el("h3", {}, `벌점/상점 (합계 ${penalties.reduce((sum, item) => sum + Number(item.points), 0)}점)`),
+      penalties.length
+        ? table(["일시", "점수", "사유", "처리자"], penalties.map((item) => el("tr", {}, [
+            el("td", {}, formatDateCompact(item.created_at)),
+            el("td", {}, `${item.points}점`),
+            el("td", {}, item.reason || "-"),
+            el("td", {}, item.manager_name || "-"),
+          ])))
+        : el("div", { className: "empty" }, "벌점 기록이 없습니다."),
+    ]),
+    ...renderStudentPersonGrades(row, data.exams),
+  ]);
+}
+
+function renderStudentPersonGrades(row, submittedExams) {
+  const student = findStudent(row.id);
+  if (!student) return [];
+  const examIds = new Set(submittedExams.filter((item) => item.student_id === row.id).map((item) => item.exam_id));
+  const finalRecord = (state.finalExamScores || []).find((record) => String(record.studentId) === row.id);
+  // shortcut: 한 번호로 여러 기수 시험을 본 경우 한 기수만 보여준다. 그런 학생이 생기면 기수별로 나눈다.
+  const examCohort = String((state.exams || []).find((exam) => examIds.has(exam.id))?.cohort || finalRecord?.cohort || "");
+  const gradeStudent = examCohort && examCohort !== getStudentCohort(student)
+    ? { ...student, studentCategory: "online_managed", cohort: examCohort }
+    : student;
+  const exams = examIds.size
+    ? (state.exams || []).filter((exam) => String(exam.cohort || "") === getStudentCohort(gradeStudent))
+        .sort((a, b) => Number(a.weekNumber) - Number(b.weekNumber))
+    : [];
+  const unloaded = exams.filter((exam) => !isTeacherWeeklyGradeSummaryDataLoaded(exam.id));
+  if (unloaded.length) requestTeacherWeeklyGradeSummaryDataForExams(unloaded);
+  return [
+    !exams.length
+      ? el("section", { className: "grade-management-history-section" }, [
+          el("h3", {}, "주간평가 전체 이력"),
+          el("div", { className: "empty" }, "저장된 주간평가 성적이 없습니다."),
+        ])
+      : unloaded.length
+        ? renderDataLoadingState("주간평가 성적을 불러오는 중입니다.")
+        : renderGradeManagementStudentWeeklyHistory(gradeStudent, exams),
+    renderGradeManagementStudentFinalHistory(gradeStudent),
+  ];
+}
+
 function teacherStudentForm() {
   const selected = selectedStudentCohortCount();
   const visibleStudents = getStudentsInCohort(selected.value);
@@ -1022,7 +1193,7 @@ function teacherStudentForm() {
   });
   const rosterInput = el("textarea", {
     name: "roster",
-    placeholder: "1 홍길동\n2 김민지\n3 박서준",
+    placeholder: "1 홍길동 010-1234-5678\n2 김민지 010-2345-6789\n3 박서준",
     rows: 8,
   });
   const form = el("form", { className: "form-grid" }, [
@@ -1031,7 +1202,7 @@ function teacherStudentForm() {
     field("기본 반", input("className", "text", "오프라인반", state.settings.className)),
     field("직렬", trackSelect, "", "선택하면 이번 등록 명단에 동일하게 적용됩니다."),
     customTrackField,
-    field("학생 번호와 이름", rosterInput, "full", "한 줄에 한 명씩 입력하세요. 한 명만 입력하면 단일 등록, 여러 명이면 일괄 등록됩니다."),
+    field("학생 번호와 이름, 휴대폰", rosterInput, "full", "휴대폰 번호를 함께 적으면 다음 기수에서 같은 학생의 이력이 연결됩니다(선택). 한 줄에 한 명씩 입력하세요. 한 명만 입력하면 단일 등록, 여러 명이면 일괄 등록됩니다."),
     el("div", { className: "field full" }, [
       button("학생 등록/수정", "btn"),
       el("p", { className: "subtle" }, "예: 기수 18, 번호 4번은 18004로 저장됩니다. 직렬을 선택하면 이름, 반 정보와 함께 저장됩니다."),
@@ -1047,6 +1218,7 @@ function teacherStudentForm() {
     const studentCategory = normalizeStudentCategory(data.studentCategory) || "offline";
     const parsed = parseStudentRoster(data.roster, cohort, studentCategory);
     if (!parsed.length) return notify("등록할 학생 번호와 이름을 입력해주세요.");
+    if (parsed.some((student) => /\d{3}/.test(student.name))) return notify("휴대폰 번호 형식을 확인해주세요. 예: 1 홍길동 010-1234-5678");
     const track = resolveStudentTrack(data.track, data.customTrack);
     if (data.track && !track) return notify("기타 직렬을 입력해주세요.");
     submitButton.disabled = true;
@@ -1056,9 +1228,20 @@ function teacherStudentForm() {
       selectedStudentCohort = cohort;
       await saveStudentsToRemote(parsed.map((student) => student.id));
       saveState({ skipRemote: true });
+      const phones = parsed.filter((student) => student.phone).map(({ id, phone }) => ({ id, phone }));
+      let phonesSaved = true;
+      if (phones.length) {
+        try {
+          await saveStudentPerson({ action: "set_phones", phones });
+        } catch (error) {
+          console.error(error);
+          phonesSaved = false;
+        }
+      }
       form.reset();
       render();
-      notify("학생 " + result.created + "명 등록, " + result.updated + "명 수정되었습니다.");
+      notify("학생 " + result.created + "명 등록, " + result.updated + "명 수정되었습니다."
+        + (phonesSaved ? "" : " 휴대폰 번호는 저장하지 못했습니다. 관리 → 통합 이력에서 다시 입력해주세요."));
     } catch (error) {
       console.error(error);
       notify("학생 등록 정보를 저장하지 못했습니다. 잠시 후 다시 시도해주세요.");
@@ -1111,6 +1294,7 @@ function renderStudentAdminActionMenu(student, profile) {
       el("summary", { className: "mini-btn student-action-menu-trigger" }, "관리"),
       el("div", { className: "student-action-menu-list" }, [
         button("미리보기", "student-action-menu-item", "button", () => openStudentPreview(student.id)),
+        isTeacherAdmin() ? button("통합 이력", "student-action-menu-item", "button", () => openStudentPersonHistory(student.id)) : null,
         button("기기 이력", "student-action-menu-item", "button", () => openStudentRegistrationHistory(student.id)),
       ]),
     ]);
@@ -1119,6 +1303,7 @@ function renderStudentAdminActionMenu(student, profile) {
     el("summary", { className: "mini-btn student-action-menu-trigger" }, "관리"),
     el("div", { className: "student-action-menu-list" }, [
       button("미리보기", "student-action-menu-item", "button", () => openStudentPreview(student.id)),
+      isTeacherAdmin() ? button("통합 이력", "student-action-menu-item", "button", () => openStudentPersonHistory(student.id)) : null,
       isTeacherAdmin() && getStudentCategory(student) === "offline"
         ? button("본인 사진 확인", "student-action-menu-item", "button", () => openAdminStudentIdentityPhoto(student.id))
         : null,
@@ -2192,7 +2377,7 @@ function hasTeacherPreviewFinalScore(record) {
 }
 
 function getTeacherPreviewFinalSummary(student, round) {
-  const students = getStudentsInCohort(getStudentCohort(student));
+  const students = getGradeCohortStudents(student);
   const records = getFinalMockScoreRecords(round);
   const participants = getFinalMockGradeParticipants(getStudentCohort(student), students, records);
   const summaries = applyGradeRanksByTrack(participants.map((item) => getFinalMockGradeStudentSummary(item, records)));
@@ -2517,12 +2702,14 @@ function parseStudentRoster(value, cohort, studentCategory = "offline") {
     .split(/\r?\n/)
     .map((line) => line.trim())
     .filter(Boolean)
-    .map((line) => {
+    .map((rawLine) => {
+      const phoneText = rawLine.match(/[\s,]+(01\d[-\s]?\d{3,4}[-\s]?\d{4})$/);
+      const line = phoneText ? rawLine.slice(0, phoneText.index) : rawLine;
       const parts = line.includes(",") || line.includes("\t") ? line.split(/[,\t]/) : line.split(/\s+/);
       const studentNumber = Number((parts.shift() || "").trim());
       const name = parts.join(" ").trim();
       if (!Number.isInteger(studentNumber) || studentNumber < 1 || studentNumber > 999 || !name) return null;
-      return { id: buildStudentId(cohort, studentNumber), name };
+      return { id: buildStudentId(cohort, studentNumber), name, ...(phoneText ? { phone: phoneText[1].replace(/\D/g, "") } : {}) };
     })
     .filter(Boolean);
 }

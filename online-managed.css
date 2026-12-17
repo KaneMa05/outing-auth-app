@@ -325,8 +325,10 @@ body.student-online-managed-tasks-mode:not(.student-online-mode) .student-study-
 .om-home .student-study-cafe-card > .btn { width: 100%; min-height: 44px; }
 .om-dday-button { width: 100%; text-align: left; font: inherit; cursor: pointer; }
 .om-brand-bell { display: none; }
+body.student-offline-mode .om-brand-bell,
 body.student-online-managed-tasks-mode:not(.student-online-mode) .om-brand-bell { display: grid; }
-.om-brand-dday { display: none; }
+.brand .om-brand-dday { display: none; }
+body.student-offline-mode .brand .om-brand-dday:not([hidden]),
 body.student-online-managed-tasks-mode:not(.student-online-mode) .brand .om-brand-dday:not([hidden]) { display: block; margin: 0 0 0 auto; color: #06386f; font-size: 15px; font-weight: 800; white-space: nowrap; }
 .om-brand-dday:not([hidden]) + .om-brand-bell { margin-left: 0; }
 .brand .om-bell span { margin-top: 0; }

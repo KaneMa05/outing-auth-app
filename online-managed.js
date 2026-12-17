@@ -278,7 +278,7 @@ function renderOmTodayDoneCard(tasks) {
 }
 
 // 시안의 상단 헤더는 앱 공통 상단(.sidebar의 '론박스터디 · 관리반 학생 전용')이다. 같은 헤더를 화면 안에 또 그리지 않고,
-// 과제 기능이 켜진 온관반 학생에게만 그 오른쪽에 알림 종을 붙인다(CSS가 이 모드에서만 보이게 한다).
+// 과제 기능이 켜진 온관반 학생과 오프라인반 학생에게만 그 오른쪽에 알림 종을 붙인다(CSS가 이 모드에서만 보이게 한다).
 function omSyncHeaderBell() {
   const brand = document.querySelector(".sidebar .brand");
   if (!brand) return null;
@@ -293,11 +293,12 @@ function omSyncHeaderBell() {
   // 디데이는 종 왼쪽에 작게. 과제 기능이 없는 온관반은 홈에 D-day 카드가 따로 있어 숨긴다.
   const dday = getAdminStudentDday();
   const ddayChip = brand.querySelector(".om-brand-dday");
-  ddayChip.hidden = !isOnlineManagedTasksStudent();
+  const tasksStudent = isOnlineManagedTasksStudent();
+  ddayChip.hidden = !tasksStudent && getStudentCategory(getAuthedStudent()) !== "offline";
   ddayChip.textContent = formatDday(dday.date);
   ddayChip.title = `${dday.label} ${formatExamDate(dday.date)}`;
   // 빨간 점은 알림 화면에서 아직 보지 않은 과제 알림이나 읽지 않은 받은 알림이 있을 때만 보인다.
-  const unseen = (omState.data ? omUnseenNotices(omNotices(omState.data)).length : 0) + omUnreadInboxCount();
+  const unseen = (tasksStudent && omState.data ? omUnseenNotices(omNotices(omState.data)).length : 0) + omUnreadInboxCount();
   bell.querySelector(".om-bell-dot").hidden = !unseen;
   bell.setAttribute("aria-label", unseen ? `새 알림 ${unseen}건` : "알림");
   return null;

@@ -9,15 +9,16 @@
 .identity-photo-signup .identity-photo-guidance,.identity-photo-editor .identity-photo-guidance{margin:0;color:#64748b;font-size:13px;font-weight:400;line-height:1.6}
 .identity-photo-signup-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .identity-photo-signup-title{font-size:14px;font-weight:600;color:#52677a;cursor:pointer}
-.identity-photo-signup > input{width:100%;min-width:0;font-weight:400}
-.identity-photo-signup > input[type="file"]:disabled{opacity:.55;background:#f1f5f9;border-color:#e2e8f0;color:#94a3b8;cursor:not-allowed}
+.identity-photo-button{position:relative;display:flex;align-items:center;justify-content:center;width:100%;box-sizing:border-box;overflow:hidden;cursor:pointer}
+.identity-photo-button input{position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0;opacity:0;cursor:pointer}
+.identity-photo-button:focus-within{outline:2px solid #174d79;outline-offset:2px}
+.identity-photo-button:has(input:disabled){opacity:.5}
+.identity-photo-button input:disabled{cursor:not-allowed}
 .identity-photo-signup-head .identity-photo-defer{display:inline-flex;align-items:center;gap:7px;min-height:32px;margin:0;color:#64748b;font-size:13px;font-weight:500;white-space:nowrap;cursor:pointer}
 .identity-photo-defer input{appearance:auto;flex:0 0 16px;width:16px;height:16px;min-height:0;margin:0;padding:0;accent-color:#174d79;box-shadow:none;cursor:pointer}
 .identity-photo-status-modal{width:min(600px,calc(100vw - 32px));max-height:85dvh;overflow:auto;box-sizing:border-box}
 .identity-photo-status-list{display:grid;gap:12px;min-width:0}
 .identity-photo-modal{width:min(440px,calc(100vw - 32px));max-height:85dvh;overflow:auto;box-sizing:border-box}
-.identity-photo-picker{display:grid;gap:8px;font-size:14px;font-weight:600}
-.identity-photo-picker input{width:100%;min-width:0;font-weight:400}
 .identity-photo-selection{display:block;width:140px;height:180px;object-fit:contain;background:#f1f5f9;border-radius:12px;justify-self:center}
 .identity-photo-selection[hidden]{display:none}
 .identity-photo-message{color:#52677a;font-size:13px!important}

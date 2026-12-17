@@ -12,7 +12,7 @@ const MASTER_STUDENT_ID = "99001";
 const MASTER_STUDENT_CATEGORIES = new Set(["offline", "online_managed", "lecture"]);
 const { createPhotoRegistration } = require('../lib/student-identity-photo-registration.cjs');
 
-function createHandler({manage=args=>requestSupabase('POST','rpc/student_device_manage',args),register=registerRemoteDevice,validateDevice=validateRemoteDevice,isEnrollmentEnded=loadEnrollmentEnded,findNewNumber=loadNewStudentNumber,revokeDevice=revokeRemoteDevice,listDevices=loadActiveDevices,photoRegistration=createPhotoRegistration()}={}) {
+function createHandler({manage=args=>requestSupabase('POST','rpc/student_device_manage',args),register=registerRemoteDevice,validateDevice=validateRemoteDevice,isEnrollmentEnded=loadEnrollmentEnded,findNewNumber=loadNewStudentNumber,revokeDevice=revokeRemoteDevice,listDevices=loadActiveDevices,savePhone=saveStudentPhone,photoRegistration=createPhotoRegistration()}={}) {
 return async function handler(req, res) {
   if (req.method !== "POST") {
     res.setHeader("Allow", "POST");
@@ -197,6 +197,12 @@ return async function handler(req, res) {
       return;
     }
 
+    // 이전 버전 앱은 번호를 보내지 않으므로 없으면 그대로 등록한다.
+    const phone = String(body.phone || "").replace(/\D/g, "");
+    if (phone && !/^01[0-9]{8,9}$/.test(phone)) {
+      res.status(400).json({ ok: false, error: "invalid_phone" });
+      return;
+    }
     const photo = await photoRegistration.prepare(studentId, body.identityPhoto, body.deferIdentityPhoto === true);
     const result = await register({
       studentId,
@@ -222,6 +228,8 @@ return async function handler(req, res) {
       return;
     }
 
+    // 기기 등록은 이미 끝났으므로 번호 저장 실패로 가입을 막지 않는다. 빠진 번호는 관리자가 입력할 수 있다.
+    if (phone) await savePhone(studentId, phone).catch((error) => console.error("student_phone_save_failed", error.message));
     await photoRegistration.complete(studentId, photo);
     res.status(200).json({
       ok: true,
@@ -283,6 +291,10 @@ async function loadActiveDevices(studentId, currentTokenHash = "") {
     lastUsedAt: device.last_used_at || "",
     isCurrent: Boolean(currentTokenHash && device.device_token_hash === currentTokenHash),
   }));
+}
+
+async function saveStudentPhone(studentId, phone) {
+  await requestSupabase("PATCH", `students?id=eq.${encodeURIComponent(studentId)}&is_active=eq.true&account_type=eq.student`, { phone }, { Prefer: "return=minimal" });
 }
 
 async function loadEnrollmentEnded(studentId) {
