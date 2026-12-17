@@ -9,15 +9,23 @@ function disposeStudentPhotoAlbum() {
 function renderStudentPhotoAlbum() {
   if (!isTeacherAdmin()) { disposeStudentPhotoAlbum(); return renderForbidden(); }
   const students = state.students.filter(student => getStudentCategory(student) === 'offline' && student.isActive !== false && !isTeacherAppAccount(student))
+    .map(student => ({
+      id: student.id,
+      name: student.name,
+      className: student.className || '',
+      cohort: getStudentCohort(student),
+      gender: String(student.gender || getStudentProfileForTeacher(student.id)?.gender || '').trim(),
+      track: getTeacherStudentRegisteredTrack(student),
+    }))
     .sort((a, b) => String(a.id).localeCompare(String(b.id), 'ko-KR', { numeric: true }));
-  const key = JSON.stringify(students.map(student => [student.id, student.name, student.className, getStudentCohort(student), student.track]));
+  const key = JSON.stringify(students);
   if (studentPhotoAlbumView?.key === key) return studentPhotoAlbumView.node;
   disposeStudentPhotoAlbum();
   let disposed = false, observer = null, active = 0, confirmedCount = null;
   const queue = [], cards = [], statuses = new Map();
   const filters = studentPhotoAlbumFilters;
   const search = el('input', { type: 'search', placeholder: '이름 · 등록번호 검색', ariaLabel: '학생 사진 검색', value: filters.query });
-  const cohorts = [...new Set(students.map(student => String(getStudentCohort(student) || '')).filter(Boolean))].sort((a,b) => Number(b)-Number(a));
+  const cohorts = [...new Set(students.map(student => student.cohort).filter(Boolean))].sort((a,b) => Number(b)-Number(a));
   const classes = [...new Set(students.map(student => student.className || '').filter(Boolean))].sort((a,b) => a.localeCompare(b,'ko-KR'));
   const cohort = el('select', { ariaLabel: '학생 사진 기수' }, [el('option', { value: '' }, '전체 기수'), ...cohorts.map(value => el('option', { value }, `${value}기`))]);
   const classSelect = el('select', { ariaLabel: '학생 사진 반' }, [el('option', { value: '' }, '전체 반'), ...classes.map(value => el('option', { value }, value))]);
@@ -60,7 +68,7 @@ function renderStudentPhotoAlbum() {
       const student = card.student;
       card.node.hidden = Boolean(
         query && !`${student.name} ${student.id}`.toLowerCase().includes(query)
-        || filters.cohort && String(getStudentCohort(student)) !== filters.cohort
+        || filters.cohort && student.cohort !== filters.cohort
         || filters.className && student.className !== filters.className
         || filters.status === 'registered' && !card.registered
         || filters.status === 'missing' && card.registered
@@ -116,6 +124,10 @@ function renderStudentPhotoAlbum() {
         el('div', { className: 'student-photo-album-name' }, [el('strong', {}, student.name), el('span', { className: 'student-photo-album-badge ' + (registered ? 'is-registered' : 'is-missing') }, registered ? '등록' : '미등록')]),
         el('span', { className: 'student-photo-album-id' }, student.id),
         el('small', {}, student.className || '오프라인반'),
+        el('dl', { className: 'student-photo-album-details' }, [
+          el('dt', {}, '성별'), el('dd', {}, student.gender || '미입력'),
+          el('dt', {}, '직렬'), el('dd', {}, student.track || '미입력'),
+        ]),
       ]),
     ]);
     return card;

@@ -18,6 +18,18 @@ const output=path.resolve('.tmp/student-photo-album-qa');fs.mkdirSync(output,{re
     assert.equal(await page.locator('.student-photo-album-metric.registered strong').innerText(),'8명');
     assert.equal(await page.locator('.student-photo-album-metric.missing strong').innerText(),'4명');
     assert.equal(await page.locator('.student-photo-album-image').evaluateAll(images=>images.every(image=>image.src.startsWith('data:image/jpeg;base64,'))),true);
+    const details = (id) => page.locator(`[data-student-id="${id}"] .student-photo-album-details`);
+    assert.deepEqual(await details('18001').locator('dt, dd').allTextContents(), ['성별', '미입력', '직렬', '경찰직 - 공채(순경)']);
+    assert.deepEqual(await details('18004').locator('dd').allTextContents(), ['남', '경찰직 - 공채(순경)']);
+    await page.evaluate(() => {
+      findStudent('18001').gender = '여';
+      findStudent('18004').track = '';
+      findStudent('18008').track = '';
+      render();
+    });
+    await details('18001').getByText('여', { exact: true }).waitFor();
+    assert.deepEqual(await details('18004').locator('dd').allTextContents(), ['남', '경찰직 - 공채(순경)']);
+    assert.deepEqual(await details('18008').locator('dd').allTextContents(), ['미입력', '미입력']);
     await page.screenshot({path:path.join(output,'album-desktop.png'),fullPage:true});
     await page.locator('[data-filter="missing"]').click();assert.equal(await page.locator('.student-photo-album-card:visible').count(),4);
     await page.locator('[data-filter="registered"]').click();assert.equal(await page.locator('.student-photo-album-card:visible').count(),8);

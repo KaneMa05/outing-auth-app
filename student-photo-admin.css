@@ -40,5 +40,8 @@ button.student-photo-album-portrait{cursor:zoom-in}
 .student-photo-album-badge.is-missing{color:#96712e;background:#fff4dd}
 .student-photo-album-id{font-size:12px;color:#536f86;font-variant-numeric:tabular-nums}
 .student-photo-album-caption small{font-size:11px;color:#8a97a4}
+.student-photo-album-details{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:4px 8px;margin:2px 0 0;font-size:11px;line-height:1.45}
+.student-photo-album-details dt{color:#627488}
+.student-photo-album-details dd{margin:0;color:#233e54;word-break:keep-all;overflow-wrap:anywhere}
 .student-photo-album-empty{padding:48px 20px;text-align:center;border:1px dashed #d3dee7;border-radius:16px;color:#72879a;background:#f9fbfc}
 @media(max-width:650px){.student-photo-album{gap:16px}.student-photo-album-heading h2{font-size:24px}.student-photo-album-metrics{gap:8px}.student-photo-album-metric{display:grid;gap:8px;padding:13px}.student-photo-album-metric > strong{font-size:22px}.student-photo-album-search{grid-template-columns:1fr 1fr}.student-photo-album-search input{grid-column:1/-1}.student-photo-album-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.student-photo-album-caption{padding:10px}.student-photo-album-name{align-items:flex-start}.student-photo-album-name strong{font-size:14px}}
