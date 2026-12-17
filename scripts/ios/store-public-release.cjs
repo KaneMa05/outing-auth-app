@@ -2,7 +2,7 @@
 // Runs only with the existing protected App Store Connect environment. Never log
 // review credentials, private signing keys, tokens or raw response payloads.
 const {createPrivateKey,sign}=require('node:crypto');
-const APP='6827374000',VERSION='1.2.2',BUILD='33',UNSHIPPED=[];
+const APP='6827374000',VERSION='1.2.3',BUILD='35',UNSHIPPED=[];
 // Store metadata and reviewer access are inherited from the newest version Apple has released.
 const RELEASED=['READY_FOR_DISTRIBUTION','READY_FOR_SALE'];
 function newerVersion(a,b){const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<3;i++)if((x[i]||0)!==(y[i]||0))return (x[i]||0)>(y[i]||0);return false;}
@@ -38,7 +38,7 @@ async function inspect(api){
  const summary={app:APP,version:VERSION,build:BUILD,baselineVersion:baseline.attributes.versionString,baselineState:baseline.attributes.appVersionState||baseline.attributes.appStoreState,versionState:current?.attributes.appVersionState||current?.attributes.appStoreState||'NOT_CREATED',releaseType:current?.attributes.releaseType||null,buildState:build?.attributes.processingState||'NOT_UPLOADED',baselineReview:{loginRequired:oldReview?.attributes.demoAccountRequired,credentialsPresent:!!(oldReview?.attributes.demoAccountName&&oldReview?.attributes.demoAccountPassword)},locales:oldLocales.map(l=>({locale:l.record.attributes.locale,descriptionPresent:!!l.record.attributes.description,screenshots:l.screenshots})),newLocales:newLocales.map(l=>({locale:l.record.attributes.locale,screenshots:l.screenshots})),submissions:submissions.data.map(s=>({id:s.id,state:s.attributes.state}))};
  console.log(JSON.stringify(summary));return {baseline,current,build,oldLocales,oldReview,newLocales,newReview,submissions:submissions.data,summary};
 }
-const notes="1.2.2 gives the camera preview more room during live mock interview preparation. Tap AI Analysis Information (AI 분석 안내) to read the full disclosure, open the privacy policy, and provide the consent required to start the interview.\n\n";
+const notes="1.2.3 sets Korean as the app language so iOS system menus, such as the photo picker shown when a student selects a profile photo at sign-up, appear in Korean. No new permissions or data collection. Existing reviewer access instructions and full student app behavior remain unchanged.\n\n";
 // Each release prepends a "1.1.x ..." paragraph to the inherited review notes. Drop the oldest
 // of those release paragraphs until the notes fit Apple's limit; every other paragraph
 // (reviewer access instructions) is kept as is.
