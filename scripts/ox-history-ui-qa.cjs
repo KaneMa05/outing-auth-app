@@ -19,10 +19,12 @@ async function request(action,body){
   }
   const q=records.find(q=>q.id===body.questionId),p=progress.find(p=>p.question_id===q.id),n=notes.find(n=>n.question_id===q.id);
   if(action==='note'){if('mastered' in body)n.mastered_version=body.mastered?1:null;return {note:{...n}};}
-  if(action==='detail')return {question:{...q},note:{...n}};
+  if(action==='detail')return {question:{...q},note:n&&{...n},statistics:{answered:10,wrong:4}};
   if(action==='submit'){p.answer=body.answer;p.correct=body.answer==='O';const c=attemptCounts[q.id];c.attempts++;if(p.correct)c.correct++;else c.wrong++;if(!p.correct){p.wrong_count++;n.mastered_version=null;}return {question:{...q},progress:{...p},note:{...n},statistics:{answered:10,wrong:4},attemptCounts:{[q.id]:{...c}}};}
   throw Error('Unexpected request: '+action);
 }
+window.addSolved=count=>{for(let i=0;i<count;i++){const id='q'+(20+i);records.push({...records[0],id,number:21+i,prompt:'검증용 지문 '+(21+i)});progress.push({question_id:id,answer:'O',correct:true,wrong_count:0,answered_at:new Date(Date.UTC(2026,11,17,0,i)).toISOString()});attemptCounts[id]={attempts:1,correct:1,wrong:0};}};
+window.removeSolved=()=>{records.length=20;progress.length=20;for(const id of Object.keys(attemptCounts))if(Number(id.slice(1))>=20)delete attemptCounts[id];};
 window.show=(category='lecture')=>{
   document.body.className=category==='offline'?'student-mode':'student-mode student-online-mode'+(category==='lecture'?' student-lecture-mode':'');
   mount(document.querySelector('#host'),{bootstrap:{catalog:{collections:[{id:'criminal-law',name:'형법',scope:'형법',accessible:true}],chapters:[{id:'c',collection_id:'criminal-law',display_name:'형법의 적용범위',part_title:'형법총론',question_count:50}],questions:records.map(q=>({id:q.id,chapter_id:q.chapter_id,version:1,number:q.number}))},progress:structuredClone(progress),notes:structuredClone(notes),attemptCounts:structuredClone(attemptCounts),todayCount:20},request});
@@ -96,6 +98,25 @@ const delay=ms=>new Promise(r=>setTimeout(r,ms));
     await click('[data-action="answer"][data-answer="X"]');await wait("document.querySelector('.ox-incorrect')");await wait("document.querySelector('.ox-grade-mark')?.naturalWidth===108");
     await click('[data-action="leave"]');await wait("document.querySelector('[data-review-question]')");
     assert.equal(await evaluate("document.querySelector('[data-action=master]').textContent"),'복습 완료','new wrong clears completion');
+    // Solved list: correct answers never bookmarked are reachable and load one page at a time.
+    await evaluate("addSolved(25);show('lecture')");await click('.ox-nav [data-ox-route="review"]');await wait("document.querySelector('[data-mode=solved]')");
+    const solvedFrom=await evaluate('calls.length');
+    await click('[data-action="review-mode"][data-mode="solved"]');await wait("document.querySelectorAll('[data-review-question]').length===20");
+    const solvedTexts=()=>evaluate(`calls.slice(${solvedFrom}).filter(c=>c.action==='questions').map(c=>c.body.questions.length)`);
+    assert.deepEqual(await solvedTexts(),[20]);
+    assert.equal(await evaluate("document.querySelector('[data-review-question]').dataset.reviewQuestion"),'q44','most recently solved first');
+    await evaluate("document.querySelector('[data-question-detail]').open=true");await wait("document.querySelector('[data-question-detail] .ox-explanation').textContent.includes('검증용 해설')");
+    for(const width of [320,390]){
+      await send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:true});
+      assert.equal(await evaluate('document.documentElement.scrollWidth<=window.innerWidth+1'),true,'solved '+width+' overflow');
+      const shot=await send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(out,'solved-'+width+'.png'),Buffer.from(shot.data,'base64'));
+    }
+    await evaluate('window.failText=true');await click('[data-action="solved-more"]');await wait("document.querySelector('[data-action=solved-more]').textContent.includes('다시 시도')");
+    await click('[data-action="solved-more"]');await wait("document.querySelectorAll('[data-review-question]').length===40");
+    assert.equal(await evaluate("document.querySelector('[data-question-detail]').open"),true,'loading more keeps the opened explanation');
+    await click('[data-action="solved-more"]');await wait("document.querySelectorAll('[data-review-question]').length===45");
+    assert.equal(await evaluate("document.querySelector('[data-action=solved-more]')"),null);
+    await evaluate("removeSolved();show('lecture')");
     await click('[data-ox-route="weak"]');
     assert.equal(await evaluate("document.querySelector('.ox-weak-rate').textContent"),'63.6%','repeated wrong updates cumulative accuracy');
     assert.equal(await evaluate("document.querySelector('.ox-weak-history-summary').textContent"),'이전 오답 8문항 · 남은 오답 1문항','repeated wrong does not duplicate historical question');

@@ -1,5 +1,5 @@
 // OX-only device policy. Leaving the app keeps the open question; returning rechecks the device session.
-import {mount as mountLearning} from './criminal-law-ox.js?v=20261217-ox-resume';
+import {mount as mountLearning} from './criminal-law-ox.js?v=20261217-ox-solved';
 
 export function mountAccess(host,{request,onReady=()=>{},onManage=()=>{}}) {
   let controller=null,sessionId=null,epoch=0,destroyed=false,busy=false,timer=null,checking=false,resumeRequested=false;

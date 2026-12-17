@@ -234,7 +234,7 @@ body.student-online-mode #criminal-ox-preview .ox-weak-guide > summary { color:v
 #criminal-ox-preview .ox-weak-detail { padding:0 14px 14px; }
 #criminal-ox-preview .ox-weak-detail .ox-sub { font-size:.72rem; }
 #criminal-ox-preview .ox-weak-history-summary { grid-column:1 / -1; color:var(--ox-muted); font-size:.72rem; line-height:1.6; overflow-wrap:anywhere; }
-#criminal-ox-preview .ox-history-tabs { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin:16px 0 12px; }
+#criminal-ox-preview .ox-history-tabs { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; margin:16px 0 12px; }
 #criminal-ox-preview .ox-history-tabs .ox-filter,
 #criminal-ox-preview .ox-history-filters .ox-filter { min-height:42px; padding:8px 10px; border-radius:10px; white-space:normal; }
 #criminal-ox-preview .ox-history-filters { display:flex; flex-wrap:wrap; gap:8px; margin:14px 0; }

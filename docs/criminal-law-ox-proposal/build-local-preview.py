@@ -102,7 +102,7 @@ chapter_flow = (root / 'chapter-flow.js').read_text(encoding='utf-8')
 runtime = runtime.replace('chapters:chapterView,quiz,result,review,weak:weakness', "chapters:chapterView,bookmarks:bookmarkView,'chapter-complete':chapterCompletionView,quiz,result,review,weak:weakness")
 runtime = runtime.replace("['home','chapters','review','weak'].includes(route)", "['home','chapters','bookmarks','review','weak'].includes(route)")
 runtime = runtime.replace("${route===id?'aria-current=", "${(route===id||(['bookmarks','chapter-complete'].includes(route)&&id==='chapters')||(route==='result'&&session?.chapterId&&id==='chapters'))?'aria-current=")
-runtime = runtime.replace("else if(action==='one'){start([id],'오답 다시 풀기');return;}", "else if(action==='one'){start([id],route==='bookmarks'?'북마크 문제':'오답 다시 풀기');return;}\n      else if(action==='bookmarks-all'){start(bookmarkedQuestions().map(q=>q.id),'북마크 모아 풀기');return;}")
+runtime = runtime.replace("else if(action==='one'){start([id],'오답 다시 풀기');return;}", "else if(action==='one'){start([id],route==='bookmarks'?'북마크 문제':reviewMode==='solved'&&route==='review'?'푼 문제 다시 풀기':'오답 다시 풀기');return;}\n      else if(action==='bookmarks-all'){start(bookmarkedQuestions().map(q=>q.id),'북마크 모아 풀기');return;}")
 # Statistics appear only after submission or inside the review explanation.
 stats_view = (root / 'question-stats-view.js').read_text(encoding='utf-8')
 question_display = (root / 'question-display.js').read_text(encoding='utf-8')

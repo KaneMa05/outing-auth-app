@@ -37,7 +37,7 @@ function fixture() {
   const actions=fs.readFileSync('docs/criminal-law-ox-proposal/history-actions.js','utf8');
   vm.runInContext(`function action(action,id,dataset={}) { const b={dataset}; if(false){} ${actions} }`,context);
   const run=code=>vm.runInContext(code,context);
-  return { run, json:code=>JSON.parse(JSON.stringify(run(code))), html:()=>context.main.innerHTML };
+  return { context, run, json:code=>JSON.parse(JSON.stringify(run(code))), html:()=>context.main.innerHTML };
 }
 
 test('20 attempts / 8 wrong followed by 8 corrections shows 71.4%, and history survives more practice and completion',()=>{
@@ -93,6 +93,33 @@ test('one list ranks cumulative accuracy, retains corrected and low-sample chapt
   assert.equal(f.run('weaknessStats()[3].cumulativeAccuracy'),null);
   assert.ok(f.run('weaknessStats()[5].rank')<5,'a two-question chapter can be measured after both questions');
   assert.equal(f.run('weaknessStats()[0].label'),'양호');
+});
+
+test('solved list finds correct answers without bookmarks, newest first, and pages long lists',async()=>{
+  const f=fixture();
+  f.run("progress.get('clean-3').answered_at='2026-12-17T10:00:00Z';progress.get('b-0').answered_at='2026-12-17T09:00:00Z';openReview();action('review-mode',null,{mode:'solved'});review()");
+  assert.deepEqual(f.json('reviewItemsForFilter().slice(0,2).map(s=>s.q.id)'),['clean-3','b-0']);
+  assert.equal(f.run('reviewItemsForFilter().length'),38,'solved includes completed, correct and wrong questions');
+  const count=()=>f.html().split('data-review-question=').length-1;
+  assert.equal(count(),20);
+  assert.match(f.html(),/data-action="solved-more"/);
+  assert.match(f.html(),/오답 없음/);
+  assert.ok(!f.html().includes('data-action="review-all"'));
+  f.context.loaded=[];f.context.added=[];
+  f.context.loadQuestionTexts=async items=>{f.context.loaded.push(items.length);};
+  f.context.more={isConnected:true,insertAdjacentHTML:(_,html)=>f.context.added.push(html),remove(){this.isConnected=false;}};
+  await f.run('Promise.all([showMoreSolved(more),showMoreSolved(more)])');
+  assert.deepEqual(Array.from(f.context.loaded),[18,18]);
+  assert.equal(f.context.added.length,1,'a double tap adds the page once');
+  assert.equal(f.context.more.isConnected,false);
+  assert.equal(f.run('shownReviewItems().length'),38);
+  f.run("action('history-status',null,{status:'regained'});review()");
+  assert.equal(f.run('reviewItemsForFilter().every(s=>s.last.correct)'),true);
+  assert.equal(count(),20,'changing a filter returns to the first page');
+  f.run("action('history-status',null,{status:'wrong'})");
+  assert.equal(f.run('reviewItemsForFilter().length'),5);
+  f.run("action('review-mode',null,{mode:'history'})");
+  assert.equal(f.run('shownReviewItems().length'),15,'notebook modes are unchanged');
 });
 
 test('chapter replay includes completed history and uses the right return route',()=>{

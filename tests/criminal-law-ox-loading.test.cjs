@@ -409,7 +409,7 @@ function questionFixture(count=45) {
   const context=vm.createContext({Map,Set,Promise,Error,route:'home',origin:'chapters',session:{ids:questions.map(q=>q.id),index:0},
     byId:new Map(questions.map(q=>[q.id,q])),root:{isConnected:true},main:{innerHTML:''},
     renderNav:()=>{},renderLoadedView:()=>views.push(context.route),button:label=>label,showError:error=>errors.push(error.code),
-    reviewItemsForFilter:()=>questions.slice(0,3).map(q=>({q})),bookmarkedQuestions:()=>questions.slice(3,5),
+    shownReviewItems:()=>questions.slice(0,3).map(q=>({q})),bookmarkedQuestions:()=>questions.slice(3,5),
     request:(action,body)=>new Promise((resolve,reject)=>requests.push({action,body,resolve,reject}))});
   const snippet=fs.readFileSync('scripts/ox-question-loading-runtime.js','utf8');
   assert.ok(fs.readFileSync('criminal-law-ox.js','utf8').replace(/\r\n/g,'\n').includes(snippet.replace(/\r\n/g,'\n').trim()));

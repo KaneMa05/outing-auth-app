@@ -8,7 +8,7 @@ function questionsForCurrentView() {
     const start = Math.floor(session.index / 20) * 20;
     return session.ids.slice(start, start + 20).map(id => byId.get(id));
   }
-  if (route === 'review') return reviewItemsForFilter().map(item => item.q);
+  if (route === 'review') return shownReviewItems().map(item => item.q);
   if (route === 'bookmarks') return bookmarkedQuestions();
   return [];
 }

@@ -421,6 +421,9 @@ let reviewMode = 'pending', reviewChapterIds = null, reviewStatus = 'all', revie
 let reviewSort = 'recent', reviewFromWeak = false;
 let reviewFiltersOpen = false;
 let reviewControlRestore = null;
+// Every solved question can be listed, so texts load one page at a time.
+const solvedPageSize = 20;
+let solvedLimit = solvedPageSize;
 
 function openReview(mode = 'pending', chapterId = null, fromWeak = false, collectionId = null) {
   if (chapterId && !chapters.has(chapterId)) return;
@@ -432,6 +435,7 @@ function openReview(mode = 'pending', chapterId = null, fromWeak = false, collec
   reviewStatus = 'all';
   reviewRepeated = false;
   reviewFiltersOpen = false;
+  solvedLimit = solvedPageSize;
   route = 'review';
 }
 
@@ -443,10 +447,14 @@ function matchesReviewScope(s) {
   return reviewChapterIds === null || reviewChapterIds.has(chapters.get(s.q.chapter_id)?.id || s.q.chapter_id);
 }
 
+function solvedItems() {
+  return data.questions.map(q => ({ q, ...stats(q.id) })).filter(s => s.last);
+}
+
 function reviewItemsForFilter() {
-  return reviews().filter(s => {
+  return (reviewMode === 'solved' ? solvedItems() : reviews()).filter(s => {
     if (!matchesReviewScope(s)) return false;
-    if (reviewMode !== 'history') return !note(s.q.id).mastered;
+    if (reviewMode === 'pending') return !note(s.q.id).mastered;
     if (reviewRepeated && s.wrong < 3) return false;
     return reviewStatus === 'all' || (reviewStatus === 'wrong' ? !s.last?.correct : !!s.last?.correct);
   }).sort((a, b) => {
@@ -456,7 +464,27 @@ function reviewItemsForFilter() {
   });
 }
 
+// Only the solved list is paged; the notebook modes keep showing every match.
+function shownReviewItems() {
+  const items = reviewItemsForFilter();
+  return reviewMode === 'solved' ? items.slice(0, solvedLimit) : items;
+}
+
+async function showMoreSolved(more) {
+  const shown = solvedLimit, items = reviewItemsForFilter();
+  const next = items.slice(shown, shown + solvedPageSize);
+  try { await loadQuestionTexts(next.map(s => s.q)); }
+  catch (error) { more.textContent = '불러오지 못했어요. 다시 시도'; showError(error); return; }
+  // Ignore a double tap or a list replaced while the texts were loading.
+  if (!more.isConnected || solvedLimit !== shown) return;
+  solvedLimit += solvedPageSize;
+  more.textContent = '더 보기';
+  more.insertAdjacentHTML('beforebegin', next.map(reviewItemMarkup).join(''));
+  if (items.length <= solvedLimit) more.remove();
+}
+
 function setReviewFilter(name, value, checked) {
+  solvedLimit = solvedPageSize;
   if (name === 'chapter') {
     if (value.startsWith('collection:')) {
       const id = value.slice('collection:'.length);
@@ -509,7 +537,7 @@ function reviewControls() {
 function reviewFilterSummary() {
   const scope = reviewScopeLabel();
   const values = [scope, reviewSort === 'recent' ? '최신순' : '누적 오답 횟수순'];
-  if (reviewMode === 'history' && reviewStatus !== 'all') values.push(reviewStatus === 'wrong' ? '아직 틀림' : '다시 맞힘');
+  if (reviewMode !== 'pending' && reviewStatus !== 'all') values.push(reviewStatus === 'wrong' ? '아직 틀림' : reviewMode === 'solved' ? '맞힘' : '다시 맞힘');
   if (reviewMode === 'history' && reviewRepeated) values.push('반복 오답만');
   return values.join(' · ');
 }
@@ -520,10 +548,10 @@ function reviewItemMarkup(s) {
   return `<article class="ox-review-item" data-review-question="${esc(q.id)}">
     <div class="ox-review-meta">
       <p class="ox-source">${esc(chapters.get(q.chapter_id).display_name)}</p>
-      <span class="ox-sub">누적 ${s.wrong}회 오답</span>
+      <span class="ox-sub">${s.wrong ? `누적 ${s.wrong}회 오답` : '오답 없음'}</span>
     </div>
     <p class="ox-short-prompt">${esc(display.prompt)}</p>
-    <div class="ox-history-badges"><span class="ox-badge">${s.last?.correct ? '다시 맞힘' : '아직 틀림'}</span>${s.wrong >= 3 ? '<span class="ox-badge ox-danger">반복 오답</span>' : ''}${n.mastered ? '<span class="ox-badge">복습 완료</span>' : ''}</div>
+    <div class="ox-history-badges"><span class="ox-badge">${s.last?.correct ? s.wrong ? '다시 맞힘' : '맞힘' : '아직 틀림'}</span>${s.wrong >= 3 ? '<span class="ox-badge ox-danger">반복 오답</span>' : ''}${n.mastered ? '<span class="ox-badge">복습 완료</span>' : ''}</div>
     <details data-question-detail="${q.id}">
       <summary>정답 · 해설 · 메모 보기</summary>
       <p class="ox-sub">정답 ${q.correct_answer}</p>
@@ -535,38 +563,38 @@ function reviewItemMarkup(s) {
     </details>
     <div class="ox-review-actions">
       ${button('다시 풀기', 'one', `data-id="${q.id}"`, 'ox-primary')}
-      ${button(n.mastered ? '완료 취소' : '복습 완료', 'master', `data-id="${q.id}"`)}
+      ${s.wrong ? button(n.mastered ? '완료 취소' : '복습 완료', 'master', `data-id="${q.id}"`) : ''}
     </div>
   </article>`;
 }
 
 function review() {
-  const visible = reviewItemsForFilter();
-  const history = reviewMode === 'history';
-  const all = reviews().filter(matchesReviewScope);
+  const visible = reviewItemsForFilter(), shown = shownReviewItems();
+  const history = reviewMode === 'history', solved = reviewMode === 'solved';
+  const all = (solved ? solvedItems() : reviews()).filter(matchesReviewScope);
   const filterSummary = reviewFilterSummary();
-  const statusOptions = [['all', '전체 이력', all.length], ['wrong', '아직 틀림', all.filter(s => !s.last?.correct).length], ['regained', '다시 맞힘', all.filter(s => s.last?.correct).length]];
+  const statusOptions = [['all', solved ? '전체' : '전체 이력', all.length], ['wrong', '아직 틀림', all.filter(s => !s.last?.correct).length], ['regained', solved ? '맞힘' : '다시 맞힘', all.filter(s => s.last?.correct).length]];
   main.innerHTML = `
     ${reviewFromWeak ? button('취약단원으로', 'nav', 'data-ox-route="weak"') : ''}
     <h2>${reviewChapterIds === null ? '오답노트' : esc(reviewScopeLabel()) + ' · 오답노트'}</h2>
     <div class="ox-review-toolbar">
-      <div class="ox-history-tabs" role="group" aria-label="오답노트 보기"><button type="button" class="mini-btn ox-filter" data-action="review-mode" data-mode="pending" aria-pressed="${!history}">복습 목록</button><button type="button" class="mini-btn ox-filter" data-action="review-mode" data-mode="history" aria-pressed="${history}">전체 이력</button></div>
+      <div class="ox-history-tabs" role="group" aria-label="오답노트 보기"><button type="button" class="mini-btn ox-filter" data-action="review-mode" data-mode="pending" aria-pressed="${!history && !solved}">복습 목록</button><button type="button" class="mini-btn ox-filter" data-action="review-mode" data-mode="history" aria-pressed="${history}">전체 이력</button><button type="button" class="mini-btn ox-filter" data-action="review-mode" data-mode="solved" aria-pressed="${solved}">푼 문제</button></div>
       <button type="button" class="mini-btn ox-review-filter-toggle" data-action="review-filters-toggle" aria-expanded="${reviewFiltersOpen}" aria-controls="ox-review-filter-panel" title="${esc(filterSummary)}"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h14M7 3v4M13 8v4M8 13v4" /></svg>필터</button>
     </div>
     <section id="ox-review-filter-panel" class="ox-review-filter-panel" aria-label="오답노트 필터" ${reviewFiltersOpen ? '' : 'hidden'}>
       ${reviewControls()}
-      ${history ? `<div class="ox-history-filters" role="group" aria-label="오답 이력 상태">${statusOptions.map(([value, label, count]) => `<button type="button" class="mini-btn ox-filter" data-action="history-status" data-status="${value}" aria-pressed="${reviewStatus === value}">${label} ${count}</button>`).join('')}<button type="button" class="mini-btn ox-filter" data-action="history-repeat" aria-pressed="${reviewRepeated}">반복 오답만</button></div>` : ''}
+      ${history || solved ? `<div class="ox-history-filters" role="group" aria-label="${solved ? '푼 문제' : '오답 이력'} 상태">${statusOptions.map(([value, label, count]) => `<button type="button" class="mini-btn ox-filter" data-action="history-status" data-status="${value}" aria-pressed="${reviewStatus === value}">${label} ${count}</button>`).join('')}${history ? `<button type="button" class="mini-btn ox-filter" data-action="history-repeat" aria-pressed="${reviewRepeated}">반복 오답만</button>` : ''}</div>` : ''}
       <p class="ox-sub ox-review-filter-note">복습 완료로 표시해도 오답 이력은 유지돼요.</p>
       <div class="ox-review-filter-actions">${button('초기화', 'review-filters-reset', '', 'ox-plain')}${button('닫기', 'review-filters-close', '', 'ox-primary')}</div>
     </section>
     <section class="ox-review-panel" aria-label="오답노트 문항">
       <header class="ox-review-head">
-        <h3>${history ? '오답 이력' : '복습 목록'}<span class="ox-review-count">${visible.length}문항</span></h3>
-        ${visible.length ? button('모아 풀기', 'review-all', '', 'ox-primary') : ''}
+        <h3>${solved ? '푼 문제' : history ? '오답 이력' : '복습 목록'}<span class="ox-review-count">${visible.length}문항</span></h3>
+        ${visible.length && !solved ? button('모아 풀기', 'review-all', '', 'ox-primary') : ''}
       </header>
-      ${visible.length ? visible.map(reviewItemMarkup).join('') : `<div class="ox-review-empty">
-        <h3>${history ? '조건에 맞는 오답 이력이 없어요.' : '복습 목록에 남은 문항이 없어요.'}</h3>
-        <p class="ox-sub">${history ? '전체 이력이나 다른 조건에서 확인해 보세요.' : '복습 완료한 문항은 전체 이력에서 확인할 수 있어요.'}</p>
+      ${visible.length ? shown.map(reviewItemMarkup).join('') + (shown.length < visible.length ? button('더 보기', 'solved-more', '', 'ox-wide') : '') : `<div class="ox-review-empty">
+        <h3>${solved ? '조건에 맞는 푼 문제가 없어요.' : history ? '조건에 맞는 오답 이력이 없어요.' : '복습 목록에 남은 문항이 없어요.'}</h3>
+        <p class="ox-sub">${solved ? '문제를 풀면 맞힌 문제도 여기에서 다시 볼 수 있어요.' : history ? '전체 이력이나 다른 조건에서 확인해 보세요.' : '복습 완료한 문항은 전체 이력에서 확인할 수 있어요.'}</p>
         ${button('단원 골라 풀기', 'nav', 'data-ox-route="chapters"', 'ox-wide')}
       </div>`}
     </section>`;
@@ -742,7 +770,7 @@ function questionsForCurrentView() {
     const start = Math.floor(session.index / 20) * 20;
     return session.ids.slice(start, start + 20).map(id => byId.get(id));
   }
-  if (route === 'review') return reviewItemsForFilter().map(item => item.q);
+  if (route === 'review') return shownReviewItems().map(item => item.q);
   if (route === 'bookmarks') return bookmarkedQuestions();
   return [];
 }
@@ -861,7 +889,7 @@ function renderBlockedBooks() {
       else if(action==='chapter-wrong'){startChapter(id,'wrong');return;}
       else if(action==='chapter-continue'){continueChapterSet();return;}
       else if(action==='chapter-restart'){startChapter(id,'all');return;}
-      else if(action==='one'){start([id],route==='bookmarks'?'북마크 문제':'오답 다시 풀기');return;}
+      else if(action==='one'){start([id],route==='bookmarks'?'북마크 문제':reviewMode==='solved'&&route==='review'?'푼 문제 다시 풀기':'오답 다시 풀기');return;}
       else if(action==='bookmarks-all'){start(bookmarkedQuestions().map(q=>q.id),'북마크 모아 풀기');return;}
       else if(action==='leave')route=origin;
       else if(action==='answer'){
@@ -889,12 +917,13 @@ function renderBlockedBooks() {
         if(!chapters.has(id))return;
         start(reviews().filter(s=>chapters.get(s.q.chapter_id)?.id===chapters.get(id).id).map(s=>s.q.id),chapters.get(id).display_name+' · 이전 오답');return;
       }
-      else if(action==='review-mode'){reviewMode=b.dataset.mode==='history'?'history':'pending';reviewStatus='all';reviewRepeated=false;reviewFiltersOpen=false;}
-      else if(action==='history-status'){if(['all','wrong','regained'].includes(b.dataset.status))reviewStatus=b.dataset.status;}
+      else if(action==='review-mode'){reviewMode=['history','solved'].includes(b.dataset.mode)?b.dataset.mode:'pending';solvedLimit=solvedPageSize;reviewStatus='all';reviewRepeated=false;reviewFiltersOpen=false;}
+      else if(action==='history-status'){if(['all','wrong','regained'].includes(b.dataset.status))reviewStatus=b.dataset.status;solvedLimit=solvedPageSize;}
+      else if(action==='solved-more'){showMoreSolved(b);return;}
       else if(action==='history-repeat'){reviewRepeated=!reviewRepeated;}
       else if(action==='review-filters-toggle'){reviewFiltersOpen=!reviewFiltersOpen;}
       else if(action==='review-filters-close'){reviewFiltersOpen=false;}
-      else if(action==='review-filters-reset'){reviewChapterIds=null;reviewSort='recent';reviewStatus='all';reviewRepeated=false;}
+      else if(action==='review-filters-reset'){solvedLimit=solvedPageSize;reviewChapterIds=null;reviewSort='recent';reviewStatus='all';reviewRepeated=false;}
 
       else if(action==='filter')filter=b.dataset.filter;
       else if(action==='review-all'){start(reviewItemsForFilter().map(s=>s.q.id),'오답 모아 풀기');return;}

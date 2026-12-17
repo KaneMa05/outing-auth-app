@@ -3498,7 +3498,7 @@ function renderCriminalLawOxLocalEntry() {
   // The home shortcut stays visible. Only the server's current access status opens learning.
   requestCriminalLawOx('status').then(data=>{
     if(stillCurrent() && data.enabled && !document.querySelector('link[data-ox-module-preload]')) {
-      for(const href of ['./criminal-law-ox-access.js?v=20261217-ox-resume','./criminal-law-ox.js?v=20261217-ox-resume'])
+      for(const href of ['./criminal-law-ox-access.js?v=20261217-ox-solved','./criminal-law-ox.js?v=20261217-ox-solved'])
         document.head.appendChild(el('link',{rel:'modulepreload',href,'data-ox-module-preload':'true'}));
     }
   }).catch(()=>{});
@@ -3558,7 +3558,7 @@ function renderCriminalLawOxLocalPreview() {
   if (!document.querySelector("link[data-criminal-law-ox-style]")) {
     document.head.appendChild(el("link", {
       rel: "stylesheet",
-      href: "./criminal-law-ox.css?v=20261005-ox-review-chapters",
+      href: "./criminal-law-ox.css?v=20261217-ox-solved",
       "data-criminal-law-ox-style": "true",
     }));
   }
@@ -3579,7 +3579,7 @@ function renderCriminalLawOxLocalPreview() {
   bookmarksButton.setAttribute("aria-label", "북마크한 문제");
   bookmarksButton.setAttribute("title", "북마크한 문제");
   bookmarksButton.disabled = true;
-  import("./criminal-law-ox-access.js?v=20261217-ox-resume").then(({ mountAccess }) => {
+  import("./criminal-law-ox-access.js?v=20261217-ox-solved").then(({ mountAccess }) => {
     if (renderCriminalLawOxLocalPreview.view?.key===key) {
       previewController = mountAccess(content,{request:requestCriminalLawOx,onReady:ready=>{bookmarksButton.disabled=!ready;},onManage:()=>navigate("mypage")});
       if(renderCriminalLawOxLocalPreview.view?.key===key)renderCriminalLawOxLocalPreview.view.controller=previewController;
@@ -5003,7 +5003,7 @@ function renderStudentDeviceRegistrationCard() {
 }
 
 async function mountStudentDeviceManagement(content,credentials,onRegistered=()=>{}) {
-  if(!document.querySelector("link[data-criminal-law-ox-style]"))document.head.appendChild(el("link",{rel:"stylesheet",href:"./criminal-law-ox.css?v=20261005-ox-review-chapters","data-criminal-law-ox-style":"true"}));
+  if(!document.querySelector("link[data-criminal-law-ox-style]"))document.head.appendChild(el("link",{rel:"stylesheet",href:"./criminal-law-ox.css?v=20261217-ox-solved","data-criminal-law-ox-style":"true"}));
   content.replaceChildren(el("p",{role:"status"},"등록 기기를 확인하고 있습니다."));
   try{
     const {mountDeviceManager}=await import("./student-device-manager.js?v=20261211-direct-device-replacement");
