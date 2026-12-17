@@ -27,6 +27,7 @@ require("node:test")("dashboard failure stops render retries and leaves both adm
     isTeacherAdmin: () => true,
     hasTeacherPermission: () => true,
     ensureStudyCafeAdminRefresh() {},
+    openStudyCafeAdminPreview() {},
     renderStudyCafeVisibilitySettingsPanel: () => null,
     renderDataLoadingState: () => null,
     console: { error() {} },
@@ -98,6 +99,8 @@ assert.match(sharedSource, /"study-cafe-history": "study_cafe\.read"/);
 const managerPermissions = authSource.match(/const STUDENT_MANAGER_PERMISSIONS = \[([\s\S]*?)\];/)?.[1] || "";
 assert.doesNotMatch(managerPermissions, /study_cafe\.(?:read|write)/);
 assert.match(teacherSource, /function renderStudyCafeAdmin\(\)/);
+assert.match(teacherSource, /button\("스터디카페 열기"[^\n]*openStudyCafeAdminPreview/);
+assert.match(teacherSource, /function openStudyCafeAdminPreview\(\)[\s\S]*buildStudyCafe3dWorld\(seats\)/);
 assert.match(teacherSource, /fetch\("\/api\/study-cafe-admin"/);
 assert.match(teacherSource, /renderStudyCafeAdminActionButton\("타이머 종료", "mini-btn", "stop_session", member\)/);
 assert.match(teacherSource, /renderStudyCafeAdminActionButton\("좌석 비우기", "mini-btn danger", "release_seat", member\)/);

@@ -14,7 +14,7 @@
 .cafe3d-page > .study-cafe-seat-loading > * { opacity: 0; transition: opacity .2s; } .cafe3d-page > .study-cafe-seat-loading.ready > * { opacity: 1; }
 
 /* 좌석의 기준점(책상 가운데 바닥)은 버튼의 왼쪽 42px, 위 92px 지점이다. */
-.cafe3d-page .cafe3d-seat { position: absolute; width: 92px; height: 104px; min-height: 0; margin: -92px 0 0 -42px; padding: 0; background: none; }
+.cafe3d-world .cafe3d-seat { position: absolute; width: 92px; height: 104px; min-height: 0; margin: -92px 0 0 -42px; padding: 0; background: none; }
 .cafe3d-seat > .cafe3d-visual { position: absolute; left: calc(42px - 1.7 * 62px); top: calc(92px - 2.2 * 62px); z-index: var(--depth); pointer-events: none; }
 .cafe3d-visual { display: block; width: calc(var(--cafe3d-unit) * 3.4); height: calc(var(--cafe3d-unit) * 3.1); }
 .cafe3d-figure { position: absolute; inset: 0; }

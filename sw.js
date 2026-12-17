@@ -1,5 +1,10 @@
-const CACHE_NAME = "outing-auth-app-v681-ox-solved";
+const CACHE_NAME = "outing-auth-app-v683-study-cafe-admin";
 const APP_SHELL = [
+  "/styles.css?v=20261217-study-cafe-admin",
+  "/study-cafe-3d.css?v=20261217-study-cafe-admin",
+  "/teacher.js?v=20261217-study-cafe-admin",
+  "/study-cafe-3d.js?v=20261217-study-cafe-admin",
+  "/study-cafe-bot-admin.js?v=20261217-study-cafe-admin",
   "/shared.js?v=20261216-admin-cohort-default",
   "/online-managed.js?v=20261216-om-evidence",
   "/online-managed-admin.js?v=20261216-om-evidence",

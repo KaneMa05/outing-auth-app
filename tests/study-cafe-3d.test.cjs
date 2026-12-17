@@ -12,8 +12,9 @@ test('판매 중인 모든 꾸미기 아이템과 머리·모자 조합에 새 �
   for (const name of needed) { assert(parts[name], name); assert(fs.statSync(path.join(root, 'study-cafe-3d', `${name}.webp`)).size > 200, name); }
 });
 
-test('교사 화면처럼 새 파일이 없는 곳에서는 기존 화면 코드만 쓴다', () => {
-  assert.doesNotMatch(read('teacher.html'), /study-cafe-3d/);
+test('관리자도 3D 파일을 로드하고 이를 로드하지 않는 화면은 기존 경로를 유지한다', () => {
+  assert.match(read('teacher.html'), /study-cafe-3d\.css/);
+  assert.match(read('teacher.html'), /study-cafe-3d-parts\.js[\s\S]*study-cafe-3d\.js[\s\S]*study-cafe-bot-admin\.js/);
   for (const file of ['app.js', 'study-shop.js']) for (const line of read(file).split('\n').filter((row) => /isStudyCafe3dEnabled|syncStudyCafe3dBlack|updateStudyCafe3dClock/.test(row))) assert.match(line, /typeof \w+ === "function"/, line);
 });
 

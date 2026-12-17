@@ -9,6 +9,7 @@ const {
 const { handleStudyCafeFeedback, createRemoteFeedbackStore } = require("./study-cafe-feedback");
 const { BOT_ACTIONS, handleBotRequest } = require("./study-cafe-bots");
 const { createCafeReadModels } = require("./study-cafe-read-model");
+const { getStudyCafePublicSeatAppearance } = require("../lib/study-cafe-appearance");
 const readCafeModel = createCafeReadModels(requestSupabase);
 const ALLOWED_ACTIONS = new Set(["dashboard", "history", "history_detail", "stop_session", "release_seat", "feature_list", "feature_detail", "feature_save", "feature_highlight", "feedback_list", "feedback_replies", "feedback_reply_create", "feedback_delete", "feedback_reply_delete"]);
 const PRESENCE_STALE_MS = 2 * 60 * 1000;
@@ -63,7 +64,7 @@ module.exports = async function handler(req, res) {
 
     const now = new Date();
     if (action === "dashboard") {
-      res.status(200).json({ ok: true, ...(await loadDashboard(now)) });
+      res.status(200).json({ ok: true, ...(await loadDashboard(now, body.includeScene === true)) });
       return;
     }
 
@@ -157,21 +158,22 @@ module.exports = async function handler(req, res) {
   }
 };
 
-async function loadDashboard(now) {
+async function loadDashboard(now, includeScene) {
   await rolloverActiveSessionsIfNeeded(now);
   const bounds = getKstDayBounds(now);
-  const [students, profiles, presenceRows, activeSessions, todaySessions, roomRows, roomMemberRows] = await Promise.all([
+  const [students, profiles, presenceRows, activeSessions, todaySessions, roomRows, roomMemberRows, botAppearances] = await Promise.all([
     requestSupabase(
       "GET",
       "students?student_category=in.(online_managed,lecture)&is_active=eq.true&select=id,name,track,student_category&order=id.asc"
     ),
     requestSupabase(
       "GET",
-      "study_cafe_profiles?select=student_id,avatar_tone"
+      "study_cafe_profiles?select=student_id,avatar_tone" + (includeScene ? ",hair_style,nickname" : "")
     ),
     requestSupabase(
       "GET",
-      "study_cafe_presence?select=student_id,seat_number,status,current_subject,avatar_tone,last_heartbeat_at,updated_at&order=seat_number.asc"
+      "study_cafe_presence?select=student_id,seat_number,status,current_subject,avatar_tone,last_heartbeat_at,updated_at"
+        + (includeScene ? ",display_name" : "") + "&order=seat_number.asc"
     ),
     requestSupabase(
       "GET",
@@ -189,6 +191,9 @@ async function loadDashboard(now) {
       "GET",
       "study_cafe_room_members?select=room_id,student_id,role,seat_number,joined_at,updated_at&order=joined_at.asc"
     ),
+    includeScene
+      ? requestSupabase("POST", "rpc/study_cafe_bot_appearance", {}, {}, AbortSignal.timeout(2000)).catch(() => null)
+      : null,
   ]);
 
   const studentRows = Array.isArray(students) ? students : [];
@@ -252,7 +257,7 @@ async function loadDashboard(now) {
     return left.studentId.localeCompare(right.studentId, "ko");
   });
 
-  return {
+  const dashboard = {
     serverNow: now.toISOString(),
     date: bounds.date,
     summary: {
@@ -280,6 +285,26 @@ async function loadDashboard(now) {
     }),
     members,
   };
+  if (includeScene) {
+    const botMap = new Map((Array.isArray(botAppearances) ? botAppearances : []).map((bot) => [bot.student_id, bot]));
+    dashboard.scene = {
+      appearanceUnavailable: !Array.isArray(botAppearances) && presenceMap.size > 0,
+      seats: members.filter((member) => member.locationType === "public").map((member) => {
+        const row = presenceMap.get(member.studentId);
+        const student = studentMap.get(member.studentId);
+        const bot = botMap.get(member.studentId);
+        return {
+          seatNumber: member.seatNumber,
+          ...getStudyCafePublicSeatAppearance(row, profileMap.get(member.studentId), student, bot),
+          managed: !bot && student?.student_category === "online_managed",
+          status: row.status,
+          currentSubject: row.current_subject || "",
+          todaySeconds: member.todaySeconds,
+        };
+      }),
+    };
+  }
+  return dashboard;
 }
 
 async function loadStudyHistory(range, now) {
@@ -461,7 +486,7 @@ async function completeActiveSession(studentId, now) {
   return rows?.[0] || session;
 }
 
-async function requestSupabase(method, path, body, extraHeaders = {}) {
+async function requestSupabase(method, path, body, extraHeaders = {}, signal) {
   const supabaseUrl = process.env.SUPABASE_URL || "";
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
   if (!supabaseUrl || !serviceRoleKey) {
@@ -471,6 +496,7 @@ async function requestSupabase(method, path, body, extraHeaders = {}) {
   }
   const response = await fetch(`${supabaseUrl.replace(/\/$/, "")}/rest/v1/${path}`, {
     method,
+    signal,
     headers: {
       apikey: serviceRoleKey,
       Authorization: `Bearer ${serviceRoleKey}`,

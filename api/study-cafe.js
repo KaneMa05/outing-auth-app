@@ -1,5 +1,6 @@
 const characterHair = require("../study-character");
 const crypto = require("crypto");
+const { avatarToneForId, getStudyCafePublicSeatAppearance, maskName, normalizeAvatarTone, normalizeStoredNickname } = require("../lib/study-cafe-appearance");
 const { withStudentContentSafety, contentSafePath, contentSafeResult, assertAcceptableText, contentRef } = require("../lib/student-content-safety");
 const { createRpcRetryState, isStoreConnectionFailure } = require("../supabase-rpc-retry");
 const { withSupabaseDeadline } = require("../supabase-request-timeout");
@@ -44,7 +45,6 @@ const ALLOWED_ACTIONS = new Set([
   "external_finish",
   "heartbeat",
 ]);
-const AVATAR_TONES = new Set(["navy", "blue", "mint", "purple", "orange", "rose"]);
 const PRESENCE_STALE_MS = 2 * 60 * 1000;
 const PRESENCE_HEARTBEAT_GRACE_MS = 30 * 1000;
 const IDLE_PRESENCE_STALE_MS = 15 * 60 * 1000 + 10 * 1000;
@@ -846,15 +846,8 @@ async function buildStudyCafeSnapshot(student, now) {
         safetyRef: contentRef(row.student_id),
         status: row.status,
         currentSubject: row.current_subject || "",
-        name: row.student_id === studentId
-          ? normalizeStoredNickname(row.display_name) || normalizeStoredNickname(ownProfile?.nickname) || "나"
-          : normalizeStoredNickname(row.display_name) ||
-            normalizeStoredNickname(profileMap.get(row.student_id)?.nickname) ||
-            maskName(member?.name),
+        ...getStudyCafePublicSeatAppearance(row, profileMap.get(row.student_id), member, botAppearance, row.student_id === studentId),
         track: summarizeTrack(member?.track),
-        tone: botAppearance ? normalizeAvatarTone(botAppearance.avatar_tone) : row.student_id === studentId ? normalizeAvatarTone(row.avatar_tone) : avatarToneForId(row.student_id),
-        ...(botAppearance ? { equipment: botAppearance.equipment } : {}),
-        hairStyle: characterHair.normalize(profileMap.get(row.student_id)?.hair_style),
         statusMessage: normalizeStoredStatusMessage(profileMap.get(row.student_id)?.status_message),
         todaySeconds: totalsByStudent.get(row.student_id) || 0,
         ...(managedIds.has(row.student_id) && !botAppearance ? { managed: true } : {}),
@@ -1622,11 +1615,6 @@ function normalizeSeatNumber(value) {
   return seatNumber;
 }
 
-function normalizeAvatarTone(value) {
-  const tone = normalizeText(value, 20);
-  return AVATAR_TONES.has(tone) ? tone : "navy";
-}
-
 function normalizeNickname(value) {
   const nickname = String(value || "").trim().replace(/\s+/g, " ");
   if (
@@ -1639,13 +1627,6 @@ function normalizeNickname(value) {
     throw error;
   }
   return nickname;
-}
-
-function normalizeStoredNickname(value) {
-  const nickname = String(value || "").trim().replace(/\s+/g, " ");
-  return nickname.length >= 2 && nickname.length <= 10 && /^[가-힣A-Za-z0-9 ]+$/.test(nickname)
-    ? nickname
-    : "";
 }
 
 function normalizeStatusMessage(value) {
@@ -1835,14 +1816,6 @@ function laterIso(current, candidate) {
   return new Date(candidate).getTime() > new Date(current).getTime() ? candidate : current;
 }
 
-function maskName(value) {
-  const name = normalizeText(value, 40);
-  if (!name) return "익명";
-  if (name === "나" || name.includes("○")) return name;
-  if (name.length === 1) return `${name}○`;
-  return `${name[0]}${"○".repeat(Math.min(2, name.length - 1))}`;
-}
-
 function summarizeTrack(value) {
   const track = normalizeText(value, 80)
     .replace(/^(경찰직|일반직)\s*-\s*/, "")
@@ -1862,12 +1835,6 @@ function summarizeTrack(value) {
   const match = rules.find(([pattern]) => pattern.test(track));
   if (match) return match[1];
   return track ? (track.length > 10 ? `${track.slice(0, 9)}…` : track) : "온라인 수강";
-}
-
-function avatarToneForId(studentId) {
-  const tones = [...AVATAR_TONES];
-  const hash = crypto.createHash("sha256").update(String(studentId || "")).digest();
-  return tones[hash[0] % tones.length];
 }
 
 module.exports._private = {

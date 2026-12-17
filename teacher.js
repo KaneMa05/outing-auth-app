@@ -33,8 +33,10 @@ const studyCafeAdminState = {
   realtimeRefreshTimer: null,
   lifecycleRefreshBound: false,
   actionStudentId: "",
+  section: "public",
   activeRoomIndex: 0,
   activePrivateRoomId: "",
+  preview: null,
   history: {
     loading: false,
     loaded: false,
@@ -185,7 +187,8 @@ function renderTeacherAuth() {
 }
 
 async function logoutTeacher() {
-  if (document.querySelector(".study-cafe-feedback-admin-modal")) closeInfoModal();
+  studyCafeAdminState.preview?.element.close();
+  if (document.querySelector(".study-cafe-feedback-admin-modal, .bot-admin-modal")) closeInfoModal();
   try {
     await fetch("/api/teacher-logout", { method: "POST", credentials: "same-origin" });
   } catch (error) {
@@ -256,35 +259,93 @@ function renderStudyCafeAdmin() {
   ensureStudyCafeAdminRefresh();
 
   const data = studyCafeAdminState.data;
-  if (studyCafeAdminState.loading && !data) {
-    return el("div", { className: "grid study-cafe-admin-page" }, [
-      renderStudyCafeVisibilitySettingsPanel(),
-      renderStudyCafeFeedbackAdminEntry(),
-      renderStudyCafeBotAdminEntry(),
-      renderDataLoadingState("온라인 스터디카페 현황을 불러오는 중입니다."),
-    ]);
-  }
-  if (studyCafeAdminState.error && !data) {
-    return el("div", { className: "grid study-cafe-admin-page" }, [
-      renderStudyCafeVisibilitySettingsPanel(),
-      renderStudyCafeFeedbackAdminEntry(),
-      renderStudyCafeBotAdminEntry(),
-      el("section", { className: "study-cafe-admin-error" }, [
-        el("strong", {}, "스터디카페 현황을 불러오지 못했습니다"),
-        el("p", {}, studyCafeAdminState.error),
-        button("다시 불러오기", "btn", "button", () => loadStudyCafeAdminDashboard({ force: true })),
-      ]),
-    ]);
-  }
-
   const summary = data?.summary || {};
   const members = Array.isArray(data?.members) ? data.members : [];
+  const privateRooms = Array.isArray(data?.privateRooms) ? data.privateRooms : [];
+  const canWrite = hasTeacherPermission("study_cafe.write");
+  const section = studyCafeAdminState.section || "public";
+  const refresh = button("새로고침", "btn secondary", "button", () => loadStudyCafeAdminDashboard({ force: true }));
+  refresh.disabled = studyCafeAdminState.loading;
+  const page = el("div", { className: "grid study-cafe-admin-page" }, [
+    el("section", { className: "study-cafe-admin-head" }, [
+      el("div", {}, [
+        el("h2", {}, "스터디카페 운영"),
+        el("p", {}, "3D 열람실과 좌석 이용 현황을 확인하세요."),
+      ]),
+      el("div", { className: "study-cafe-admin-head-actions" }, [
+        button("스터디카페 열기", "btn study-cafe-admin-open-preview", "button", openStudyCafeAdminPreview),
+        renderStudyCafeBotAdminEntry(),
+        renderStudyCafeFeedbackAdminEntry(),
+      ]),
+    ]),
+    el("div", { className: "study-cafe-admin-overview-head" }, [
+      el("h3", {}, "오늘 이용 현황"),
+      el("div", {}, [
+        el("span", { role: "status" }, studyCafeAdminState.loading ? "갱신 중" : studyCafeAdminState.lastLoadedAt
+          ? `${formatStudyCafeAdminClock(studyCafeAdminState.lastLoadedAt)} 기준` : ""),
+        refresh,
+      ]),
+    ]),
+    data ? el("section", { className: "study-cafe-admin-stats", ariaLabel: "스터디카페 오늘 요약" }, [
+      renderStudyCafeAdminStat("온라인 학생", summary.onlineStudentCount || 0, "명"),
+      renderStudyCafeAdminStat("좌석 배정", summary.seatedCount || 0, "명"),
+      renderStudyCafeAdminStat("집중 중", summary.studyingCount || 0, "명"),
+      renderStudyCafeAdminStat("오늘 총 순공", formatStudyCafeAdminDuration(summary.totalSeconds || 0), ""),
+    ]) : null,
+    el("nav", { className: "study-cafe-admin-sections", ariaLabel: "스터디카페 관리 메뉴" }, [
+      ["public", "공개 좌석"], ["private", "스터디방"], ["members", "오늘 순공시간"], ["settings", "표시 설정"],
+    ].map(([value, label]) => el("button", {
+      type: "button",
+      id: `study-cafe-admin-section-${value}`,
+      ariaPressed: String(section === value),
+      onclick: () => {
+        studyCafeAdminState.section = value;
+        render();
+        document.getElementById(`study-cafe-admin-section-${value}`)?.focus({ preventScroll: true });
+      },
+    }, label))),
+  ]);
+
+  if (section === "settings") {
+    page.append(renderStudyCafeVisibilitySettingsPanel());
+    return page;
+  }
+  if (studyCafeAdminState.error) {
+    page.append(el("section", { className: "study-cafe-admin-error", role: "alert" }, [
+      el("strong", {}, data ? "최신 현황으로 갱신하지 못했습니다" : "스터디카페 현황을 불러오지 못했습니다"),
+      el("p", {}, studyCafeAdminState.error),
+      button("다시 불러오기", "btn", "button", () => loadStudyCafeAdminDashboard({ force: true })),
+    ]));
+  } else if (!data) {
+    const loading = renderDataLoadingState("온라인 스터디카페 현황을 불러오는 중입니다.");
+    if (loading) page.append(loading);
+  }
+  if (!data) return page;
+  if (section === "private") {
+    page.append(privateRooms.length ? renderStudyCafeAdminPrivateRooms(privateRooms, members, canWrite)
+      : el("section", { className: "study-cafe-admin-section study-cafe-admin-empty" }, "운영 중인 스터디방이 없습니다."));
+    return page;
+  }
+  if (section === "members") {
+    page.append(el("section", { className: "study-cafe-admin-section" }, [
+      el("div", { className: "study-cafe-admin-section-head" }, [
+        el("div", {}, [
+          el("h3", {}, "온라인 학생 순공시간"),
+          el("p", {}, `${data.date || "오늘"} 서버 기록 · 매일 오전 4시에 새 학습일 시작`),
+        ]),
+        el("span", {}, `${members.length}명`),
+      ]),
+      members.length
+        ? el("div", { className: "study-cafe-admin-member-list" }, members.map((member) => renderStudyCafeAdminMember(member, canWrite)))
+        : el("div", { className: "empty study-cafe-admin-empty" }, "등록된 온라인 학생이 없습니다."),
+    ]));
+    return page;
+  }
+
   const seatedMembers = members.filter((member) => member.seatNumber && member.locationType !== "private");
   const legacySeatMembers = seatedMembers.filter(
     (member) => member.seatNumber < 1 || member.seatNumber > STUDY_CAFE_SEAT_COUNT
   );
-  const privateRooms = Array.isArray(data?.privateRooms) ? data.privateRooms : [];
-  const canWrite = hasTeacherPermission("study_cafe.write");
   const activeRoomIndex = Math.min(
     STUDY_CAFE_ROOMS.length - 1,
     Math.max(0, Number(studyCafeAdminState.activeRoomIndex) || 0)
@@ -292,41 +353,7 @@ function renderStudyCafeAdmin() {
   const activeRoom = STUDY_CAFE_ROOMS[activeRoomIndex];
   const activeRoomMembers = getStudyCafeAdminPublicRoomMembers(activeRoom, seatedMembers);
   const activeRoomEntries = buildStudyCafeAdminPublicRoomEntries(activeRoomIndex, seatedMembers);
-  return el("div", { className: "grid study-cafe-admin-page" }, [
-    el("section", { className: "study-cafe-admin-head" }, [
-      el("div", {}, [
-        el("span", {}, "RONPARK STUDYCAFE"),
-        el("h2", {}, "온라인 스터디카페 관리"),
-        el("p", {}, "현재 좌석과 오늘 순공시간을 확인하고 비정상 이용 상태를 정리할 수 있습니다."),
-      ]),
-      el("div", { className: "study-cafe-admin-head-actions" }, [
-        el(
-          "span",
-          {},
-          studyCafeAdminState.loading
-            ? "갱신 중"
-            : studyCafeAdminState.lastLoadedAt
-              ? `${formatStudyCafeAdminClock(studyCafeAdminState.lastLoadedAt)} 기준`
-              : "대기 중"
-        ),
-        button(
-          studyCafeAdminState.loading ? "불러오는 중" : "새로고침",
-          "btn secondary",
-          "button",
-          () => loadStudyCafeAdminDashboard({ force: true })
-        ),
-      ]),
-    ]),
-    renderStudyCafeVisibilitySettingsPanel(),
-    renderStudyCafeFeedbackAdminEntry(),
-      renderStudyCafeBotAdminEntry(),
-    el("section", { className: "study-cafe-admin-stats", ariaLabel: "스터디카페 오늘 요약" }, [
-      renderStudyCafeAdminStat("온라인 학생", summary.onlineStudentCount || 0, "명"),
-      renderStudyCafeAdminStat("좌석 배정", summary.seatedCount || 0, "명"),
-      renderStudyCafeAdminStat("집중 중", summary.studyingCount || 0, "명"),
-      renderStudyCafeAdminStat("오늘 총 순공", formatStudyCafeAdminDuration(summary.totalSeconds || 0), ""),
-    ]),
-    el("section", { className: "study-cafe-admin-section" }, [
+  page.append(el("section", { className: "study-cafe-admin-section" }, [
       el("div", { className: "study-cafe-admin-section-head" }, [
         el("div", {}, [
           el("h3", {}, "현재 좌석 현황"),
@@ -336,7 +363,7 @@ function renderStudyCafeAdmin() {
       ]),
       legacySeatMembers.length
         ? el("div", { className: "study-cafe-admin-history-error", role: "alert" }, [
-            el("span", {}, `현재 화면에서 지원하지 않는 이전 좌석이 ${legacySeatMembers.length}건 있습니다. 아래 학생 목록에서 좌석을 비워주세요.`),
+            el("span", {}, `이전 좌석 ${legacySeatMembers.length}건은 ‘오늘 순공시간’ 메뉴에서 비울 수 있습니다.`),
           ])
         : null,
       el(
@@ -397,34 +424,153 @@ function renderStudyCafeAdmin() {
           ))
         ),
       ]),
-    ]),
-    privateRooms.length ? renderStudyCafeAdminPrivateRooms(privateRooms, members, canWrite) : null,
-    el("section", { className: "study-cafe-admin-section" }, [
-      el("div", { className: "study-cafe-admin-section-head" }, [
-        el("div", {}, [
-          el("h3", {}, "온라인 학생 순공시간"),
-          el("p", {}, `${data?.date || "오늘"} 서버 기록 · 매일 오전 4시에 새 학습일 시작`),
-        ]),
-        el("span", {}, `${members.length}명`),
-      ]),
-      members.length
-        ? el("div", { className: "study-cafe-admin-member-list" }, members.map((member) =>
-            renderStudyCafeAdminMember(member, canWrite)
-          ))
-        : el("div", { className: "empty study-cafe-admin-empty" }, "등록번호가 2로 시작하는 활성 온라인 학생이 없습니다."),
-    ]),
-  ]);
+  ]));
+  return page;
 }
 
 function renderStudyCafeFeedbackAdminEntry() {
   if (!isTeacherAdmin()) return null;
-  return el("section", { className: "study-cafe-admin-section study-cafe-feedback-admin-entry" }, [
-    el("div", {}, [
-      el("h3", {}, "수강생 의견"),
-      el("p", {}, "새 기능을 소개하고 기능별 의견과 공개·비공개 건의사항을 확인합니다."),
+  return button("의견 · 새 기능 관리", "btn secondary", "button", openStudyCafeFeedbackAdminHub);
+}
+
+function openStudyCafeAdminPreview() {
+  if (!hasTeacherPermission("study_cafe.read") || studyCafeAdminState.preview?.element.open) return;
+  let roomIndex = studyCafeAdminState.activeRoomIndex;
+  let zoomLevel = 0;
+  let selectedSeat = null;
+  let renderedScene = null;
+  let renderedRoomIndex = -1;
+  const seats = el("div", { className: "cafe3d-seats" });
+  const world = buildStudyCafe3dWorld(seats);
+  const canvas = el("div", { className: "study-cafe-admin-scene-canvas" }, world);
+  const viewport = el("div", { className: "study-cafe-admin-scene-viewport", tabIndex: 0, ariaLabel: "3D 열람실" }, canvas);
+  const status = el("p", { className: "study-cafe-admin-scene-status", role: "status" });
+  const detail = el("p", { className: "study-cafe-admin-scene-detail", role: "status" });
+  const refresh = button("새로고침", "btn secondary", "button", () => loadStudyCafeAdminDashboard({ force: true }));
+  const roomButtons = STUDY_CAFE_ROOMS.map((room, index) => el("button", {
+    className: "btn secondary",
+    type: "button",
+    onclick: () => {
+      roomIndex = index;
+      selectedSeat = null;
+      draw();
+    },
+  }, room.label));
+  const shrink = button("축소", "mini-btn", "button", () => changeZoom(zoomLevel - 1));
+  const fit = button("전체 보기", "mini-btn", "button", () => changeZoom(0));
+  const enlarge = button("확대", "mini-btn", "button", () => changeZoom(zoomLevel + 1));
+  const close = button("닫기", "btn secondary", "button", () => element.close());
+  const element = el("dialog", { className: "study-cafe-admin-preview-dialog", "aria-labelledby": "study-cafe-admin-preview-title" }, [
+    el("div", { className: "study-cafe-admin-preview-head" }, [
+      el("h2", { id: "study-cafe-admin-preview-title" }, "3D 스터디카페"),
+      el("div", {}, [refresh, close]),
     ]),
-    button("의견 · 새 기능 관리", "btn secondary", "button", openStudyCafeFeedbackAdminHub),
+    el("div", { className: "study-cafe-admin-preview-tools" }, [
+      el("nav", { ariaLabel: "3D 열람실 선택" }, roomButtons),
+      el("div", { role: "group", ariaLabel: "3D 보기 크기" }, [shrink, fit, enlarge]),
+    ]),
+    status,
+    viewport,
+    detail,
   ]);
+
+  function layout() {
+    if (viewport.hidden) return;
+    const { left, right, top, bottom } = CAFE3D_BOUNDS;
+    const width = (right - left) * CAFE3D_UNIT;
+    const height = (bottom - top) * CAFE3D_UNIT;
+    const fitted = Math.min((viewport.offsetWidth - 16) / width, (viewport.offsetHeight - 16) / height, 1);
+    const zoom = [fitted, Math.sqrt(fitted * 1.25), 1.25][zoomLevel];
+    canvas.style.width = `${Math.ceil(width * zoom)}px`;
+    canvas.style.height = `${Math.ceil(height * zoom)}px`;
+    world.style.transform = `translate(${-(left + right) * CAFE3D_UNIT * zoom / 2}px, ${-(top + bottom) * CAFE3D_UNIT * zoom / 2}px) scale(${zoom})`;
+  }
+
+  function changeZoom(level) {
+    const x = (viewport.scrollLeft + viewport.clientWidth / 2) / canvas.offsetWidth;
+    const y = (viewport.scrollTop + viewport.clientHeight / 2) / canvas.offsetHeight;
+    zoomLevel = level;
+    updateZoomButtons();
+    layout();
+    viewport.scrollTo(x * canvas.offsetWidth - viewport.clientWidth / 2, y * canvas.offsetHeight - viewport.clientHeight / 2);
+  }
+
+  function updateZoomButtons() {
+    shrink.disabled = fit.disabled = viewport.hidden || zoomLevel === 0;
+    enlarge.disabled = viewport.hidden || zoomLevel === 2;
+  }
+
+  function showSeat(entries) {
+    for (const node of seats.querySelectorAll("button")) {
+      node.setAttribute("aria-pressed", String(Number(node.dataset.studyCafePhysicalSeatNumber) === selectedSeat));
+    }
+    const member = entries.find((entry) => entry.seatNumber === selectedSeat)?.member;
+    if (!member) {
+      selectedSeat = null;
+      detail.textContent = entries.some((entry) => entry.member) ? "캐릭터를 선택하면 좌석 정보가 표시됩니다." : "";
+      return;
+    }
+    const state = { studying: "공부 중", paused: "일시정지", seated: "착석" }[member.status] || "착석";
+    detail.textContent = [member.name, `${member.seatNumber}번 좌석`, state, member.currentSubject,
+      `오늘 순공 ${formatStudyCafeAdminDuration(member.todaySeconds)}`].filter(Boolean).join(" · ");
+  }
+
+  function draw() {
+    const scene = studyCafeAdminState.data?.scene;
+    const { loading, error, lastLoadedAt } = studyCafeAdminState;
+    viewport.hidden = !scene;
+    refresh.disabled = loading;
+    roomButtons.forEach((node, index) => node.setAttribute("aria-pressed", String(index === roomIndex)));
+    const updated = lastLoadedAt ? `${formatStudyCafeAdminClock(lastLoadedAt)} 기준` : "";
+    status.textContent = loading ? "3D 현황을 갱신하는 중입니다."
+      : error ? `3D 현황을 갱신하지 못했습니다. ${scene ? `마지막 갱신 ${updated}` : "새로고침을 눌러 다시 시도해 주세요."}`
+      : scene?.appearanceUnavailable ? `${updated} · 일부 캐릭터의 꾸미기 정보를 불러오지 못했습니다.`
+      : scene ? updated : "3D 현황을 불러오지 못했습니다. 새로고침을 눌러 다시 시도해 주세요.";
+    updateZoomButtons();
+    if (!scene || (scene === renderedScene && roomIndex === renderedRoomIndex)) return;
+    renderedScene = scene;
+    renderedRoomIndex = roomIndex;
+    const entries = buildStudyCafeAdminPublicRoomEntries(roomIndex, scene.seats);
+    const focusedSeat = document.activeElement?.dataset?.studyCafePhysicalSeatNumber;
+    seats.replaceChildren(...entries.map(({ seatNumber, member, rank }) => {
+      const node = createStudyCafe3dSeat(seatNumber, member ? "button" : "div");
+      node.dataset.studyCafePhysicalSeatNumber = String(seatNumber);
+      node.replaceChildren(...renderStudyCafe3dSeatContents(member, {
+        managed: member?.managed,
+        rank,
+        fire: StudyCharacterStyles.fire.getStage(member?.todaySeconds),
+      }));
+      if (member) {
+        node.classList.add("occupied");
+        if (member.status === "studying") node.classList.add("studying", "on");
+        node.setAttribute("aria-label", `${member.name}, ${seatNumber}번 좌석`);
+        node.onclick = () => { selectedSeat = seatNumber; showSeat(entries); };
+      }
+      return node;
+    }));
+    showSeat(entries);
+    if (focusedSeat) seats.querySelector(`button[data-study-cafe-physical-seat-number="${focusedSeat}"]`)?.focus({ preventScroll: true });
+    layout();
+  }
+
+  const observer = new ResizeObserver(layout);
+  const departure = () => element.close();
+  const preview = { element, draw, refreshAfterLoad: studyCafeAdminState.loading };
+  element.addEventListener("close", () => {
+    if (studyCafeAdminState.preview === preview) studyCafeAdminState.preview = null;
+    observer.disconnect();
+    window.removeEventListener("hashchange", departure);
+    element.remove();
+    document.querySelector(".study-cafe-admin-open-preview")?.focus({ preventScroll: true });
+  }, { once: true });
+  studyCafeAdminState.preview = preview;
+  document.body.appendChild(element);
+  element.showModal();
+  close.focus();
+  observer.observe(viewport);
+  window.addEventListener("hashchange", departure, { once: true });
+  if (preview.refreshAfterLoad) draw();
+  else loadStudyCafeAdminDashboard({ force: true });
 }
 
 function openStudyCafeFeedbackAdminModal({ featureId = "", container = null } = {}) {
@@ -999,15 +1145,20 @@ function requestStudyCafeAdminDashboard() {
 
 async function loadStudyCafeAdminDashboard(options = {}) {
   if (studyCafeAdminState.loading) return;
+  const actor = teacherAuth.user;
+  const preview = studyCafeAdminState.preview;
+  const includeScene = preview?.element.open === true;
   studyCafeAdminState.loading = true;
   studyCafeAdminState.error = "";
   if (currentRoute === "study-cafe-admin") render();
+  if (includeScene) preview.draw();
   try {
     const response = await fetch("/api/study-cafe-admin", {
       method: "POST",
       credentials: "same-origin",
+      signal: AbortSignal.timeout(20000),
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "dashboard" }),
+      body: JSON.stringify({ action: "dashboard", ...(includeScene ? { includeScene: true } : {}) }),
     });
     const data = await response.json().catch(() => ({}));
     if (!response.ok || data.ok !== true) {
@@ -1017,15 +1168,30 @@ async function loadStudyCafeAdminDashboard(options = {}) {
           : "서버 또는 데이터베이스 연결 상태를 확인해주세요."
       );
     }
+    if (teacherAuth.user !== actor) return;
     studyCafeAdminState.data = data;
     studyCafeAdminState.loaded = true;
     studyCafeAdminState.lastLoadedAt = Date.now();
   } catch (error) {
+    if (teacherAuth.user !== actor) return;
     console.error(error);
     studyCafeAdminState.error = error.message || "현황을 불러오지 못했습니다.";
   } finally {
-    studyCafeAdminState.loading = false;
-    if (currentRoute === "study-cafe-admin") render();
+    if (teacherAuth.user === actor) {
+      studyCafeAdminState.loading = false;
+      if (currentRoute === "study-cafe-admin") {
+        render();
+        const currentPreview = studyCafeAdminState.preview;
+        if (currentPreview?.element.open) {
+          if (currentPreview.refreshAfterLoad) {
+            currentPreview.refreshAfterLoad = false;
+            loadStudyCafeAdminDashboard({ force: true });
+          } else {
+            currentPreview.draw();
+          }
+        }
+      }
+    }
   }
 }
 
@@ -1167,6 +1333,9 @@ async function resetStudyCafeAdminStateAfterLogout() {
   studyCafeAdminState.data = null;
   studyCafeAdminState.lastLoadedAt = 0;
   studyCafeAdminState.actionStudentId = "";
+  studyCafeAdminState.section = "public";
+  studyCafeAdminState.activeRoomIndex = 0;
+  studyCafeAdminState.activePrivateRoomId = "";
 
   const defaultRange = getStudyCafeAdminDefaultHistoryRange();
   Object.assign(studyCafeAdminState.history, {

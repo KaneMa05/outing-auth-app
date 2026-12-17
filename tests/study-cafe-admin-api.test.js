@@ -146,7 +146,7 @@ const originalEnv = {
   global.fetch = async () => {
     throw new Error("fetch should not run without authentication");
   };
-  const unauthorized = await invoke({ action: "dashboard" });
+  const unauthorized = await invoke({ action: "dashboard", includeScene: true });
   assert.equal(unauthorized.statusCode, 401);
 
   const wrongMethod = await invoke({}, readToken, "GET");
@@ -158,17 +158,25 @@ const originalEnv = {
   assert.equal(invalidHistory.payload.error, "invalid_date_range");
 
   const activeStartedAt = new Date(Date.now() - 5000).toISOString();
+  let appearanceRequests = 0;
+  let appearanceFails = false;
   global.fetch = async (url) => {
+    if (url.includes("/rpc/study_cafe_bot_appearance")) {
+      appearanceRequests++;
+      return appearanceFails ? jsonResponse({}, 503) : jsonResponse([
+        { student_id: "20002", avatar_tone: "orange", equipment: [{ id: "desk_laptop", slot: "desk" }] },
+      ]);
+    }
     if (url.includes("/students?")) {
       if (url.includes("select=id,name,phone")) assert.match(url, /account_type=eq\.student/);
-      return jsonResponse([{ id: "20001", name: "테스트학생", phone: "", track: "경찰직 - 공채(순경)" }]);
+      return jsonResponse([{ id: "20001", name: "테스트학생", phone: "", track: "경찰직 - 공채(순경)", student_category: "online_managed" }]);
     }
     if (url.includes("/lecture_applications?")) {
       assert.match(url, /status=eq\.approved/);
       return jsonResponse([{ approved_student_id: "20001", phone: "01012345678" }]);
     }
     if (url.includes("/study_cafe_profiles?")) {
-      return jsonResponse([{ student_id: "20001", avatar_tone: "blue" }]);
+      return jsonResponse([{ student_id: "20001", avatar_tone: "blue", hair_style: "wave", nickname: "프로필별명" }]);
     }
     if (url.includes("/study_cafe_presence?")) {
       return jsonResponse([
@@ -177,6 +185,7 @@ const originalEnv = {
           seat_number: 2,
           status: "studying",
           current_subject: "형사법",
+          display_name: "새벽수달",
           avatar_tone: "blue",
           last_heartbeat_at: new Date().toISOString(),
         },
@@ -243,6 +252,23 @@ const originalEnv = {
   assert.equal(dashboard.payload.privateRooms[0].capacity, 4);
   assert.equal(dashboard.payload.members[0].currentSubject, "형사법");
   assert.ok(dashboard.payload.members[0].todaySeconds >= 14);
+  assert.equal(appearanceRequests, 0);
+  assert.equal("scene" in dashboard.payload, false);
+
+  const withScene = await invoke({ action: "dashboard", includeScene: true }, readToken);
+  assert.equal(withScene.statusCode, 200);
+  const [studentSeat, botSeat] = withScene.payload.scene.seats;
+  assert.deepEqual([studentSeat.name, studentSeat.hairStyle, studentSeat.managed, studentSeat.status],
+    ["새벽수달", "wave", true, "studying"]);
+  assert.equal(botSeat.tone, "orange");
+  assert.deepEqual(botSeat.equipment, [{ id: "desk_laptop", slot: "desk" }]);
+  assert.equal("studentId" in botSeat, false);
+  assert.equal(appearanceRequests, 1);
+  appearanceFails = true;
+  const fallbackScene = await invoke({ action: "dashboard", includeScene: true }, readToken);
+  assert.equal(fallbackScene.statusCode, 200);
+  assert.equal(fallbackScene.payload.scene.appearanceUnavailable, true);
+  assert.equal(fallbackScene.payload.scene.seats.length, 2);
 
   const historyDate = getKstDayBounds(new Date()).date;
   const history = await invoke({ action: "history", startDate: historyDate, endDate: historyDate }, readToken);

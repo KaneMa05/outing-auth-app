@@ -93,17 +93,20 @@ function renderStudyCafe3dFire(stage) {
 // 새 그림체에서만 보이는 아이템. 기존 화면을 쓰는 학생의 상점에는 나오지 않는다.
 const CAFE3D_ONLY_ITEMS = new Set(["head_headset", "head_cat_band", "head_beanie", "head_ribbon", "outfit_hoodie", "outfit_rescue_vest", "desk_laptop", "desk_cat_plush", "desk_hourglass", "desk_latte"]);
 
-function renderStudyCafe3dShopPreview(item) {
+function renderStudyCafe3dShopPreview(item, {
+  tone = studyCafePreviewState.avatarTone || "navy",
+  hairStyle = studyCafePreviewState.hairStyle,
+} = {}) {
   const equipment = item.slot === "hair" ? [] : [{ slot: item.slot, id: item.id }];
-  return renderStudyCafe3dVisual(studyCafePreviewState.avatarTone || "navy", false, {
+  return renderStudyCafe3dVisual(tone, false, {
     deskSlot: 2,
     equipment,
-    hairStyle: item.slot === "hair" ? item.id.replace(/^hair_/, "") : studyCafePreviewState.hairStyle,
+    hairStyle: item.slot === "hair" ? item.id.replace(/^hair_/, "") : hairStyle,
     studying: false,
   });
 }
 
-function buildStudyCafe3dRoot() {
+function buildStudyCafe3dWorld(seats) {
   const along = (index, direction) => [direction * index * 2.9 * Math.SQRT1_2, index * 2.9 * Math.SQRT1_2 * CAFE3D_TILT];
   const walls = [
     ...[-1, 0, 1, 2].map((index) => [index < 2 ? "wall-l-plain" : "wall-l", -6.75 + along(index, -1)[0], -0.75 + along(index, -1)[1]]),
@@ -119,8 +122,7 @@ function buildStudyCafe3dRoot() {
   const [roomX, roomZ] = CAFE3D_ROOM;
   const floorLeft = cafe3dPoint(0, roomZ)[0], floorWide = cafe3dPoint(roomX, 0)[0] - floorLeft, floorTall = cafe3dPoint(roomX, roomZ)[1];
   const floorShape = [[0, 0], [roomX, 0], [roomX, roomZ], [0, roomZ]].map(([x, z]) => { const [left, top] = cafe3dPoint(x, z); return `${left - floorLeft}px ${top}px`; }).join(",");
-  cafe3d.seats = el("div", { className: "cafe3d-seats", "data-cafe3d-seats": "true" });
-  cafe3d.world = el("div", { className: "cafe3d-world" }, [
+  return el("div", { className: "cafe3d-world" }, [
     el("div", { className: "cafe3d-floor", style: `left:${floorLeft}px;width:${floorWide}px;height:${floorTall}px;background:url(${cafe3dSrc("floor")}) 0 0/${floorWidth * CAFE3D_SCALE}px ${floorHeight * CAFE3D_SCALE}px;clip-path:polygon(${floorShape})` }),
     ...walls.map(([name, x, y]) => place(name, x, y)),
     ...CAFE3D_SLOGANS.map(([wall, at, text]) => {
@@ -133,8 +135,13 @@ function buildStudyCafe3dRoot() {
       return [place(name, left / unit - 1.5, top / unit - 2.6, `z-index:${Math.round(top)}`), el("span", { className: "cafe3d-tag teacher", style: `left:${left - 0.42 * unit}px;top:${top - 1.95 * unit}px` }, label)];
     }),
     ...CAFE3D_PLANTS.map(([x, z]) => { const [left, top] = cafe3dPoint(x, z); return place("plant", left / unit - 1.6, top / unit - 1.75, `z-index:${Math.round(top)}`); }),
-    cafe3d.seats,
+    seats,
   ]);
+}
+
+function buildStudyCafe3dRoot() {
+  cafe3d.seats = el("div", { className: "cafe3d-seats", "data-cafe3d-seats": "true" });
+  cafe3d.world = buildStudyCafe3dWorld(cafe3d.seats);
   cafe3d.hud = el("div", { className: "cafe3d-hud" });
   cafe3d.dock = el("div", { className: "cafe3d-dock" });
   cafe3d.zoomIn = el("button", { type: "button", ariaLabel: "확대", onclick: () => stepStudyCafe3dZoom(1.5) }, "+");
@@ -239,6 +246,34 @@ function cafe3dSeatCell(physicalSeatNumber) {
   return [CAFE3D_COLUMNS[index % CAFE3D_COLUMNS.length], CAFE3D_ROWS[Math.floor(index / CAFE3D_COLUMNS.length)]];
 }
 
+function createStudyCafe3dSeat(physicalSeatNumber, tag = "button") {
+  const [x, z] = cafe3dSeatCell(physicalSeatNumber);
+  const [left, top] = cafe3dPoint(x, z);
+  return el(tag, {
+    ...(tag === "button" ? { type: "button" } : { ariaHidden: "true" }),
+    className: "cafe3d-seat",
+    style: `left:${left}px;top:${top}px;--depth:${Math.round(top)}`,
+  });
+}
+
+function renderStudyCafe3dSeatContents(occupant, { mine = false, managed = false, rank = 0, fire = 0, showFreeMark = false } = {}) {
+  if (!occupant) return [
+    renderStudyCafe3dVisual("", false, { empty: true }),
+    showFreeMark ? el("span", { className: "cafe3d-tag free", ariaHidden: "true" }, "+") : null,
+  ].filter(Boolean);
+
+  return [
+    renderStudyCafe3dVisual(occupant.tone, mine, { hairStyle: occupant.hairStyle, equipment: occupant.equipment, studying: occupant.status === "studying", showFire: false }),
+    managed ? el("span", { className: "cafe3d-memo", ariaHidden: "true" }, [el("i"), "관리반"]) : null,
+    el("span", { className: `cafe3d-tag ${fire ? "has-fire" : ""}`, ariaHidden: "true" }, [
+      fire ? renderStudyCafe3dFire(fire) : null,
+      rank && rank <= 3 ? el("b", { className: `rank-${rank}` }, String(rank)) : null,
+      mine ? "나" : occupant.name,
+      occupant.status === "paused" ? el("em", { title: "일시정지" }, "Ⅱ") : null,
+    ].filter(Boolean)),
+  ].filter(Boolean);
+}
+
 // 자리는 고정하고, 내용이 바뀐 자리만 새로 만든다. 누르기는 매번 새로 만든 기존 좌석 버튼에 넘겨 최신 정보로 동작한다.
 function updateStudyCafe3dSeats(student = getAuthedStudent(), browsing = Boolean(studyRoomState.room && studyRoomState.browsingPublicCafe)) {
   if (!cafe3d.root || (cafe3d.touches.size && !cafe3d.root.classList.contains("is-loading"))) return;
@@ -263,9 +298,7 @@ function updateStudyCafe3dSeats(student = getAuthedStudent(), browsing = Boolean
     const key = JSON.stringify([physicalSeatNumber, occupant ? [occupant.name, occupant.tone, occupant.status, mine, managed, mine ? studyCafePreviewState.hairStyle : occupant.hairStyle, mine ? studyCafeShopState.equipment : occupant.equipment] : showFreeMark, fire, occupant && rank <= 3 ? rank : 0]);
     let cell = cafe3d.cells.get(slot);
     if (!cell) {
-      const [x, z] = cafe3dSeatCell(physicalSeatNumber);
-      const [left, top] = cafe3dPoint(x, z);
-      const node = el("button", { type: "button", className: "cafe3d-seat", style: `left:${left}px;top:${top}px;--depth:${Math.round(top)}` });
+      const node = createStudyCafe3dSeat(physicalSeatNumber);
       cell = { node, key: "", source };
       node.addEventListener("click", () => cell.source.click());
       cafe3d.cells.set(slot, cell);
@@ -280,19 +313,7 @@ function updateStudyCafe3dSeats(student = getAuthedStudent(), browsing = Boolean
     cell.node.classList.toggle("occupied", Boolean(occupant));
     cell.node.classList.toggle("mine", mine);
     cell.node.classList.toggle("studying", occupant?.status === "studying");
-    cell.node.replaceChildren(...(occupant ? [
-      renderStudyCafe3dVisual(occupant.tone, mine, { hairStyle: occupant.hairStyle, equipment: occupant.equipment, studying: occupant.status === "studying", showFire: false }),
-      managed ? el("span", { className: "cafe3d-memo", ariaHidden: "true" }, [el("i"), "관리반"]) : null,
-      el("span", { className: `cafe3d-tag ${fire ? "has-fire" : ""}`, ariaHidden: "true" }, [
-        fire ? renderStudyCafe3dFire(fire) : null,
-        rank && rank <= 3 ? el("b", { className: `rank-${rank}` }, String(rank)) : null,
-        mine ? "나" : occupant.name,
-        occupant.status === "paused" ? el("em", { title: "일시정지" }, "Ⅱ") : null,
-      ].filter(Boolean)),
-    ] : [
-      renderStudyCafe3dVisual("", false, { empty: true }),
-      showFreeMark ? el("span", { className: "cafe3d-tag free", ariaHidden: "true" }, "+") : null,
-    ]).filter(Boolean));
+    cell.node.replaceChildren(...renderStudyCafe3dSeatContents(occupant, { mine, managed, rank, fire, showFreeMark }));
   });
   hideStudyCafe3dLoading();
 }
