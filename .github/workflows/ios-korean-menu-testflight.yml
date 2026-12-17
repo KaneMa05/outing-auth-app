@@ -1,4 +1,4 @@
-name: Build the 3D study cafe preview for internal TestFlight (never submitted to the App Store)
+name: Build the Korean system menu fix for internal TestFlight
 
 on:
   push:
@@ -8,18 +8,18 @@ permissions:
   contents: read
 
 concurrency:
-  group: ios-cafe3d-123
+  group: ios-korean-menu-123
   cancel-in-progress: false
 
 env:
-  RONPARK_BUILD_NUMBER: '34'
+  RONPARK_BUILD_NUMBER: '35'
   RONPARK_VERSION: '1.2.3'
   RONPARK_ASC_KEY_ID: 7MQQAK26JR
   RONPARK_ASC_ISSUER_ID: 556220a5-e0bb-4510-8e52-213416fbec2b
 
 jobs:
   archive-and-upload:
-    if: startsWith(github.event.head_commit.message, 'Upload 3D study cafe TestFlight 1.2.3 build 34')
+    if: startsWith(github.event.head_commit.message, 'Upload Korean system menu TestFlight 1.2.3 build 35')
     runs-on: macos-15-intel
     timeout-minutes: 35
     environment: ronpark-app-review-signing-20261109
@@ -49,7 +49,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
-          name: ios-cafe3d-34-build
+          name: ios-korean-menu-35-build
           path: artifacts/ios-signed-review/build-status.json
           if-no-files-found: warn
           retention-days: 7
@@ -68,11 +68,11 @@ jobs:
         env:
           RONPARK_ASC_PRIVATE_KEY_B64: ${{ secrets.RONPARK_ASC_PRIVATE_KEY_B64 }}
           RONPARK_TESTFLIGHT_APPROVED: 'true'
-        run: node scripts/ios/assign-internal-testflight.cjs assign "$RONPARK_VERSION" "$RONPARK_BUILD_NUMBER" | tee testflight-build-34.json
+        run: node scripts/ios/assign-internal-testflight.cjs assign "$RONPARK_VERSION" "$RONPARK_BUILD_NUMBER" | tee testflight-build-35.json
       - name: Keep the internal TestFlight receipt
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
-          name: ios-cafe3d-34-internal-testflight
-          path: testflight-build-34.json
+          name: ios-korean-menu-35-internal-testflight
+          path: testflight-build-35.json
           if-no-files-found: error
           retention-days: 7
