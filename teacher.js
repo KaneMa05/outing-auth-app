@@ -436,29 +436,52 @@ function renderStudyCafeFeedbackAdminEntry() {
 function openStudyCafeAdminPreview() {
   if (!hasTeacherPermission("study_cafe.read") || studyCafeAdminState.preview?.element.open) return;
   let roomIndex = studyCafeAdminState.activeRoomIndex;
-  let zoomLevel = 0;
+  const maxZoom = 1.25;
+  let fitZoom = 0;
+  let requestedZoom = 0;
+  let zoom = 0;
   let selectedSeat = null;
   let renderedScene = null;
   let renderedRoomIndex = -1;
   const seats = el("div", { className: "cafe3d-seats" });
   const world = buildStudyCafe3dWorld(seats);
+  const { left, right, top, bottom } = CAFE3D_BOUNDS;
+  const width = (right - left) * CAFE3D_UNIT;
+  const height = (bottom - top) * CAFE3D_UNIT;
+  const centerX = (left + right) * CAFE3D_UNIT / 2;
+  const centerY = (top + bottom) * CAFE3D_UNIT / 2;
   const canvas = el("div", { className: "study-cafe-admin-scene-canvas" }, world);
-  const viewport = el("div", { className: "study-cafe-admin-scene-viewport", tabIndex: 0, ariaLabel: "3D 열람실" }, canvas);
+  const viewport = el("div", {
+    className: "study-cafe-admin-scene-viewport",
+    tabIndex: 0,
+    ariaLabel: "3D 열람실",
+    "aria-description": "마우스 휠로 확대하거나 축소할 수 있습니다.",
+  }, canvas);
   const status = el("p", { className: "study-cafe-admin-scene-status", role: "status" });
-  const detail = el("p", { className: "study-cafe-admin-scene-detail", role: "status" });
+  const detail = el("div", { className: "study-cafe-admin-seat-detail" });
+  const detailClose = button("닫기", "btn secondary", "button", () => seatDialog.close());
+  const seatDialog = el("dialog", {
+    className: "study-cafe-admin-seat-dialog",
+    "aria-labelledby": "study-cafe-admin-seat-title",
+  }, [
+    el("div", { className: "study-cafe-admin-preview-head" }, [
+      el("h2", { id: "study-cafe-admin-seat-title" }, "좌석 이용 상태"),
+      detailClose,
+    ]),
+    detail,
+  ]);
   const refresh = button("새로고침", "btn secondary", "button", () => loadStudyCafeAdminDashboard({ force: true }));
   const roomButtons = STUDY_CAFE_ROOMS.map((room, index) => el("button", {
     className: "btn secondary",
     type: "button",
     onclick: () => {
       roomIndex = index;
-      selectedSeat = null;
       draw();
     },
   }, room.label));
-  const shrink = button("축소", "mini-btn", "button", () => changeZoom(zoomLevel - 1));
+  const shrink = button("축소", "mini-btn", "button", () => changeZoom(zoom / Math.SQRT2));
   const fit = button("전체 보기", "mini-btn", "button", () => changeZoom(0));
-  const enlarge = button("확대", "mini-btn", "button", () => changeZoom(zoomLevel + 1));
+  const enlarge = button("확대", "mini-btn", "button", () => changeZoom(zoom * Math.SQRT2));
   const close = button("닫기", "btn secondary", "button", () => element.close());
   const element = el("dialog", { className: "study-cafe-admin-preview-dialog", "aria-labelledby": "study-cafe-admin-preview-title" }, [
     el("div", { className: "study-cafe-admin-preview-head" }, [
@@ -471,49 +494,79 @@ function openStudyCafeAdminPreview() {
     ]),
     status,
     viewport,
-    detail,
+    seatDialog,
   ]);
 
   function layout() {
-    if (viewport.hidden) return;
-    const { left, right, top, bottom } = CAFE3D_BOUNDS;
-    const width = (right - left) * CAFE3D_UNIT;
-    const height = (bottom - top) * CAFE3D_UNIT;
-    const fitted = Math.min((viewport.offsetWidth - 16) / width, (viewport.offsetHeight - 16) / height, 1);
-    const zoom = [fitted, Math.sqrt(fitted * 1.25), 1.25][zoomLevel];
+    if (viewport.hidden || !viewport.offsetWidth) return;
+    fitZoom = Math.max(0.01, Math.min((viewport.offsetWidth - 16) / width, (viewport.offsetHeight - 16) / height, 1));
+    zoom = Math.max(fitZoom, Math.min(requestedZoom, maxZoom));
     canvas.style.width = `${Math.ceil(width * zoom)}px`;
     canvas.style.height = `${Math.ceil(height * zoom)}px`;
-    world.style.transform = `translate(${-(left + right) * CAFE3D_UNIT * zoom / 2}px, ${-(top + bottom) * CAFE3D_UNIT * zoom / 2}px) scale(${zoom})`;
+    world.style.transform = `translate(${-centerX * zoom}px, ${-centerY * zoom}px) scale(${zoom})`;
+    updateZoomButtons();
   }
 
-  function changeZoom(level) {
-    const x = (viewport.scrollLeft + viewport.clientWidth / 2) / canvas.offsetWidth;
-    const y = (viewport.scrollTop + viewport.clientHeight / 2) / canvas.offsetHeight;
-    zoomLevel = level;
-    updateZoomButtons();
+  function changeZoom(value, x = viewport.clientWidth / 2, y = viewport.clientHeight / 2) {
+    if (viewport.hidden || !zoom) return;
+    const anchorX = (viewport.scrollLeft + x - canvas.offsetWidth / 2) / zoom;
+    const anchorY = (viewport.scrollTop + y - canvas.offsetHeight / 2) / zoom;
+    requestedZoom = value <= fitZoom ? 0 : Math.min(value, maxZoom);
     layout();
-    viewport.scrollTo(x * canvas.offsetWidth - viewport.clientWidth / 2, y * canvas.offsetHeight - viewport.clientHeight / 2);
+    viewport.scrollTo(canvas.offsetWidth / 2 + anchorX * zoom - x, canvas.offsetHeight / 2 + anchorY * zoom - y);
   }
 
   function updateZoomButtons() {
-    shrink.disabled = fit.disabled = viewport.hidden || zoomLevel === 0;
-    enlarge.disabled = viewport.hidden || zoomLevel === 2;
+    shrink.disabled = fit.disabled = viewport.hidden || zoom <= fitZoom;
+    enlarge.disabled = viewport.hidden || !zoom || zoom >= maxZoom;
   }
 
-  function showSeat(entries) {
-    for (const node of seats.querySelectorAll("button")) {
-      node.setAttribute("aria-pressed", String(Number(node.dataset.studyCafePhysicalSeatNumber) === selectedSeat));
-    }
-    const member = entries.find((entry) => entry.seatNumber === selectedSeat)?.member;
-    if (!member) {
-      selectedSeat = null;
-      detail.textContent = entries.some((entry) => entry.member) ? "캐릭터를 선택하면 좌석 정보가 표시됩니다." : "";
+  viewport.addEventListener("wheel", (event) => {
+    if (!event.deltaY || event.shiftKey || event.ctrlKey || event.metaKey) return;
+    event.preventDefault();
+    if (event.deltaY > 0 ? zoom <= fitZoom : zoom >= maxZoom) return;
+    const units = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? viewport.clientHeight : 1;
+    const delta = Math.max(-240, Math.min(240, event.deltaY * units));
+    const bounds = viewport.getBoundingClientRect();
+    changeZoom(zoom * Math.exp(-delta / 300), event.clientX - bounds.left - viewport.clientLeft,
+      event.clientY - bounds.top - viewport.clientTop);
+  }, { passive: false });
+
+  function getSeatRecord(seatNumber) {
+    return studyCafeAdminState.data?.members?.find((member) => member.locationType === "public" && member.seatNumber === seatNumber);
+  }
+
+  function drawSeatDetail(member) {
+    const record = getSeatRecord(selectedSeat.number);
+    if (!member || (selectedSeat.studentId ? selectedSeat.studentId !== record?.studentId : selectedSeat.name !== member.name)) {
+      detail.replaceChildren(el("p", { role: "status" }, "선택한 이용자가 자리를 비웠습니다."));
       return;
     }
     const state = { studying: "공부 중", paused: "일시정지", seated: "착석" }[member.status] || "착석";
-    detail.textContent = [member.name, `${member.seatNumber}번 좌석`, state, member.currentSubject,
-      `오늘 순공 ${formatStudyCafeAdminDuration(member.todaySeconds)}`].filter(Boolean).join(" · ");
+    const fields = [
+      ["좌석", `${STUDY_CAFE_ROOMS[roomIndex].label} · ${selectedSeat.number}번 좌석`],
+      ["상태", record?.connected === false ? `${state} · 연결 끊김` : state],
+      ["공부 과목", member.currentSubject || "미선택"],
+      ["오늘 순공시간", formatStudyCafeAdminDuration(member.todaySeconds)],
+    ];
+    detail.replaceChildren(el("h3", {}, member.name), el("dl", {}, fields.map(([label, value]) =>
+      el("div", {}, [el("dt", {}, label), el("dd", {}, value)])
+    )));
   }
+
+  function openSeatDetail(seatNumber, member) {
+    selectedSeat = { number: seatNumber, name: member.name, studentId: getSeatRecord(seatNumber)?.studentId };
+    drawSeatDetail(member);
+    seatDialog.showModal();
+    detailClose.focus({ preventScroll: true });
+  }
+
+  seatDialog.addEventListener("close", () => {
+    if (seatDialog.open) return;
+    const seat = seats.querySelector(`button[data-study-cafe-physical-seat-number="${selectedSeat?.number}"]`);
+    selectedSeat = null;
+    if (element.open) (seat || viewport).focus({ preventScroll: true });
+  });
 
   function draw() {
     const scene = studyCafeAdminState.data?.scene;
@@ -544,11 +597,14 @@ function openStudyCafeAdminPreview() {
         node.classList.add("occupied");
         if (member.status === "studying") node.classList.add("studying", "on");
         node.setAttribute("aria-label", `${member.name}, ${seatNumber}번 좌석`);
-        node.onclick = () => { selectedSeat = seatNumber; showSeat(entries); };
+        node.setAttribute("aria-haspopup", "dialog");
+        node.onclick = () => openSeatDetail(seatNumber, member);
       }
       return node;
     }));
-    showSeat(entries);
+    if (seatDialog.open && selectedSeat) {
+      drawSeatDetail(entries.find((entry) => entry.seatNumber === selectedSeat.number)?.member);
+    }
     if (focusedSeat) seats.querySelector(`button[data-study-cafe-physical-seat-number="${focusedSeat}"]`)?.focus({ preventScroll: true });
     layout();
   }
@@ -558,6 +614,7 @@ function openStudyCafeAdminPreview() {
   const preview = { element, draw, refreshAfterLoad: studyCafeAdminState.loading };
   element.addEventListener("close", () => {
     if (studyCafeAdminState.preview === preview) studyCafeAdminState.preview = null;
+    if (seatDialog.open) seatDialog.close();
     observer.disconnect();
     window.removeEventListener("hashchange", departure);
     element.remove();
