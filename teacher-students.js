@@ -1000,7 +1000,7 @@ function formatStudentPushTarget(message) {
   return "직접 선택";
 }
 
-// null이면 닫힘. { id, data, error }
+// 독립 이력 화면과 검색 결과에서 펼친 이력을 각각 보관한다.
 let studentPersonHistory = null;
 let studentPersonSearch = null;
 
@@ -1022,9 +1022,14 @@ async function searchStudentPersonHistory(query) {
 }
 
 function renderStudentPersonSearch() {
-  const searchField = input("studentPersonSearch", "search", "예: 홍길동 또는 19001", studentPersonSearch?.query || "");
+  const search = studentPersonSearch;
+  const searchField = input("studentPersonSearch", "search", "예: 홍길동 또는 19001", search?.draft ?? search?.query ?? "");
   searchField.required = true;
   searchField.maxLength = 64;
+  searchField.addEventListener("input", () => {
+    studentPersonSearch ||= {};
+    studentPersonSearch.draft = searchField.value;
+  });
   const form = el("form", { className: "teacher-search student-admin-search" }, [
     field("이름 또는 등록번호", searchField),
     el("div", { className: "field" }, [el("span", {}, " "), button("이력 검색", "btn secondary")]),
@@ -1035,32 +1040,75 @@ function renderStudentPersonSearch() {
     if (query) searchStudentPersonHistory(query);
   });
   let results = null;
-  if (studentPersonSearch) {
-    const { error, results: students, hasMore } = studentPersonSearch;
+  if (search?.query) {
+    const { error, results: students, hasMore } = search;
     if (error) results = el("p", { role: "alert" }, "학생 이력 검색에 실패했습니다. 다시 검색해 주세요.");
     else if (!students) results = renderDataLoadingState("학생을 검색하는 중입니다.");
     else if (!students.length) results = el("div", { className: "empty" }, "검색된 학생이 없습니다.");
-    else results = el("div", { className: "grid" }, [
-      table(["학생", "반", "이력"], students.map((student) => el("tr", {}, [
-        el("td", {}, formatStudentPersonLabel(student)),
-        el("td", {}, student.class_name || "-"),
-        el("td", {}, button("이력 보기", "mini-btn secondary", "button", () => openStudentPersonHistory(student.id))),
-      ]))),
-      hasMore ? el("p", { className: "subtle" }, "검색 결과가 많습니다. 이름을 더 입력하거나 등록번호로 검색해 주세요.") : null,
-    ]);
+    else {
+      const resultTable = table(["학생", "반", "이력"], students.flatMap((student) => renderStudentPersonSearchRows(student, search)));
+      resultTable.classList.add("student-person-search-results");
+      results = el("div", { className: "grid" }, [
+        resultTable,
+        hasMore ? el("p", { className: "subtle" }, "검색 결과가 많습니다. 이름을 더 입력하거나 등록번호로 검색해 주세요.") : null,
+      ]);
+    }
   }
-  return panel("전체 기수 학생 이력 검색", [form, results]);
+  const searchPanel = panel("전체 기수 학생 이력 검색", [form, results]);
+  searchPanel.classList.add("student-person-search");
+  return searchPanel;
+}
+
+function renderStudentPersonSearchRows(student, search) {
+  const expanded = search.history?.id === student.id;
+  const detailId = `student-person-history-${encodeURIComponent(student.id)}`;
+  const toggle = button(expanded ? "이력 접기" : "이력 보기", "mini-btn secondary", "button", () => {
+    if (expanded) {
+      search.history = null;
+      renderStudentPersonHistoryChange(search);
+    } else {
+      openStudentPersonHistory(student.id, search);
+    }
+  });
+  toggle.id = `${detailId}-toggle`;
+  toggle.dataset.studentHistoryToggle = "";
+  toggle.setAttribute("aria-expanded", String(expanded));
+  const rows = [el("tr", {}, [
+    el("td", {}, formatStudentPersonLabel(student)),
+    el("td", {}, student.class_name || "-"),
+    el("td", {}, toggle),
+  ])];
+  if (expanded) {
+    toggle.setAttribute("aria-controls", detailId);
+    rows.push(el("tr", { className: "student-person-search-detail" }, [
+      el("td", { colSpan: 3 }, el("div", { id: detailId }, renderStudentPersonHistoryContent(search.history))),
+    ]));
+  }
+  return rows;
 }
 
 function formatStudentPhone(phone) {
   return String(phone || "").replace(/^(\d{3})(\d{3,4})(\d{4})$/, "$1-$2-$3") || "휴대폰 번호 없음";
 }
 
-async function openStudentPersonHistory(studentId) {
-  const current = { id: String(studentId), data: null, error: false };
-  studentPersonHistory = current;
+function renderStudentPersonHistoryChange(search) {
+  const focusedToggle = search && document.activeElement?.closest("[data-student-history-toggle]");
   render();
-  scrollAppToTop();
+  if (focusedToggle) document.getElementById(focusedToggle.id)?.focus({ preventScroll: true });
+}
+
+async function openStudentPersonHistory(studentId, search) {
+  const current = { id: String(studentId), data: null, error: false };
+  const isCurrent = () => currentRoute === "students" && isTeacherAdmin() && (search
+    ? studentPersonSearch === search && search.history === current && !studentPersonHistory
+    : studentPersonHistory === current);
+  current.reload = () => {
+    if (isCurrent()) openStudentPersonHistory(current.id, search);
+  };
+  if (search) search.history = current;
+  else studentPersonHistory = current;
+  renderStudentPersonHistoryChange(search);
+  if (!search) scrollAppToTop();
   try {
     const response = await fetch(`/api/students?history=${encodeURIComponent(current.id)}`, { credentials: "same-origin" });
     const data = await response.json();
@@ -1070,7 +1118,7 @@ async function openStudentPersonHistory(studentId) {
     console.error(error);
     current.error = true;
   }
-  if (studentPersonHistory === current) render();
+  if (isCurrent()) renderStudentPersonHistoryChange(search);
 }
 
 async function saveStudentPerson(body) {
@@ -1084,7 +1132,7 @@ async function saveStudentPerson(body) {
   if (!response.ok || !data.ok) throw new Error(data.error || "student_person_save_failed");
 }
 
-async function updateStudentPerson(body, message) {
+async function updateStudentPerson(body, message, reload) {
   try {
     await saveStudentPerson(body);
   } catch (error) {
@@ -1093,10 +1141,10 @@ async function updateStudentPerson(body, message) {
   }
   closeInfoModal();
   notify(message);
-  if (studentPersonHistory) openStudentPersonHistory(studentPersonHistory.id);
+  reload();
 }
 
-function openStudentPhoneModal(row) {
+function openStudentPhoneModal(row, reload) {
   const phoneInput = input("phone", "tel", "010-1234-5678", row.phone ? formatStudentPhone(row.phone) : "");
   const form = el("form", { className: "form-grid" }, [
     field("학생", el("strong", {}, `${row.name} (${row.id})`), "full"),
@@ -1110,7 +1158,7 @@ function openStudentPhoneModal(row) {
     event.preventDefault();
     const phone = phoneInput.value.replace(/\D/g, "");
     if (!/^01\d{8,9}$/.test(phone)) return notify("휴대폰 번호를 확인해주세요.");
-    updateStudentPerson({ action: "set_phones", phones: [{ id: row.id, phone }] }, "휴대폰 번호를 저장했습니다.");
+    updateStudentPerson({ action: "set_phones", phones: [{ id: row.id, phone }] }, "휴대폰 번호를 저장했습니다.", reload);
   });
   openInfoModal({ title: "휴대폰 번호", content: form, showConfirm: false });
 }
@@ -1123,24 +1171,27 @@ function formatStudentPersonLabel(row) {
 }
 
 function renderStudentPersonHistory() {
-  const { id, data, error } = studentPersonHistory;
+  const { id } = studentPersonHistory;
   const header = el("div", { className: "action-row" }, [
     button(studentPersonSearch?.results?.some((row) => row.id === id) ? "검색 결과로" : "학생 목록으로", "btn secondary", "button", () => {
       studentPersonHistory = null;
       render();
     }),
   ]);
+  return el("div", { className: "grid" }, [header, renderStudentPersonHistoryContent(studentPersonHistory)]);
+}
+
+function renderStudentPersonHistoryContent({ id, data, error, reload }) {
   if (error) {
-    return el("div", { className: "grid" }, [header, el("div", { className: "empty" }, [
+    return el("div", { className: "empty" }, [
       el("p", {}, "학생 이력을 불러오지 못했습니다."),
-      button("다시 불러오기", "btn secondary", "button", () => openStudentPersonHistory(id)),
-    ])]);
+      button("다시 불러오기", "btn secondary", "button", reload),
+    ]);
   }
-  if (!data) return el("div", { className: "grid" }, [header, renderDataLoadingState("학생 이력을 불러오는 중입니다.")]);
+  if (!data) return renderDataLoadingState("학생 이력을 불러오는 중입니다.");
 
   const { students, candidates, penalties } = data;
   return el("div", { className: "grid" }, [
-    header,
     panel(`${students.find((row) => row.id === id)?.name || "학생"} 통합 이력`, [
       el("p", { className: "subtle" }, `등록번호 ${students.length}개 · 벌점/상점 기록 ${penalties.length}건`),
       table(["학생", "휴대폰", "연결 방법", "관리"], students.map((row) => el("tr", {}, [
@@ -1148,11 +1199,11 @@ function renderStudentPersonHistory() {
         el("td", {}, formatStudentPhone(row.phone)),
         el("td", {}, row.id === id ? "조회한 학생" : row.phone_matched ? "휴대폰 번호·이름 일치" : "관리자 확인"),
         el("td", {}, el("div", { className: "action-row" }, [
-          button(row.phone ? "번호 수정" : "번호 입력", "mini-btn", "button", () => openStudentPhoneModal(row)),
+          button(row.phone ? "번호 수정" : "번호 입력", "mini-btn", "button", () => openStudentPhoneModal(row, reload)),
           row.id !== id && !row.phone_matched
             ? button("연결 해제", "mini-btn danger", "button", () => {
                 if (confirm(`${formatStudentPersonLabel(row)} 연결을 해제할까요? 기록은 삭제되지 않습니다.`)) {
-                  updateStudentPerson({ action: "unlink_person", id: row.id }, "연결을 해제했습니다.");
+                  updateStudentPerson({ action: "unlink_person", id: row.id }, "연결을 해제했습니다.", reload);
                 }
               })
             : null,
@@ -1166,7 +1217,7 @@ function renderStudentPersonHistory() {
         el("td", {}, formatStudentPhone(row.phone)),
         el("td", {}, button("같은 학생으로 연결", "mini-btn", "button", () => {
           if (confirm(`${formatStudentPersonLabel(row)} 학생을 같은 사람으로 연결할까요?`)) {
-            updateStudentPerson({ action: "link_person", id, otherId: row.id }, "같은 학생으로 연결했습니다.");
+            updateStudentPerson({ action: "link_person", id, otherId: row.id }, "같은 학생으로 연결했습니다.", reload);
           }
         })),
       ]))),

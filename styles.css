@@ -5106,6 +5106,31 @@ body:not([data-app-mode="teacher"]) .student-answer-nav {
   white-space: nowrap;
 }
 
+.student-person-search,
+.student-person-search > .grid {
+  min-width: 0;
+}
+
+.student-person-search > .grid,
+.student-person-search-results > table > tbody,
+.student-person-search-results > table > tbody > .student-person-search-detail,
+.student-person-search-detail .grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.student-person-search-results > table {
+  table-layout: fixed;
+}
+
+.student-person-search-results > table > tbody > .student-person-search-detail > td {
+  min-width: 0;
+  white-space: normal;
+}
+
+body[data-app-mode="teacher"] .student-person-search-detail .table-wrap {
+  overflow-x: auto;
+}
+
 .grade-management-student-search-wrap {
   display: grid;
   gap: 10px;
