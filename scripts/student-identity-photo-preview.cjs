@@ -15,13 +15,15 @@ if (!fs.existsSync(file)) {
     },
     students: [
       { id: '18001', name: '미리보기 학생', studentCategory: 'offline', cohort: '18', className: '오프라인반', isActive: true, appRegisteredAt: now },
-      { id: '18002', name: '신규 가입 학생', studentCategory: 'offline', cohort: '18', className: '오프라인반', isActive: true },
+      { id: '18002', name: '신규 가입 학생', phone: '010-0000-1802', studentCategory: 'offline', cohort: '18', className: '오프라인반', isActive: true },
     ],
   }, null, 2));
 }
 const previewState = JSON.parse(fs.readFileSync(file, 'utf8'));
-if (!previewState.students.some(student => student.id === '18002')) {
-  previewState.students.push({ id:'18002',name:'신규 가입 학생',studentCategory:'offline',cohort:'18',className:'오프라인반',isActive:true });
+const signupStudent = previewState.students.find(student => student.id === '18002');
+if (!signupStudent?.phone && !signupStudent?.appRegisteredAt) {
+  if (signupStudent) signupStudent.phone = '010-0000-1802';
+  else previewState.students.push({ id:'18002',name:'신규 가입 학생',phone:'010-0000-1802',studentCategory:'offline',cohort:'18',className:'오프라인반',isActive:true });
   fs.writeFileSync(file,JSON.stringify(previewState,null,2));
 }
 process.env.LOCAL_STUDENT_PHOTO_PREVIEW = '1';

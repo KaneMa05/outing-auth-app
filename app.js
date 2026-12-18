@@ -202,6 +202,7 @@ let curriculumQuestCatalogError = "";
 let curriculumQuestCatalogLoadedAt = 0;
 const CURRICULUM_QUEST_CATALOG_MAX_AGE_MS = 5 * 60 * 1000;
 const LECTURE_APPLICATION_RECEIPT_STORAGE_KEY = "ronpark_lecture_application_receipt_v1";
+let offlineSignupPhoto = null;
 const ONLINE_MANAGED_APPLICATION_PAYMENT_NOTICE = "인강 사이트에서 온라인 관리반을 먼저 결제한 뒤 신청해 주세요.";
 const STUDENT_PUSH_PROMPT_STORAGE_KEY = "ronpark_student_push_prompt_v1";
 const STUDENT_DDAY_STORAGE_KEY = "ronpark_student_dday_v1";
@@ -1170,6 +1171,36 @@ function renderEnrollmentEndedNotice() {
   ];
 }
 
+function finishStudentDeviceLogin({ student, track, gender, passwordHash, deviceToken, registration, authedAt }) {
+  const studentId = student.id;
+  const profiles = ensureStudentProfiles();
+  const existingProfile = profiles[studentId];
+  try { localStorage.removeItem('outing-pending-device:'+studentId); } catch {}
+  profiles[studentId] = {
+    initialTrack: existingProfile?.deviceToken ? existingProfile?.initialTrack || track : track,
+    track,
+    gender,
+    passwordHash,
+    deviceToken,
+    deviceId: registration.deviceId || existingProfile?.deviceId || "",
+    deviceActiveCount: registration.activeCount || 1,
+    authedAt,
+  };
+  student.track = track;
+  student.gender = gender;
+  student.passwordHash = passwordHash;
+  student.deviceToken = deviceToken;
+  student.appRegisteredAt = authedAt;
+  if (offlineSignupPhoto?.studentId === studentId) offlineSignupPhoto = null;
+  if (getLectureApplicationReceipt()?.approvedStudentId === studentId) clearLectureApplicationReceipt();
+  state.settings.studentAuthId = studentId;
+  state.settings.lastStudentId = studentId;
+  saveState({ skipRemote: true });
+  currentRoute = isMasterStudent(student) && currentRoute === "mypage" ? "mypage" : "home";
+  if (location.hash !== `#${currentRoute}`) location.hash = currentRoute;
+  render();
+}
+
 function renderStudentAuth() {
   const compactLogin = document.body.dataset.interviewPortal !== "true";
   const idInput = input("studentId", "text", "예: 18004", state.settings.studentAuthId || "");
@@ -1225,8 +1256,17 @@ function renderStudentAuth() {
       return;
     }
 
+    const applicationReceipt = getLectureApplicationReceipt();
+    const approvedApplicationStudent = applicationReceipt?.approvedStudentId === selectedStudent.id;
+    if (compactLogin && getStudentCategory(selectedStudent) === "offline" && !selectedStudent.appRegisteredAt
+      && !approvedApplicationStudent && !isTeacherAppAccount(selectedStudent) && !isMasterStudent(selectedStudent)
+      && /^[1-9]\d{3,4}$/.test(selectedStudent.id) && !selectedStudent.id.endsWith("000")) {
+      openLectureApplicationModal("offline", selectedStudent.id);
+      return;
+    }
+
     const profile = getStudentProfile(selectedStudent.id) || {};
-    identityPhotoField.setRequired(shouldRequireStudentIdentityPhoto(selectedStudent));
+    identityPhotoField.setRequired(shouldRequireStudentIdentityPhoto(selectedStudent) && offlineSignupPhoto?.studentId !== selectedStudent.id);
     if (isTeacherAppAccount(selectedStudent)) {
       trackField.hidden = true;
       customTrackField.hidden = true;
@@ -1255,8 +1295,6 @@ function renderStudentAuth() {
     const registeredTrack = normalizeCoastGuardTrack(selectedStudent.track || profile.initialTrack || profile.track);
     const registeredGender = selectedStudent.gender || profile.gender || "";
     const approvedLectureStudent = getStudentCategory(selectedStudent) === "lecture";
-    const applicationReceipt = getLectureApplicationReceipt();
-    const approvedApplicationStudent = applicationReceipt?.approvedStudentId === selectedStudent.id;
     const hasRegisteredTrack = Boolean((selectedStudent.appRegisteredAt || approvedLectureStudent || approvedApplicationStudent) && registeredTrack);
     const hasRegisteredGender = Boolean((selectedStudent.appRegisteredAt || approvedLectureStudent || approvedApplicationStudent) && registeredGender);
 
@@ -1385,10 +1423,14 @@ function renderStudentAuth() {
     const phone = phoneField.hidden ? "" : phoneInput.value.replace(/\D/g, "");
     if (!phoneField.hidden && !/^01\d{8,9}$/.test(phone)) return notify("휴대폰 번호를 확인해주세요. 예: 010-1234-5678");
     if (identityPhotoField.required && !identityPhotoField.dataUrl && !identityPhotoField.deferred) return notify("사진을 선택하거나 나중에 등록을 선택해주세요.");
+    const signupPhoto = offlineSignupPhoto?.studentId === studentId ? offlineSignupPhoto : null;
+    const identityPhoto = identityPhotoField.dataUrl || signupPhoto?.dataUrl || undefined;
+    const deferIdentityPhoto = identityPhotoField.deferred || signupPhoto?.deferred === true;
 
     const passwordHash = await hashStudentPassword(data.password);
     const deviceToken = existingProfile?.deviceToken || (form.pendingDeviceToken ||= getPendingStudentDeviceToken(studentId));
     const authedAt = new Date().toISOString();
+    const applicationReceipt = getLectureApplicationReceipt();
     let registration;
 
     setButtonLoading(submitButton, "기기 확인 중");
@@ -1401,8 +1443,11 @@ function renderStudentAuth() {
         track: finalTrack,
         gender: finalGender,
         phone,
-        identityPhoto: identityPhotoField.dataUrl || undefined,
-        deferIdentityPhoto: identityPhotoField.deferred,
+        offlineSignupToken: applicationReceipt?.offlineSignup && applicationReceipt.approvedStudentId === studentId
+          ? applicationReceipt.lookupToken
+          : undefined,
+        identityPhoto,
+        deferIdentityPhoto,
       });
     } catch (error) {
       console.error(error);
@@ -1415,11 +1460,27 @@ function renderStudentAuth() {
     }
 
     if (!registration.ok) {
+      if (registration.error === "offline_signup_required") {
+        if (getLectureApplicationReceipt()?.approvedStudentId === studentId) clearLectureApplicationReceipt();
+        lookupResult.className = "student-auth-result error";
+        lookupResult.replaceChildren(
+          el("p", {}, "최초 앱 이용을 시작하려면 수강생 등록 신청에서 본인 확인을 완료해주세요."),
+          button("최초 등록", "mini-btn", "button", () => openLectureApplicationModal("offline", studentId))
+        );
+        return;
+      }
       if (registration.error === "identity_photo_required") {
+        if (signupPhoto) offlineSignupPhoto = null;
         identityPhotoField.setRequired(true);
         return notify("사진을 선택하거나 나중에 등록을 선택해주세요.");
       }
-      if (["invalid_photo", "photo_too_large"].includes(registration.error)) return notify("사진을 확인하고 다시 선택해주세요.");
+      if (["invalid_photo", "photo_too_large"].includes(registration.error)) {
+        if (signupPhoto) {
+          offlineSignupPhoto = null;
+          identityPhotoField.setRequired(true);
+        }
+        return notify("사진을 확인하고 다시 선택해주세요.");
+      }
       if (registration.error === "device_limit_reached") {
         lookupResult.className = "student-auth-result error";
         lookupResult.textContent = "등록 기기 2대를 사용 중입니다. 기존 기기를 하나 선택해 교체해주세요.";
@@ -1433,30 +1494,9 @@ function renderStudentAuth() {
       return notify("기기를 등록하지 못했습니다. 잠시 후 다시 시도해주세요.");
     }
 
-    try { localStorage.removeItem('outing-pending-device:'+studentId); } catch {}
-    profiles[studentId] = {
-      initialTrack: existingProfile?.deviceToken ? existingProfile?.initialTrack || finalTrack : finalTrack,
-      track: finalTrack,
-      gender: finalGender,
-      passwordHash,
-      deviceToken,
-      deviceId: registration.deviceId || existingProfile?.deviceId || "",
-      deviceActiveCount: registration.activeCount || 1,
-      authedAt,
-    };
-    selectedStudent.track = finalTrack;
-    selectedStudent.gender = finalGender;
-    selectedStudent.passwordHash = passwordHash;
-    selectedStudent.deviceToken = deviceToken;
-    selectedStudent.appRegisteredAt = authedAt;
-    if (getLectureApplicationReceipt()?.approvedStudentId === studentId) clearLectureApplicationReceipt();
-    state.settings.studentAuthId = studentId;
-    state.settings.lastStudentId = studentId;
-    saveState({ skipRemote: true });
-    currentRoute = isMasterStudent(selectedStudent) && currentRoute === "mypage" ? "mypage" : "home";
-    if (location.hash !== `#${currentRoute}`) location.hash = currentRoute;
-    render();
-    if (identityPhotoField.dataUrl) openStudentIdentityPhotoComplete();
+    finishStudentDeviceLogin({ student: selectedStudent, track: finalTrack, gender: finalGender,
+      passwordHash, deviceToken, registration, authedAt });
+    if (identityPhoto) openStudentIdentityPhotoComplete();
     else notify(isTeacherAppAccount(selectedStudent)
       ? `${selectedStudent.name} 선생님으로 로그인했습니다.`
       : `${selectedStudent.name}님 인증되었습니다.`);
@@ -1478,7 +1518,7 @@ function renderStudentAuth() {
 
 function renderLectureApplicationEntryCard(compact = false) {
   const receipt = getLectureApplicationReceipt();
-  if (receipt) {
+  if (receipt && !receipt.offlineSignup) {
     ensureLectureApplicationStatusLoaded(receipt);
     return renderLectureApplicationStatusCard(
       lectureApplicationReceiptState.applicationId === receipt.applicationId && lectureApplicationReceiptState.application
@@ -1720,8 +1760,12 @@ function renderLectureApplicationStatusCard(application, options = {}) {
     cancelled: "등록 신청 취소",
   };
   const descriptions = {
-    pending: "관리자 확인 후 등록번호를 안내해드려요.",
-    approved: "아래 등록번호로 학생 등록을 진행해주세요.",
+    pending: application.requestedRegistrationNumber
+      ? "관리자가 입력하신 등록번호와 수강 정보를 확인하고 있습니다."
+      : "관리자 확인 후 등록번호를 안내해드려요.",
+    approved: application.requestedRegistrationNumber
+      ? "신청할 때 입력한 등록번호로 로그인해주세요."
+      : "아래 등록번호로 학생 등록을 진행해주세요.",
     rejected: application.rejectionReason || "신청 정보를 확인하고 다시 신청해주세요.",
     cancelled: "필요하면 다시 신청해주세요.",
   };
@@ -1752,10 +1796,10 @@ function renderLectureApplicationStatusCard(application, options = {}) {
     ]),
     el("h3", {}, titles[status]),
     el("p", {}, descriptions[status]),
-    application.approvedStudentId
+    (application.approvedStudentId || (status === "pending" && application.requestedRegistrationNumber))
       ? el("div", { className: "lecture-application-approved-number" }, [
-          el("span", {}, "발급된 등록번호"),
-          el("strong", {}, application.approvedStudentId),
+          el("span", {}, application.requestedRegistrationNumber ? "신청한 등록번호" : "발급된 등록번호"),
+          el("strong", {}, application.approvedStudentId || application.requestedRegistrationNumber),
         ])
       : null,
     el("dl", { className: "lecture-application-status-meta" }, [
@@ -1775,7 +1819,7 @@ function renderLectureApplicationStatusCard(application, options = {}) {
   return el("section", { className: `lecture-application-status-card status-${status}` }, [content]);
 }
 
-function openLectureApplicationModal() {
+function openLectureApplicationModal(initialCourseType, initialRegistrationNumber = "") {
   const courseTypeSelect = el("select", { name: "courseType" }, [
     el("option", { value: "" }, "수강 구분을 선택하세요"),
     el("option", { value: "offline" }, "오프라인반"),
@@ -1783,6 +1827,20 @@ function openLectureApplicationModal() {
     el("option", { value: "lecture" }, "인강생"),
     el("option", { value: "interview" }, "면접반"),
   ]);
+  const registrationNumberInput = el("input", {
+    name: "registrationNumber", type: "text", inputMode: "numeric", autocomplete: "off",
+    placeholder: "예: 19001", disabled: true, value: initialRegistrationNumber, readOnly: Boolean(initialRegistrationNumber),
+  });
+  const registrationNumberField = field("등록번호", registrationNumberInput, "full",
+    initialRegistrationNumber ? "" : "단톡방 또는 개강 OT에서 안내받은 본인의 등록번호를 입력해주세요.");
+  registrationNumberField.hidden = true;
+  const genderSelect = select("gender", ["", "남", "여"]);
+  genderSelect.options[0].textContent = "성별을 선택하세요";
+  genderSelect.options[0].disabled = true;
+  genderSelect.options[0].hidden = true;
+  genderSelect.value = "남";
+  let genderSelected = false;
+  genderSelect.addEventListener("change", () => { genderSelected = true; });
   const trackSelect = select("track", ["", ...getCoastGuardTrackOptions()]);
   trackSelect.querySelector("option[value='']").textContent = "직렬을 선택하세요";
   trackSelect.value = "";
@@ -1841,6 +1899,16 @@ function openLectureApplicationModal() {
     verificationCodeRow,
     phoneVerificationStatus,
   ]);
+  const unverifiedPhoneInput = phoneInput.cloneNode();
+  unverifiedPhoneInput.disabled = true;
+  const unverifiedPhoneField = field("휴대전화 번호", unverifiedPhoneInput);
+  unverifiedPhoneField.hidden = true;
+  const nameInput = input("name", "text", "이름");
+  const passwordInput = el("input", { name: "password", type: "password", autocomplete: "new-password", disabled: true });
+  const passwordField = field("사용할 비밀번호", passwordInput, "full", "다음 로그인부터 사용할 비밀번호를 입력해주세요.");
+  passwordField.hidden = true;
+  const signupPhotoField = createStudentIdentityPhotoSignupField("offline-application-identity-photo");
+  signupPhotoField.node.classList.add("field", "full");
   const birthDateInput = el("input", { name: "birthDate", type: "date", autocomplete: "bday", max: new Date().toISOString().slice(0, 10) });
   const lectureIdInput = input("lectureId", "text", "인강 수강에 사용하는 아이디");
   const lectureIdField = field("인강 아이디", lectureIdInput, "full", "관리자가 실제 수강 정보와 대조합니다.");
@@ -1865,24 +1933,34 @@ function openLectureApplicationModal() {
   ]);
   const result = el("div", { className: "student-auth-result", ariaLive: "polite" });
   const submitButton = button("신청하기", "btn");
+  const privacyPurposeText = "수강생 등록 신청의 본인 확인, 수강 정보 대조, 등록번호 발급, 신청 결과 안내 및 중복·부정 신청 방지";
+  const privacyItemsText = "이름, 휴대전화 번호, 생년월일, 성별, 직렬, 수강 구분, 유입 경로 및 상세 내용(해당 시)";
+  const lecturePrivacyItemsText = `${privacyItemsText}, 인강 아이디(온라인 관리반·인강생에 한함)`;
+  const privacyPurpose = el("dd", {}, privacyPurposeText);
+  const privacyItems = el("dd", {}, lecturePrivacyItemsText);
+  const reviewTerms = el("span");
   const applicationDetails = el("fieldset", { className: "form-grid field full lecture-application-details" }, [
-    field("이름", input("name", "text", "이름")),
-    phoneVerificationEnabled ? phoneVerificationField : field("휴대전화 번호", phoneInput),
+    registrationNumberField,
+    field("이름", nameInput),
+    phoneVerificationField,
+    unverifiedPhoneField,
     field("생년월일", birthDateInput),
-    field("성별", select("gender", ["남", "여"])),
+    field("성별", genderSelect),
     field("직렬", trackSelect),
     customTrackField,
     field("들어온 경로", referralSelect),
     referralDetailField,
     lectureIdField,
+    passwordField,
+    signupPhotoField.node,
     el("div", { className: "lecture-application-agreements field full" }, [
       agreementItem("개인정보 수집·이용에 동의합니다.", privacyConsent, [
         el("h4", {}, "개인정보 수집·이용 동의"),
         el("dl", {}, [
           el("dt", {}, "수집·이용 목적"),
-          el("dd", {}, "수강생 등록 신청의 본인 확인, 수강 정보 대조, 등록번호 발급, 신청 결과 안내 및 중복·부정 신청 방지"),
+          privacyPurpose,
           el("dt", {}, "수집 항목"),
-          el("dd", {}, "이름, 휴대전화 번호, 생년월일, 성별, 직렬, 수강 구분, 유입 경로 및 상세 내용(해당 시), 인강 아이디(온라인 관리반·인강생에 한함)"),
+          privacyItems,
           el("dt", {}, "보유·이용 기간"),
           el("dd", {}, "등록 신청 검토 및 수강 관계가 종료될 때까지. 다만, 관계 법령에 따른 보관 의무 또는 분쟁 처리를 위해 필요한 경우에는 해당 기간까지 보관합니다."),
           el("dt", {}, "동의 거부 권리 및 불이익"),
@@ -1894,7 +1972,7 @@ function openLectureApplicationModal() {
         el("h4", {}, "수강생 등록 및 앱 이용약관"),
         el("ol", {}, [
           el("li", {}, [el("b", {}, "목적 및 적용: "), "본 약관은 수강생 등록 신청과 등록 후 제공되는 앱 기능의 이용 조건을 정합니다."]),
-          el("li", {}, [el("b", {}, "신청 및 승인: "), "신청자는 정확한 정보를 입력해야 합니다. 관리자가 실제 수강 정보를 확인한 뒤 등록을 승인하며, 허위·누락 정보 또는 수강 사실을 확인할 수 없는 신청은 반려될 수 있습니다."]),
+          el("li", {}, [el("b", {}, "신청 및 승인: "), reviewTerms]),
           el("li", {}, [el("b", {}, "계정 관리: "), "발급된 등록번호와 계정은 본인만 사용할 수 있습니다. 타인에게 양도·대여하거나 다른 사람의 정보를 이용해서는 안 되며, 계정 정보의 안전한 관리 책임은 이용자에게 있습니다."]),
           el("li", {}, [el("b", {}, "이용자 준수사항: "), "서비스를 부정한 방법으로 이용하거나, 운영을 방해하거나, 다른 이용자의 권리와 개인정보를 침해해서는 안 됩니다."]),
           el("li", {}, [el("b", {}, "서비스 제공: "), "점검, 장애, 운영상 필요 또는 불가항력 사유가 있을 때 서비스의 전부 또는 일부가 변경·중단될 수 있으며, 가능한 경우 사전에 안내합니다."]),
@@ -1911,7 +1989,8 @@ function openLectureApplicationModal() {
     ]),
   ]);
 
-  const applicationIntro = el("p", { className: "subtle field full" }, "입력한 정보는 수강 정보 확인과 등록번호 발급에만 사용됩니다.");
+  const applicationIntroText = "입력한 정보는 수강 정보 확인과 등록번호 발급에만 사용됩니다.";
+  const applicationIntro = el("p", { className: "subtle field full" }, applicationIntroText);
   const interviewApplicationEntry = el("section", { className: "field full interview-application-entry", hidden: true }, [
     el("h3", {}, "면접반 등록"),
     el("p", {}, "카카오 로그인 후 이름·직렬·수험번호를 입력하면 등록을 신청할 수 있습니다. 신청 후 관리자가 수강 정보를 확인합니다."),
@@ -1921,19 +2000,51 @@ function openLectureApplicationModal() {
     }, "면접반 신청으로 이동"),
     button("취소", "btn secondary", "button", closeInfoModal),
   ]);
+  const courseTypeField = field("수강 구분", courseTypeSelect, "full");
+  courseTypeField.hidden = Boolean(initialRegistrationNumber);
   const form = el("form", { className: "form-grid lecture-application-form" }, [
     applicationIntro,
-    field("수강 구분", courseTypeSelect, "full"),
+    courseTypeField,
     interviewApplicationEntry,
     applicationDetails,
   ]);
-  courseTypeSelect.addEventListener("change", () => {
+  const updateCourseFields = () => {
     const isInterview = courseTypeSelect.value === "interview";
+    const isOffline = courseTypeSelect.value === "offline";
     applicationIntro.hidden = isInterview;
+    applicationIntro.textContent = isOffline
+      ? initialRegistrationNumber ? "본인 정보와 로그인에 사용할 비밀번호를 입력해주세요." : "등록번호와 본인 정보를 직접 입력해주세요."
+      : applicationIntroText;
     applicationDetails.hidden = isInterview;
     applicationDetails.disabled = isInterview;
     interviewApplicationEntry.hidden = !isInterview;
-  });
+    registrationNumberField.hidden = !isOffline;
+    registrationNumberInput.disabled = !isOffline;
+    registrationNumberInput.required = isOffline;
+    passwordField.hidden = !isOffline;
+    passwordInput.disabled = !isOffline;
+    passwordInput.required = isOffline;
+    if (!isOffline) passwordInput.value = "";
+    submitButton.textContent = isOffline ? "등록하기" : "신청하기";
+    genderSelect.required = isOffline;
+    if (!genderSelected) genderSelect.value = isOffline ? "" : "남";
+    signupPhotoField.setRequired(isOffline && window.OUTING_APP_CONFIG?.studentIdentityPhotoRequired === true);
+    const verifyPhone = !isOffline && phoneVerificationEnabled;
+    const currentPhoneInput = phoneInput.disabled ? unverifiedPhoneInput : phoneInput;
+    const nextPhoneInput = verifyPhone ? phoneInput : unverifiedPhoneInput;
+    nextPhoneInput.value = currentPhoneInput.value;
+    phoneVerificationField.hidden = !verifyPhone;
+    phoneInput.disabled = !verifyPhone;
+    unverifiedPhoneField.hidden = verifyPhone;
+    unverifiedPhoneInput.disabled = verifyPhone;
+    privacyPurpose.textContent = isOffline ? privacyPurposeText.replace("등록번호 발급", "등록번호 확인") : privacyPurposeText;
+    privacyItems.textContent = isOffline
+      ? `등록번호, ${privacyItemsText}${signupPhotoField.required ? ", 본인 사진(선택 시)" : ""}`
+      : lecturePrivacyItemsText;
+    reviewTerms.textContent = isOffline
+      ? "사전 명단에서 등록번호와 이름을 확인한 뒤 등록이 완료됩니다. 신청자는 정확한 정보를 입력해야 합니다."
+      : "신청자는 정확한 정보를 입력해야 합니다. 관리자가 실제 수강 정보를 확인한 뒤 등록을 승인하며, 허위·누락 정보 또는 수강 사실을 확인할 수 없는 신청은 반려될 수 있습니다.";
+  };
 
   const normalizeVerificationPhone = (value) => String(value || "").replace(/\D/g, "");
   const stopVerificationTimer = () => {
@@ -1957,6 +2068,17 @@ function openLectureApplicationModal() {
     phoneVerificationStatus.className = "phone-verification-status";
     phoneVerificationStatus.textContent = "카카오톡으로 받은 인증번호를 확인합니다.";
   };
+  let previousCourseType = "";
+  courseTypeSelect.addEventListener("change", () => {
+    updateCourseFields();
+    if (previousCourseType === "offline" || courseTypeSelect.value === "offline") resetPhoneVerification();
+    previousCourseType = courseTypeSelect.value;
+  });
+  for (const rosterInput of [registrationNumberInput, nameInput]) {
+    rosterInput.addEventListener("input", () => {
+      if (courseTypeSelect.value === "offline" && phoneVerification.phone) resetPhoneVerification();
+    });
+  }
   const updateVerificationCountdown = () => {
     if (!phoneVerification.requestId || phoneVerification.token) return;
     const remaining = Math.max(0, Math.ceil((phoneVerification.expiresAt - Date.now()) / 1000));
@@ -1987,6 +2109,7 @@ function openLectureApplicationModal() {
       phoneVerificationStatus.textContent = "올바른 휴대전화 번호를 입력해주세요.";
       return;
     }
+    if (courseTypeSelect.value === "offline") return;
     requestVerificationButton.disabled = true;
     setButtonLoading(requestVerificationButton, "전송 중");
     try {
@@ -2089,13 +2212,71 @@ function openLectureApplicationModal() {
     phoneInput.focus();
   });
 
+  let acceptedOfflineApplication = null;
+  async function completeOfflineRegistration(receipt, password, track, gender, photo) {
+    const studentId = receipt.approvedStudentId;
+    const student = findStudent(studentId);
+    if (!student) throw new Error("offline_signup_student_missing");
+    const passwordHash = await hashStudentPassword(password);
+    const deviceToken = getStudentProfile(studentId)?.deviceToken || getPendingStudentDeviceToken(studentId);
+    const authedAt = new Date().toISOString();
+    const registration = await registerStudentDeviceWithServer({
+      studentId,
+      passwordHash,
+      deviceToken,
+      track,
+      gender,
+      offlineSignupToken: receipt.lookupToken,
+      identityPhoto: photo?.dataUrl || undefined,
+      deferIdentityPhoto: photo?.deferred === true,
+    });
+    if (!registration.ok) {
+      result.className = "student-auth-result error";
+      const messages = {
+        invalid_credentials: "이미 비밀번호를 설정했다면 기존 비밀번호를 입력해주세요.",
+        identity_photo_required: "사진을 선택하거나 나중에 등록을 선택해주세요.",
+        invalid_photo: "사진 파일을 확인하고 다시 선택해주세요.",
+        photo_too_large: "사진 파일을 확인하고 다시 선택해주세요.",
+        offline_signup_required: "등록 정보의 확인 시간이 만료되었습니다. 다시 등록해주세요.",
+      };
+      result.textContent = Object.hasOwn(messages, registration.error)
+        ? messages[registration.error]
+        : "기기 등록을 완료하지 못했습니다. 잠시 후 다시 시도해주세요.";
+      if (registration.error === "identity_photo_required") signupPhotoField.setRequired(true);
+      if (registration.error === "offline_signup_required") {
+        clearLectureApplicationReceipt();
+        acceptedOfflineApplication = null;
+        resetPhoneVerification();
+      }
+      return;
+    }
+    const { confirmButton } = openInfoModal({
+      title: "등록 완료되었습니다",
+      content: el("p", {}, "확인을 누르면 앱 홈을 이용할 수 있습니다."),
+      dismissible: false,
+      onConfirm: () => {
+        closeInfoModal();
+        finishStudentDeviceLogin({ student, track, gender, passwordHash, deviceToken, registration, authedAt });
+      },
+    });
+    confirmButton?.focus();
+  }
+
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
-    if (courseTypeSelect.value === "interview") return;
+    if (courseTypeSelect.value === "interview" || submitButton.disabled) return;
     const data = formData(form);
     const track = resolveStudentTrack(data.track, data.customTrack);
     result.className = "student-auth-result";
     result.textContent = "";
+    const isOffline = data.courseType === "offline";
+    const registrationNumber = String(data.registrationNumber || "").trim();
+    if (isOffline && (!/^[1-9]\d{3,4}$/.test(registrationNumber) || registrationNumber.endsWith("000"))) {
+      result.className = "student-auth-result error";
+      result.textContent = "단톡방 또는 개강 OT에서 안내받은 등록번호를 확인해주세요.";
+      registrationNumberInput.focus();
+      return;
+    }
     if (!data.courseType || !data.name || !data.phone || !data.birthDate || !data.gender || !track || !data.referralSource
       || (["online_managed", "lecture"].includes(data.courseType) && !data.lectureId)) {
       result.className = "student-auth-result error";
@@ -2117,43 +2298,75 @@ function openLectureApplicationModal() {
       result.textContent = "수강생 등록 및 앱 이용약관에 동의해주세요.";
       return;
     }
-    if (phoneVerificationEnabled && (!phoneVerification.token || phoneVerification.phone !== normalizeVerificationPhone(data.phone))) {
+    const phone = normalizeVerificationPhone(data.phone);
+    if (isOffline && !/^01\d{8,9}$/.test(phone)) {
+      result.className = "student-auth-result error";
+      result.textContent = "휴대전화 번호를 확인해주세요. 예: 010-1234-5678";
+      unverifiedPhoneInput.focus();
+      return;
+    }
+    if (!isOffline && phoneVerificationEnabled && (!phoneVerification.token || phoneVerification.phone !== phone)) {
       result.className = "student-auth-result error";
       result.textContent = "휴대전화 인증을 완료해주세요.";
       return;
     }
+    if (signupPhotoField.required && !signupPhotoField.dataUrl && !signupPhotoField.deferred) {
+      result.className = "student-auth-result error";
+      result.textContent = "사진을 선택하거나 나중에 등록을 선택해주세요.";
+      return;
+    }
+    const applicationPhoto = signupPhotoField.required
+      ? { studentId: registrationNumber, dataUrl: signupPhotoField.dataUrl, deferred: signupPhotoField.deferred }
+      : null;
+    const applicationBody = JSON.stringify({
+      name: data.name,
+      phone: data.phone,
+      birthDate: data.birthDate,
+      gender: data.gender,
+      track,
+      courseType: data.courseType,
+      ...(isOffline ? { registrationNumber } : {}),
+      referralSource: data.referralSource,
+      referralSourceDetail: data.referralSourceDetail,
+      lectureId: data.lectureId,
+      ...(!isOffline ? { phoneVerificationToken: phoneVerification.token } : {}),
+      privacyConsent: true,
+      termsConsent: true,
+    });
 
     submitButton.disabled = true;
-    setButtonLoading(submitButton, "신청 중");
+    setButtonLoading(submitButton, isOffline ? "등록 중" : "신청 중");
+    let registeringDevice = false;
     try {
+      if (isOffline && acceptedOfflineApplication?.applicationBody === applicationBody) {
+        registeringDevice = true;
+        await completeOfflineRegistration(acceptedOfflineApplication.receipt, data.password, track, data.gender, applicationPhoto);
+        return;
+      }
       const response = await fetch("/api/lecture-applications", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: data.name,
-          phone: data.phone,
-          birthDate: data.birthDate,
-          gender: data.gender,
-          track,
-          courseType: data.courseType,
-          referralSource: data.referralSource,
-          referralSourceDetail: data.referralSourceDetail,
-          lectureId: data.lectureId,
-          phoneVerificationToken: phoneVerification.token,
-          privacyConsent: true,
-          termsConsent: true,
-        }),
+        body: applicationBody,
       });
       const responseData = await response.json().catch(() => ({}));
       if (!response.ok || !responseData.ok) {
+        const registrationNumberHint = "단톡방 또는 개강 OT에서 안내받은 등록번호를 확인해주세요.";
+        const errorMessages = {
+          phone_verification_required: "휴대전화 인증을 완료한 뒤 다시 신청해주세요.",
+          registration_number_in_use: "이미 신청되었거나 사용 중인 등록번호입니다. 번호를 확인하거나 담당자에게 문의해주세요.",
+          registration_number_required: registrationNumberHint,
+          invalid_registration_number: registrationNumberHint,
+          offline_roster_mismatch: "등록번호와 이름을 다시 확인해주세요. 학원에 등록할 때 사용한 이름을 입력해주세요. 정보가 맞는데도 가입이 안 되면 사무실에 문의해주세요.",
+          offline_already_registered: "이미 앱을 이용 중인 계정입니다. 기존 비밀번호로 로그인해주세요.",
+          duplicate_application: data.courseType === "offline"
+            ? "이미 신청 또는 승인된 휴대전화 번호입니다. 담당자에게 문의해주세요."
+            : "이미 신청 또는 승인된 휴대전화 번호나 인강 아이디입니다. 관리자에게 문의해주세요.",
+          too_many_requests: "신청 요청이 너무 많습니다. 잠시 후 다시 시도해주세요.",
+        };
         result.className = "student-auth-result error";
-        result.textContent = responseData.error === "phone_verification_required"
-          ? "휴대전화 인증을 완료한 뒤 다시 신청해주세요."
-          : responseData.error === "duplicate_application"
-          ? "이미 신청 또는 승인된 휴대전화 번호나 인강 아이디입니다. 관리자에게 문의해주세요."
-          : responseData.error === "too_many_requests"
-            ? "신청 요청이 너무 많습니다. 잠시 후 다시 시도해주세요."
-            : "신청 정보를 확인하지 못했습니다. 입력 내용을 확인해주세요.";
+        result.textContent = Object.hasOwn(errorMessages, responseData.error)
+          ? errorMessages[responseData.error]
+          : "신청 정보를 확인하지 못했습니다. 입력 내용을 확인해주세요.";
         return;
       }
       const receipt = {
@@ -2162,8 +2375,25 @@ function openLectureApplicationModal() {
         status: responseData.status || "pending",
         submittedAt: responseData.submittedAt || new Date().toISOString(),
         applicantName: String(data.name || "").trim(),
+        ...(registrationNumber ? { requestedRegistrationNumber: registrationNumber } : {}),
       };
       if (!receipt.applicationId || !receipt.lookupToken) throw new Error("application_receipt_missing");
+      if (isOffline) {
+        if (responseData.status !== "approved" || responseData.approvedStudentId !== registrationNumber) throw new Error("offline_signup_incomplete");
+        offlineSignupPhoto = applicationPhoto;
+        if (responseData.student?.id === registrationNumber) {
+          const student = findStudent(registrationNumber);
+          if (student) Object.assign(student, responseData.student);
+          else state.students.push(responseData.student);
+          saveStateToLocalStorage();
+        }
+        const offlineReceipt = { ...receipt, offlineSignup: true, approvedStudentId: registrationNumber };
+        saveLectureApplicationReceipt(offlineReceipt);
+        acceptedOfflineApplication = { applicationBody, receipt: offlineReceipt };
+        registeringDevice = true;
+        await completeOfflineRegistration(offlineReceipt, data.password, track, data.gender, applicationPhoto);
+        return;
+      }
       saveLectureApplicationReceipt(receipt);
       render();
       openInfoModal({
@@ -2173,15 +2403,20 @@ function openLectureApplicationModal() {
     } catch (error) {
       console.error(error);
       result.className = "student-auth-result error";
-      result.textContent = "신청 서버에 연결하지 못했습니다. 잠시 후 다시 시도해주세요.";
+      result.textContent = registeringDevice
+        ? "기기 등록 서버에 연결하지 못했습니다. 입력한 정보로 다시 시도해주세요."
+        : "신청 서버에 연결하지 못했습니다. 잠시 후 다시 시도해주세요.";
     } finally {
       submitButton.disabled = false;
-      submitButton.textContent = "신청하기";
+      submitButton.textContent = courseTypeSelect.value === "offline" ? "등록하기" : "신청하기";
     }
   });
 
+  if (typeof initialCourseType === "string") courseTypeSelect.value = initialCourseType;
+  previousCourseType = courseTypeSelect.value;
+  updateCourseFields();
   openInfoModal({
-    title: "수강생 등록 신청",
+    title: initialRegistrationNumber ? "오프라인 수강생 최초 등록" : "수강생 등록 신청",
     content: form,
     className: "lecture-application-modal",
     showConfirm: false,
@@ -2320,7 +2555,7 @@ async function isStudentEnrollmentEnded(studentId) {
   }
 }
 
-async function registerStudentDeviceWithServer({ studentId, passwordHash, deviceToken, track, gender, phone, identityPhoto, deferIdentityPhoto }) {
+async function registerStudentDeviceWithServer({ studentId, passwordHash, deviceToken, track, gender, phone, offlineSignupToken, identityPhoto, deferIdentityPhoto }) {
   const response = await fetch("/api/student-devices", {
     method: "POST",
     credentials: "same-origin",
@@ -2334,6 +2569,7 @@ async function registerStudentDeviceWithServer({ studentId, passwordHash, device
       track,
       gender,
       ...(phone ? { phone } : {}),
+      offlineSignupToken,
       identityPhoto,
       deferIdentityPhoto,
       client: {

@@ -204,6 +204,7 @@ return async function handler(req, res) {
       return;
     }
     const photo = await photoRegistration.prepare(studentId, body.identityPhoto, body.deferIdentityPhoto === true);
+    const offlineSignupToken = /^[A-Za-z0-9_-]{43}$/.test(body.offlineSignupToken || "") ? body.offlineSignupToken : "";
     const result = await register({
       studentId,
       passwordHash,
@@ -211,6 +212,7 @@ return async function handler(req, res) {
       deviceLabel: normalizeText(body.deviceLabel, 80) || "Registered device",
       track: normalizeText(body.track, 80),
       gender: normalizeStudentGender(body.gender),
+      ...(offlineSignupToken ? { offlineSignupToken } : {}),
       displayMode: normalizeText(client.displayMode, 40),
       userAgent: normalizeText(client.userAgent, MAX_TEXT_LENGTH),
     });
@@ -367,6 +369,7 @@ async function registerRemoteDevice({
   deviceLabel,
   track,
   gender,
+  offlineSignupToken,
   displayMode,
   userAgent,
 }) {
@@ -378,7 +381,8 @@ async function registerRemoteDevice({
     throw error;
   }
 
-  const response = await fetch(`${supabaseUrl.replace(/\/$/, "")}/rest/v1/rpc/register_student_device`, {
+  const rpc = offlineSignupToken ? "register_student_device_with_offline_signup" : "register_student_device";
+  const response = await fetch(`${supabaseUrl.replace(/\/$/, "")}/rest/v1/rpc/${rpc}`, {
     method: "POST",
     headers: {
       apikey: serviceRoleKey,
@@ -395,11 +399,15 @@ async function registerRemoteDevice({
       p_gender: gender || null,
       p_client_display_mode: displayMode || null,
       p_client_user_agent: userAgent || null,
+      ...(offlineSignupToken ? { p_signup_token_hash: crypto.createHash("sha256").update(offlineSignupToken).digest("hex") } : {}),
     }),
   });
 
   if (!response.ok) {
     const detail = await response.text().catch(() => "");
+    if (response.status === 400 && /"message"\s*:\s*"offline_signup_required"/.test(detail)) {
+      return { error: "offline_signup_required" };
+    }
     const error = new Error("student_device_store_unavailable");
     error.status = response.status === 404 ? 503 : 502;
     error.detail = detail;

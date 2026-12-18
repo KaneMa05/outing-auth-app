@@ -31,6 +31,7 @@ const APPLICATION_COLUMNS = [
   "track",
   "course_type",
   "cohort",
+  "requested_registration_number",
   "referral_source",
   "referral_source_detail",
   "lecture_id",
@@ -45,6 +46,7 @@ const APPLICATION_COLUMNS = [
 const PUBLIC_STATUS_COLUMNS = [
   "id",
   "status",
+  "requested_registration_number",
   "rejection_reason",
   "approved_student_id",
   "reviewed_at",
@@ -81,7 +83,7 @@ module.exports = async function handler(req, res) {
           res.status(429).json({ ok: false, error: "too_many_requests" });
           return;
         }
-        if (!await isPhoneVerificationEnabled()) {
+        if (body.courseType === "offline" || !await isPhoneVerificationEnabled()) {
           res.status(403).json({ ok: false, error: "phone_verification_disabled" });
           return;
         }
@@ -93,7 +95,7 @@ module.exports = async function handler(req, res) {
           res.status(429).json({ ok: false, error: "too_many_verification_attempts" });
           return;
         }
-        if (!await isPhoneVerificationEnabled()) {
+        if (body.courseType === "offline" || !await isPhoneVerificationEnabled()) {
           res.status(403).json({ ok: false, error: "phone_verification_disabled" });
           return;
         }
@@ -126,13 +128,24 @@ module.exports = async function handler(req, res) {
         res.status(400).json({ ok: false, error: validationError });
         return;
       }
-      const phoneVerificationRequired = await isPhoneVerificationEnabled();
+      const offlineSignup = application.course_type === "offline";
+      const phoneVerificationRequired = !offlineSignup && await isPhoneVerificationEnabled();
       if (phoneVerificationRequired && !validatePhoneVerificationToken(body.phoneVerificationToken, application.phone_normalized)) {
         res.status(400).json({ ok: false, error: "phone_verification_required" });
         return;
       }
 
       try {
+        if (offlineSignup) {
+          const signup = await requestSupabase("POST", "rpc/complete_offline_student_signup", { p_application: application });
+          if (signup?.error) {
+            res.status(signup.error === "offline_already_registered" ? 409 : 400).json({ ok: false, error: signup.error });
+            return;
+          }
+          if (!signup?.applicationId || !signup?.approvedStudentId) throw new Error("offline_signup_incomplete");
+          res.status(201).json({ ok: true, status: "approved", lookupToken, ...signup });
+          return;
+        }
         const rows = await requestSupabase("POST", TABLE, application, {
           Prefer: "return=representation",
         });
@@ -145,6 +158,10 @@ module.exports = async function handler(req, res) {
           submittedAt: rows?.[0]?.created_at || new Date().toISOString(),
         });
       } catch (error) {
+        if (application.requested_registration_number && /registration_number_in_use|lecture_applications_active_registration_number_idx/.test(error.details || "")) {
+          res.status(409).json({ ok: false, error: "registration_number_in_use" });
+          return;
+        }
         if (isDuplicateApplicationError(error)) {
           res.status(409).json({ ok: false, error: "duplicate_application" });
           return;
@@ -183,8 +200,8 @@ module.exports = async function handler(req, res) {
       const id = String(body.id || "").trim();
       const status = normalizeStatus(body.status);
       const rejectionReason = cleanText(body.rejectionReason, 300);
-      const registrationNumber = cleanText(body.registrationNumber, 30);
-      const cohort = cleanText(body.cohort, 3);
+      let registrationNumber = cleanText(body.registrationNumber, 30);
+      let cohort = cleanText(body.cohort, 3);
       if (!id || !["approved", "rejected"].includes(status)) {
         res.status(400).json({ ok: false, error: "invalid_review" });
         return;
@@ -207,7 +224,7 @@ module.exports = async function handler(req, res) {
       if (status === "approved") {
         const pendingRows = await requestSupabase(
           "GET",
-          `${TABLE}?id=eq.${encodeURIComponent(id)}&status=eq.pending&select=id,course_type&limit=1`
+          `${TABLE}?id=eq.${encodeURIComponent(id)}&status=eq.pending&select=id,course_type,requested_registration_number&limit=1`
         );
         pendingApplication = pendingRows?.[0] || null;
         if (!pendingApplication) {
@@ -215,6 +232,10 @@ module.exports = async function handler(req, res) {
           return;
         }
         if (MANUAL_REGISTRATION_COURSE_TYPES.has(pendingApplication.course_type)) {
+          if (pendingApplication.requested_registration_number) {
+            registrationNumber = pendingApplication.requested_registration_number;
+            cohort = registrationNumber.slice(0, -3);
+          }
           if (!isValidCohort(cohort)) {
             res.status(400).json({ ok: false, error: "invalid_cohort" });
             return;
@@ -458,7 +479,9 @@ async function sendReviewPushNotifications(application) {
   const payload = JSON.stringify({
     title: approved ? "수강생 등록이 승인되었습니다" : "수강생 등록 신청 결과가 도착했습니다",
     body: approved
-      ? `등록번호 ${application.approved_student_id || ""}가 발급되었습니다. 앱에서 확인해주세요.`
+      ? application.requested_registration_number
+        ? `신청할 때 입력한 등록번호 ${application.approved_student_id}로 로그인해주세요.`
+        : `등록번호 ${application.approved_student_id || ""}가 발급되었습니다. 앱에서 확인해주세요.`
       : "신청이 반려되었습니다. 앱에서 사유를 확인해주세요.",
     url: "/",
     tag: `lecture-application-${application.id}`,
@@ -506,6 +529,7 @@ async function handlePublicStatus(body, res) {
     application: {
       applicationId: application.id,
       status: application.status || "pending",
+      ...(application.requested_registration_number ? { requestedRegistrationNumber: application.requested_registration_number } : {}),
       rejectionReason: application.rejection_reason || "",
       approvedStudentId: application.approved_student_id || "",
       reviewedAt: application.reviewed_at || "",
@@ -556,14 +580,16 @@ async function readJson(req) {
 function normalizeApplication(body) {
   const phone = cleanText(body.phone, 20);
   const lectureId = cleanText(body.lectureId, 80);
+  const courseType = cleanText(body.courseType || "lecture", 30);
   return {
-    name: cleanText(body.name, 40),
+    name: cleanText(body.name, 40).normalize("NFC"),
     phone,
     phone_normalized: phone.replace(/\D/g, ""),
     birth_date: cleanText(body.birthDate, 10),
     gender: cleanText(body.gender, 2),
     track: cleanText(body.track, 100),
-    course_type: cleanText(body.courseType || "lecture", 30),
+    course_type: courseType,
+    ...(courseType === "offline" ? { requested_registration_number: String(body.registrationNumber || "").trim() } : {}),
     referral_source: cleanText(body.referralSource, 30),
     referral_source_detail: cleanText(body.referralSourceDetail, 100) || null,
     lecture_id: lectureId || null,
@@ -580,6 +606,10 @@ function validateApplication(application) {
   if (!["남", "여"].includes(application.gender)) return "invalid_gender";
   if (!application.track) return "invalid_track";
   if (!COURSE_TYPES.has(application.course_type)) return "invalid_course_type";
+  if (application.course_type === "offline") {
+    const registrationError = getOfflineApplicationRegistrationNumberError(application.requested_registration_number);
+    if (registrationError) return registrationError;
+  }
   if (!REFERRAL_SOURCES.has(application.referral_source)) return "invalid_referral_source";
   if (application.referral_source === "other" && !application.referral_source_detail) return "referral_detail_required";
   if (["online_managed", "lecture"].includes(application.course_type) && String(application.lecture_id_normalized || "").length < 2) return "invalid_lecture_id";
@@ -606,6 +636,13 @@ function isRegistrationNumberForCohort(registrationNumber, cohort) {
   if (!isValidCohort(normalizedCohort) || !value.startsWith(normalizedCohort)) return false;
   const suffix = value.slice(normalizedCohort.length);
   return /^\d{3}$/.test(suffix) && Number(suffix) >= 1;
+}
+
+function getOfflineApplicationRegistrationNumberError(registrationNumber) {
+  if (!registrationNumber) return "registration_number_required";
+  return /^[1-9]\d{3,4}$/.test(registrationNumber) && !registrationNumber.endsWith("000")
+    ? ""
+    : "invalid_registration_number";
 }
 
 function normalizeStatus(value) {
@@ -949,6 +986,7 @@ async function requestSupabase(method, path, body, extraHeaders = {}) {
 
 module.exports._private = {
   createPhoneVerificationToken,
+  getOfflineApplicationRegistrationNumberError,
   getSolapiSendFailure,
   hashPhoneVerificationValue,
   hashLookupToken,

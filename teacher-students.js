@@ -545,6 +545,7 @@ function mapLectureApplication(row) {
     track: row.track || "",
     courseType: row.course_type || "lecture",
     cohort: row.cohort ? String(row.cohort) : "",
+    requestedRegistrationNumber: row.requested_registration_number || "",
     applicationType: row.application_type || "",
     existingStudentId: row.existing_student_id || "",
     referralSource: row.referral_source || "",
@@ -591,7 +592,7 @@ function openLectureApplicationDetail(application) {
     ["들어온 경로", formatLectureReferralSource(application)],
     ["인강 아이디", application.lectureId],
     ["신청 상태", LECTURE_APPLICATION_STATUS_LABELS[application.status] || application.status],
-    ["등록번호", application.approvedStudentId || "-"],
+    ["등록번호", application.approvedStudentId || application.requestedRegistrationNumber || "-"],
     ["반려 사유", application.rejectionReason || "-"],
   ];
   openInfoModal({
@@ -614,6 +615,9 @@ async function approveLectureApplication(application) {
 
 function openManualLectureApplicationApprovalModal(application) {
   const cohortOptions = getManualApplicationCohortOptions();
+  const submittedRegistrationNumber = application.requestedRegistrationNumber;
+  const submittedCohort = submittedRegistrationNumber?.slice(0, -3);
+  if (submittedCohort && !cohortOptions.includes(submittedCohort)) cohortOptions.push(submittedCohort);
   const cohortSelect = el("select", { name: "cohort" }, [
     el("option", { value: "" }, "기수를 선택하세요"),
     ...cohortOptions.map((cohort) => el("option", { value: cohort }, `${cohort}기`)),
@@ -627,6 +631,12 @@ function openManualLectureApplicationApprovalModal(application) {
   const registrationNumberInput = input("registrationNumber", "text", "등록번호");
   registrationNumberInput.inputMode = "numeric";
   registrationNumberInput.maxLength = 30;
+  if (submittedRegistrationNumber) {
+    cohortSelect.value = submittedCohort;
+    cohortSelect.disabled = true;
+    registrationNumberInput.value = submittedRegistrationNumber;
+    registrationNumberInput.readOnly = true;
+  }
   const selectedCohort = () => cohortSelect.value === "custom"
     ? String(customCohortInput.value || "").trim()
     : String(cohortSelect.value || "").trim();
@@ -648,7 +658,9 @@ function openManualLectureApplicationApprovalModal(application) {
       : null,
     field("기수", cohortSelect, "full"),
     customCohortField,
-    field("등록번호", registrationNumberInput, "full", "다음 등록번호가 자동 입력됩니다. 필요하면 수정해주세요."),
+    field("등록번호", registrationNumberInput, "full", submittedRegistrationNumber
+      ? "학생이 신청할 때 입력한 등록번호입니다."
+      : "다음 등록번호가 자동 입력됩니다. 필요하면 수정해주세요."),
     el("div", { className: "lecture-application-actions field full" }, [
       button("취소", "btn secondary", "button", closeInfoModal),
       submitButton,
@@ -783,7 +795,9 @@ async function reviewLectureApplication(application, status, rejectionReason, re
     notify(error.message === "application_already_reviewed"
       ? "이미 처리된 신청입니다. 목록을 새로고침해주세요."
       : error.message === "registration_number_in_use"
-        ? "이미 사용 중인 등록번호입니다. 다른 번호를 입력해주세요."
+        ? application.requestedRegistrationNumber
+          ? "이미 사용 중인 등록번호입니다. 신청자가 입력한 번호를 확인해주세요."
+          : "이미 사용 중인 등록번호입니다. 다른 번호를 입력해주세요."
         : error.message === "invalid_cohort"
           ? "기수를 1부터 99 사이의 숫자로 선택해주세요."
           : error.message === "registration_number_cohort_mismatch"

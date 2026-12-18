@@ -6116,6 +6116,7 @@ function openInfoModal({
   onConfirm = closeInfoModal,
   confirmDisabled = false,
   showConfirm = true,
+  dismissible = true,
 }) {
   closeLoadingModal();
   closeInfoModal();
@@ -6123,17 +6124,20 @@ function openInfoModal({
     ? button(confirmLabel, "btn secondary", "button", onConfirm)
     : null;
   if (confirmButton) confirmButton.disabled = confirmDisabled;
+  const backdrop = dismissible
+    ? el("button", { className: "info-modal-backdrop", type: "button", ariaLabel: "안내 닫기" })
+    : el("div", { className: "info-modal-backdrop", "aria-hidden": "true" });
+  if (dismissible) backdrop.addEventListener("click", closeInfoModal);
   const modal = el("div", { className: "info-modal", role: "dialog", ariaModal: "true" }, [
-    el("button", { className: "info-modal-backdrop", type: "button", ariaLabel: "안내 닫기" }),
+    backdrop,
     el("div", { className: ("info-modal-panel " + className).trim() }, [
       el("strong", {}, title),
       content,
       confirmButton,
     ].filter(Boolean)),
   ]);
-  modal.querySelector(".info-modal-backdrop").addEventListener("click", closeInfoModal);
   document.body.appendChild(modal);
-  document.addEventListener("keydown", closeInfoModalOnEscape);
+  if (dismissible) document.addEventListener("keydown", closeInfoModalOnEscape);
   return { modal, confirmButton };
 }
 

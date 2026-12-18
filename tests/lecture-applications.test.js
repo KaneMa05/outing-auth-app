@@ -77,7 +77,14 @@ assert.equal(validateApplication(normalizeApplication({ ...validBody, phone: "12
 assert.equal(validateApplication(normalizeApplication({ ...validBody, privacyConsent: false })), "privacy_consent_required");
 assert.equal(validateApplication(normalizeApplication({ ...validBody, termsConsent: false })), "terms_consent_required");
 assert.equal(validateApplication(normalizeApplication({ ...validBody, referralSource: "other" })), "referral_detail_required");
-assert.equal(validateApplication(normalizeApplication({ ...validBody, courseType: "offline", lectureId: "" })), "");
+const offlineBody = { ...validBody, courseType: "offline", lectureId: "", registrationNumber: " 19009 " };
+assert.equal(validateApplication(normalizeApplication(offlineBody)), "");
+assert.equal(validateApplication(normalizeApplication({ ...offlineBody, registrationNumber: "" })), "registration_number_required");
+for (const registrationNumber of ["19000", "09001", "19001a", "190019", "19-009"]) {
+  assert.equal(validateApplication(normalizeApplication({ ...offlineBody, registrationNumber })), "invalid_registration_number");
+}
+assert.equal(validateApplication(normalizeApplication({ ...offlineBody, registrationNumber: "9001" })), "");
+assert.equal(normalizeApplication({ ...validBody, registrationNumber: "19009" }).requested_registration_number, undefined);
 assert.equal(validateApplication(normalizeApplication({ ...validBody, courseType: "online_managed", lectureId: "" })), "invalid_lecture_id");
 assert.equal(validateApplication(normalizeApplication({ ...validBody, courseType: "online_managed", lectureId: "ManagedUser01" })), "");
 assert.equal(validateApplication(normalizeApplication({ ...validBody, courseType: "invalid" })), "invalid_course_type");
@@ -155,7 +162,7 @@ assert.match(deletedStudentReleaseMigration, /security definer[\s\S]*?set search
 assert.match(deletedStudentReleaseMigration, /revoke all on function private\.cancel_application_for_deactivated_student\(\) from public/);
 assert.match(deletedStudentReleaseMigration, /after update of is_active on public\.students/);
 assert.match(deletedStudentReleaseMigration, /application\.status = 'approved'[\s\S]*?student\.is_active = false/);
-assert.match(appSource, /function openLectureApplicationModal\(\)/);
+assert.match(appSource, /function openLectureApplicationModal\(/);
 assert.match(appSource, /LECTURE_APPLICATION_RECEIPT_STORAGE_KEY/);
 assert.match(appSource, /function renderLectureApplicationStatusCard\(application/);
 assert.match(appSource, /action: "status"/);
@@ -168,7 +175,7 @@ assert.match(appSource, /approvedApplicationStudent = applicationReceipt\?\.appr
 assert.doesNotMatch(appSource, /button\("상태 새로고침"/);
 assert.doesNotMatch(appSource, /최신 검수 상태를 자동으로 확인합니다/);
 assert.match(appSource, /className: "field full lecture-phone-verification"/);
-assert.match(appSource, /phoneVerificationEnabled \? phoneVerificationField : field\("휴대전화 번호", phoneInput\)/);
+assert.match(appSource, /const verifyPhone = !isOffline && phoneVerificationEnabled/);
 assert.match(appSource, /action: "request-phone-verification"/);
 assert.match(appSource, /action: "verify-phone"/);
 assert.match(appSource, /phoneVerificationToken: phoneVerification\.token/);
@@ -411,6 +418,33 @@ const originalEnv = {
   assert.notEqual(insertedBody.lookup_token_hash, created.payload.lookupToken);
   assert.equal(Object.hasOwn(insertedBody, "password"), false);
 
+  global.fetch = async (url, options) => {
+    assert.equal(String(url), "https://example.supabase.co/rest/v1/rpc/complete_offline_student_signup");
+    insertedBody = JSON.parse(options.body).p_application;
+    return jsonResponse({ applicationId: "offline-signed-up", approvedStudentId: "19009" });
+  };
+  const offlineCreated = await invoke("POST", offlineBody, "", "10.0.0.16");
+  assert.equal(offlineCreated.statusCode, 201);
+  assert.equal(offlineCreated.payload.status, "approved");
+  assert.equal(offlineCreated.payload.approvedStudentId, "19009");
+  assert.equal(insertedBody.course_type, "offline");
+  assert.equal(insertedBody.requested_registration_number, "19009");
+  assert.equal(insertedBody.name, offlineBody.name);
+  assert.equal(insertedBody.track, offlineBody.track);
+  assert.equal(insertedBody.gender, offlineBody.gender);
+  assert.equal(insertedBody.phone, offlineBody.phone);
+  assert.equal(insertedBody.phone_normalized, "01012345678");
+  assert.equal(insertedBody.lecture_id, null);
+
+  let unexpectedOfflineVerificationCalls = 0;
+  global.fetch = async () => { unexpectedOfflineVerificationCalls++; throw new Error("unexpected_verification_request"); };
+  for (const action of ["request-phone-verification", "verify-phone"]) {
+    const disabled = await invoke("POST", { ...offlineBody, action }, "", "10.0.0.20");
+    assert.equal(disabled.statusCode, 403);
+    assert.equal(disabled.payload.error, "phone_verification_disabled");
+  }
+  assert.equal(unexpectedOfflineVerificationCalls, 0);
+
   const statusApplicationId = "123e4567-e89b-42d3-a456-426614174000";
   const statusLookupToken = "status-lookup-token-that-is-long-enough-123456";
   global.fetch = async (url, options) => {
@@ -419,6 +453,7 @@ const originalEnv = {
     return jsonResponse([{
       id: statusApplicationId,
       status: "pending",
+      requested_registration_number: "19009",
       rejection_reason: null,
       approved_student_id: null,
       reviewed_at: null,
@@ -434,6 +469,7 @@ const originalEnv = {
   assert.equal(statusResponse.statusCode, 200);
   assert.equal(statusResponse.payload.application.status, "pending");
   assert.equal(statusResponse.payload.application.applicationId, statusApplicationId);
+  assert.equal(statusResponse.payload.application.requestedRegistrationNumber, "19009");
 
   assert.equal(normalizePushSubscription({ endpoint: "http://example.com", keys: { p256dh: "x".repeat(24), auth: "y".repeat(12) } }), null);
   process.env.VAPID_SUBJECT = "mailto:test@example.com";
@@ -478,6 +514,18 @@ const originalEnv = {
   const duplicate = await invoke("POST", verifiedBody, "", "10.0.0.3");
   assert.equal(duplicate.statusCode, 409);
   assert.equal(duplicate.payload.error, "duplicate_application");
+  for (const [index, constraint, expected] of [
+    [0, "lecture_applications_active_registration_number_idx", "registration_number_in_use"],
+    [1, "lecture_applications_active_phone_idx", "duplicate_application"],
+  ]) {
+    global.fetch = async (url) => {
+      if (String(url).includes("notices?id=eq.__app_settings__")) return appSettingsResponse(false);
+      return jsonResponse({ code: "23505", message: `duplicate key value violates unique constraint "${constraint}"` }, 409);
+    };
+    const conflict = await invoke("POST", offlineBody, "", `10.0.1.${10 + index}`);
+    assert.equal(conflict.statusCode, 409);
+    assert.equal(conflict.payload.error, expected);
+  }
 
   const unauthorized = await invoke("GET", {}, "", "10.0.0.4", { status: "all" });
   assert.equal(unauthorized.statusCode, 401);
@@ -553,6 +601,20 @@ const originalEnv = {
   assert.equal(manualApproved.statusCode, 200);
   assert.equal(manualApproved.payload.application.approved_student_id, "28001");
   assert.equal(manualApproved.payload.application.cohort, 28);
+
+  global.fetch = async (_url, options) => {
+    const application = { id: "offline-application", course_type: "offline", requested_registration_number: "19009" };
+    if (options.method === "GET") return jsonResponse([application]);
+    const body = JSON.parse(options.body);
+    assert.equal(body.approved_student_id, "19009");
+    assert.equal(body.cohort, 19);
+    return jsonResponse([{ ...application, ...body }]);
+  };
+  const offlineApproved = await invoke("PATCH", {
+    id: "offline-application", status: "approved", registrationNumber: "18009", cohort: "18",
+  }, adminToken, "10.0.0.17");
+  assert.equal(offlineApproved.statusCode, 200);
+  assert.equal(offlineApproved.payload.application.approved_student_id, "19009");
 
   global.fetch = async (_url, options) => {
     assert.equal(options.method, "GET");

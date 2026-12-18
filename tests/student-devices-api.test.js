@@ -91,6 +91,17 @@ const originalKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   assert.equal(rpcBody.p_gender, null);
   assert.equal(request.options.body.includes(deviceToken), false, "raw device tokens must not be stored by the RPC");
 
+  const offlineSignupToken = "s".repeat(43);
+  const activated = await invoke({ action: "register", studentId: "19001", passwordHash: "b".repeat(64), deviceToken, offlineSignupToken });
+  assert.equal(activated.statusCode, 200);
+  assert.match(request.url, /\/rpc\/register_student_device_with_offline_signup$/);
+  assert.equal(JSON.parse(request.options.body).p_signup_token_hash, crypto.createHash("sha256").update(offlineSignupToken).digest("hex"));
+  assert.equal(request.options.body.includes(offlineSignupToken), false);
+
+  global.fetch = async () => ({ ok: false, status: 400, text: async () => '{"message":"offline_signup_required"}' });
+  const missingSignup = await invoke({ action: "register", studentId: "19001", passwordHash: "b".repeat(64), deviceToken });
+  assert.deepEqual(missingSignup.payload, { ok: false, error: "offline_signup_required" });
+
   global.fetch = async (url, options) => {
     request = { url, options };
     return {

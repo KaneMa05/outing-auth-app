@@ -86,9 +86,9 @@ function renderStudentIdentityPhotoButton(file) {
   return el('label', { className: 'btn secondary identity-photo-button' }, [el('span', {}, '사진 선택'), file]);
 }
 
-function createStudentIdentityPhotoSignupField() {
+function createStudentIdentityPhotoSignupField(fileId = 'student-signup-identity-photo') {
   let dataUrl = '', required = false, deferred = false, epoch = 0;
-  const file = el('input', { id: 'student-signup-identity-photo', type: 'file', accept: 'image/jpeg,image/png,image/webp,image/heic,image/heif', ariaLabel: '가입 본인 사진 선택', disabled: true });
+  const file = el('input', { id: fileId, type: 'file', accept: 'image/jpeg,image/png,image/webp,image/heic,image/heif', ariaLabel: '가입 본인 사진 선택', disabled: true });
   const preview = el('img', { className: 'identity-photo-selection', alt: '가입 사진 미리보기', hidden: true });
   const message = el('p', { className: 'identity-photo-message', role: 'status' });
   const deferCheckbox = el('input', { type: 'checkbox', disabled: true });

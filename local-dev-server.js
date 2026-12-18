@@ -7,6 +7,7 @@ const { handleLocalStudyCafeFeedback } = require("./local-study-cafe-feedback");
 const { isValidDateKey: isValidAttendanceDateKey, isValidAttendanceTime, normalizeAttendanceDateDeadlines } = require("./api/app-settings")._private;
 const {
   createPhoneVerificationToken,
+  getOfflineApplicationRegistrationNumberError,
   isValidPhone,
   normalizePhone,
   validatePhoneVerificationToken,
@@ -26,7 +27,9 @@ const PHOTO_PREVIEW_NAME = /^[a-z0-9-]+$/.test(process.env.LOCAL_STUDENT_PHOTO_P
 const LOCAL_STATE_FILE = process.env.LOCAL_STUDENT_PHOTO_PREVIEW === "1"
   ? path.join(ROOT, ".tmp", `${PHOTO_PREVIEW_NAME}-state.json`)
   : path.join(ROOT, ".local-dev-state.json");
-const LOCAL_LECTURE_APPLICATIONS_FILE = path.join(ROOT, ".local-lecture-applications.json");
+const LOCAL_LECTURE_APPLICATIONS_FILE = process.env.LOCAL_STUDENT_PHOTO_PREVIEW === "1"
+  ? path.join(ROOT, ".tmp", `${PHOTO_PREVIEW_NAME}-applications.json`)
+  : path.join(ROOT, ".local-lecture-applications.json");
 const LOCAL_QUESTION_BOARD_FILE = path.join(ROOT, ".local-question-board.json");
 const LOCAL_CURRICULUM_FILE = path.join(ROOT, ".local-curriculum.json");
 const LOCAL_CURRICULUM_PROGRESS_FILE = path.join(ROOT, ".local-curriculum-progress.json");
@@ -113,6 +116,12 @@ const localHttpServer = http
           const local = JSON.parse(fs.readFileSync(LOCAL_STATE_FILE, 'utf8'));
           const student = local.students.find(row=>row.id===credentials.studentId);
           if (!student || student.isActive === false) return {error:'student_not_found'};
+          if (!student.appRegisteredAt && student.studentCategory === 'offline' && student.phone) {
+            const receipt = readLocalLectureApplications().find(row => row.approved_student_id === student.id
+              && row.status === 'approved' && row.reviewed_by === 'system:offline_roster');
+            if (!receipt || receipt.lookup_token_hash !== hashLocalLookupToken(credentials.offlineSignupToken)
+              || Date.now() - Date.parse(receipt.reviewed_at) > 15 * 60 * 1000) return {error:'offline_signup_required'};
+          }
           const profiles = local.settings.studentProfiles ||= {};
           if (profiles[student.id]?.passwordHash && profiles[student.id].passwordHash !== credentials.passwordHash) return {error:'password_mismatch'};
           profiles[student.id] = {...profiles[student.id],passwordHash:credentials.passwordHash,deviceToken:credentials.deviceToken,track:credentials.track,gender:credentials.gender};
@@ -331,7 +340,7 @@ async function handleLocalLectureApplications(req, res) {
   if (req.method === "POST") {
     const body = await readLocalJson(req);
     if (body.action === "request-phone-verification") {
-      if (readLocalAppSettings().phoneVerificationEnabled !== true) {
+      if (body.courseType === "offline" || readLocalAppSettings().phoneVerificationEnabled !== true) {
         return sendLocalJson(res, 403, { ok: false, error: "phone_verification_disabled", localPreview: true });
       }
       const phone = normalizePhone(body.phone);
@@ -353,7 +362,7 @@ async function handleLocalLectureApplications(req, res) {
       });
     }
     if (body.action === "verify-phone") {
-      if (readLocalAppSettings().phoneVerificationEnabled !== true) {
+      if (body.courseType === "offline" || readLocalAppSettings().phoneVerificationEnabled !== true) {
         return sendLocalJson(res, 403, { ok: false, error: "phone_verification_disabled", localPreview: true });
       }
       const phone = normalizePhone(body.phone);
@@ -399,43 +408,71 @@ async function handleLocalLectureApplications(req, res) {
 
     const now = new Date().toISOString();
     const phone = normalizePhone(body.phone);
+    const requestedRegistrationNumber = body.courseType === "offline" ? String(body.registrationNumber || "").trim() : null;
+    let roster;
+    let previous;
+    if (body.courseType === "offline") {
+      const error = getOfflineApplicationRegistrationNumberError(requestedRegistrationNumber);
+      if (error) return sendLocalJson(res, 400, { ok: false, error, localPreview: true });
+      if (!isValidPhone(phone)) return sendLocalJson(res, 400, { ok: false, error: "invalid_phone", localPreview: true });
+      roster = findLocalOfflineSignupStudent(body);
+      if (!roster) return sendLocalJson(res, 400, { ok: false, error: "offline_roster_mismatch", localPreview: true });
+      if (roster.student.appRegisteredAt) return sendLocalJson(res, 409, { ok: false, error: "offline_already_registered", localPreview: true });
+      previous = applications.find(item => item.approved_student_id === requestedRegistrationNumber && item.reviewed_by === "system:offline_roster" && item.status === "approved");
+      const inUse = applications.some((item) => item !== previous && (item.approved_student_id === requestedRegistrationNumber || (
+        item.status === "pending" && item.requested_registration_number === requestedRegistrationNumber
+      )));
+      if (inUse) return sendLocalJson(res, 409, { ok: false, error: "registration_number_in_use", localPreview: true });
+    }
     if (
-      readLocalAppSettings().phoneVerificationEnabled === true
+      !roster && readLocalAppSettings().phoneVerificationEnabled === true
       && !validatePhoneVerificationToken(body.phoneVerificationToken, phone, LOCAL_PHONE_VERIFICATION_SECRET)
     ) {
       return sendLocalJson(res, 400, { ok: false, error: "phone_verification_required", localPreview: true });
     }
     const lookupToken = crypto.randomBytes(32).toString("base64url");
     const application = {
-      id: crypto.randomUUID(),
+      id: previous?.id || crypto.randomUUID(),
       name: String(body.name || "").trim(),
       phone: String(body.phone || "").trim(),
       birth_date: String(body.birthDate || "").trim(),
       gender: String(body.gender || "").trim(),
       track: String(body.track || "").trim(),
       course_type: ["offline", "online_managed", "lecture"].includes(body.courseType) ? body.courseType : "lecture",
-      cohort: null,
+      cohort: roster ? Number(roster.student.cohort || requestedRegistrationNumber.slice(0, -3)) : null,
+      requested_registration_number: requestedRegistrationNumber,
       referral_source: String(body.referralSource || "").trim(),
       referral_source_detail: String(body.referralSourceDetail || "").trim(),
       lecture_id: String(body.lectureId || "").trim(),
       privacy_consent_at: body.privacyConsent === true ? now : null,
       terms_consent_at: body.termsConsent === true ? now : null,
       lookup_token_hash: hashLocalLookupToken(lookupToken),
-      status: "pending",
+      status: roster ? "approved" : "pending",
       rejection_reason: "",
-      approved_student_id: "",
-      reviewed_at: "",
-      reviewed_by: "",
-      created_at: now,
+      approved_student_id: roster ? requestedRegistrationNumber : "",
+      reviewed_at: roster ? now : "",
+      reviewed_by: roster ? "system:offline_roster" : "",
+      created_at: previous?.created_at || now,
       updated_at: now,
     };
-    applications.unshift(application);
+    if (previous) Object.assign(previous, application);
+    else applications.unshift(application);
+    if (roster) {
+      roster.student.track = application.track;
+      roster.student.gender = application.gender;
+      if (!String(roster.student.phone || "").trim()) roster.student.phone = phone;
+      fs.writeFileSync(LOCAL_STATE_FILE, JSON.stringify(roster.local, null, 2));
+    }
     writeLocalLectureApplications(applications);
     return sendLocalJson(res, 201, {
       ok: true,
       applicationId: application.id,
       lookupToken,
       status: application.status,
+      ...(roster ? { approvedStudentId: requestedRegistrationNumber, student: {
+        id: roster.student.id, name: roster.student.name, className: roster.student.className,
+        cohort: roster.student.cohort, studentCategory: "offline", isActive: true, track: application.track, gender: application.gender,
+      } } : {}),
       submittedAt: application.created_at,
       localPreview: true,
     });
@@ -453,8 +490,8 @@ async function handleLocalLectureApplications(req, res) {
     application.rejection_reason = application.status === "rejected" ? String(body.rejectionReason || "") : "";
     if (application.status === "approved" && !application.approved_student_id) {
       if (["offline", "online_managed"].includes(application.course_type)) {
-        const registrationNumber = String(body.registrationNumber || "").trim();
-        const cohort = String(body.cohort || "").trim();
+        const registrationNumber = application.requested_registration_number || String(body.registrationNumber || "").trim();
+        const cohort = application.requested_registration_number ? registrationNumber.slice(0, -3) : String(body.cohort || "").trim();
         if (!/^\d{1,2}$/.test(cohort) || Number(cohort) < 1 || Number(cohort) > 99) {
           return sendLocalJson(res, 400, { ok: false, error: "invalid_cohort" });
         }
@@ -487,6 +524,16 @@ async function handleLocalLectureApplications(req, res) {
 
   res.setHeader("Allow", "GET, POST, PATCH");
   return sendLocalJson(res, 405, { ok: false, error: "method_not_allowed" });
+}
+
+function findLocalOfflineSignupStudent(body) {
+  const registrationNumber = String(body.registrationNumber || "").trim();
+  const name = String(body.name || "").trim().normalize("NFC");
+  if (getOfflineApplicationRegistrationNumberError(registrationNumber) || !fs.existsSync(LOCAL_STATE_FILE)) return null;
+  const local = JSON.parse(fs.readFileSync(LOCAL_STATE_FILE, "utf8"));
+  const student = local.students?.find(row => row.id === registrationNumber && row.studentCategory === "offline"
+    && row.isActive !== false && row.accountType !== "teacher" && row.name.trim().normalize("NFC") === name);
+  return student ? { local, student } : null;
 }
 
 function readLocalLectureApplications() {
@@ -882,6 +929,7 @@ function mapLocalPublicApplicationStatus(application) {
   return {
     applicationId: application.id,
     status: application.status,
+    ...(application.requested_registration_number ? { requestedRegistrationNumber: application.requested_registration_number } : {}),
     rejectionReason: application.rejection_reason || "",
     approvedStudentId: application.approved_student_id || "",
     reviewedAt: application.reviewed_at || "",
