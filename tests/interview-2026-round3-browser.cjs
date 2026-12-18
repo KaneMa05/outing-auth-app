@@ -6,9 +6,10 @@ const {randomUUID}=require('node:crypto');
 const {test}=require('node:test');
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'C:/Users/W11/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright');
 const {start}=require('../scripts/interview-2026-round3-preview.cjs');
+const openTime=new Date('2026-12-20T23:59:00+09:00');
 
 test('interview home, optional answers, review popup and private feedback work through the local app',async t=>{
-  const preview=await start({seed:false});
+  const preview=await start({seed:false,now:()=>openTime.getTime()});
   t.after(()=>preview.close());
   const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||'C:/Program Files/Google/Chrome/Application/chrome.exe'});
   t.after(()=>browser.close());
@@ -18,7 +19,10 @@ test('interview home, optional answers, review popup and private feedback work t
   const other=await browser.newPage({viewport:{width:390,height:844},serviceWorkers:'block'});
   const baseline=await browser.newPage({viewport:{width:1280,height:900},serviceWorkers:'block'});
   const errors=[];
-  for(const page of [student,admin,other,baseline])page.on('pageerror',error=>errors.push(error.message));
+  for(const page of [student,admin,other,baseline]){
+    await page.clock.setFixedTime(openTime);
+    page.on('pageerror',error=>errors.push(error.message));
+  }
   const url=preview.url;
   const post=(page,action,body={})=>page.request.post(url+'/api/interview-prep',{data:{...body,action},headers:{Origin:url}});
   const snap=async(page,name)=>{
@@ -443,4 +447,60 @@ test('interview home, optional answers, review popup and private feedback work t
       await assert.rejects(db.query("select public.ip_interview_report_complete_service('interview_report_gift_defaults','{}','{}')"),/permission denied/);
     }finally{await db.exec('reset role');}
   }
+});
+
+test('the banner and form close at midnight in Korea and the API rejects every student write',async t=>{
+  const closesAt=Date.parse('2026-12-21T00:00:00+09:00');
+  let now=closesAt-1;
+  const preview=await start({now:()=>now});
+  t.after(()=>preview.close());
+  const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||'C:/Program Files/Google/Chrome/Application/chrome.exe'});
+  t.after(()=>browser.close());
+  const form=await browser.newPage({viewport:{width:390,height:844},serviceWorkers:'block'});
+  const home=await browser.newPage({viewport:{width:390,height:844},serviceWorkers:'block'});
+  const post=(action,body={})=>form.request.post(preview.url+'/api/interview-prep',{data:{action,...body},headers:{Origin:preview.url}});
+  for(const page of [form,home]){
+    await page.clock.install({time:openTime});
+    await page.goto(preview.url+'/student');
+    await page.locator('[data-interview-reports]').getByText('12월 20일 오후 11시 59분 마감 (한국시간)').waitFor();
+    await page.clock.pauseAt(new Date(closesAt-10_000));
+  }
+  await form.locator('[data-interview-reports]').click();
+  await form.getByRole('textbox',{name:'질문 1',exact:true}).fill('마감 직전에 입력 중인 질문');
+  assert.equal(await form.locator('[data-report-submit]').isEnabled(),true);
+
+  const item=()=>({id:randomUUID(),question:'기억나는 면접 질문',answer:null});
+  const groups=['pre_questionnaire','job','personality'].map(interviewType=>({interviewType,items:[item()]}));
+  const batch={groups,interviewRegion:'west',giftPhone:'010-0000-1111'};
+  assert.equal((await post('interview_report_submit_all',batch)).status(),200);
+  const before=await (await post('interview_report_list')).json();
+  const job=before.writings.find(writing=>writing.interview_type==='job');
+  assert.ok(job);
+
+  now=closesAt;
+  for(const [action,payload] of [
+    ['interview_report_submit_all',{...batch,groups:[{interviewType:'job',items:[item()]}]}],
+    ['interview_report_submit',{interviewType:'job',items:[item()]}],
+    ['interview_report_submit_with_contact',{interviewType:'job',items:[item()],giftPhone:'010-0000-2222'}],
+    ['interview_report_answer',{itemId:job.item_id,revision:job.revision,text:'마감 뒤 답변'}],
+    ['interview_report_gift_contact_save',{giftPhone:'010-0000-2222'}]
+  ]){
+    const response=await post(action,payload);
+    assert.equal(response.status(),409,action);
+    assert.equal((await response.json()).error,'interview_report_closed',action);
+  }
+  assert.deepEqual(await (await post('interview_report_list')).json(),before);
+
+  await Promise.all([form.clock.fastForward(10_000),home.clock.fastForward(10_000)]);
+  await form.getByText('면접 질문 취합이 마감되었습니다.').waitFor();
+  await form.locator('[data-report-form]').waitFor({state:'hidden'});
+  await form.getByText(job.prompt_snapshot,{exact:true}).first().waitFor();
+  assert.equal(await form.locator('[data-report-answer-editor]:visible,[data-report-gift-contact]:visible').count(),0);
+
+  const closedBanner=home.getByRole('button',{name:/면접 질문 취합 마감/});
+  await closedBanner.getByText('내 제출·피드백 보기').waitFor();
+  await closedBanner.click();
+  await home.getByText('면접 질문 취합이 마감되었습니다.').waitFor();
+  await home.getByText(job.prompt_snapshot,{exact:true}).first().waitFor();
+  assert.equal(await home.locator('[data-report-form]:visible').count(),0);
 });

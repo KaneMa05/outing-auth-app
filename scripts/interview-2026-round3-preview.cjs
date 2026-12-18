@@ -66,7 +66,7 @@ await mountAdmin(document.querySelector('#app'),{request,canWrite,initialSection
 if(!collection&&!params.has('existing'))document.querySelector('[data-review-view="reports"]')?.click();
 </script></body></html>`;
 
-async function start({port=0,seed=true}={}){
+async function start({port=0,seed=true,now=Date.now}={}){
   const fixture=await createFixture();
   const {db,rpc,invoke,report}=fixture;
   const tokens={};
@@ -91,6 +91,7 @@ async function start({port=0,seed=true}={}){
     }
     const session=(action,body)=>rpc('ip_portal_service',action,{type:'server'},body);
     const handler=createHandler({
+      now,
       authenticateWeb:req=>webAuth.authenticatePortal(req,{getConfig:()=>config,call:session}),
       previewAllowed:()=>false,read:async()=>[],
       invoke:(action,actor,body)=>{

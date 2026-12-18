@@ -5,6 +5,7 @@ const { requestSupabase } = require('./curriculum')._private;
 const { authenticateStudent } = require('./criminal-law-ox')._private;
 const { isPreviewStudent } = require('../lib/interview-preview-access');
 const { authenticatePortal } = require('../lib/interview-web-auth');
+const { interviewReportClosed } = require('../client/interview-report-deadline.mjs');
 const writingSubmissionOpensAt=Date.parse('2026-11-23T00:00:00+09:00');
 const scheduledWritingKinds=new Set(['introduction','motivation','public_service']);
 const questionCollectionAction='admin_interview_question_collection';
@@ -17,7 +18,9 @@ const reportBatchMaxBytes=1_000_000;
 const reportSubmitActions=new Set(['interview_report_submit','interview_report_submit_with_contact',reportBatchAction]);
 const completeReportActions=new Set(['interview_report_gift_defaults',...reportSubmitActions]);
 const reportContactAction='interview_report_gift_contact_save';
-const reportActions=new Set(['interview_report_list','interview_report_defaults','interview_report_answer','interview_report_history',
+const reportAnswerAction='interview_report_answer';
+const reportWriteActions=new Set([...reportSubmitActions,reportAnswerAction,reportContactAction]);
+const reportActions=new Set(['interview_report_list','interview_report_defaults',reportAnswerAction,'interview_report_history',
   'admin_interview_report_board','admin_interview_report_detail','admin_interview_report_history','admin_interview_report_feedback','admin_interview_report_delete',
   reportContactAction,...completeReportActions]);
 const actions = new Set(['admin_question_example_detail','admin_question_example_save','practice_reference','admin_app_feedback_list','admin_app_feedback_update','admin_mock_monitor','admin_cli_status','admin_question_taxonomy_save','admin_draft_worker_status','admin_assignment_detail','admin_ai_usage','admin_assignment_overview','practice_bootstrap','mock_status','status','home','bootstrap','questions','question_detail','note_save','history',
@@ -233,6 +236,7 @@ function createHandler({authenticate=authenticateStudent, previewAllowed=isPrevi
         actor={type:'student',id:student.id,...require('../lib/interview-test-app.cjs').testAppFields(req)};
         }
       }
+      if(reportWriteActions.has(action)&&interviewReportClosed(now()))fail('interview_report_closed',409);
       if(body.action==='writing_save'&&body.status==='submitted'&&scheduledWritingKinds.has(body.kind)&&now()<writingSubmissionOpensAt)fail('submission_not_open',403);
       if(body.action==='practice_bootstrap') {
         const mode=body.mode||'job';if(!['job','personality','ai'].includes(mode))fail('invalid_request',400);
@@ -294,7 +298,7 @@ function createHandler({authenticate=authenticateStudent, previewAllowed=isPrevi
         ?await require('../lib/interview-admin-contacts.cjs').withAdminContacts(result,actor,invoke):result);
     } catch(error) {
       const known=['not_found','unauthorized','forbidden','not_enrolled','revision_conflict','topic_changed','topic_in_use','invalid_topic','invalid_request','incomplete_note','incomplete_life','help_reason_required','not_submitted','question_unavailable','student_unavailable','unsupported_action','method_not_allowed','request_too_large','review_note_required'];
-      known.push('rubric_incomplete','submission_not_open','feedback_pending','invalid_phone','gift_contact_required','report_types_required');
+      known.push('rubric_incomplete','submission_not_open','feedback_pending','invalid_phone','gift_contact_required','report_types_required','interview_report_closed');
       known.push('reason_in_use','enrollment_ended');
       known.push('invalid_experience_date','incomplete_experience_date');
       known.push('invalid_satisfaction');
