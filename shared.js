@@ -3891,7 +3891,7 @@ function isStudentRemovedFromRoster(student) {
   return student.isActive === false && Boolean(student.rosterRemovedAt);
 }
 
-function studentCountStatGroup(roster = state.students) {
+function studentCountStatGroup(roster = state.students.filter((student) => !isStudentRemovedFromRoster(student))) {
   const cohorts = getStudentCohortStats();
   const selected = selectedStudentCohortCount();
   const classTypeStats = getStudentClassTypeStats(selected.value, roster);

@@ -268,6 +268,43 @@ test('the teacher roster keeps inactive students and marks them, without duplica
   assert.equal(rows.find(x=>x.id===activeId).isActive,true);
 });
 
+test('teacher headcounts update after roster removal and keep students who are only inactive', () => {
+  const { c } = harness();
+  Object.assign(c, {
+    DEFAULT_STUDENT_COHORT: '18',
+    PRE_REGISTERED_STUDENT_COHORTS: ['18', '19'],
+    selectedStudentCohort: '18',
+    el: (tag, attrs, children) => ({ children, addEventListener() {} }),
+    stat: (label, count) => [label, count],
+  });
+  for (const name of ['getStudentCohortStats', 'selectedStudentCohortCount', 'getDefaultStudentCohortValue',
+    'getStudentClassTypeStats', 'isStudentRemovedFromRoster', 'studentCountStatGroup']) {
+    vm.runInContext(extract(name), c);
+  }
+  const offline = { id: '18001', cohort: '18', studentCategory: 'offline', isActive: true };
+  const online = { id: '18002', cohort: '18', studentCategory: 'online_managed', isActive: true };
+  const lecture = { id: 'lecture-1', studentCategory: 'lecture', isActive: true };
+  const inactive = { id: '18003', cohort: '18', studentCategory: 'offline', isActive: false };
+  c.state.students = [offline, online, lecture, inactive, { id: '19001', cohort: '19', studentCategory: 'offline' }];
+  const displayedCounts = (...args) => plain(c.studentCountStatGroup(...args).children[1].children).map(([, count]) => count);
+
+  assert.deepEqual(displayedCounts(), [3, 2, 1, 0]);
+  const deletion = { isActive: false, rosterRemovedAt: '2026-12-17T03:00:00.000Z' };
+  Object.assign(offline, deletion);
+  Object.assign(online, deletion);
+  const roster = c.state.students.filter((student) => !c.isStudentRemovedFromRoster(student));
+  assert.deepEqual(displayedCounts(), [1, 1, 0, 0]);
+  assert.deepEqual(displayedCounts(), displayedCounts(roster));
+
+  c.selectedStudentCohort = '19';
+  assert.deepEqual(displayedCounts(), [1, 1, 0, 0]);
+  c.selectedStudentCohort = 'lecture';
+  assert.deepEqual(displayedCounts(), [1, 0, 0, 1]);
+  Object.assign(lecture, deletion);
+  assert.deepEqual(displayedCounts(), [0, 0, 0, 0]);
+  assert.equal(c.state.students.length, 5);
+});
+
 test('teacher startup defers exam/final/device reads and preserves outing photos and return time',async()=>{
   const h=harness();h.c.APP_MODE='teacher';
   Object.assign(h.c,{loadTeacherOutingPhotosFromRemote:async()=>{throw Error('unexpected photo reload');},loadManagersFromTeacherApi:async()=>null,loadInactiveStudentsFromTeacherApi:async()=>[],

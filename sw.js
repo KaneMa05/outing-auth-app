@@ -1,5 +1,6 @@
 const CACHE_NAME = "outing-auth-app-v686-offline-header";
 const APP_SHELL = [
+  "/shared.js?v=20261218-roster-count",
   "/student-photo-admin.css?v=20261217-photo-card-details",
   "/student-photo-admin.js?v=20261217-photo-card-details",
   "/styles.css?v=20261217-inline-student-history",
