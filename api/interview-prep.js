@@ -5,8 +5,8 @@ const { requestSupabase } = require('./curriculum')._private;
 const { authenticateStudent } = require('./criminal-law-ox')._private;
 const { isPreviewStudent } = require('../lib/interview-preview-access');
 const { authenticatePortal } = require('../lib/interview-web-auth');
-const { interviewReportClosed } = require('../client/interview-report-deadline.mjs');
 const writingSubmissionOpensAt=Date.parse('2026-11-23T00:00:00+09:00');
+const interviewReportClosesAt=Date.parse('2026-12-21T00:00:00+09:00');
 const scheduledWritingKinds=new Set(['introduction','motivation','public_service']);
 const questionCollectionAction='admin_interview_question_collection';
 const questionRosterAction='admin_interview_collection_roster';
@@ -236,7 +236,7 @@ function createHandler({authenticate=authenticateStudent, previewAllowed=isPrevi
         actor={type:'student',id:student.id,...require('../lib/interview-test-app.cjs').testAppFields(req)};
         }
       }
-      if(reportWriteActions.has(action)&&interviewReportClosed(now()))fail('interview_report_closed',409);
+      if(reportWriteActions.has(action)&&now()>=interviewReportClosesAt)fail('interview_report_closed',409);
       if(body.action==='writing_save'&&body.status==='submitted'&&scheduledWritingKinds.has(body.kind)&&now()<writingSubmissionOpensAt)fail('submission_not_open',403);
       if(body.action==='practice_bootstrap') {
         const mode=body.mode||'job';if(!['job','personality','ai'].includes(mode))fail('invalid_request',400);
